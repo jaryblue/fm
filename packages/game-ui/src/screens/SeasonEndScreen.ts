@@ -27,7 +27,7 @@ import {
 import { drawClubCrest, drawTrophyIcon } from '../ClubVisuals';
 import { easeOutBack } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
-import { THEME } from '../Theme';
+import { THEME, VIEWPORT } from '../Theme';
 import { drawIcon, IconName } from '../VectorIcons';
 
 export class SeasonEndScreen {
@@ -801,7 +801,7 @@ export class SeasonEndScreen {
 
     ctx.save();
     ctx.fillStyle = 'rgba(7, 16, 12, 0.86)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     ctx.restore();
     hits.add(0, 0, THEME.W, THEME.H, () => {});
 

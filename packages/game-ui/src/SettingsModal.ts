@@ -5,7 +5,7 @@
 import { drawBadge, drawButton, drawPrintCard, drawRoundRect, drawText, HitRegistry } from './CanvasKit';
 import { PlatformAdapter } from './Platform';
 import { AudioMode, SoundEngine } from './SoundEngine';
-import { IS_MOBILE, THEME } from './Theme';
+import { IS_MOBILE, THEME, VIEWPORT } from './Theme';
 
 export interface SettingsCallbacks {
   platform: PlatformAdapter;
@@ -60,7 +60,7 @@ export class SettingsModal {
     if (!this.visible) return;
 
     ctx.fillStyle = 'rgba(7, 16, 12, 0.84)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mw = 560;

@@ -5,7 +5,7 @@
 
 import { AssetLoader } from './AssetLoader';
 import { drawPrintCard, drawRoundRect, drawText, getHalftonePattern } from './CanvasKit';
-import { THEME } from './Theme';
+import { THEME, VIEWPORT } from './Theme';
 
 export function easeOutCubic(t: number): number {
   const x = Math.max(0, Math.min(1, t));
@@ -192,7 +192,7 @@ export class MangaCutIn {
 
     ctx.save();
     ctx.fillStyle = `rgba(10, 26, 20, ${dimAlpha.toFixed(2)})`;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
 
     ctx.translate(slideX, 0);
     const bandTop = h * 0.34;
@@ -360,14 +360,19 @@ export class RouteTransition {
     if (this.phase === 'idle') return;
     ctx.save();
     const skew = 140;
+    const vl = VIEWPORT.left;
+    const vr = VIEWPORT.right;
+    const vw = VIEWPORT.w;
+    const vt = VIEWPORT.top;
+    const vb = VIEWPORT.bottom;
     if (this.phase === 'in') {
       const p = easeOutCubic(this.timer / this.inDuration);
-      const rightX = -skew + (w + skew * 2) * p;
+      const rightX = vl - skew + (vw + skew * 2) * p;
       ctx.beginPath();
-      ctx.moveTo(-skew, 0);
-      ctx.lineTo(rightX, 0);
-      ctx.lineTo(rightX - skew, h);
-      ctx.lineTo(-skew * 2, h);
+      ctx.moveTo(vl - skew, vt);
+      ctx.lineTo(rightX, vt);
+      ctx.lineTo(rightX - skew, vb);
+      ctx.lineTo(vl - skew * 2, vb);
       ctx.closePath();
       ctx.fillStyle = THEME.BG_DEEP;
       ctx.fill();
@@ -375,24 +380,24 @@ export class RouteTransition {
       ctx.strokeStyle = THEME.VERMILION;
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(rightX - 4, 0);
-      ctx.lineTo(rightX - skew - 4, h);
+      ctx.moveTo(rightX - 4, vt);
+      ctx.lineTo(rightX - skew - 4, vb);
       ctx.stroke();
 
       ctx.strokeStyle = THEME.LIME;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(rightX, 0);
-      ctx.lineTo(rightX - skew, h);
+      ctx.moveTo(rightX, vt);
+      ctx.lineTo(rightX - skew, vb);
       ctx.stroke();
     } else {
       const p = easeInOutCubic(this.timer / this.outDuration);
-      const leftX = -skew + (w + skew * 2) * p;
+      const leftX = vl - skew + (vw + skew * 2) * p;
       ctx.beginPath();
-      ctx.moveTo(leftX, 0);
-      ctx.lineTo(w + skew, 0);
-      ctx.lineTo(w + skew, h);
-      ctx.lineTo(leftX - skew, h);
+      ctx.moveTo(leftX, vt);
+      ctx.lineTo(vr + skew, vt);
+      ctx.lineTo(vr + skew, vb);
+      ctx.lineTo(leftX - skew, vb);
       ctx.closePath();
       ctx.fillStyle = THEME.BG_DEEP;
       ctx.fill();
@@ -400,15 +405,15 @@ export class RouteTransition {
       ctx.strokeStyle = THEME.VERMILION;
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(leftX + 3, 0);
-      ctx.lineTo(leftX - skew + 3, h);
+      ctx.moveTo(leftX + 3, vt);
+      ctx.lineTo(leftX - skew + 3, vb);
       ctx.stroke();
 
       ctx.strokeStyle = THEME.LIME;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(leftX, 0);
-      ctx.lineTo(leftX - skew, h);
+      ctx.moveTo(leftX, vt);
+      ctx.lineTo(leftX - skew, vb);
       ctx.stroke();
     }
 
@@ -722,32 +727,32 @@ export class BootIntro {
 
     if (this.state === 'opening') {
       const p = easeInOutCubic(this.openTimer / this.openDuration);
-      const halfH = (h / 2) * (1 - p);
+      const halfH = (VIEWPORT.h / 2) * (1 - p);
       ctx.fillStyle = THEME.BG_DEEP;
-      ctx.fillRect(0, 0, w, halfH);
-      ctx.fillRect(0, h - halfH, w, halfH);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, halfH);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.bottom - halfH, VIEWPORT.w, halfH);
 
       ctx.strokeStyle = THEME.LIME;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(0, halfH);
-      ctx.lineTo(w, halfH);
-      ctx.moveTo(0, h - halfH);
-      ctx.lineTo(w, h - halfH);
+      ctx.moveTo(VIEWPORT.left, VIEWPORT.top + halfH);
+      ctx.lineTo(VIEWPORT.right, VIEWPORT.top + halfH);
+      ctx.moveTo(VIEWPORT.left, VIEWPORT.bottom - halfH);
+      ctx.lineTo(VIEWPORT.right, VIEWPORT.bottom - halfH);
       ctx.stroke();
       ctx.restore();
       return;
     }
 
     ctx.fillStyle = THEME.BG_DEEP;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
 
     const ht = getHalftonePattern(ctx, true);
     if (ht) {
       ctx.save();
       ctx.globalAlpha = 0.5;
       ctx.fillStyle = ht;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx.restore();
     }
 

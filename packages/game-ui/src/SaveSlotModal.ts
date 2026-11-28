@@ -5,7 +5,7 @@
 import { drawBadge, drawButton, drawPrintCard, drawText, HitRegistry } from './CanvasKit';
 import { PlatformAdapter } from './Platform';
 import { SoundEngine } from './SoundEngine';
-import { THEME } from './Theme';
+import { THEME, VIEWPORT } from './Theme';
 
 interface ParsedSlotSummary {
   slotId: string;
@@ -106,7 +106,7 @@ export class SaveSlotModal {
     if (!this.visible) return;
 
     ctx.fillStyle = 'rgba(7, 16, 12, 0.84)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mw = 660;

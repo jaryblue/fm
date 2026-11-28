@@ -52,7 +52,7 @@ import {
 import { colorDistance, drawClubCrest, isLightHex, resolveMatchKits } from '../ClubVisuals';
 import { drawGameLogoEmblem, easeOutBack, easeOutCubic, MangaCutIn, StampSlam } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
-import { IS_MOBILE, THEME } from '../Theme';
+import { IS_MOBILE, THEME, VIEWPORT } from '../Theme';
 import { drawIcon, drawSkillGlyph, IconName, SkillGlyphKind } from '../VectorIcons';
 
 const SYS_CYCLE: DefenseSystem[] = ['4-back', '3-back', '5-back'];
@@ -2410,11 +2410,27 @@ export class MatchDayScreen {
       const bx = 294;
       const bw = 692;
       const bh = 48;
-      const spkImg = (sbData.speaker.includes('梅利纳') || sbData.speaker.includes('林锋')) ? AssetLoader.get('portrait_linfeng') : sbData.speaker.includes('陈小宇') ? AssetLoader.get('portrait_xiaoyu') : null;
+      const isMerinaSpeaker = sbData.speaker.includes('梅利纳') || sbData.speaker.includes('林锋');
+      const isChenSpeaker = sbData.speaker.includes('陈小宇');
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       drawPrintCard(ctx, bx, by, bw, bh, { paper: false, topBandColor: sbData.color, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
       let contentX = bx + 14;
+      if (isMerinaSpeaker || isChenSpeaker) {
+        drawPlayerAvatar(
+          ctx,
+          bx + 10,
+          by + 8,
+          32,
+          34,
+          isMerinaSpeaker
+            ? { id: 'captain_lin_feng', name: '梅利纳', age: 38, role: 'ST', tier: 'S', isCaptain: true }
+            : { id: 'prologue_st_19', name: '陈小宇', age: 21, role: 'ST', tier: 'A' },
+          homeClub,
+          { radius: 5, showFrame: true }
+        );
+        contentX = bx + 50;
+      }
       drawBadge(ctx, contentX, by + 13, 128, 22, sbData.speaker, THEME.BG_DEEP, sbData.color);
       drawText(ctx, fitText(ctx, sbData.text, bx + bw - contentX - 144, 12.5, true), contentX + 136, by + 24, {
         size: 12.5,
@@ -3443,7 +3459,7 @@ export class MatchDayScreen {
 
   private renderTacticalModal(ctx: CanvasRenderingContext2D, hits: HitRegistry, st: MatchState): void {
     ctx.fillStyle = 'rgba(7, 16, 12, 0.88)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mx = 24;
@@ -3831,37 +3847,23 @@ export class MatchDayScreen {
         mono: true,
       });
 
-      const customSubPortrait = (sub.id === 'prologue_vet_10' || sub.name.includes('梅利纳') || sub.name.includes('林锋'))
-        ? AssetLoader.get('portrait_linfeng')
-        : (sub.id === 'prologue_st_19' || sub.name.includes('陈小宇'))
-        ? AssetLoader.get('portrait_xiaoyu')
-        : null;
-      if (customSubPortrait && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(sx + 6, sy + 23, 28, 34, 5);
-        ctx.clip();
-        ctx.drawImage(customSubPortrait, sx + 6, sy + 23, 28, 34);
-        ctx.restore();
-      } else {
-        drawPlayerAvatar(
-          ctx,
-          sx + 6,
-          sy + 23,
-          28,
-          34,
-          {
-            id: sub.id,
-            name: sub.name,
-            age: 24,
-            role: sub.role,
-            tier: (subCa ?? 75) >= 82 ? 'S' : (subCa ?? 75) >= 72 ? 'A' : 'B',
-            isCaptain: sub.shirtNumber === 10,
-          },
-          undefined,
-          { radius: 5, showFrame: true }
-        );
-      }
+      drawPlayerAvatar(
+        ctx,
+        sx + 6,
+        sy + 23,
+        28,
+        34,
+        {
+          id: sub.id,
+          name: sub.name,
+          age: (sub.id === 'prologue_vet_10' || sub.name.includes('梅利纳')) ? 38 : 24,
+          role: sub.role,
+          tier: (sub.id === 'prologue_vet_10' || sub.name.includes('梅利纳') || (subCa ?? 75) >= 82) ? 'S' : (subCa ?? 75) >= 72 ? 'A' : 'B',
+          isCaptain: sub.shirtNumber === 10,
+        },
+        undefined,
+        { radius: 5, showFrame: true }
+      );
       drawText(ctx, fitText(ctx, sub.name, cw - 46, 12, true), sx + 38, sy + 33, {
         size: 12,
         bold: true,
@@ -3966,7 +3968,7 @@ export class MatchDayScreen {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(10, 26, 20, 0.80)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const cx = THEME.W / 2;
@@ -4073,13 +4075,13 @@ export class MatchDayScreen {
     if (this.isPrologueMode && this.prologueChampionModal) {
       ctx.save();
       ctx.fillStyle = 'rgba(7, 16, 12, 0.90)';
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const bgCeremony = AssetLoader.get('bg_prologue_coronation') ?? AssetLoader.get('bg_season_ceremony');
       if (bgCeremony && typeof ctx.drawImage === 'function') {
         ctx.save();
         ctx.globalAlpha = 0.42;
-        ctx.drawImage(bgCeremony, 0, 0, THEME.W, THEME.H);
+        ctx.drawImage(bgCeremony, VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         ctx.restore();
       }
       const mx = 210;
@@ -4123,8 +4125,8 @@ export class MatchDayScreen {
     const slideScale = 0.94 + 0.06 * easeOutBack(Math.min(1, this.fullTimeTimer / 0.45));
 
     ctx.save();
-    ctx.fillStyle = `rgba(4, 7, 14, ${(0.78 * enterP).toFixed(2)})`;
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillStyle = `rgba(7, 16, 12, ${(0.82 * enterP).toFixed(2)})`;
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const myG = this.userSide === 'home' ? st.homeScore : st.awayScore;

@@ -65,3 +65,37 @@ export const THEME = {
   DISPLAY_FONT_CN: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Heiti SC", sans-serif',
   DISPLAY_FONT_NUM: '"DIN Alternate", "Impact", "Arial Black", "Helvetica Neue", sans-serif',
 } as const;
+
+/**
+ * 动态宽屏自适应视口（以 1280×720 为居中核心安全区，左右/上下按真实屏幕宽高比自然延展）
+ * - 16:9 屏幕：left=0, right=1280, w=1280, bleedX=0（与原坐标 100% 等价）
+ * - 20:9 手机：left=-160, right=1440, w=1600, bleedX=160（全幅铺满，无黑边也无假绿边）
+ */
+export const VIEWPORT = {
+  w: 1280,
+  h: 720,
+  left: 0,
+  top: 0,
+  right: 1280,
+  bottom: 720,
+  bleedX: 0,
+  bleedY: 0,
+};
+
+export function updateViewport(cssW: number, cssH: number): void {
+  const safeW = Math.max(1, cssW);
+  const safeH = Math.max(1, cssH);
+  const scale = Math.min(safeW / THEME.W, safeH / THEME.H);
+  const fullW = safeW / scale;
+  const fullH = safeH / scale;
+  const bleedX = Math.max(0, (fullW - THEME.W) * 0.5);
+  const bleedY = Math.max(0, (fullH - THEME.H) * 0.5);
+  VIEWPORT.w = fullW;
+  VIEWPORT.h = fullH;
+  VIEWPORT.bleedX = bleedX;
+  VIEWPORT.bleedY = bleedY;
+  VIEWPORT.left = -bleedX;
+  VIEWPORT.right = THEME.W + bleedX;
+  VIEWPORT.top = -bleedY;
+  VIEWPORT.bottom = THEME.H + bleedY;
+}

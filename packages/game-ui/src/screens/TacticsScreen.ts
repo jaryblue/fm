@@ -47,7 +47,7 @@ import {
 } from '../../../core/src/v6';
 import { drawPlayerAvatar } from '../AvatarRenderer';
 import { SoundEngine } from '../SoundEngine';
-import { THEME } from '../Theme';
+import { THEME, VIEWPORT } from '../Theme';
 import { drawIcon } from '../VectorIcons';
 
 const SYS_LIST: DefenseSystem[] = ['4-back', '3-back', '5-back'];
@@ -1083,7 +1083,7 @@ export class TacticsScreen {
     actions: { onSave: () => void }
   ): void {
     ctx.fillStyle = 'rgba(7, 16, 12, 0.86)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mx = 110;
@@ -1797,7 +1797,7 @@ export class TacticsScreen {
     }
   ): void {
     ctx.fillStyle = 'rgba(7, 16, 12, 0.86)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mx = 110;

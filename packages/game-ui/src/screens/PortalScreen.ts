@@ -16,7 +16,7 @@ import type { V6CheckpointKey, V6RelicId } from '../../../core/src/v6/types';
 import { FORMATIONS } from '../../../engine/src/formations';
 import { TacticalStyle, TACTICAL_PRESETS } from '../../../engine/src/types';
 import { ArtAssetId, AssetLoader, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
-import { drawPlayerAvatar } from '../AvatarRenderer';
+import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -37,7 +37,7 @@ import {
 import { drawClubCrest } from '../ClubVisuals';
 import { easeOutBack, easeOutCubic } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
-import { THEME } from '../Theme';
+import { THEME, VIEWPORT } from '../Theme';
 import { drawIcon, drawSkillGlyph, SkillGlyphKind } from '../VectorIcons';
 
 const STYLE_GLYPH: Record<TacticalStyle, SkillGlyphKind> = {
@@ -420,13 +420,13 @@ export class PortalScreen {
 
     // PITCH PRINT 深松石战术室底 + 半调网点
     ctx.fillStyle = THEME.BG_DEEP;
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     const ht = getHalftonePattern(ctx, true);
     if (ht) {
       ctx.save();
       ctx.globalAlpha = 0.35;
       ctx.fillStyle = ht;
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx.restore();
     }
 
@@ -802,17 +802,8 @@ export class PortalScreen {
       });
 
       drawRoundRect(ctx, LX + 16, 530, LW - 32, 158, 10, THEME.BG_PANEL, THEME.INK_LINE, 2);
-      const mentorImg = AssetLoader.get('portrait_mentor');
-      if (mentorImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(LX + 28, 542, 90, 134, 8);
-        ctx.clip();
-        ctx.drawImage(mentorImg, LX + 28, 542, 90, 134);
-        ctx.restore();
-        drawRoundRect(ctx, LX + 28, 542, 90, 134, 8, undefined, THEME.INK_LINE, 2);
-      }
-      const guideX = mentorImg ? LX + 134 : LX + 34;
+      drawOldCoachAvatar(ctx, LX + 28, 542, 96, 134, { radius: 8, showFrame: true });
+      const guideX = LX + 138;
       drawText(ctx, '助教备忘 · 启程清单', guideX, 554, { size: 15, bold: true, color: THEME.BRASS });
       const steps = [
         { ok: true, txt: '已完成 3 轮核心开包，基石球员入队' },
@@ -1156,10 +1147,10 @@ export class PortalScreen {
       // 底层暗幕遮罩（点击抽屉外空白处平滑收起）
       ctx.save();
       ctx.fillStyle = `rgba(10, 26, 20, ${(0.55 * this.clipboardAnim).toFixed(2)})`;
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx.restore();
       hits.clear();
-      hits.add(0, 0, THEME.W, THEME.H, () => {
+      hits.add(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h, () => {
         this.clipboardOpen = false;
         SoundEngine.playClick();
       });
@@ -1471,7 +1462,7 @@ export class PortalScreen {
     const relics = rogue.seasonRelics.slice(0, 5);
 
     ctx.fillStyle = 'rgba(10, 26, 20, 0.86)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mx = 164;
@@ -1605,7 +1596,7 @@ export class PortalScreen {
     }
   ): void {
     ctx.fillStyle = 'rgba(10, 26, 20, 0.88)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mx = 64;

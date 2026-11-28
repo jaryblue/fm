@@ -9,7 +9,7 @@
 import { LeagueManager, MAX_CLUB_ROSTER, SEASON_SQUAD_SIZE } from '../../../core/src/LeagueManager';
 import { BrokerOutcomeTier, DraftPlayer } from '../../../core/src/types';
 import { AssetLoader } from '../AssetLoader';
-import { drawPlayerAvatar } from '../AvatarRenderer';
+import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -490,20 +490,7 @@ export class ClubRosterScreen {
     const advY = panelY + 42;
     const advH = 54;
     drawRoundRect(ctx, wallX + 12, advY, wallW - 24, advH, 8, THEME.BG_DEEP, THEME.INK_LINE, 1.8);
-    const mentorImg = AssetLoader.get('portrait_mentor');
-    if (mentorImg && typeof ctx.drawImage === 'function') {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(wallX + 36, advY + 27, 19, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(mentorImg, wallX + 17, advY + 8, 38, 38);
-      ctx.restore();
-      ctx.strokeStyle = THEME.BRASS;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(wallX + 36, advY + 27, 19, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    drawOldCoachAvatar(ctx, wallX + 17, advY + 7, 38, 40, { radius: 19, showFrame: true });
     drawBadge(ctx, wallX + 64, advY + 7, 94, 18, '助教引援建议', THEME.VERMILION, THEME.PAPER_CREAM);
     drawText(ctx, fitText(ctx, advice.line1, wallW - 182, 12.5, true), wallX + 164, advY + 16, { size: 12.5, bold: true, color: THEME.BRASS });
     drawText(ctx, fitText(ctx, advice.line2, wallW - 84, 12.5), wallX + 64, advY + 38, { size: 12.5, color: THEME.TX1 });

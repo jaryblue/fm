@@ -49,6 +49,33 @@
     DISPLAY_FONT_CN: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Heiti SC", sans-serif',
     DISPLAY_FONT_NUM: '"DIN Alternate", "Impact", "Arial Black", "Helvetica Neue", sans-serif'
   };
+  var VIEWPORT = {
+    w: 1280,
+    h: 720,
+    left: 0,
+    top: 0,
+    right: 1280,
+    bottom: 720,
+    bleedX: 0,
+    bleedY: 0
+  };
+  function updateViewport(cssW, cssH) {
+    const safeW = Math.max(1, cssW);
+    const safeH = Math.max(1, cssH);
+    const scale = Math.min(safeW / THEME.W, safeH / THEME.H);
+    const fullW = safeW / scale;
+    const fullH = safeH / scale;
+    const bleedX = Math.max(0, (fullW - THEME.W) * 0.5);
+    const bleedY = Math.max(0, (fullH - THEME.H) * 0.5);
+    VIEWPORT.w = fullW;
+    VIEWPORT.h = fullH;
+    VIEWPORT.bleedX = bleedX;
+    VIEWPORT.bleedY = bleedY;
+    VIEWPORT.left = -bleedX;
+    VIEWPORT.right = THEME.W + bleedX;
+    VIEWPORT.top = -bleedY;
+    VIEWPORT.bottom = THEME.H + bleedY;
+  }
 
   // packages/core/src/CardCatalog.ts
   var V5_CARD_AFFIXES = [
@@ -5316,22 +5343,23 @@
   }
   function drawBroadcastHeader(ctx2, hits, opts) {
     ctx2.fillStyle = THEME.BG_DEEP;
-    ctx2.fillRect(0, 0, THEME.W, 68);
+    ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, 68 - VIEWPORT.top);
     const ht = getHalftonePattern(ctx2, true);
     if (ht) {
       ctx2.save();
       ctx2.globalAlpha = 0.35;
       ctx2.fillStyle = ht;
-      ctx2.fillRect(0, 0, THEME.W, 68);
+      ctx2.fillRect(VIEWPORT.left, 0, VIEWPORT.w, 68);
       ctx2.restore();
     }
     ctx2.strokeStyle = THEME.INK_LINE;
     ctx2.lineWidth = 2.5;
     ctx2.beginPath();
-    ctx2.moveTo(0, 68);
-    ctx2.lineTo(THEME.W, 68);
+    ctx2.moveTo(VIEWPORT.left, 68);
+    ctx2.lineTo(VIEWPORT.right, 68);
     ctx2.stroke();
-    let lx = 20;
+    const widePad = VIEWPORT.bleedX > 20 ? Math.min(40, Math.round(VIEWPORT.bleedX * 0.24)) : 20;
+    let lx = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + widePad, -68) : 20;
     if (opts.onBack) {
       drawButton(ctx2, hits, lx, 12, 96, 44, opts.backLabel || "\u8FD4\u56DE", opts.onBack, {
         variant: "ghost",
@@ -5343,10 +5371,11 @@
       drawClubCrest(ctx2, lx + 18, 34, 17, opts.club);
       lx += 46;
     }
+    const rightAnchor = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - widePad, THEME.W + 116) : 1140;
     let rightReserve = 0;
     if (opts.showSoundToggle) rightReserve += 96;
     if (opts.rightAction) rightReserve += 156;
-    const rightEdge = 1140 - rightReserve - 16;
+    const rightEdge = rightAnchor - rightReserve - 16;
     ctx2.font = `bold 12px ${THEME.FONT_FAMILY}`;
     const badgeW = opts.badge ? Math.max(96, Math.ceil(ctx2.measureText(opts.badge).width) + 22) : 0;
     const metaLabel = opts.metaPoints !== void 0 ? `PT ${opts.metaPoints}` : "";
@@ -5378,7 +5407,7 @@
     if (metaLabel) {
       drawBadge(ctx2, bx, 31, metaW, 24, metaLabel, THEME.BRASS, THEME.PAPER_INK);
     }
-    let rx = 1140;
+    let rx = rightAnchor;
     if (opts.showSoundToggle) {
       rx -= 88;
       drawButton(
@@ -5470,7 +5499,10 @@
     ctx2.restore();
   }
   function drawNavRail(ctx2, hits, activeTab, onNavigate) {
-    drawChamferPanel(ctx2, 14, 80, 68, 624, 10, THEME.BG_DEEP, THEME.INK_LINE, 2.5);
+    const railX = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + 20, -68) : 14;
+    const itemX = railX + 6;
+    const centerX = railX + 34;
+    drawChamferPanel(ctx2, railX, 80, 68, 624, 10, THEME.BG_DEEP, THEME.INK_LINE, 2.5);
     const items = [
       { key: "portal", label: "\u95E8\u6237", icon: "ball" },
       { key: "league", label: "\u8054\u8D5B", icon: "chart" },
@@ -5482,65 +5514,68 @@
     items.forEach((item, i) => {
       const iy = 92 + i * 72;
       const isAct = activeTab === item.key;
-      const hovered = hits.isHovered(20, iy, 56, 62);
+      const hovered = hits.isHovered(itemX, iy, 56, 62);
       if (isAct) {
         ctx2.save();
-        ctx2.translate(48, iy + 31);
+        ctx2.translate(centerX, iy + 31);
         ctx2.rotate(-0.04);
         drawRoundRect(ctx2, -28 + 3, -31 + 3, 56, 62, 4, THEME.HARD_SHADOW);
         drawRoundRect(ctx2, -28, -31, 56, 62, 4, THEME.PAPER_CREAM, THEME.INK_LINE, 2.2);
         drawIcon(ctx2, item.icon, 0, -4, 18, THEME.VERMILION);
         drawText(ctx2, item.label, 0, 19, { size: 12.5, bold: true, color: THEME.PAPER_INK, align: "center", rawSize: true });
         ctx2.restore();
-        drawPushpin(ctx2, 48, iy + 5);
+        drawPushpin(ctx2, centerX, iy + 5);
       } else {
         if (hovered) {
-          drawRoundRect(ctx2, 20, iy, 56, 62, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
+          drawRoundRect(ctx2, itemX, iy, 56, 62, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
         }
         const col = hovered ? THEME.TX1 : THEME.TX2;
-        drawIcon(ctx2, item.icon, 48, iy + 22, 19, col);
-        drawText(ctx2, item.label, 48, iy + 47, { size: 12.5, bold: false, color: col, align: "center", rawSize: true });
+        drawIcon(ctx2, item.icon, centerX, iy + 22, 19, col);
+        drawText(ctx2, item.label, centerX, iy + 47, { size: 12.5, bold: false, color: col, align: "center", rawSize: true });
       }
-      hits.addTouchTarget(20, iy, 56, 62, () => {
+      hits.addTouchTarget(itemX, iy, 56, 62, () => {
         SoundEngine.playClick();
         onNavigate(item.key);
       });
     });
     const hy = 632;
-    const hHover = hits.isHovered(20, hy, 56, 58);
-    if (hHover) drawRoundRect(ctx2, 20, hy, 56, 58, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
-    drawIcon(ctx2, "home", 48, hy + 20, 19, hHover ? THEME.TX1 : THEME.TX2);
-    drawText(ctx2, "\u4E3B\u9875", 48, hy + 45, { size: 12.5, color: hHover ? THEME.TX1 : THEME.TX2, align: "center", rawSize: true });
-    hits.addTouchTarget(20, hy, 56, 58, () => {
+    const hHover = hits.isHovered(itemX, hy, 56, 58);
+    if (hHover) drawRoundRect(ctx2, itemX, hy, 56, 58, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
+    drawIcon(ctx2, "home", centerX, hy + 20, 19, hHover ? THEME.TX1 : THEME.TX2);
+    drawText(ctx2, "\u4E3B\u9875", centerX, hy + 45, { size: 12.5, color: hHover ? THEME.TX1 : THEME.TX2, align: "center", rawSize: true });
+    hits.addTouchTarget(itemX, hy, 56, 58, () => {
       SoundEngine.playClick();
       onNavigate("title");
     });
   }
   function drawBackdrop(ctx2, assetId, timeSec = 0, brighten = false) {
     ctx2.fillStyle = THEME.BG_DEEP;
-    ctx2.fillRect(0, 0, THEME.W, THEME.H);
+    ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     const img = assetId ? AssetLoader.get(assetId) : null;
     if (img && typeof ctx2.drawImage === "function") {
       ctx2.save();
-      const scale = timeSec > 0 ? 1.015 + Math.sin(timeSec * 0.35) * 0.015 : 1;
-      const dw = THEME.W * scale;
-      const dh = THEME.H * scale;
-      const dx = (THEME.W - dw) / 2;
-      const dy = (THEME.H - dh) / 2;
+      const iw = img.naturalWidth || img.width || THEME.W;
+      const ih = img.naturalHeight || img.height || THEME.H;
+      const breath = timeSec > 0 ? 1.015 + Math.sin(timeSec * 0.35) * 0.015 : 1;
+      const coverScale = Math.max(VIEWPORT.w / iw, VIEWPORT.h / ih) * breath;
+      const dw = iw * coverScale;
+      const dh = ih * coverScale;
+      const dx = THEME.W * 0.5 - dw * 0.5;
+      const dy = THEME.H * 0.5 - dh * 0.5;
       ctx2.globalAlpha = brighten ? 0.52 : 0.3;
       ctx2.drawImage(img, dx, dy, dw, dh);
       ctx2.restore();
       ctx2.fillStyle = brighten ? "rgba(10, 26, 20, 0.42)" : "rgba(10, 26, 20, 0.65)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     } else {
       ctx2.fillStyle = THEME.BG_MID;
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       const ht = getHalftonePattern(ctx2, true);
       if (ht) {
         ctx2.save();
         ctx2.globalAlpha = 0.5;
         ctx2.fillStyle = ht;
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         ctx2.restore();
       }
       if (assetId === "bg_title") {
@@ -26201,7 +26236,7 @@
     render(ctx2, hits) {
       if (!this.visible) return;
       ctx2.fillStyle = "rgba(7, 16, 12, 0.84)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mw = 460;
       const mh = 236;
@@ -26368,7 +26403,7 @@
       }
       ctx2.save();
       ctx2.fillStyle = `rgba(10, 26, 20, ${dimAlpha.toFixed(2)})`;
-      ctx2.fillRect(0, 0, w, h);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx2.translate(slideX, 0);
       const bandTop = h * 0.34;
       const bandH = 196;
@@ -26518,51 +26553,56 @@
       if (this.phase === "idle") return;
       ctx2.save();
       const skew = 140;
+      const vl = VIEWPORT.left;
+      const vr = VIEWPORT.right;
+      const vw = VIEWPORT.w;
+      const vt = VIEWPORT.top;
+      const vb = VIEWPORT.bottom;
       if (this.phase === "in") {
         const p = easeOutCubic(this.timer / this.inDuration);
-        const rightX = -skew + (w + skew * 2) * p;
+        const rightX = vl - skew + (vw + skew * 2) * p;
         ctx2.beginPath();
-        ctx2.moveTo(-skew, 0);
-        ctx2.lineTo(rightX, 0);
-        ctx2.lineTo(rightX - skew, h);
-        ctx2.lineTo(-skew * 2, h);
+        ctx2.moveTo(vl - skew, vt);
+        ctx2.lineTo(rightX, vt);
+        ctx2.lineTo(rightX - skew, vb);
+        ctx2.lineTo(vl - skew * 2, vb);
         ctx2.closePath();
         ctx2.fillStyle = THEME.BG_DEEP;
         ctx2.fill();
         ctx2.strokeStyle = THEME.VERMILION;
         ctx2.lineWidth = 6;
         ctx2.beginPath();
-        ctx2.moveTo(rightX - 4, 0);
-        ctx2.lineTo(rightX - skew - 4, h);
+        ctx2.moveTo(rightX - 4, vt);
+        ctx2.lineTo(rightX - skew - 4, vb);
         ctx2.stroke();
         ctx2.strokeStyle = THEME.LIME;
         ctx2.lineWidth = 3;
         ctx2.beginPath();
-        ctx2.moveTo(rightX, 0);
-        ctx2.lineTo(rightX - skew, h);
+        ctx2.moveTo(rightX, vt);
+        ctx2.lineTo(rightX - skew, vb);
         ctx2.stroke();
       } else {
         const p = easeInOutCubic(this.timer / this.outDuration);
-        const leftX = -skew + (w + skew * 2) * p;
+        const leftX = vl - skew + (vw + skew * 2) * p;
         ctx2.beginPath();
-        ctx2.moveTo(leftX, 0);
-        ctx2.lineTo(w + skew, 0);
-        ctx2.lineTo(w + skew, h);
-        ctx2.lineTo(leftX - skew, h);
+        ctx2.moveTo(leftX, vt);
+        ctx2.lineTo(vr + skew, vt);
+        ctx2.lineTo(vr + skew, vb);
+        ctx2.lineTo(leftX - skew, vb);
         ctx2.closePath();
         ctx2.fillStyle = THEME.BG_DEEP;
         ctx2.fill();
         ctx2.strokeStyle = THEME.VERMILION;
         ctx2.lineWidth = 6;
         ctx2.beginPath();
-        ctx2.moveTo(leftX + 3, 0);
-        ctx2.lineTo(leftX - skew + 3, h);
+        ctx2.moveTo(leftX + 3, vt);
+        ctx2.lineTo(leftX - skew + 3, vb);
         ctx2.stroke();
         ctx2.strokeStyle = THEME.LIME;
         ctx2.lineWidth = 3;
         ctx2.beginPath();
-        ctx2.moveTo(leftX, 0);
-        ctx2.lineTo(leftX - skew, h);
+        ctx2.moveTo(leftX, vt);
+        ctx2.lineTo(leftX - skew, vb);
         ctx2.stroke();
       }
       if (this.label) {
@@ -26817,29 +26857,29 @@
       ctx2.save();
       if (this.state === "opening") {
         const p = easeInOutCubic(this.openTimer / this.openDuration);
-        const halfH = h / 2 * (1 - p);
+        const halfH = VIEWPORT.h / 2 * (1 - p);
         ctx2.fillStyle = THEME.BG_DEEP;
-        ctx2.fillRect(0, 0, w, halfH);
-        ctx2.fillRect(0, h - halfH, w, halfH);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, halfH);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.bottom - halfH, VIEWPORT.w, halfH);
         ctx2.strokeStyle = THEME.LIME;
         ctx2.lineWidth = 3;
         ctx2.beginPath();
-        ctx2.moveTo(0, halfH);
-        ctx2.lineTo(w, halfH);
-        ctx2.moveTo(0, h - halfH);
-        ctx2.lineTo(w, h - halfH);
+        ctx2.moveTo(VIEWPORT.left, VIEWPORT.top + halfH);
+        ctx2.lineTo(VIEWPORT.right, VIEWPORT.top + halfH);
+        ctx2.moveTo(VIEWPORT.left, VIEWPORT.bottom - halfH);
+        ctx2.lineTo(VIEWPORT.right, VIEWPORT.bottom - halfH);
         ctx2.stroke();
         ctx2.restore();
         return;
       }
       ctx2.fillStyle = THEME.BG_DEEP;
-      ctx2.fillRect(0, 0, w, h);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       const ht = getHalftonePattern(ctx2, true);
       if (ht) {
         ctx2.save();
         ctx2.globalAlpha = 0.5;
         ctx2.fillStyle = ht;
-        ctx2.fillRect(0, 0, w, h);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         ctx2.restore();
       }
       ctx2.strokeStyle = "rgba(244, 239, 228, 0.08)";
@@ -28232,7 +28272,33 @@
     }
     ctx2.restore();
   }
+  function isMerinaPlayer(player) {
+    return player.id === "prologue_vet_10" || player.id === "captain_lin_feng" || player.name.includes("\u6885\u5229\u7EB3");
+  }
   function resolveTraits(player, club) {
+    if (isMerinaPlayer(player)) {
+      return {
+        skin: SKIN_PALETTES[1],
+        skinIdx: 1,
+        hairPalette: HAIR_PALETTES[0],
+        iris: IRIS_PALETTES[0],
+        jaw: JAW_SPECS[5],
+        jawIdx: 5,
+        hairIdx: 1,
+        eyeIdx: 0,
+        noseIdx: 0,
+        mouthIdx: 1,
+        beardIdx: 3,
+        kitIdx: 1,
+        accIdx: -1,
+        primary: club?.primaryColor || "#DC2626",
+        secondary: club?.secondaryColor || "#FACC15",
+        tier: "S",
+        isCaptain: true,
+        isVeteran: true,
+        saltPepper: true
+      };
+    }
     const seed = hashStr2(`${player.id}_${player.name}`);
     const s0 = mixSeed(seed, 11);
     const s1 = mixSeed(seed, 23);
@@ -28316,7 +28382,7 @@
   }
   function getOrRenderOffscreen(player, traits) {
     if (typeof document === "undefined") return null;
-    const key = `${player.id}_${player.name}_${player.age}_${player.role}_${player.tier}_${traits.isCaptain ? 1 : 0}_${traits.primary}_${traits.secondary}`;
+    const key = isMerinaPlayer(player) ? `merina_canonical_${traits.primary}_${traits.secondary}` : `${player.id}_${player.name}_${player.age}_${player.role}_${player.tier}_${traits.isCaptain ? 1 : 0}_${traits.primary}_${traits.secondary}`;
     const hit = portraitCache.get(key);
     if (hit) {
       portraitCache.delete(key);
@@ -28372,7 +28438,7 @@
     if (off && typeof ctx2.drawImage === "function") {
       const prevSmooth = ctx2.imageSmoothingEnabled;
       ctx2.imageSmoothingEnabled = true;
-      ctx2.imageSmoothingQuality = w <= 44 ? "low" : "medium";
+      ctx2.imageSmoothingQuality = "high";
       ctx2.drawImage(off, dx, dy, dw, dh);
       ctx2.imageSmoothingEnabled = prevSmooth;
     } else {
@@ -28382,7 +28448,163 @@
     }
     ctx2.restore();
     if (opts?.showFrame !== false) {
-      drawPortraitFrame(ctx2, x, y, w, h, rad, player.tier);
+      drawPortraitFrame(ctx2, x, y, w, h, rad, isMerinaPlayer(player) ? "S" : player.tier);
+    }
+  }
+  function drawCoachJacket(ctx2) {
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.moveTo(12, PH + 4);
+    ctx2.bezierCurveTo(18, 270, 46, 248, CX - 30, 236);
+    ctx2.quadraticCurveTo(CX, 246, CX + 30, 236);
+    ctx2.bezierCurveTo(PW - 46, 248, PW - 18, 270, PW - 12, PH + 4);
+    ctx2.closePath();
+    ctx2.fillStyle = "#112920";
+    ctx2.fill();
+    ctx2.save();
+    ctx2.clip();
+    ctx2.fillStyle = "#07100C";
+    ctx2.globalAlpha = 0.45;
+    ctx2.fillRect(CX + 14, 234, PW, 96);
+    ctx2.globalAlpha = 1;
+    ctx2.fillStyle = THEME.PAPER_CREAM;
+    ctx2.beginPath();
+    ctx2.moveTo(CX - 22, 236);
+    ctx2.lineTo(CX, 278);
+    ctx2.lineTo(CX + 22, 236);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.strokeStyle = THEME.BRASS;
+    ctx2.lineWidth = 4;
+    ctx2.beginPath();
+    ctx2.moveTo(CX, 274);
+    ctx2.lineTo(CX, PH);
+    ctx2.stroke();
+    ctx2.strokeStyle = THEME.BRASS;
+    ctx2.lineWidth = 5;
+    ctx2.beginPath();
+    ctx2.moveTo(26, 274);
+    ctx2.lineTo(CX - 34, 242);
+    ctx2.moveTo(PW - 26, 274);
+    ctx2.lineTo(CX + 34, 242);
+    ctx2.stroke();
+    ctx2.strokeStyle = THEME.VERMILION;
+    ctx2.lineWidth = 3;
+    ctx2.beginPath();
+    ctx2.moveTo(CX - 20, 240);
+    ctx2.quadraticCurveTo(CX - 10, 286, CX - 18, 304);
+    ctx2.stroke();
+    ctx2.fillStyle = THEME.BRASS;
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 2;
+    ctx2.beginPath();
+    ctx2.ellipse(CX - 18, 306, 9, 6, 0.25, 0, Math.PI * 2);
+    ctx2.fill();
+    ctx2.stroke();
+    ctx2.restore();
+    ctx2.strokeStyle = INK;
+    ctx2.lineWidth = 4.8;
+    ctx2.stroke();
+    ctx2.fillStyle = "#1E4636";
+    ctx2.beginPath();
+    ctx2.moveTo(CX - 32, 232);
+    ctx2.lineTo(CX - 20, 260);
+    ctx2.lineTo(CX - 6, 250);
+    ctx2.lineTo(CX - 24, 228);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.stroke();
+    ctx2.beginPath();
+    ctx2.moveTo(CX + 32, 232);
+    ctx2.lineTo(CX + 20, 260);
+    ctx2.lineTo(CX + 6, 250);
+    ctx2.lineTo(CX + 24, 228);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.stroke();
+    ctx2.restore();
+  }
+  function getOrRenderOldCoachOffscreen() {
+    if (typeof document === "undefined") return null;
+    const key = "old_coach_pitch_print_v1";
+    const hit = portraitCache.get(key);
+    if (hit) return hit;
+    const off = document.createElement("canvas");
+    off.width = PW;
+    off.height = PH;
+    const octx = off.getContext("2d");
+    if (!octx) return null;
+    const coachTraits = {
+      skin: SKIN_PALETTES[2],
+      skinIdx: 2,
+      hairPalette: HAIR_PALETTES[6],
+      iris: IRIS_PALETTES[0],
+      jaw: JAW_SPECS[1],
+      jawIdx: 1,
+      hairIdx: 7,
+      eyeIdx: 6,
+      noseIdx: 1,
+      mouthIdx: 5,
+      beardIdx: 3,
+      kitIdx: 2,
+      accIdx: -1,
+      primary: "#112920",
+      secondary: "#D8A842",
+      tier: "S",
+      isCaptain: false,
+      isVeteran: true,
+      saltPepper: true
+    };
+    drawBackdrop2(octx, "S");
+    octx.save();
+    octx.translate(CX, 148);
+    octx.scale(1.15, 1.15);
+    octx.translate(-CX, -158);
+    drawCoachJacket(octx);
+    drawNeck(octx, coachTraits);
+    drawEars(octx, coachTraits);
+    drawFace(octx, coachTraits);
+    drawBeard(octx, coachTraits);
+    drawMouth(octx, coachTraits);
+    drawNose(octx, coachTraits);
+    drawEyesAndBrows(octx, coachTraits);
+    drawFrontHair(octx, coachTraits);
+    octx.restore();
+    portraitCache.set(key, off);
+    return off;
+  }
+  function drawOldCoachAvatar(ctx2, x, y, w, h, opts) {
+    const rad = opts?.radius ?? 8;
+    if (w >= 64) {
+      drawRoundRect(ctx2, x + 3, y + 3, w, h, rad, THEME.HARD_SHADOW);
+    }
+    drawRoundRect(ctx2, x, y, w, h, rad, THEME.BG_PANEL, INK, 2.5);
+    ctx2.save();
+    const r = Math.min(rad, w / 2, h / 2);
+    ctx2.beginPath();
+    ctx2.moveTo(x + r, y);
+    ctx2.arcTo(x + w, y, x + w, y + h, r);
+    ctx2.arcTo(x + w, y + h, x, y + h, r);
+    ctx2.arcTo(x, y + h, x, y, r);
+    ctx2.arcTo(x, y, x + w, y, r);
+    ctx2.closePath();
+    ctx2.clip();
+    const scale = Math.max(w / PW, h / PH);
+    const dw = PW * scale;
+    const dh = PH * scale;
+    const dx = x + (w - dw) / 2;
+    const dy = y + (h - dh) * 0.25;
+    const off = getOrRenderOldCoachOffscreen();
+    if (off && typeof ctx2.drawImage === "function") {
+      const prevSmooth = ctx2.imageSmoothingEnabled;
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.imageSmoothingQuality = "high";
+      ctx2.drawImage(off, dx, dy, dw, dh);
+      ctx2.imageSmoothingEnabled = prevSmooth;
+    }
+    ctx2.restore();
+    if (opts?.showFrame !== false) {
+      drawPortraitFrame(ctx2, x, y, w, h, rad, "S");
     }
   }
 
@@ -28447,7 +28669,7 @@
       const pa = p.pa ?? p.ca;
       const fogLv = p.scoutFogLevel ?? 0;
       ctx2.fillStyle = "rgba(7, 16, 12, 0.84)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.add(0, 0, THEME.W, THEME.H, () => this.close());
       const mx = 270, my = 76, mw = 740, mh = 568;
       drawPrintCard(ctx2, mx, my, mw, mh, {
@@ -28837,7 +29059,7 @@
     render(ctx2, hits, opts) {
       if (!this.visible) return;
       ctx2.fillStyle = "rgba(7, 16, 12, 0.84)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mw = 660;
       const mh = 436;
@@ -28958,7 +29180,7 @@
     render(ctx2, hits, cb) {
       if (!this.visible) return;
       ctx2.fillStyle = "rgba(7, 16, 12, 0.84)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mw = 560;
       const mh = IS_MOBILE ? 316 : 468;
@@ -29086,8 +29308,8 @@
         else SoundEngine.playRewardChime();
       }
       ctx2.fillStyle = "rgba(7, 16, 12, 0.86)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
-      hits.add(0, 0, THEME.W, THEME.H, () => {
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+      hits.add(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h, () => {
       });
       const mw = 840;
       const mh = ev.kind === "briefing" ? 420 : 500;
@@ -29278,7 +29500,7 @@
     render(ctx2, hits) {
       if (!this.visible) return;
       ctx2.fillStyle = "rgba(7, 16, 12, 0.84)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mw = 496;
       const mh = 248;
@@ -29460,9 +29682,9 @@
       const h = cfg.highlight;
       ctx2.save();
       ctx2.beginPath();
-      ctx2.rect(0, 0, THEME.W, THEME.H);
+      ctx2.rect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx2.roundRect(h.x, h.y, h.w, h.h, 12);
-      ctx2.fillStyle = "rgba(2, 6, 16, 0.72)";
+      ctx2.fillStyle = "rgba(7, 16, 12, 0.74)";
       ctx2.fill("evenodd");
       ctx2.strokeStyle = `rgba(254, 240, 138, ${(0.7 + pulse * 0.3).toFixed(2)})`;
       ctx2.lineWidth = 3;
@@ -29470,13 +29692,13 @@
       ctx2.roundRect(h.x, h.y, h.w, h.h, 12);
       ctx2.stroke();
       ctx2.restore();
-      if (h.y > 0) hits.add(0, 0, THEME.W, h.y, () => {
+      if (h.y > VIEWPORT.top) hits.add(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, h.y - VIEWPORT.top, () => {
       });
-      if (h.y + h.h < THEME.H) hits.add(0, h.y + h.h, THEME.W, THEME.H - (h.y + h.h), () => {
+      if (h.y + h.h < VIEWPORT.bottom) hits.add(VIEWPORT.left, h.y + h.h, VIEWPORT.w, VIEWPORT.bottom - (h.y + h.h), () => {
       });
-      if (h.x > 0) hits.add(0, h.y, h.x, h.h, () => {
+      if (h.x > VIEWPORT.left) hits.add(VIEWPORT.left, h.y, h.x - VIEWPORT.left, h.h, () => {
       });
-      if (h.x + h.w < THEME.W) hits.add(h.x + h.w, h.y, THEME.W - (h.x + h.w), h.h, () => {
+      if (h.x + h.w < VIEWPORT.right) hits.add(h.x + h.w, h.y, VIEWPORT.right - (h.x + h.w), h.h, () => {
       });
       if (cfg.arrowTo) {
         const fromX = Math.max(cfg.x, Math.min(cfg.x + cfg.w, cfg.arrowTo.x));
@@ -29515,23 +29737,12 @@
       hits.add(cfg.x, cfg.y, cfg.w, cfg.h, () => {
       });
       drawRoundRect(ctx2, cfg.x + 2, cfg.y + 2, cfg.w - 4, 6, 3, "#F59E0B");
-      const mentorImg = AssetLoader.get("portrait_mentor");
-      const textLeft = mentorImg ? cfg.x + 86 : cfg.x + 18;
-      const textW = mentorImg ? cfg.w - 104 : cfg.w - 36;
-      if (mentorImg && typeof ctx2.drawImage === "function") {
-        const px = cfg.x - 14;
-        const py = cfg.y - 12;
-        ctx2.save();
-        drawRoundRect(ctx2, px, py, 88, 88, 14, "#78350F", "#F59E0B", 2.6);
-        ctx2.restore();
-        ctx2.save();
-        ctx2.beginPath();
-        ctx2.roundRect(px + 2, py + 2, 84, 84, 12);
-        ctx2.clip();
-        ctx2.drawImage(mentorImg, px + 2, py + 2, 84, 84);
-        ctx2.restore();
-        drawBadge(ctx2, px - 2, py + 76, 92, 18, "\u8001\u6069\u5E08\xB7\u7763\u5BFC", "#78350F", "#FEF08A");
-      }
+      const textLeft = cfg.x + 86;
+      const textW = cfg.w - 104;
+      const px = cfg.x - 14;
+      const py = cfg.y - 12;
+      drawOldCoachAvatar(ctx2, px, py, 88, 88, { radius: 12, showFrame: true });
+      drawBadge(ctx2, px - 2, py + 76, 92, 18, "\u8001\u6069\u5E08\xB7\u7763\u5BFC", THEME.BG_DEEP, THEME.GOLD_LIGHT);
       drawBadge(ctx2, textLeft, cfg.y + 14, 188, 20, cfg.stepNum, "#92400E", "#FEF3C7");
       drawText(ctx2, cfg.title, textLeft + 196, cfg.y + 24, {
         size: 13.5,
@@ -29934,20 +30145,7 @@
       const advY = panelY + 42;
       const advH = 54;
       drawRoundRect(ctx2, wallX + 12, advY, wallW - 24, advH, 8, THEME.BG_DEEP, THEME.INK_LINE, 1.8);
-      const mentorImg = AssetLoader.get("portrait_mentor");
-      if (mentorImg && typeof ctx2.drawImage === "function") {
-        ctx2.save();
-        ctx2.beginPath();
-        ctx2.arc(wallX + 36, advY + 27, 19, 0, Math.PI * 2);
-        ctx2.clip();
-        ctx2.drawImage(mentorImg, wallX + 17, advY + 8, 38, 38);
-        ctx2.restore();
-        ctx2.strokeStyle = THEME.BRASS;
-        ctx2.lineWidth = 2;
-        ctx2.beginPath();
-        ctx2.arc(wallX + 36, advY + 27, 19, 0, Math.PI * 2);
-        ctx2.stroke();
-      }
+      drawOldCoachAvatar(ctx2, wallX + 17, advY + 7, 38, 40, { radius: 19, showFrame: true });
       drawBadge(ctx2, wallX + 64, advY + 7, 94, 18, "\u52A9\u6559\u5F15\u63F4\u5EFA\u8BAE", THEME.VERMILION, THEME.PAPER_CREAM);
       drawText(ctx2, fitText(ctx2, advice.line1, wallW - 182, 12.5, true), wallX + 164, advY + 16, { size: 12.5, bold: true, color: THEME.BRASS });
       drawText(ctx2, fitText(ctx2, advice.line2, wallW - 84, 12.5), wallX + 64, advY + 38, { size: 12.5, color: THEME.TX1 });
@@ -34178,11 +34376,25 @@
         const bx = 294;
         const bw = 692;
         const bh = 48;
-        const spkImg = sbData.speaker.includes("\u6885\u5229\u7EB3") || sbData.speaker.includes("\u6797\u950B") ? AssetLoader.get("portrait_linfeng") : sbData.speaker.includes("\u9648\u5C0F\u5B87") ? AssetLoader.get("portrait_xiaoyu") : null;
+        const isMerinaSpeaker = sbData.speaker.includes("\u6885\u5229\u7EB3") || sbData.speaker.includes("\u6797\u950B");
+        const isChenSpeaker = sbData.speaker.includes("\u9648\u5C0F\u5B87");
         ctx2.save();
         ctx2.globalAlpha = Math.max(0, Math.min(1, alpha));
         drawPrintCard(ctx2, bx, by, bw, bh, { paper: false, topBandColor: sbData.color, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
         let contentX = bx + 14;
+        if (isMerinaSpeaker || isChenSpeaker) {
+          drawPlayerAvatar(
+            ctx2,
+            bx + 10,
+            by + 8,
+            32,
+            34,
+            isMerinaSpeaker ? { id: "captain_lin_feng", name: "\u6885\u5229\u7EB3", age: 38, role: "ST", tier: "S", isCaptain: true } : { id: "prologue_st_19", name: "\u9648\u5C0F\u5B87", age: 21, role: "ST", tier: "A" },
+            homeClub,
+            { radius: 5, showFrame: true }
+          );
+          contentX = bx + 50;
+        }
         drawBadge(ctx2, contentX, by + 13, 128, 22, sbData.speaker, THEME.BG_DEEP, sbData.color);
         drawText(ctx2, fitText(ctx2, sbData.text, bx + bw - contentX - 144, 12.5, true), contentX + 136, by + 24, {
           size: 12.5,
@@ -35070,7 +35282,7 @@
     }
     renderTacticalModal(ctx2, hits, st) {
       ctx2.fillStyle = "rgba(7, 16, 12, 0.88)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mx = 24;
       const my = 18;
@@ -35417,33 +35629,23 @@
           align: "right",
           mono: true
         });
-        const customSubPortrait = sub.id === "prologue_vet_10" || sub.name.includes("\u6885\u5229\u7EB3") || sub.name.includes("\u6797\u950B") ? AssetLoader.get("portrait_linfeng") : sub.id === "prologue_st_19" || sub.name.includes("\u9648\u5C0F\u5B87") ? AssetLoader.get("portrait_xiaoyu") : null;
-        if (customSubPortrait && typeof ctx2.drawImage === "function") {
-          ctx2.save();
-          ctx2.beginPath();
-          ctx2.roundRect(sx + 6, sy + 23, 28, 34, 5);
-          ctx2.clip();
-          ctx2.drawImage(customSubPortrait, sx + 6, sy + 23, 28, 34);
-          ctx2.restore();
-        } else {
-          drawPlayerAvatar(
-            ctx2,
-            sx + 6,
-            sy + 23,
-            28,
-            34,
-            {
-              id: sub.id,
-              name: sub.name,
-              age: 24,
-              role: sub.role,
-              tier: (subCa ?? 75) >= 82 ? "S" : (subCa ?? 75) >= 72 ? "A" : "B",
-              isCaptain: sub.shirtNumber === 10
-            },
-            void 0,
-            { radius: 5, showFrame: true }
-          );
-        }
+        drawPlayerAvatar(
+          ctx2,
+          sx + 6,
+          sy + 23,
+          28,
+          34,
+          {
+            id: sub.id,
+            name: sub.name,
+            age: sub.id === "prologue_vet_10" || sub.name.includes("\u6885\u5229\u7EB3") ? 38 : 24,
+            role: sub.role,
+            tier: sub.id === "prologue_vet_10" || sub.name.includes("\u6885\u5229\u7EB3") || (subCa ?? 75) >= 82 ? "S" : (subCa ?? 75) >= 72 ? "A" : "B",
+            isCaptain: sub.shirtNumber === 10
+          },
+          void 0,
+          { radius: 5, showFrame: true }
+        );
         drawText(ctx2, fitText(ctx2, sub.name, cw - 46, 12, true), sx + 38, sy + 33, {
           size: 12,
           bold: true,
@@ -35526,7 +35728,7 @@
       ctx2.save();
       ctx2.globalAlpha = alpha;
       ctx2.fillStyle = "rgba(10, 26, 20, 0.80)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const cx = THEME.W / 2;
       const cy = 352;
@@ -35617,13 +35819,13 @@
       if (this.isPrologueMode && this.prologueChampionModal) {
         ctx2.save();
         ctx2.fillStyle = "rgba(7, 16, 12, 0.90)";
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         hits.clear();
         const bgCeremony = AssetLoader.get("bg_prologue_coronation") ?? AssetLoader.get("bg_season_ceremony");
         if (bgCeremony && typeof ctx2.drawImage === "function") {
           ctx2.save();
           ctx2.globalAlpha = 0.42;
-          ctx2.drawImage(bgCeremony, 0, 0, THEME.W, THEME.H);
+          ctx2.drawImage(bgCeremony, VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
           ctx2.restore();
         }
         const mx2 = 210;
@@ -35666,8 +35868,8 @@
       const enterP = easeOutCubic(Math.min(1, this.fullTimeTimer / 0.38));
       const slideScale = 0.94 + 0.06 * easeOutBack(Math.min(1, this.fullTimeTimer / 0.45));
       ctx2.save();
-      ctx2.fillStyle = `rgba(4, 7, 14, ${(0.78 * enterP).toFixed(2)})`;
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillStyle = `rgba(7, 16, 12, ${(0.82 * enterP).toFixed(2)})`;
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const myG = this.userSide === "home" ? st.homeScore : st.awayScore;
       const opG = this.userSide === "home" ? st.awayScore : st.homeScore;
@@ -38396,13 +38598,13 @@
       const userRow = standings[userRankIdx];
       const isSummerWindow = st.phase === "SUMMER_WINDOW";
       ctx2.fillStyle = THEME.BG_DEEP;
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       const ht = getHalftonePattern(ctx2, true);
       if (ht) {
         ctx2.save();
         ctx2.globalAlpha = 0.35;
         ctx2.fillStyle = ht;
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         ctx2.restore();
       }
       const totalRounds = league.getTotalRegularRounds();
@@ -38738,17 +38940,8 @@
           drawText(ctx2, `${pb.val} \u4EBA`, bx + 63, 496, { size: 18, bold: true, color: pb.col, align: "center", mono: true });
         });
         drawRoundRect(ctx2, LX + 16, 530, LW - 32, 158, 10, THEME.BG_PANEL, THEME.INK_LINE, 2);
-        const mentorImg = AssetLoader.get("portrait_mentor");
-        if (mentorImg && typeof ctx2.drawImage === "function") {
-          ctx2.save();
-          ctx2.beginPath();
-          ctx2.roundRect(LX + 28, 542, 90, 134, 8);
-          ctx2.clip();
-          ctx2.drawImage(mentorImg, LX + 28, 542, 90, 134);
-          ctx2.restore();
-          drawRoundRect(ctx2, LX + 28, 542, 90, 134, 8, void 0, THEME.INK_LINE, 2);
-        }
-        const guideX = mentorImg ? LX + 134 : LX + 34;
+        drawOldCoachAvatar(ctx2, LX + 28, 542, 96, 134, { radius: 8, showFrame: true });
+        const guideX = LX + 138;
         drawText(ctx2, "\u52A9\u6559\u5907\u5FD8 \xB7 \u542F\u7A0B\u6E05\u5355", guideX, 554, { size: 15, bold: true, color: THEME.BRASS });
         const steps = [
           { ok: true, txt: "\u5DF2\u5B8C\u6210 3 \u8F6E\u6838\u5FC3\u5F00\u5305\uFF0C\u57FA\u77F3\u7403\u5458\u5165\u961F" },
@@ -39042,10 +39235,10 @@
       if (expanded) {
         ctx2.save();
         ctx2.fillStyle = `rgba(10, 26, 20, ${(0.55 * this.clipboardAnim).toFixed(2)})`;
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         ctx2.restore();
         hits.clear();
-        hits.add(0, 0, THEME.W, THEME.H, () => {
+        hits.add(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h, () => {
           this.clipboardOpen = false;
           SoundEngine.playClick();
         });
@@ -39327,7 +39520,7 @@
       const rogue = league.getV6SeasonRogue();
       const relics = rogue.seasonRelics.slice(0, 5);
       ctx2.fillStyle = "rgba(10, 26, 20, 0.86)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mx = 164;
       const my = 56;
@@ -39443,7 +39636,7 @@
     }
     renderScoutModal(ctx2, hits, league, intel, actionsLeft, actions) {
       ctx2.fillStyle = "rgba(10, 26, 20, 0.88)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mx = 64;
       const my = 34;
@@ -41941,12 +42134,12 @@
     drawBackdropScene(ctx2, artId, darkOverlayAlpha = 0.38, cam) {
       const img = AssetLoader.get(artId);
       ctx2.fillStyle = THEME.BG_DEEP;
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       if (img && typeof ctx2.drawImage === "function") {
         const iw = img.naturalWidth || img.width || 1024;
         const ih = img.naturalHeight || img.height || 572;
         const zoom = cam?.zoom ?? 1 + Math.min(0.08, this.stageTime * 0.01);
-        const scale = Math.max(THEME.W / iw, THEME.H / ih) * zoom;
+        const scale = Math.max(VIEWPORT.w / iw, VIEWPORT.h / ih) * zoom;
         const dw = iw * scale;
         const dh = ih * scale;
         const ox = cam?.panX ?? 0;
@@ -41955,29 +42148,29 @@
       }
       if (cam?.tintColor) {
         ctx2.fillStyle = cam.tintColor;
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       }
-      const grad = ctx2.createLinearGradient(0, 0, 0, THEME.H);
+      const grad = ctx2.createLinearGradient(0, VIEWPORT.top, 0, VIEWPORT.bottom);
       grad.addColorStop(0, `rgba(10, 26, 20, ${(darkOverlayAlpha * 0.78).toFixed(2)})`);
       grad.addColorStop(0.48, `rgba(10, 26, 20, ${(darkOverlayAlpha * 0.36).toFixed(2)})`);
       grad.addColorStop(1, `rgba(10, 26, 20, ${Math.min(0.95, darkOverlayAlpha + 0.5).toFixed(2)})`);
       ctx2.fillStyle = grad;
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     }
     drawCinemaFrame(ctx2, stage) {
       const barOpen = easeOutCubic(Math.min(1, this.stageTime / 0.45));
       const barH = Math.round(28 * barOpen);
       ctx2.fillStyle = THEME.BG_DEEP;
-      ctx2.fillRect(0, 0, THEME.W, barH);
-      ctx2.fillRect(0, THEME.H - barH, THEME.W, barH);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, barH - VIEWPORT.top);
+      ctx2.fillRect(VIEWPORT.left, THEME.H - barH, VIEWPORT.w, barH + VIEWPORT.bleedY);
       if (barH > 4) {
         ctx2.strokeStyle = THEME.INK_LINE;
         ctx2.lineWidth = 2;
         ctx2.beginPath();
-        ctx2.moveTo(0, barH);
-        ctx2.lineTo(THEME.W, barH);
-        ctx2.moveTo(0, THEME.H - barH);
-        ctx2.lineTo(THEME.W, THEME.H - barH);
+        ctx2.moveTo(VIEWPORT.left, barH);
+        ctx2.lineTo(VIEWPORT.right, barH);
+        ctx2.moveTo(VIEWPORT.left, THEME.H - barH);
+        ctx2.lineTo(VIEWPORT.right, THEME.H - barH);
         ctx2.stroke();
       }
       if (this.stageTime < 2.2) {
@@ -41998,14 +42191,14 @@
     drawStageTransition(ctx2) {
       if (this.impactFreezeTimer > 0) {
         ctx2.fillStyle = "rgba(255, 255, 255, 0.85)";
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         return;
       }
       if (this.transTimer <= 0) return;
       const maxT = this.transMode === "white" ? 0.65 : 0.42;
       const p = Math.max(0, Math.min(1, this.transTimer / maxT));
       ctx2.fillStyle = this.transMode === "white" ? `rgba(255, 252, 235, ${(p * 0.92).toFixed(2)})` : `rgba(4, 7, 14, ${(p * 0.95).toFixed(2)})`;
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     }
     revealLine(fullText, speedCharsPerSec = 42) {
       if (this.skipReveal) return fullText;
@@ -42233,12 +42426,13 @@
         ctx2.beginPath();
         ctx2.arc(940, 428, ringR, 0, Math.PI * 2);
         ctx2.stroke();
-        drawRoundRect(ctx2, 470, 396, 340, 44, 8, THEME.BG_PANEL, THEME.INK_LINE, 2.2);
-        drawText(ctx2, "\u8001\u6069\u5E08 \xB7 \u6765\u7535\u901A\u8BDD\u4E2D", 492, 418, { size: 12.5, bold: true, color: THEME.LIME });
+        drawRoundRect(ctx2, 444, 392, 392, 52, 8, THEME.BG_PANEL, THEME.INK_LINE, 2.2);
+        drawOldCoachAvatar(ctx2, 452, 396, 42, 44, { radius: 6, showFrame: true });
+        drawText(ctx2, "\u8001\u6069\u5E08 \xB7 \u6765\u7535\u901A\u8BDD\u4E2D", 504, 418, { size: 13, bold: true, color: THEME.LIME });
         for (let bi = 0; bi < 14; bi++) {
           const amp = 4 + Math.abs(Math.sin(this.animTime * 8.5 + bi * 0.9)) * 16;
           ctx2.fillStyle = bi % 2 === 0 ? THEME.LIME : THEME.BRASS;
-          ctx2.fillRect(654 + bi * 9, 418 - amp / 2, 4, amp);
+          ctx2.fillRect(682 + bi * 9, 418 - amp / 2, 4, amp);
         }
         ctx2.restore();
         this.drawCinemaFrame(ctx2, 2);
@@ -42310,11 +42504,16 @@
         drawPrintCard(ctx2, lx, ly, lw, lh, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 7, radius: 8, shadowOffset: lHover ? 7 : 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
         drawFoilShimmer(ctx2, lx, ly, lw, lh, this.animTime * 0.8, "rgba(216, 168, 66, 0.16)");
         drawBadge(ctx2, lx + 22, ly + 18, 192, 24, "\u5F00\u542F\u6267\u6559\u751F\u6DAF \xB7 \u4E3B\u7EBF\u8D77\u70B9", THEME.BG_PANEL, THEME.GOLD_LIGHT);
-        const roarImg = AssetLoader.get("skill_captain_roar") ?? AssetLoader.get("dir_fu_4back_control");
-        if (roarImg && typeof ctx2.drawImage === "function") {
-          drawRoundRect(ctx2, lx + 22, ly + 54, 118, 84, 6, THEME.BG_DEEP, THEME.INK_LINE, 2);
-          ctx2.drawImage(roarImg, lx + 24, ly + 56, 114, 80);
-        }
+        drawPlayerAvatar(
+          ctx2,
+          lx + 24,
+          ly + 48,
+          110,
+          94,
+          { id: "captain_lin_feng", name: "\u6885\u5229\u7EB3", age: 38, role: "ST", tier: "S", isCaptain: true },
+          { primaryColor: "#DC2626", secondaryColor: "#FACC15" },
+          { radius: 6, showFrame: true }
+        );
         drawText(ctx2, "\u6E38\u5B50\u5F52\u5BB6\uFF0C\u518D\u8E22\u6700\u540E\u4E00\u5B63", lx + 156, ly + 70, { size: 18, bold: true, color: THEME.PAPER_INK });
         drawBadge(ctx2, lx + 156, ly + 88, 266, 22, "\u8001\u961F\u957F #10 \u6885\u5229\u7EB3\u4EB2\u81EA\u4E0A\u9635 \xB7 S1\u9650\u5B9A", THEME.BG_PANEL, THEME.LIME);
         drawText(ctx2, "CA 84 \u4E2D\u8F74\u5168\u80FD(ST/CAM/CM/CDM/CB) \xB7 \u5B63\u672B\u8F6C\u6559\u7EC3", lx + 156, ly + 126, { size: 12.5, bold: true, color: THEME.COBALT });
@@ -43083,7 +43282,7 @@
       if (candidates.length === 0) return;
       ctx2.save();
       ctx2.fillStyle = "rgba(7, 16, 12, 0.86)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx2.restore();
       hits.add(0, 0, THEME.W, THEME.H, () => {
       });
@@ -44027,7 +44226,7 @@
      */
     renderStyleModal(ctx2, hits, league, actions) {
       ctx2.fillStyle = "rgba(7, 16, 12, 0.86)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mx = 110;
       const my = 56;
@@ -44661,7 +44860,7 @@
     }
     renderPresetModal(ctx2, hits, league, actions) {
       ctx2.fillStyle = "rgba(7, 16, 12, 0.86)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mx = 110;
       const my = 56;
@@ -44957,7 +45156,7 @@
       const posterImg = AssetLoader.get(activePoster.id) ?? AssetLoader.get("bg_title");
       ctx2.save();
       ctx2.fillStyle = "#0A1A14";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       if (posterImg && typeof ctx2.drawImage === "function") {
         ctx2.save();
         if (!posterUnlocked) {
@@ -44966,38 +45165,43 @@
           }
           ctx2.globalAlpha = 0.72;
         }
-        ctx2.drawImage(posterImg, 0, 0, THEME.W, THEME.H);
+        const piw = posterImg.naturalWidth || posterImg.width || THEME.W;
+        const pih = posterImg.naturalHeight || posterImg.height || THEME.H;
+        const pScale = Math.max(VIEWPORT.w / piw, VIEWPORT.h / pih);
+        const pdw = piw * pScale;
+        const pdh = pih * pScale;
+        ctx2.drawImage(posterImg, THEME.W * 0.5 - pdw * 0.5, THEME.H * 0.5 - pdh * 0.5, pdw, pdh);
         ctx2.restore();
         if (!posterUnlocked) {
           ctx2.fillStyle = "rgba(10, 20, 18, 0.56)";
-          ctx2.fillRect(0, 0, THEME.W, THEME.H);
+          ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         }
-        const leftScrim = ctx2.createLinearGradient(0, 0, THEME.W * 0.52, 0);
+        const leftScrim = ctx2.createLinearGradient(VIEWPORT.left, 0, VIEWPORT.left + VIEWPORT.w * 0.52, 0);
         leftScrim.addColorStop(0, "rgba(10, 26, 20, 0.72)");
         leftScrim.addColorStop(0.75, "rgba(10, 26, 20, 0.35)");
         leftScrim.addColorStop(1, "rgba(10, 26, 20, 0)");
         ctx2.fillStyle = leftScrim;
-        ctx2.fillRect(0, 0, THEME.W * 0.55, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w * 0.55, VIEWPORT.h);
       } else {
-        const bgGrad = ctx2.createRadialGradient(THEME.W * 0.72, THEME.H * 0.34, 40, THEME.W * 0.65, THEME.H * 0.45, THEME.W * 0.75);
+        const bgGrad = ctx2.createRadialGradient(THEME.W * 0.72, THEME.H * 0.34, 40, THEME.W * 0.65, THEME.H * 0.45, VIEWPORT.w * 0.75);
         bgGrad.addColorStop(0, "#1D4535");
         bgGrad.addColorStop(0.5, THEME.BG_MID);
         bgGrad.addColorStop(1, "#07120D");
         ctx2.fillStyle = bgGrad;
-        ctx2.fillRect(0, 0, THEME.W, THEME.H);
+        ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
         const ht = getHalftonePattern(ctx2, true);
         if (ht) {
           ctx2.save();
           ctx2.globalAlpha = 0.5;
           ctx2.fillStyle = ht;
-          ctx2.fillRect(THEME.W * 0.42, 0, THEME.W * 0.58, THEME.H);
+          ctx2.fillRect(THEME.W * 0.42, VIEWPORT.top, VIEWPORT.right - THEME.W * 0.42, VIEWPORT.h);
           ctx2.restore();
         }
         this.drawVeteranTunnelHero(ctx2, this.ambientTime);
       }
       for (let pi = 0; pi < 16; pi++) {
-        const px = ((pi * 103 + Math.sin(this.ambientTime * 0.55 + pi) * 18) % THEME.W + THEME.W) % THEME.W;
-        const py = THEME.H - (this.ambientTime * (30 + pi % 4 * 12) + pi * 71) % THEME.H;
+        const px = VIEWPORT.left + ((pi * 103 + Math.sin(this.ambientTime * 0.55 + pi) * 18) % VIEWPORT.w + VIEWPORT.w) % VIEWPORT.w;
+        const py = VIEWPORT.bottom - (this.ambientTime * (30 + pi % 4 * 12) + pi * 71) % VIEWPORT.h;
         const pa = 0.16 + 0.18 * Math.sin(this.ambientTime * 2 + pi);
         ctx2.fillStyle = pi % 3 === 0 ? `rgba(224, 58, 46, ${Math.max(0.06, pa).toFixed(2)})` : pi % 3 === 1 ? `rgba(200, 242, 48, ${Math.max(0.06, pa).toFixed(2)})` : `rgba(216, 168, 66, ${Math.max(0.06, pa).toFixed(2)})`;
         const sz = 3 + pi % 2 * 2;
@@ -45008,7 +45212,7 @@
       const pLogo = easeOutBack(Math.min(1, this.enterTime / 0.45));
       const pCard = easeOutBack(Math.min(1, Math.max(0, (this.enterTime - 0.1) / 0.42)));
       const pBtns = easeOutCubic(Math.min(1, Math.max(0, (this.enterTime - 0.18) / 0.38)));
-      let toolRightX = 1256;
+      let toolRightX = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - 28, THEME.W + 124) : 1256;
       if (actions.onQuitApp) {
         toolRightX -= 88;
         drawButton(ctx2, hits, toolRightX, 20, 88, 44, "\u9000\u51FA", actions.onQuitApp, { variant: "ghost", fontSize: 13.5 });
@@ -45034,7 +45238,7 @@
         toolRightX -= 104;
         drawButton(ctx2, hits, toolRightX, 20, 104, 44, "\u91CD\u7F6E\u5B58\u6863", actions.onResetSave, { variant: "ghost", fontSize: 13.5 });
       }
-      const leftX = 68;
+      const leftX = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + 42, -24) : 68;
       const dockInnerW = 580;
       const dockPadX = 20;
       const dockPadY = 18;
@@ -45175,9 +45379,10 @@
       });
       ctx2.restore();
       if (!this.wizardOpen) {
+        const rightCorner = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - 26, THEME.W + 124) : THEME.W - 14;
         const barW = 342;
         const barH = 40;
-        const barX = THEME.W - barW - 14;
+        const barX = rightCorner - barW;
         const barY = THEME.H - 86;
         drawRoundRect(
           ctx2,
@@ -45212,8 +45417,8 @@
         });
         const verText = getRunningVersion();
         const verW = Math.max(132, verText.length * 7.2 + 24);
-        drawRoundRect(ctx2, THEME.W - verW - 14, THEME.H - 38, verW, 28, 3, THEME.BG_CARD_DARK, THEME.INK_LINE, 2);
-        drawText(ctx2, verText, THEME.W - 24, THEME.H - 24, {
+        drawRoundRect(ctx2, rightCorner - verW, THEME.H - 38, verW, 28, 3, THEME.BG_CARD_DARK, THEME.INK_LINE, 2);
+        drawText(ctx2, verText, rightCorner - 10, THEME.H - 24, {
           size: 12,
           color: THEME.TX2,
           align: "right",
@@ -45417,7 +45622,7 @@
     }
     renderWizardModal(ctx2, hits, metaLv, actions) {
       ctx2.fillStyle = "rgba(10, 26, 20, 0.86)";
-      ctx2.fillRect(0, 0, THEME.W, THEME.H);
+      ctx2.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       hits.clear();
       const mx = 116;
       const my = 44;
@@ -46965,73 +47170,26 @@
   var canvas = document.getElementById("gameCanvas");
   var ctx = canvas.getContext("2d");
   var currentDpr = 1;
-  var viewCssW = THEME.W;
-  var viewCssH = THEME.H;
   var renderScale = 1;
   var offsetX = 0;
   var offsetY = 0;
   function applyHiDPI() {
-    const dprCap = IS_MOBILE ? 1.5 : 2;
-    const dpr = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
     const cw = Math.max(1, window.innerWidth || THEME.W);
     const ch = Math.max(1, window.innerHeight || THEME.H);
     const targetW = Math.round(cw * dpr);
     const targetH = Math.round(ch * dpr);
     currentDpr = dpr;
-    viewCssW = cw;
-    viewCssH = ch;
     renderScale = Math.min(cw / THEME.W, ch / THEME.H);
     offsetX = (cw - THEME.W * renderScale) * 0.5;
     offsetY = (ch - THEME.H * renderScale) * 0.5;
+    updateViewport(cw, ch);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
     }
-  }
-  function drawFullBleedWingBackdrop() {
-    if (offsetX <= 0.5 && offsetY <= 0.5) return;
-    ctx.save();
-    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
-    ctx.fillStyle = "#0A1A14";
-    ctx.fillRect(0, 0, viewCssW, viewCssH);
-    const stripeW = Math.max(48, Math.round(72 * renderScale));
-    ctx.fillStyle = "#0E241C";
-    for (let x = 0; x < viewCssW; x += stripeW * 2) {
-      ctx.fillRect(x, 0, stripeW, viewCssH);
-    }
-    const vig = ctx.createRadialGradient(
-      viewCssW * 0.5,
-      viewCssH * 0.45,
-      Math.min(viewCssW, viewCssH) * 0.25,
-      viewCssW * 0.5,
-      viewCssH * 0.5,
-      Math.max(viewCssW, viewCssH) * 0.72
-    );
-    vig.addColorStop(0, "rgba(216, 168, 66, 0.06)");
-    vig.addColorStop(1, "rgba(6, 14, 10, 0.58)");
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, viewCssW, viewCssH);
-    const innerW = THEME.W * renderScale;
-    const innerH = THEME.H * renderScale;
-    ctx.strokeStyle = "rgba(216, 168, 66, 0.22)";
-    ctx.lineWidth = 1.5;
-    if (offsetX > 1) {
-      ctx.beginPath();
-      ctx.moveTo(offsetX, 0);
-      ctx.lineTo(offsetX, viewCssH);
-      ctx.moveTo(offsetX + innerW, 0);
-      ctx.lineTo(offsetX + innerW, viewCssH);
-      ctx.stroke();
-    }
-    if (offsetY > 1) {
-      ctx.beginPath();
-      ctx.moveTo(0, offsetY);
-      ctx.lineTo(viewCssW, offsetY);
-      ctx.moveTo(0, offsetY + innerH);
-      ctx.lineTo(viewCssW, offsetY + innerH);
-      ctx.stroke();
-    }
-    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
   }
   applyHiDPI();
   window.addEventListener("resize", applyHiDPI);
@@ -47390,12 +47548,13 @@
       const dtSec = Math.min(0.05, elapsedMs / 1e3);
       lastRenderTs = now;
       app.update(dtSec);
-      drawFullBleedWingBackdrop();
       ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = THEME.BG_DEEP;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(currentDpr * renderScale, 0, 0, currentDpr * renderScale, currentDpr * offsetX, currentDpr * offsetY);
-      ctx.beginPath();
-      ctx.rect(0, 0, THEME.W, THEME.H);
-      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       app.render(ctx);
       ctx.restore();
       requestAnimationFrame(loop);

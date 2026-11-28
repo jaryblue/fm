@@ -14,7 +14,7 @@ import {
 } from './CanvasKit';
 import { drawStoryIllustration } from './SceneArt';
 import { SoundEngine } from './SoundEngine';
-import { THEME } from './Theme';
+import { THEME, VIEWPORT } from './Theme';
 
 export class StoryModal {
   private lastEventId: string | null = null;
@@ -38,8 +38,8 @@ export class StoryModal {
     }
 
     ctx.fillStyle = 'rgba(7, 16, 12, 0.86)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
-    hits.add(0, 0, THEME.W, THEME.H, () => {});
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+    hits.add(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h, () => {});
 
     const mw = 840;
     const mh = ev.kind === 'briefing' ? 420 : 500;

@@ -3,7 +3,7 @@
  */
 
 import { ButtonVariant, drawButton, drawPrintCard, drawText, drawWrappedText, HitRegistry } from './CanvasKit';
-import { THEME } from './Theme';
+import { THEME, VIEWPORT } from './Theme';
 
 export class ConfirmModal {
   private visible = false;
@@ -41,7 +41,7 @@ export class ConfirmModal {
     if (!this.visible) return;
 
     ctx.fillStyle = 'rgba(7, 16, 12, 0.84)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mw = 460;

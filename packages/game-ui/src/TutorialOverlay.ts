@@ -4,7 +4,7 @@
  */
 
 import { LeagueManager } from '../../core/src/LeagueManager';
-import { AssetLoader } from './AssetLoader';
+import { drawOldCoachAvatar } from './AvatarRenderer';
 import {
   drawBadge,
   drawButton,
@@ -13,7 +13,7 @@ import {
   drawWrappedText,
   HitRegistry,
 } from './CanvasKit';
-import { THEME } from './Theme';
+import { THEME, VIEWPORT } from './Theme';
 
 export type TutorialStepKey =
   | 'draft'
@@ -146,12 +146,12 @@ export class TutorialOverlay {
     const cfg = STEP_CONFIG[step];
     const h = cfg.highlight;
 
-    // 1. 全屏聚光灯暗角挖空（仅高亮区透亮，其余区域压暗退居背景）
+    // 1. 全屏聚光灯暗角挖空（仅高亮区透亮，其余区域压暗退居背景，覆盖宽屏全视口）
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, THEME.W, THEME.H);
+    ctx.rect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     ctx.roundRect(h.x, h.y, h.w, h.h, 12);
-    ctx.fillStyle = 'rgba(2, 6, 16, 0.72)';
+    ctx.fillStyle = 'rgba(7, 16, 12, 0.74)';
     ctx.fill('evenodd');
 
     // 挖空区呼吸金色光环
@@ -163,10 +163,10 @@ export class TutorialOverlay {
     ctx.restore();
 
     // 2. 四周遮罩拦截误触，挖空区本身允许直接点击穿透到底层按钮/卡片
-    if (h.y > 0) hits.add(0, 0, THEME.W, h.y, () => {});
-    if (h.y + h.h < THEME.H) hits.add(0, h.y + h.h, THEME.W, THEME.H - (h.y + h.h), () => {});
-    if (h.x > 0) hits.add(0, h.y, h.x, h.h, () => {});
-    if (h.x + h.w < THEME.W) hits.add(h.x + h.w, h.y, THEME.W - (h.x + h.w), h.h, () => {});
+    if (h.y > VIEWPORT.top) hits.add(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, h.y - VIEWPORT.top, () => {});
+    if (h.y + h.h < VIEWPORT.bottom) hits.add(VIEWPORT.left, h.y + h.h, VIEWPORT.w, VIEWPORT.bottom - (h.y + h.h), () => {});
+    if (h.x > VIEWPORT.left) hits.add(VIEWPORT.left, h.y, h.x - VIEWPORT.left, h.h, () => {});
+    if (h.x + h.w < VIEWPORT.right) hits.add(h.x + h.w, h.y, VIEWPORT.right - (h.x + h.w), h.h, () => {});
 
     // 3. 动态指示线 + 箭头指向目标区
     if (cfg.arrowTo) {
@@ -210,24 +210,13 @@ export class TutorialOverlay {
     // 顶部暖金装饰条
     drawRoundRect(ctx, cfg.x + 2, cfg.y + 2, cfg.w - 4, 6, 3, '#F59E0B');
 
-    // 5. 破框探出的老恩师大号立绘（92×92）
-    const mentorImg = AssetLoader.get('portrait_mentor');
-    const textLeft = mentorImg ? cfg.x + 86 : cfg.x + 18;
-    const textW = mentorImg ? cfg.w - 104 : cfg.w - 36;
-    if (mentorImg && typeof ctx.drawImage === 'function') {
-      const px = cfg.x - 14;
-      const py = cfg.y - 12;
-      ctx.save();
-      drawRoundRect(ctx, px, py, 88, 88, 14, '#78350F', '#F59E0B', 2.6);
-      ctx.restore();
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(px + 2, py + 2, 84, 84, 12);
-      ctx.clip();
-      ctx.drawImage(mentorImg, px + 2, py + 2, 84, 84);
-      ctx.restore();
-      drawBadge(ctx, px - 2, py + 76, 92, 18, '老恩师·督导', '#78350F', '#FEF08A');
-    }
+    // 5. 破框探出的 PITCH PRINT 老恩师头像（88×88）
+    const textLeft = cfg.x + 86;
+    const textW = cfg.w - 104;
+    const px = cfg.x - 14;
+    const py = cfg.y - 12;
+    drawOldCoachAvatar(ctx, px, py, 88, 88, { radius: 12, showFrame: true });
+    drawBadge(ctx, px - 2, py + 76, 92, 18, '老恩师·督导', THEME.BG_DEEP, THEME.GOLD_LIGHT);
 
     drawBadge(ctx, textLeft, cfg.y + 14, 188, 20, cfg.stepNum, '#92400E', '#FEF3C7');
     drawText(ctx, cfg.title, textLeft + 196, cfg.y + 24, {

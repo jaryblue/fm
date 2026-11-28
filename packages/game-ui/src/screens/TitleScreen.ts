@@ -57,7 +57,7 @@ import { drawClubCrest, drawJerseyIcon } from '../ClubVisuals';
 import { drawGameLogoEmblem, easeOutBack, easeOutCubic } from '../Motion';
 import { getRunningVersion } from '../RuntimeInfo';
 import { SoundEngine } from '../SoundEngine';
-import { THEME } from '../Theme';
+import { THEME, VIEWPORT } from '../Theme';
 import { drawIcon, drawSkillGlyph } from '../VectorIcons';
 
 const HOME_PRIMARY_PALETTE = ['#DC2626', '#2563EB', '#059669', '#EA580C', '#7C3AED', '#0284C7'];
@@ -327,7 +327,7 @@ export class TitleScreen {
     // PITCH PRINT 非对称电影海报构图：优先渲染阶段演进主视觉底图（未解锁时置灰预览）
     ctx.save();
     ctx.fillStyle = '#0A1A14';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
 
     if (posterImg && typeof ctx.drawImage === 'function') {
       ctx.save();
@@ -337,42 +337,47 @@ export class TitleScreen {
         }
         ctx.globalAlpha = 0.72;
       }
-      ctx.drawImage(posterImg, 0, 0, THEME.W, THEME.H);
+      const piw = posterImg.naturalWidth || posterImg.width || THEME.W;
+      const pih = posterImg.naturalHeight || posterImg.height || THEME.H;
+      const pScale = Math.max(VIEWPORT.w / piw, VIEWPORT.h / pih);
+      const pdw = piw * pScale;
+      const pdh = pih * pScale;
+      ctx.drawImage(posterImg, THEME.W * 0.5 - pdw * 0.5, THEME.H * 0.5 - pdh * 0.5, pdw, pdh);
       ctx.restore();
       if (!posterUnlocked) {
         // 未解锁置灰遮罩（兼顾无 ctx.filter 的小游戏环境）
         ctx.fillStyle = 'rgba(10, 20, 18, 0.56)';
-        ctx.fillRect(0, 0, THEME.W, THEME.H);
+        ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       }
       // 左侧 45% 温和暗角压底，保障菜单与卡片绝对高对比度
-      const leftScrim = ctx.createLinearGradient(0, 0, THEME.W * 0.52, 0);
+      const leftScrim = ctx.createLinearGradient(VIEWPORT.left, 0, VIEWPORT.left + VIEWPORT.w * 0.52, 0);
       leftScrim.addColorStop(0, 'rgba(10, 26, 20, 0.72)');
       leftScrim.addColorStop(0.75, 'rgba(10, 26, 20, 0.35)');
       leftScrim.addColorStop(1, 'rgba(10, 26, 20, 0)');
       ctx.fillStyle = leftScrim;
-      ctx.fillRect(0, 0, THEME.W * 0.55, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w * 0.55, VIEWPORT.h);
     } else {
       // 底图尚未加载完成时的纯 Canvas 2D 兜底背景
-      const bgGrad = ctx.createRadialGradient(THEME.W * 0.72, THEME.H * 0.34, 40, THEME.W * 0.65, THEME.H * 0.45, THEME.W * 0.75);
+      const bgGrad = ctx.createRadialGradient(THEME.W * 0.72, THEME.H * 0.34, 40, THEME.W * 0.65, THEME.H * 0.45, VIEWPORT.w * 0.75);
       bgGrad.addColorStop(0, '#1D4535');
       bgGrad.addColorStop(0.50, THEME.BG_MID);
       bgGrad.addColorStop(1, '#07120D');
       ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       const ht = getHalftonePattern(ctx, true);
       if (ht) {
         ctx.save();
         ctx.globalAlpha = 0.50;
         ctx.fillStyle = ht;
-        ctx.fillRect(THEME.W * 0.42, 0, THEME.W * 0.58, THEME.H);
+        ctx.fillRect(THEME.W * 0.42, VIEWPORT.top, VIEWPORT.right - THEME.W * 0.42, VIEWPORT.h);
         ctx.restore();
       }
       this.drawVeteranTunnelHero(ctx, this.ambientTime);
     }
 
     for (let pi = 0; pi < 16; pi++) {
-      const px = ((pi * 103 + Math.sin(this.ambientTime * 0.55 + pi) * 18) % THEME.W + THEME.W) % THEME.W;
-      const py = THEME.H - ((this.ambientTime * (30 + (pi % 4) * 12) + pi * 71) % THEME.H);
+      const px = VIEWPORT.left + (((pi * 103 + Math.sin(this.ambientTime * 0.55 + pi) * 18) % VIEWPORT.w) + VIEWPORT.w) % VIEWPORT.w;
+      const py = VIEWPORT.bottom - ((this.ambientTime * (30 + (pi % 4) * 12) + pi * 71) % VIEWPORT.h);
       const pa = 0.16 + 0.18 * Math.sin(this.ambientTime * 2.0 + pi);
       ctx.fillStyle = pi % 3 === 0
         ? `rgba(224, 58, 46, ${Math.max(0.06, pa).toFixed(2)})`
@@ -389,7 +394,7 @@ export class TitleScreen {
     const pCard = easeOutBack(Math.min(1, Math.max(0, (this.enterTime - 0.1) / 0.42)));
     const pBtns = easeOutCubic(Math.min(1, Math.max(0, (this.enterTime - 0.18) / 0.38)));
 
-    let toolRightX = 1256;
+    let toolRightX = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - 28, THEME.W + 124) : 1256;
     if (actions.onQuitApp) {
       toolRightX -= 88;
       drawButton(ctx, hits, toolRightX, 20, 88, 44, '退出', actions.onQuitApp, { variant: 'ghost', fontSize: 13.5 });
@@ -416,8 +421,8 @@ export class TitleScreen {
       drawButton(ctx, hits, toolRightX, 20, 104, 44, '重置存档', actions.onResetSave, { variant: 'ghost', fontSize: 13.5 });
     }
 
-    // 左侧非对称主视觉专栏（x = 68, w = 620）
-    const leftX = 68;
+    // 左侧非对称主视觉专栏（宽屏自适应向左舒展，让右侧海报主视觉完整展示）
+    const leftX = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + 42, -24) : 68;
     const dockInnerW = 580;
     const dockPadX = 20;
     const dockPadY = 18;
@@ -575,9 +580,10 @@ export class TitleScreen {
 
     if (!this.wizardOpen) {
       // 右下角：9 阶段主视觉海报手动左右切换预览条（未解锁时显示置灰锁定提示）
+      const rightCorner = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - 26, THEME.W + 124) : THEME.W - 14;
       const barW = 342;
       const barH = 40;
-      const barX = THEME.W - barW - 14;
+      const barX = rightCorner - barW;
       const barY = THEME.H - 86;
       drawRoundRect(
         ctx,
@@ -618,8 +624,8 @@ export class TitleScreen {
 
       const verText = getRunningVersion();
       const verW = Math.max(132, verText.length * 7.2 + 24);
-      drawRoundRect(ctx, THEME.W - verW - 14, THEME.H - 38, verW, 28, 3, THEME.BG_CARD_DARK, THEME.INK_LINE, 2);
-      drawText(ctx, verText, THEME.W - 24, THEME.H - 24, {
+      drawRoundRect(ctx, rightCorner - verW, THEME.H - 38, verW, 28, 3, THEME.BG_CARD_DARK, THEME.INK_LINE, 2);
+      drawText(ctx, verText, rightCorner - 10, THEME.H - 24, {
         size: 12,
         color: THEME.TX2,
         align: 'right',
@@ -816,7 +822,7 @@ export class TitleScreen {
     }
   ): void {
     ctx.fillStyle = 'rgba(10, 26, 20, 0.86)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
     const mx = 116;

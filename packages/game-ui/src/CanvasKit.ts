@@ -11,7 +11,12 @@ export const getDirectiveArtId = getDirectiveAssetId;
 import { drawClubCrest } from './ClubVisuals';
 import { drawTitleStageArt } from './SceneArt';
 import { SoundEngine } from './SoundEngine';
-import { IS_MOBILE, THEME } from './Theme';
+import { IS_MOBILE, THEME, VIEWPORT } from './Theme';
+
+export function fillViewportRect(ctx: CanvasRenderingContext2D, fillStyle: string | CanvasGradient | CanvasPattern): void {
+  ctx.fillStyle = fillStyle;
+  ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+}
 import { drawIcon, IconName } from './VectorIcons';
 
 export interface HitRegion {
@@ -791,25 +796,26 @@ export function drawBroadcastHeader(
   }
 ): void {
   ctx.fillStyle = THEME.BG_DEEP;
-  ctx.fillRect(0, 0, THEME.W, 68);
+  ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, 68 - VIEWPORT.top);
 
   const ht = getHalftonePattern(ctx, true);
   if (ht) {
     ctx.save();
     ctx.globalAlpha = 0.35;
     ctx.fillStyle = ht;
-    ctx.fillRect(0, 0, THEME.W, 68);
+    ctx.fillRect(VIEWPORT.left, 0, VIEWPORT.w, 68);
     ctx.restore();
   }
 
   ctx.strokeStyle = THEME.INK_LINE;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(0, 68);
-  ctx.lineTo(THEME.W, 68);
+  ctx.moveTo(VIEWPORT.left, 68);
+  ctx.lineTo(VIEWPORT.right, 68);
   ctx.stroke();
 
-  let lx = 20;
+  const widePad = VIEWPORT.bleedX > 20 ? Math.min(40, Math.round(VIEWPORT.bleedX * 0.24)) : 20;
+  let lx = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + widePad, -68) : 20;
   if (opts.onBack) {
     drawButton(ctx, hits, lx, 12, 96, 44, opts.backLabel || '返回', opts.onBack, {
       variant: 'ghost',
@@ -822,10 +828,11 @@ export function drawBroadcastHeader(
     lx += 46;
   }
 
+  const rightAnchor = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - widePad, THEME.W + 116) : 1140;
   let rightReserve = 0;
   if (opts.showSoundToggle) rightReserve += 96;
   if (opts.rightAction) rightReserve += 156;
-  const rightEdge = 1140 - rightReserve - 16;
+  const rightEdge = rightAnchor - rightReserve - 16;
 
   ctx.font = `bold 12px ${THEME.FONT_FAMILY}`;
   const badgeW = opts.badge ? Math.max(96, Math.ceil(ctx.measureText(opts.badge).width) + 22) : 0;
@@ -861,7 +868,7 @@ export function drawBroadcastHeader(
     drawBadge(ctx, bx, 31, metaW, 24, metaLabel, THEME.BRASS, THEME.PAPER_INK);
   }
 
-  let rx = 1140;
+  let rx = rightAnchor;
   if (opts.showSoundToggle) {
     rx -= 88;
     drawButton(
@@ -983,7 +990,10 @@ export function drawNavRail(
   activeTab: NavRailTab,
   onNavigate: (tab: NavRailTab) => void
 ): void {
-  drawChamferPanel(ctx, 14, 80, 68, 624, 10, THEME.BG_DEEP, THEME.INK_LINE, 2.5);
+  const railX = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + 20, -68) : 14;
+  const itemX = railX + 6;
+  const centerX = railX + 34;
+  drawChamferPanel(ctx, railX, 80, 68, 624, 10, THEME.BG_DEEP, THEME.INK_LINE, 2.5);
   const items: Array<{ key: NavRailTab; label: string; icon: IconName }> = [
     { key: 'portal', label: '门户', icon: 'ball' },
     { key: 'league', label: '联赛', icon: 'chart' },
@@ -996,26 +1006,26 @@ export function drawNavRail(
   items.forEach((item, i) => {
     const iy = 92 + i * 72;
     const isAct = activeTab === item.key;
-    const hovered = hits.isHovered(20, iy, 56, 62);
+    const hovered = hits.isHovered(itemX, iy, 56, 62);
     if (isAct) {
       ctx.save();
-      ctx.translate(48, iy + 31);
+      ctx.translate(centerX, iy + 31);
       ctx.rotate(-0.04);
       drawRoundRect(ctx, -28 + 3, -31 + 3, 56, 62, 4, THEME.HARD_SHADOW);
       drawRoundRect(ctx, -28, -31, 56, 62, 4, THEME.PAPER_CREAM, THEME.INK_LINE, 2.2);
       drawIcon(ctx, item.icon, 0, -4, 18, THEME.VERMILION);
       drawText(ctx, item.label, 0, 19, { size: 12.5, bold: true, color: THEME.PAPER_INK, align: 'center', rawSize: true });
       ctx.restore();
-      drawPushpin(ctx, 48, iy + 5);
+      drawPushpin(ctx, centerX, iy + 5);
     } else {
       if (hovered) {
-        drawRoundRect(ctx, 20, iy, 56, 62, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
+        drawRoundRect(ctx, itemX, iy, 56, 62, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
       }
       const col = hovered ? THEME.TX1 : THEME.TX2;
-      drawIcon(ctx, item.icon, 48, iy + 22, 19, col);
-      drawText(ctx, item.label, 48, iy + 47, { size: 12.5, bold: false, color: col, align: 'center', rawSize: true });
+      drawIcon(ctx, item.icon, centerX, iy + 22, 19, col);
+      drawText(ctx, item.label, centerX, iy + 47, { size: 12.5, bold: false, color: col, align: 'center', rawSize: true });
     }
-    hits.addTouchTarget(20, iy, 56, 62, () => {
+    hits.addTouchTarget(itemX, iy, 56, 62, () => {
       SoundEngine.playClick();
       onNavigate(item.key);
     });
@@ -1023,11 +1033,11 @@ export function drawNavRail(
 
   // 底部返回主页按钮
   const hy = 632;
-  const hHover = hits.isHovered(20, hy, 56, 58);
-  if (hHover) drawRoundRect(ctx, 20, hy, 56, 58, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
-  drawIcon(ctx, 'home', 48, hy + 20, 19, hHover ? THEME.TX1 : THEME.TX2);
-  drawText(ctx, '主页', 48, hy + 45, { size: 12.5, color: hHover ? THEME.TX1 : THEME.TX2, align: 'center', rawSize: true });
-  hits.addTouchTarget(20, hy, 56, 58, () => {
+  const hHover = hits.isHovered(itemX, hy, 56, 58);
+  if (hHover) drawRoundRect(ctx, itemX, hy, 56, 58, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
+  drawIcon(ctx, 'home', centerX, hy + 20, 19, hHover ? THEME.TX1 : THEME.TX2);
+  drawText(ctx, '主页', centerX, hy + 45, { size: 12.5, color: hHover ? THEME.TX1 : THEME.TX2, align: 'center', rawSize: true });
+  hits.addTouchTarget(itemX, hy, 56, 58, () => {
     SoundEngine.playClick();
     onNavigate('title');
   });
@@ -1043,31 +1053,34 @@ export function drawBackdrop(
   brighten = false
 ): void {
   ctx.fillStyle = THEME.BG_DEEP;
-  ctx.fillRect(0, 0, THEME.W, THEME.H);
+  ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
 
   const img = assetId ? AssetLoader.get(assetId) : null;
   if (img && typeof ctx.drawImage === 'function') {
     ctx.save();
-    const scale = timeSec > 0 ? 1.015 + Math.sin(timeSec * 0.35) * 0.015 : 1;
-    const dw = THEME.W * scale;
-    const dh = THEME.H * scale;
-    const dx = (THEME.W - dw) / 2;
-    const dy = (THEME.H - dh) / 2;
+    const iw = img.naturalWidth || img.width || THEME.W;
+    const ih = img.naturalHeight || img.height || THEME.H;
+    const breath = timeSec > 0 ? 1.015 + Math.sin(timeSec * 0.35) * 0.015 : 1;
+    const coverScale = Math.max(VIEWPORT.w / iw, VIEWPORT.h / ih) * breath;
+    const dw = iw * coverScale;
+    const dh = ih * coverScale;
+    const dx = THEME.W * 0.5 - dw * 0.5;
+    const dy = THEME.H * 0.5 - dh * 0.5;
     ctx.globalAlpha = brighten ? 0.52 : 0.30;
     ctx.drawImage(img, dx, dy, dw, dh);
     ctx.restore();
 
     ctx.fillStyle = brighten ? 'rgba(10, 26, 20, 0.42)' : 'rgba(10, 26, 20, 0.65)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
   } else {
     ctx.fillStyle = THEME.BG_MID;
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     const ht = getHalftonePattern(ctx, true);
     if (ht) {
       ctx.save();
       ctx.globalAlpha = 0.5;
       ctx.fillStyle = ht;
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       ctx.restore();
     }
     if (assetId === 'bg_title') {

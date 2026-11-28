@@ -20,7 +20,7 @@ import {
   HitRegistry,
   tierColor,
 } from './CanvasKit';
-import { THEME } from './Theme';
+import { THEME, VIEWPORT } from './Theme';
 
 const ATTR_LABELS: Array<[keyof PlayerAttributes, string]> = [
   ['pace', '速度与爆发'],
@@ -101,7 +101,7 @@ export class PlayerModal {
     const fogLv = p.scoutFogLevel ?? 0;
 
     ctx.fillStyle = 'rgba(7, 16, 12, 0.84)';
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.add(0, 0, THEME.W, THEME.H, () => this.close());
 
     const mx = 270, my = 76, mw = 740, mh = 568;

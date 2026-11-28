@@ -1578,10 +1578,41 @@ function drawAccessories(ctx: CanvasRenderingContext2D, t: PortraitTraits): void
   ctx.restore();
 }
 
+export function isMerinaPlayer(player: Pick<DraftPlayer, 'id' | 'name'>): boolean {
+  return (
+    player.id === 'prologue_vet_10' ||
+    player.id === 'captain_lin_feng' ||
+    player.name.includes('梅利纳')
+  );
+}
+
 function resolveTraits(
   player: Pick<DraftPlayer, 'id' | 'name' | 'age' | 'role' | 'tier' | 'isCaptain'>,
   club?: AvatarClubColors
 ): PortraitTraits {
+  if (isMerinaPlayer(player)) {
+    return {
+      skin: SKIN_PALETTES[1],
+      skinIdx: 1,
+      hairPalette: HAIR_PALETTES[0],
+      iris: IRIS_PALETTES[0],
+      jaw: JAW_SPECS[5],
+      jawIdx: 5,
+      hairIdx: 1,
+      eyeIdx: 0,
+      noseIdx: 0,
+      mouthIdx: 1,
+      beardIdx: 3,
+      kitIdx: 1,
+      accIdx: -1,
+      primary: club?.primaryColor || '#DC2626',
+      secondary: club?.secondaryColor || '#FACC15',
+      tier: 'S',
+      isCaptain: true,
+      isVeteran: true,
+      saltPepper: true,
+    };
+  }
   const seed = hashStr(`${player.id}_${player.name}`);
   const s0 = mixSeed(seed, 11);
   const s1 = mixSeed(seed, 23);
@@ -1679,7 +1710,9 @@ function getOrRenderOffscreen(
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
 
-  const key = `${player.id}_${player.name}_${player.age}_${player.role}_${player.tier}_${traits.isCaptain ? 1 : 0}_${traits.primary}_${traits.secondary}`;
+  const key = isMerinaPlayer(player)
+    ? `merina_canonical_${traits.primary}_${traits.secondary}`
+    : `${player.id}_${player.name}_${player.age}_${player.role}_${player.tier}_${traits.isCaptain ? 1 : 0}_${traits.primary}_${traits.secondary}`;
   const hit = portraitCache.get(key);
   if (hit) {
     portraitCache.delete(key);
@@ -1778,7 +1811,7 @@ export function drawPlayerAvatar(
   if (off && typeof ctx.drawImage === 'function') {
     const prevSmooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = w <= 44 ? 'low' : 'medium';
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(off, dx, dy, dw, dh);
     ctx.imageSmoothingEnabled = prevSmooth;
   } else {
@@ -1789,6 +1822,183 @@ export function drawPlayerAvatar(
   ctx.restore();
 
   if (opts?.showFrame !== false) {
-    drawPortraitFrame(ctx, x, y, w, h, rad, player.tier);
+    drawPortraitFrame(ctx, x, y, w, h, rad, isMerinaPlayer(player) ? 'S' : player.tier);
+  }
+}
+
+function drawCoachJacket(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(12, PH + 4);
+  ctx.bezierCurveTo(18, 270, 46, 248, CX - 30, 236);
+  ctx.quadraticCurveTo(CX, 246, CX + 30, 236);
+  ctx.bezierCurveTo(PW - 46, 248, PW - 18, 270, PW - 12, PH + 4);
+  ctx.closePath();
+  ctx.fillStyle = '#112920';
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#07100C';
+  ctx.globalAlpha = 0.45;
+  ctx.fillRect(CX + 14, 234, PW, 96);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = THEME.PAPER_CREAM;
+  ctx.beginPath();
+  ctx.moveTo(CX - 22, 236);
+  ctx.lineTo(CX, 278);
+  ctx.lineTo(CX + 22, 236);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = THEME.BRASS;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(CX, 274);
+  ctx.lineTo(CX, PH);
+  ctx.stroke();
+  ctx.strokeStyle = THEME.BRASS;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(26, 274);
+  ctx.lineTo(CX - 34, 242);
+  ctx.moveTo(PW - 26, 274);
+  ctx.lineTo(CX + 34, 242);
+  ctx.stroke();
+  ctx.strokeStyle = THEME.VERMILION;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(CX - 20, 240);
+  ctx.quadraticCurveTo(CX - 10, 286, CX - 18, 304);
+  ctx.stroke();
+  ctx.fillStyle = THEME.BRASS;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(CX - 18, 306, 9, 6, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4.8;
+  ctx.stroke();
+  ctx.fillStyle = '#1E4636';
+  ctx.beginPath();
+  ctx.moveTo(CX - 32, 232);
+  ctx.lineTo(CX - 20, 260);
+  ctx.lineTo(CX - 6, 250);
+  ctx.lineTo(CX - 24, 228);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(CX + 32, 232);
+  ctx.lineTo(CX + 20, 260);
+  ctx.lineTo(CX + 6, 250);
+  ctx.lineTo(CX + 24, 228);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function getOrRenderOldCoachOffscreen(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const key = 'old_coach_pitch_print_v1';
+  const hit = portraitCache.get(key);
+  if (hit) return hit;
+
+  const off = document.createElement('canvas');
+  off.width = PW;
+  off.height = PH;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  const coachTraits: PortraitTraits = {
+    skin: SKIN_PALETTES[2],
+    skinIdx: 2,
+    hairPalette: HAIR_PALETTES[6],
+    iris: IRIS_PALETTES[0],
+    jaw: JAW_SPECS[1],
+    jawIdx: 1,
+    hairIdx: 7,
+    eyeIdx: 6,
+    noseIdx: 1,
+    mouthIdx: 5,
+    beardIdx: 3,
+    kitIdx: 2,
+    accIdx: -1,
+    primary: '#112920',
+    secondary: '#D8A842',
+    tier: 'S',
+    isCaptain: false,
+    isVeteran: true,
+    saltPepper: true,
+  };
+
+  drawBackdrop(octx, 'S');
+  octx.save();
+  octx.translate(CX, 148);
+  octx.scale(1.15, 1.15);
+  octx.translate(-CX, -158);
+  drawCoachJacket(octx);
+  drawNeck(octx, coachTraits);
+  drawEars(octx, coachTraits);
+  drawFace(octx, coachTraits);
+  drawBeard(octx, coachTraits);
+  drawMouth(octx, coachTraits);
+  drawNose(octx, coachTraits);
+  drawEyesAndBrows(octx, coachTraits);
+  drawFrontHair(octx, coachTraits);
+  octx.restore();
+
+  portraitCache.set(key, off);
+  return off;
+}
+
+/**
+ * 绘制 PITCH PRINT 风格老教练（老恩师）专属头像
+ */
+export function drawOldCoachAvatar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  opts?: { radius?: number; showFrame?: boolean }
+): void {
+  const rad = opts?.radius ?? 8;
+  if (w >= 64) {
+    drawRoundRect(ctx, x + 3, y + 3, w, h, rad, THEME.HARD_SHADOW);
+  }
+  drawRoundRect(ctx, x, y, w, h, rad, THEME.BG_PANEL, INK, 2.5);
+
+  ctx.save();
+  const r = Math.min(rad, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.clip();
+
+  const scale = Math.max(w / PW, h / PH);
+  const dw = PW * scale;
+  const dh = PH * scale;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) * 0.25;
+
+  const off = getOrRenderOldCoachOffscreen();
+  if (off && typeof ctx.drawImage === 'function') {
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(off, dx, dy, dw, dh);
+    ctx.imageSmoothingEnabled = prevSmooth;
+  }
+  ctx.restore();
+
+  if (opts?.showFrame !== false) {
+    drawPortraitFrame(ctx, x, y, w, h, rad, 'S');
   }
 }

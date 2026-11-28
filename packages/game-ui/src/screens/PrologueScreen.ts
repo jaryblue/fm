@@ -9,6 +9,7 @@
  */
 
 import { AssetLoader, ArtAssetId } from '../AssetLoader';
+import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
   drawButton,
@@ -22,7 +23,7 @@ import {
 } from '../CanvasKit';
 import { easeOutBack, easeOutCubic } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
-import { THEME } from '../Theme';
+import { THEME, VIEWPORT } from '../Theme';
 
 export interface PrologueActions {
   onEnterAct2Match?: () => void;
@@ -225,12 +226,12 @@ export class PrologueScreen {
   ): void {
     const img = AssetLoader.get(artId);
     ctx.fillStyle = THEME.BG_DEEP;
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     if (img && typeof ctx.drawImage === 'function') {
       const iw = img.naturalWidth || img.width || 1024;
       const ih = img.naturalHeight || img.height || 572;
       const zoom = cam?.zoom ?? 1.0 + Math.min(0.08, this.stageTime * 0.01);
-      const scale = Math.max(THEME.W / iw, THEME.H / ih) * zoom;
+      const scale = Math.max(VIEWPORT.w / iw, VIEWPORT.h / ih) * zoom;
       const dw = iw * scale;
       const dh = ih * scale;
       const ox = cam?.panX ?? 0;
@@ -240,16 +241,16 @@ export class PrologueScreen {
 
     if (cam?.tintColor) {
       ctx.fillStyle = cam.tintColor;
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     }
 
     // 深松石暗角与底部可读压暗
-    const grad = ctx.createLinearGradient(0, 0, 0, THEME.H);
+    const grad = ctx.createLinearGradient(0, VIEWPORT.top, 0, VIEWPORT.bottom);
     grad.addColorStop(0, `rgba(10, 26, 20, ${(darkOverlayAlpha * 0.78).toFixed(2)})`);
     grad.addColorStop(0.48, `rgba(10, 26, 20, ${(darkOverlayAlpha * 0.36).toFixed(2)})`);
     grad.addColorStop(1, `rgba(10, 26, 20, ${Math.min(0.95, darkOverlayAlpha + 0.50).toFixed(2)})`);
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
   }
 
   private drawCinemaFrame(ctx: CanvasRenderingContext2D, stage: 0 | 1 | 2 | 3): void {
@@ -257,16 +258,16 @@ export class PrologueScreen {
     const barOpen = easeOutCubic(Math.min(1, this.stageTime / 0.45));
     const barH = Math.round(28 * barOpen);
     ctx.fillStyle = THEME.BG_DEEP;
-    ctx.fillRect(0, 0, THEME.W, barH);
-    ctx.fillRect(0, THEME.H - barH, THEME.W, barH);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, barH - VIEWPORT.top);
+    ctx.fillRect(VIEWPORT.left, THEME.H - barH, VIEWPORT.w, barH + VIEWPORT.bleedY);
     if (barH > 4) {
       ctx.strokeStyle = THEME.INK_LINE;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, barH);
-      ctx.lineTo(THEME.W, barH);
-      ctx.moveTo(0, THEME.H - barH);
-      ctx.lineTo(THEME.W, THEME.H - barH);
+      ctx.moveTo(VIEWPORT.left, barH);
+      ctx.lineTo(VIEWPORT.right, barH);
+      ctx.moveTo(VIEWPORT.left, THEME.H - barH);
+      ctx.lineTo(VIEWPORT.right, THEME.H - barH);
       ctx.stroke();
     }
 
@@ -295,7 +296,7 @@ export class PrologueScreen {
   private drawStageTransition(ctx: CanvasRenderingContext2D): void {
     if (this.impactFreezeTimer > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.fillRect(0, 0, THEME.W, THEME.H);
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       return;
     }
     if (this.transTimer <= 0) return;
@@ -304,7 +305,7 @@ export class PrologueScreen {
     ctx.fillStyle = this.transMode === 'white'
       ? `rgba(255, 252, 235, ${(p * 0.92).toFixed(2)})`
       : `rgba(4, 7, 14, ${(p * 0.95).toFixed(2)})`;
-    ctx.fillRect(0, 0, THEME.W, THEME.H);
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
   }
 
   private revealLine(fullText: string, speedCharsPerSec = 42): string {
@@ -559,13 +560,14 @@ export class PrologueScreen {
       ctx.arc(940, 428, ringR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 拟真通话语音波形浮条
-      drawRoundRect(ctx, 470, 396, 340, 44, 8, THEME.BG_PANEL, THEME.INK_LINE, 2.2);
-      drawText(ctx, '老恩师 · 来电通话中', 492, 418, { size: 12.5, bold: true, color: THEME.LIME });
+      // 拟真通话语音波形浮条（接入新版 PITCH PRINT 老恩师头像）
+      drawRoundRect(ctx, 444, 392, 392, 52, 8, THEME.BG_PANEL, THEME.INK_LINE, 2.2);
+      drawOldCoachAvatar(ctx, 452, 396, 42, 44, { radius: 6, showFrame: true });
+      drawText(ctx, '老恩师 · 来电通话中', 504, 418, { size: 13, bold: true, color: THEME.LIME });
       for (let bi = 0; bi < 14; bi++) {
         const amp = 4 + Math.abs(Math.sin(this.animTime * 8.5 + bi * 0.9)) * 16;
         ctx.fillStyle = bi % 2 === 0 ? THEME.LIME : THEME.BRASS;
-        ctx.fillRect(654 + bi * 9, 418 - amp / 2, 4, amp);
+        ctx.fillRect(682 + bi * 9, 418 - amp / 2, 4, amp);
       }
       ctx.restore();
 
@@ -651,11 +653,16 @@ export class PrologueScreen {
       drawPrintCard(ctx, lx, ly, lw, lh, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 7, radius: 8, shadowOffset: lHover ? 7 : 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
       drawFoilShimmer(ctx, lx, ly, lw, lh, this.animTime * 0.8, 'rgba(216, 168, 66, 0.16)');
       drawBadge(ctx, lx + 22, ly + 18, 192, 24, '开启执教生涯 · 主线起点', THEME.BG_PANEL, THEME.GOLD_LIGHT);
-      const roarImg = AssetLoader.get('skill_captain_roar') ?? AssetLoader.get('dir_fu_4back_control');
-      if (roarImg && typeof ctx.drawImage === 'function') {
-        drawRoundRect(ctx, lx + 22, ly + 54, 118, 84, 6, THEME.BG_DEEP, THEME.INK_LINE, 2);
-        ctx.drawImage(roarImg, lx + 24, ly + 56, 114, 80);
-      }
+      drawPlayerAvatar(
+        ctx,
+        lx + 24,
+        ly + 48,
+        110,
+        94,
+        { id: 'captain_lin_feng', name: '梅利纳', age: 38, role: 'ST', tier: 'S', isCaptain: true },
+        { primaryColor: '#DC2626', secondaryColor: '#FACC15' },
+        { radius: 6, showFrame: true }
+      );
       drawText(ctx, '游子归家，再踢最后一季', lx + 156, ly + 70, { size: 18, bold: true, color: THEME.PAPER_INK });
       drawBadge(ctx, lx + 156, ly + 88, 266, 22, '老队长 #10 梅利纳亲自上阵 · S1限定', THEME.BG_PANEL, THEME.LIME);
       drawText(ctx, 'CA 84 中轴全能(ST/CAM/CM/CDM/CB) · 季末转教练', lx + 156, ly + 126, { size: 12.5, bold: true, color: THEME.COBALT });
