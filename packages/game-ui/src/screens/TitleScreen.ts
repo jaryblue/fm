@@ -821,35 +821,73 @@ export class TitleScreen {
       onEditName?: (current: string, apply: (next: string) => void) => void;
     }
   ): void {
-    ctx.fillStyle = 'rgba(10, 26, 20, 0.86)';
-    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
 
-    const mx = 116;
-    const my = 44;
-    const mw = 1048;
-    const mh = 632;
-    drawPrintCard(ctx, mx, my, mw, mh, { paper: false, topBandColor: THEME.BRASS, radius: 12, shadowOffset: 6 });
+    // 全屏 PITCH PRINT 战术指挥室底板（铺满宽屏 VIEWPORT，彻底摆脱小弹窗局促感）
+    ctx.save();
+    ctx.fillStyle = THEME.BG_DEEP;
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+    const bgGlow = ctx.createRadialGradient(
+      this.wizardStep === 2 ? THEME.W * 0.28 : THEME.W * 0.24,
+      THEME.H * 0.45,
+      40,
+      THEME.W * 0.5,
+      THEME.H * 0.5,
+      VIEWPORT.w * 0.72
+    );
+    bgGlow.addColorStop(0, this.wizardStep === 2 ? 'rgba(34, 211, 238, 0.12)' : 'rgba(216, 168, 66, 0.10)');
+    bgGlow.addColorStop(0.55, 'rgba(13, 35, 27, 0.65)');
+    bgGlow.addColorStop(1, 'rgba(7, 18, 13, 0.96)');
+    ctx.fillStyle = bgGlow;
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
 
-    drawText(ctx, '新赛季建队向导', mx + 26, my + 38, { size: 22, bold: true, color: THEME.BRASS });
+    const ht = getHalftonePattern(ctx, true);
+    if (ht) {
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      ctx.fillStyle = ht;
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+      ctx.restore();
+    }
+
+    // 顶部全宽导航头栏 (y: 0..66)
+    ctx.fillStyle = THEME.BG_PANEL;
+    ctx.fillRect(VIEWPORT.left, 0, VIEWPORT.w, 66);
+    ctx.fillStyle = THEME.BRASS;
+    ctx.fillRect(VIEWPORT.left, 0, VIEWPORT.w, 4);
+    ctx.fillStyle = THEME.INK_LINE;
+    ctx.fillRect(VIEWPORT.left, 64, VIEWPORT.w, 2.5);
+    ctx.restore();
+
+    const padX = VIEWPORT.bleedX > 24 ? Math.max(VIEWPORT.left + 24, -48) : 22;
+    const rightEdge = VIEWPORT.bleedX > 24 ? Math.min(VIEWPORT.right - 24, THEME.W + 48) : THEME.W - 22;
+    const contentW = rightEdge - padX;
+
+    drawStamp(ctx, 'NEW SEASON', padX + 58, 34, THEME.LIME, -3, 0.78, THEME.BG_DEEP);
+    drawText(ctx, '新赛季建队', padX + 128, 35, { size: 22, bold: true, color: THEME.BRASS });
+
     const steps: Array<[1 | 2, string]> = [
       [1, '1. 俱乐部形象室'],
       [2, '2. 阵型与战术星盘'],
     ];
+    const tabCenterX = THEME.W / 2;
     steps.forEach(([s, lbl], i) => {
-      drawButton(ctx, hits, mx + 236 + i * 212, my + 16, 198, 44, lbl, () => {
+      drawButton(ctx, hits, tabCenterX - 224 + i * 232, 13, 216, 42, lbl, () => {
         if (s === 2) this.enterStep2();
         else this.wizardStep = 1;
-      }, { active: this.wizardStep === s, fontSize: 14 });
+      }, { active: this.wizardStep === s, fontSize: 14.5 });
     });
-    drawButton(ctx, hits, mx + mw - 106, my + 16, 84, 44, '关闭', () => {
-      this.wizardOpen = false;
-    }, { variant: 'ghost', fontSize: 14, icon: 'close' });
 
-    const sx = mx + 24;
-    const sy = my + 74;
-    const sw = this.wizardStep === 2 ? 324 : 286;
-    const sh = 526;
+    drawButton(ctx, hits, rightEdge - 108, 13, 108, 42, '返回主页', () => {
+      this.wizardOpen = false;
+    }, { variant: 'ghost', fontSize: 13.5, icon: 'close' });
+
+    const sx = padX;
+    const sy = 80;
+    const sh = 622;
+    const sw = this.wizardStep === 2
+      ? Math.round(contentW * 0.48)
+      : Math.round(contentW * 0.43);
 
     if (this.wizardStep === 1) {
       this.renderStep1LeftShowcase(ctx, hits, sx, sy, sw, sh, metaLv);
@@ -858,20 +896,20 @@ export class TitleScreen {
     }
 
     const rx = sx + sw + 22;
-    const ry = my + 74;
-    const rw = mx + mw - rx - 24;
+    const ry = 80;
+    const rw = rightEdge - rx;
 
     if (this.wizardStep === 1) {
       this.renderStep1RightPanel(ctx, hits, rx, ry, rw, actions);
-      drawButton(ctx, hits, mx + mw - 266, my + mh - 62, 242, 46, '下一步：星盘与哲学 ▶', () => {
+      drawButton(ctx, hits, rightEdge - 284, 646, 284, 52, '下一步：星盘与哲学 ▶', () => {
         this.enterStep2();
-      }, { variant: 'primary', fontSize: 15, icon: 'sparkle' });
+      }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
     } else {
       this.renderStep2RightPanel(ctx, hits, rx, ry, rw);
-      drawButton(ctx, hits, rx, my + mh - 62, 148, 46, '◀ 上一步', () => {
+      drawButton(ctx, hits, rx, 646, 160, 52, '◀ 上一步', () => {
         this.wizardStep = 1;
-      }, { variant: 'ghost', fontSize: 14 });
-      drawButton(ctx, hits, mx + mw - 318, my + mh - 62, 294, 46, '确认建队 · 开启核心开包 ▶', () => {
+      }, { variant: 'ghost', fontSize: 14.5 });
+      drawButton(ctx, hits, rightEdge - 314, 646, 314, 52, '确认建队 · 开启核心开包 ▶', () => {
         this.wizardOpen = false;
         actions.onStartNewSeason({
           clubId: this.selectedClubId,
@@ -883,7 +921,7 @@ export class TitleScreen {
           formation: this.formation,
           style: this.style,
         });
-      }, { variant: 'primary', fontSize: 15, icon: 'sparkle' });
+      }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
     }
   }
 
@@ -897,71 +935,195 @@ export class TitleScreen {
     metaLv: { scout: number; finance: number; [key: string]: number }
   ): void {
     const isHome = this.previewKitMode === 'home';
-    const activeKit = {
-      id: this.selectedClubId,
-      primaryColor: isHome ? this.primaryColor : this.awayPrimaryColor,
-      secondaryColor: isHome ? this.secondaryColor : this.awaySecondaryColor,
-    };
-    const crestClub = {
+    const homeKit = {
       id: this.selectedClubId,
       primaryColor: this.primaryColor,
       secondaryColor: this.secondaryColor,
     };
+    const awayKit = {
+      id: this.selectedClubId,
+      primaryColor: this.awayPrimaryColor,
+      secondaryColor: this.awaySecondaryColor,
+    };
 
-    drawPrintCard(ctx, sx, sy, sw, sh, { paper: false, topBandColor: activeKit.primaryColor, topBandHeight: 6, radius: 8, shadowOffset: 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
+    drawPrintCard(ctx, sx, sy, sw, sh, {
+      paper: false,
+      topBandColor: isHome ? this.primaryColor : this.awayPrimaryColor,
+      topBandHeight: 6,
+      radius: 10,
+      shadowOffset: 6,
+      strokeColor: THEME.INK_LINE,
+      lineWidth: 2.5,
+    });
 
-    ctx.save();
-    const spot = ctx.createRadialGradient(sx + sw / 2, sy + 188, 14, sx + sw / 2, sy + 188, 148);
-    spot.addColorStop(0, `${activeKit.primaryColor}38`);
-    spot.addColorStop(0.55, `${activeKit.secondaryColor}16`);
-    spot.addColorStop(1, 'rgba(10, 26, 20, 0)');
-    ctx.fillStyle = spot;
-    ctx.fillRect(sx + 4, sy + 6, sw - 8, 336);
-    ctx.restore();
-
-    drawButton(ctx, hits, sx + 18, sy + 18, 120, 32, '主场战袍', () => {
-      this.previewKitMode = 'home';
-    }, { active: isHome, variant: isHome ? 'gold' : 'ghost', fontSize: 12.5 });
-    drawButton(ctx, hits, sx + 148, sy + 18, 120, 32, '客场战袍', () => {
-      this.previewKitMode = 'away';
-    }, { active: !isHome, variant: !isHome ? 'primary' : 'ghost', fontSize: 12.5 });
-
-    const jerseyFloat = Math.sin(this.ambientTime * 2.1) * 3;
-    drawJerseyIcon(ctx, sx + sw / 2, sy + 176 + jerseyFloat, 118, activeKit, 10);
-    drawRoundRect(ctx, sx + sw - 74, sy + 64, 56, 56, 28, THEME.BG_DEEP, THEME.INK_LINE, 2.2);
-    drawClubCrest(ctx, sx + sw - 46, sy + 92, 22, crestClub);
-
-    drawBadge(
-      ctx,
-      sx + sw / 2 - 68,
-      sy + 266,
-      136,
-      24,
-      isHome ? 'HOME KIT · 主场' : 'AWAY KIT · 客场',
-      THEME.BG_DEEP,
-      isHome ? THEME.BRASS : THEME.LIME
-    );
-
-    drawText(ctx, this.customName.slice(0, 12), sx + sw / 2, sy + 318, {
-      size: 21,
+    // 顶部俱乐部名片栏（队徽 + 队名 + 阵型打法）
+    drawRoundRect(ctx, sx + 22, sy + 20, 68, 68, 34, THEME.BG_DEEP, THEME.BRASS, 2.5);
+    drawClubCrest(ctx, sx + 56, sy + 54, 26, homeKit);
+    drawText(ctx, this.customName.slice(0, 12), sx + 106, sy + 42, {
+      size: 25,
       bold: true,
       color: THEME.TX1,
-      align: 'center',
     });
-    drawText(ctx, fitText(ctx, `EST. 2026 · ${this.formation} · ${TACTICAL_PRESETS[this.style].name}`, sw - 28, FONT.LABEL, false, true), sx + sw / 2, sy + 346, {
-      token: 'LABEL',
+    drawText(ctx, fitText(ctx, `EST. 2026 · ${this.formation} · ${TACTICAL_PRESETS[this.style].name}`, sw - 126, 13.5, true), sx + 106, sy + 72, {
+      size: 13.5,
+      bold: true,
       color: THEME.BRASS,
-      align: 'center',
     });
 
-    drawPrintCard(ctx, sx + 18, sy + 378, sw - 36, 114, { paper: true, radius: 6, shadowOffset: 3, strokeColor: THEME.INK_LINE, lineWidth: 2 });
+    // 双球衣同屏展示台：主场战袍 + 客场战袍（点击任意球衣即切换配色编辑对象，选中态带高亮聚光灯与标识）
+    drawText(ctx, '点击主 / 客场球衣直接切换配色设置', sx + 22, sy + 114, {
+      size: 13.5,
+      bold: true,
+      color: THEME.TX2,
+    });
+    drawBadge(
+      ctx,
+      sx + sw - 154,
+      sy + 102,
+      132,
+      24,
+      isHome ? '编辑中：主场' : '编辑中：客场',
+      THEME.BG_DEEP,
+      isHome ? THEME.LIME : '#7DD3FC'
+    );
+
+    const cardGap = 16;
+    const cardW = Math.floor((sw - 44 - cardGap) / 2);
+    const cardH = 304;
+    const cardY = sy + 138;
+    const jerseyFloat = Math.sin(this.ambientTime * 2.2) * 3;
+
+    const kits: Array<{
+      mode: 'home' | 'away';
+      title: string;
+      enTag: string;
+      kit: { id: string; primaryColor: string; secondaryColor: string };
+      accent: string;
+      x: number;
+    }> = [
+      { mode: 'home', title: '主场战袍', enTag: 'HOME KIT', kit: homeKit, accent: THEME.LIME, x: sx + 22 },
+      { mode: 'away', title: '客场战袍', enTag: 'AWAY KIT', kit: awayKit, accent: '#7DD3FC', x: sx + 22 + cardW + cardGap },
+    ];
+
+    for (const item of kits) {
+      const selected = this.previewKitMode === item.mode;
+      const hovered = hits.isHovered(item.x, cardY, cardW, cardH);
+      const liftY = selected ? -4 : hovered ? -2 : 0;
+      const cy = cardY + liftY;
+
+      ctx.save();
+      if (!selected && !hovered) {
+        ctx.globalAlpha = 0.84;
+      }
+
+      // 选中卡片硬阴影 + 外框发光描边
+      drawRoundRect(ctx, item.x + (selected ? 6 : 3), cy + (selected ? 6 : 3), cardW, cardH, 10, THEME.HARD_SHADOW);
+      drawRoundRect(
+        ctx,
+        item.x,
+        cy,
+        cardW,
+        cardH,
+        10,
+        selected ? THEME.BG_PITCH_ALT : THEME.BG_DEEP,
+        selected ? item.accent : hovered ? THEME.BRASS : THEME.INK_LINE,
+        selected ? 3.5 : 2
+      );
+
+      // 顶部状态色条
+      ctx.fillStyle = selected ? item.accent : item.kit.primaryColor;
+      ctx.fillRect(item.x + 2, cy + 2, cardW - 4, selected ? 6 : 4);
+
+      // 选中态聚光灯底晕
+      if (selected) {
+        const spot = ctx.createRadialGradient(
+          item.x + cardW / 2,
+          cy + 148,
+          12,
+          item.x + cardW / 2,
+          cy + 148,
+          cardW * 0.56
+        );
+        spot.addColorStop(0, `${item.kit.primaryColor}48`);
+        spot.addColorStop(0.55, `${item.accent}1C`);
+        spot.addColorStop(1, 'rgba(10, 26, 20, 0)');
+        ctx.fillStyle = spot;
+        ctx.fillRect(item.x + 4, cy + 8, cardW - 8, cardH - 16);
+      }
+
+      // 顶部标签 + 选中徽章
+      drawText(ctx, item.enTag, item.x + 14, cy + 24, {
+        size: 12,
+        bold: true,
+        color: selected ? item.accent : THEME.TX3,
+        mono: true,
+      });
+      if (selected) {
+        drawBadge(ctx, item.x + cardW - 82, cy + 12, 70, 22, '✓ 选中', item.accent, THEME.PAPER_INK);
+      } else {
+        drawBadge(ctx, item.x + cardW - 76, cy + 12, 64, 22, '点此切换', THEME.BG_CARD_DARK, THEME.TX2);
+      }
+
+      // 大号球衣绘制
+      const jScale = selected ? 124 : 110;
+      drawJerseyIcon(ctx, item.x + cardW / 2, cy + 148 + (selected ? jerseyFloat : 0), jScale, item.kit, 10);
+
+      // 主副色圆点预览
+      drawRoundRect(ctx, item.x + cardW / 2 - 22, cy + 226, 18, 18, 9, item.kit.primaryColor, THEME.INK_LINE, 1.8);
+      drawRoundRect(ctx, item.x + cardW / 2 + 4, cy + 226, 18, 18, 9, item.kit.secondaryColor, THEME.INK_LINE, 1.8);
+
+      // 底部标题与动作提示条
+      drawText(ctx, item.title, item.x + cardW / 2, cy + 260, {
+        size: 16,
+        bold: true,
+        color: selected ? THEME.TX1 : THEME.TX2,
+        align: 'center',
+      });
+      drawRoundRect(
+        ctx,
+        item.x + 14,
+        cy + cardH - 32,
+        cardW - 28,
+        22,
+        5,
+        selected ? THEME.BG_DEEP : 'rgba(10, 26, 20, 0.55)',
+        selected ? item.accent : THEME.INK_LINE,
+        1.5
+      );
+      drawText(ctx, selected ? '正在配置此战袍配色' : '点击选中并编辑配色', item.x + cardW / 2, cy + cardH - 21, {
+        size: 12,
+        bold: selected,
+        color: selected ? item.accent : THEME.TX3,
+        align: 'center',
+      });
+      ctx.restore();
+
+      hits.addTouchTarget(item.x, cardY, cardW, cardH, () => {
+        SoundEngine.playClick();
+        this.previewKitMode = item.mode;
+      });
+    }
+
+    // 底部建队档案卡
+    const infoY = sy + 462;
+    const infoH = sh - 480;
+    drawPrintCard(ctx, sx + 22, infoY, sw - 44, infoH, {
+      paper: true,
+      radius: 8,
+      shadowOffset: 4,
+      strokeColor: THEME.INK_LINE,
+      lineWidth: 2,
+    });
     const startFunds = 900 + (metaLv.finance || 0) * 150;
-    drawText(ctx, '初始资金', sx + 30, sy + 402, { token: 'MICRO', bold: true, color: THEME.PAPER_MUTED });
-    drawText(ctx, formatFunds(startFunds), sx + sw - 30, sy + 402, { token: 'BODY', bold: true, color: '#15803D', align: 'right', mono: true });
-    drawText(ctx, '建队流程', sx + 30, sy + 434, { token: 'MICRO', bold: true, color: THEME.PAPER_MUTED });
-    drawText(ctx, '3核心包 → 夏窗26人', sx + sw - 30, sy + 434, { token: 'LABEL', bold: true, color: THEME.VERMILION, align: 'right' });
-    drawText(ctx, '防撞色', sx + 30, sy + 466, { token: 'MICRO', bold: true, color: THEME.PAPER_MUTED });
-    drawText(ctx, '已启用 · 客场自动切换', sx + sw - 30, sy + 466, { token: 'MICRO', bold: true, color: THEME.COBALT, align: 'right' });
+    const rowStep = Math.floor((infoH - 24) / 3);
+    drawText(ctx, '初始俱乐部资金', sx + 38, infoY + 28, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
+    drawText(ctx, formatFunds(startFunds), sx + sw - 38, infoY + 28, { size: 16, bold: true, color: '#15803D', align: 'right', mono: true });
+
+    drawText(ctx, '新赛季建队流程', sx + 38, infoY + 28 + rowStep, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
+    drawText(ctx, '3 次核心开包 → 夏窗补齐 26 人', sx + sw - 38, infoY + 28 + rowStep, { size: 14, bold: true, color: THEME.VERMILION, align: 'right' });
+
+    drawText(ctx, '比赛防撞色机制', sx + 38, infoY + 28 + rowStep * 2, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
+    drawText(ctx, '已启用 · 撞色自动切换客场战袍', sx + sw - 38, infoY + 28 + rowStep * 2, { size: 13.5, bold: true, color: THEME.COBALT, align: 'right' });
   }
 
   private renderStep1RightPanel(
@@ -972,56 +1134,65 @@ export class TitleScreen {
     rw: number,
     actions: { onEditName?: (current: string, apply: (next: string) => void) => void }
   ): void {
-    drawText(ctx, '俱乐部名称', rx, ry + 14, { size: 15, bold: true, color: THEME.BRASS });
-    drawText(ctx, '点击输入框自定义（最多 12 字）或随机生成', rx + 104, ry + 14, { size: 13, color: THEME.TX2 });
+    drawText(ctx, '俱乐部名称', rx, ry + 14, { size: 15.5, bold: true, color: THEME.BRASS });
+    drawText(ctx, '点击输入框自定义（最多 12 字）或随机生成', rx + 108, ry + 14, { size: 13, color: THEME.TX2 });
 
-    const nameBoxW = rw - 166;
-    drawRoundRect(ctx, rx, ry + 32, nameBoxW, 46, 8, THEME.BG_CARD, hits.isHovered(rx, ry + 32, nameBoxW, 46) ? THEME.LIME : THEME.INK_LINE, 2.2);
-    drawText(ctx, this.customName, rx + 18, ry + 55, { size: 19, bold: true, color: THEME.TX1 });
-    drawIcon(ctx, 'edit', rx + nameBoxW - 72, ry + 55, 14, THEME.BRASS);
-    drawText(ctx, '编辑', rx + nameBoxW - 16, ry + 55, { size: 13.5, color: THEME.BRASS, align: 'right' });
+    const nameBoxW = rw - 172;
+    drawRoundRect(ctx, rx, ry + 34, nameBoxW, 48, 8, THEME.BG_CARD, hits.isHovered(rx, ry + 34, nameBoxW, 48) ? THEME.LIME : THEME.INK_LINE, 2.2);
+    drawText(ctx, this.customName, rx + 18, ry + 58, { size: 20, bold: true, color: THEME.TX1 });
+    drawIcon(ctx, 'edit', rx + nameBoxW - 72, ry + 58, 14, THEME.BRASS);
+    drawText(ctx, '编辑', rx + nameBoxW - 16, ry + 58, { size: 14, color: THEME.BRASS, align: 'right' });
     if (actions.onEditName) {
-      hits.addTouchTarget(rx, ry + 32, nameBoxW, 46, () => {
+      hits.addTouchTarget(rx, ry + 34, nameBoxW, 48, () => {
         SoundEngine.playClick();
         actions.onEditName!(this.customName, (next) => {
           this.customName = next;
         });
       });
     }
-    drawButton(ctx, hits, rx + nameBoxW + 12, ry + 32, 154, 46, '随机队名', () => {
+    drawButton(ctx, hits, rx + nameBoxW + 14, ry + 34, 158, 48, '随机队名', () => {
       this.customName = generateFictionalClubName();
-    }, { variant: 'primary', fontSize: 14, icon: 'dice' });
+    }, { variant: 'primary', fontSize: 14.5, icon: 'dice' });
 
-    drawText(ctx, '选择队徽与底色模板', rx, ry + 100, { size: 15, bold: true, color: THEME.BRASS });
+    drawText(ctx, '选择队徽与底色模板', rx, ry + 108, { size: 15.5, bold: true, color: THEME.BRASS });
     FICTIONAL_CLUBS.forEach((c, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const bw = Math.floor((rw - 12) / 2);
-      const bx = rx + col * (bw + 12);
-      const by = ry + 118 + row * 46;
+      const bw = Math.floor((rw - 14) / 2);
+      const bx = rx + col * (bw + 14);
+      const by = ry + 128 + row * 52;
       const active = this.selectedClubId === c.id;
-      drawRoundRect(ctx, bx, by, bw, 42, 7, active ? THEME.BG_PITCH_ALT : THEME.BG_CARD, active ? THEME.LIME : THEME.INK_LINE, active ? 2.5 : 1.8);
-      drawClubCrest(ctx, bx + 22, by + 21, 13, c);
-      drawText(ctx, c.name, bx + 44, by + 21, { size: 14, bold: active, color: active ? THEME.LIME : THEME.TX1 });
-      drawRoundRect(ctx, bx + bw - 44, by + 14, 14, 14, 7, c.primaryColor, THEME.INK_LINE, 1.5);
-      drawRoundRect(ctx, bx + bw - 24, by + 14, 14, 14, 7, c.secondaryColor, THEME.INK_LINE, 1.5);
-      hits.addTouchTarget(bx, by, bw, 44, () => {
+      drawRoundRect(ctx, bx, by, bw, 46, 8, active ? THEME.BG_PITCH_ALT : THEME.BG_CARD, active ? THEME.LIME : THEME.INK_LINE, active ? 2.5 : 1.8);
+      drawClubCrest(ctx, bx + 24, by + 23, 14, c);
+      drawText(ctx, c.name, bx + 48, by + 23, { size: 14.5, bold: active, color: active ? THEME.LIME : THEME.TX1 });
+      drawRoundRect(ctx, bx + bw - 48, by + 16, 15, 15, 7.5, c.primaryColor, THEME.INK_LINE, 1.5);
+      drawRoundRect(ctx, bx + bw - 26, by + 16, 15, 15, 7.5, c.secondaryColor, THEME.INK_LINE, 1.5);
+      hits.addTouchTarget(bx, by, bw, 46, () => {
         SoundEngine.playClick();
         this.selectTemplate(c.id);
       });
     });
 
     const isHome = this.previewKitMode === 'home';
-    const palY = ry + 306;
-    drawRoundRect(ctx, rx, palY, rw, 158, 10, THEME.BG_PANEL, THEME.INK_LINE, 2.2);
+    const palY = ry + 354;
+    const palH = 192;
+    drawPrintCard(ctx, rx, palY, rw, palH, {
+      paper: false,
+      topBandColor: isHome ? THEME.LIME : '#7DD3FC',
+      topBandHeight: 5,
+      radius: 10,
+      shadowOffset: 4,
+      strokeColor: isHome ? THEME.LIME : '#7DD3FC',
+      lineWidth: 2,
+    });
     drawText(
       ctx,
-      isHome ? '自定义主场战袍配色' : '自定义客场战袍配色',
-      rx + 16,
-      palY + 26,
-      { size: 14.5, bold: true, color: isHome ? THEME.BRASS : '#7DD3FC' }
+      isHome ? '正在编辑：【主场战袍】配色' : '正在编辑：【客场战袍】配色',
+      rx + 18,
+      palY + 30,
+      { size: 15.5, bold: true, color: isHome ? THEME.LIME : '#7DD3FC' }
     );
-    drawButton(ctx, hits, rx + rw - 176, palY + 6, 160, 44, isHome ? '切换编辑客场 ⇄' : '切换编辑主场 ⇄', () => {
+    drawButton(ctx, hits, rx + rw - 186, palY + 12, 168, 38, isHome ? '切换编辑客场 ⇄' : '切换编辑主场 ⇄', () => {
       this.previewKitMode = isHome ? 'away' : 'home';
     }, { variant: 'ghost', fontSize: 13 });
 
@@ -1030,32 +1201,32 @@ export class TitleScreen {
     const curPrimVal = isHome ? this.primaryColor : this.awayPrimaryColor;
     const curSecVal = isHome ? this.secondaryColor : this.awaySecondaryColor;
 
-    drawText(ctx, '主色:', rx + 16, palY + 74, { size: 14, bold: true, color: THEME.TX2 });
+    drawText(ctx, '主色:', rx + 18, palY + 86, { size: 14.5, bold: true, color: THEME.TX1 });
     curPrimPalette.forEach((col, i) => {
-      const px = rx + 68 + i * 50;
+      const px = rx + 76 + i * 58;
       const sel = curPrimVal === col;
-      drawRoundRect(ctx, px, palY + 52, 44, 44, 7, col, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3 : 2);
+      drawRoundRect(ctx, px, palY + 62, 48, 48, 8, col, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3.2 : 2);
       if (sel) {
         const chk = col === '#F8FAFC' || col === '#FACC15' ? '#141916' : '#F4EFE4';
-        drawIcon(ctx, 'check', px + 22, palY + 74, 14, chk);
+        drawIcon(ctx, 'check', px + 24, palY + 86, 15, chk);
       }
-      hits.addTouchTarget(px, palY + 52, 44, 44, () => {
+      hits.addTouchTarget(px, palY + 62, 48, 48, () => {
         SoundEngine.playClick();
         if (isHome) this.primaryColor = col;
         else this.awayPrimaryColor = col;
       });
     });
 
-    drawText(ctx, '副色:', rx + 16, palY + 124, { size: 14, bold: true, color: THEME.TX2 });
+    drawText(ctx, '副色:', rx + 18, palY + 148, { size: 14.5, bold: true, color: THEME.TX1 });
     curSecPalette.forEach((col, i) => {
-      const px = rx + 68 + i * 50;
+      const px = rx + 76 + i * 58;
       const sel = curSecVal === col;
-      drawRoundRect(ctx, px, palY + 102, 44, 44, 7, col, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3 : 2);
+      drawRoundRect(ctx, px, palY + 124, 48, 48, 8, col, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3.2 : 2);
       if (sel) {
         const chk = col === '#F8FAFC' || col === '#FACC15' ? '#141916' : '#F4EFE4';
-        drawIcon(ctx, 'check', px + 22, palY + 124, 14, chk);
+        drawIcon(ctx, 'check', px + 24, palY + 148, 15, chk);
       }
-      hits.addTouchTarget(px, palY + 102, 44, 44, () => {
+      hits.addTouchTarget(px, palY + 124, 48, 48, () => {
         SoundEngine.playClick();
         if (isHome) this.secondaryColor = col;
         else this.awaySecondaryColor = col;
@@ -1064,16 +1235,16 @@ export class TitleScreen {
 
     drawText(
       ctx,
-      '比赛撞色自动切客场战袍',
-      rx + rw - 16,
-      palY + 124,
+      '可直接点击左侧主/客场球衣切换',
+      rx + rw - 18,
+      palY + 148,
       { size: 12.5, color: THEME.TX2, align: 'right' }
     );
   }
 
   /**
-   * Step 2 左侧：放大后的八卦星盘正上方局部视口
-   * - 100% 复用星盘视觉与弹簧旋转，只展示当前选中的阵型(内环)、打法(外环)及二者碰撞的融合奇点
+   * Step 2 左侧：全屏震撼八卦星盘主视口
+   * - 100% 复用星盘视觉与弹簧旋转，大幅放大星盘半径并展示相邻扇区微弱轮廓，旋转对齐 12 点钟时极具震撼感
    */
   private renderStep2AstrolabeViewport(
     ctx: CanvasRenderingContext2D,
@@ -1090,9 +1261,17 @@ export class TitleScreen {
     const pEnter = Math.min(1, this.step2AnimTime / 0.55);
     const pScale = easeOutCubic(pEnter);
     const pFade = Math.min(1, this.step2AnimTime / 0.28);
-    const scaleFactor = 0.62 + 0.38 * pScale;
+    const scaleFactor = 0.68 + 0.32 * pScale;
 
-    drawPrintCard(ctx, sx, sy, sw, sh, { paper: false, topBandColor: styleInfo.color, topBandHeight: 6, radius: 8, shadowOffset: 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
+    drawPrintCard(ctx, sx, sy, sw, sh, {
+      paper: false,
+      topBandColor: styleInfo.color,
+      topBandHeight: 6,
+      radius: 10,
+      shadowOffset: 6,
+      strokeColor: THEME.INK_LINE,
+      lineWidth: 2.5,
+    });
 
     ctx.save();
     ctx.beginPath();
@@ -1101,8 +1280,8 @@ export class TitleScreen {
     ctx.globalAlpha = pFade;
 
     const cx = sx + sw / 2;
-    const baseR = 408 * scaleFactor;
-    const cy = sy + sh + 40;
+    const baseR = Math.min(sw * 0.86, sh * 0.82) * scaleFactor;
+    const cy = sy + sh + 44;
 
     // 1. 星空底图 + 8层同心轨道 + 对齐冲击波
     drawAstrolabeBackdropAndRings(
@@ -1114,31 +1293,31 @@ export class TitleScreen {
       this.ambientTime,
       this.rotFlashTimer,
       this.rotFlashRing,
-      { backdropAlpha: 0.52, topArchOnly: true }
+      { backdropAlpha: 0.62, topArchOnly: true }
     );
 
     // 2. Step1 -> Step2 降临星芒扫射光柱
     if (this.step2AnimTime < 0.85) {
       const bp = this.step2AnimTime / 0.85;
-      const bAlpha = Math.max(0, (1 - bp) * 0.72);
+      const bAlpha = Math.max(0, (1 - bp) * 0.78);
       const fx = cx;
       const fy = cy - baseR * 0.50;
       ctx.save();
-      const burstGrad = ctx.createRadialGradient(fx, fy, 4, fx, fy, 220 * (0.4 + bp * 0.9));
+      const burstGrad = ctx.createRadialGradient(fx, fy, 6, fx, fy, 290 * (0.4 + bp * 0.9));
       burstGrad.addColorStop(0, `rgba(254, 240, 138, ${bAlpha.toFixed(3)})`);
-      burstGrad.addColorStop(0.35, `${styleInfo.color}${Math.round(bAlpha * 140).toString(16).padStart(2, '0')}`);
+      burstGrad.addColorStop(0.35, `${styleInfo.color}${Math.round(bAlpha * 145).toString(16).padStart(2, '0')}`);
       burstGrad.addColorStop(1, 'rgba(10, 26, 20, 0)');
       ctx.fillStyle = burstGrad;
       ctx.fillRect(sx, sy, sw, sh);
 
-      // 8道金色星盘校准光线
-      ctx.strokeStyle = `rgba(254, 240, 138, ${(bAlpha * 0.55).toFixed(3)})`;
-      ctx.lineWidth = 1.6;
-      for (let ri = 0; ri < 8; ri++) {
-        const ra = -Math.PI / 2 + ((ri - 3.5) * 0.22);
-        const rLen = 70 + bp * 190;
+      // 12道金色星盘校准光线
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(bAlpha * 0.58).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      for (let ri = 0; ri < 12; ri++) {
+        const ra = -Math.PI / 2 + ((ri - 5.5) * 0.19);
+        const rLen = 90 + bp * 240;
         ctx.beginPath();
-        ctx.moveTo(fx + Math.cos(ra) * 18, fy + Math.sin(ra) * 18);
+        ctx.moveTo(fx + Math.cos(ra) * 20, fy + Math.sin(ra) * 20);
         ctx.lineTo(fx + Math.cos(ra) * rLen, fy + Math.sin(ra) * rLen);
         ctx.stroke();
       }
@@ -1148,33 +1327,60 @@ export class TitleScreen {
     const outerAngle = -Math.PI / 2 + this.outerRotOffset;
     const innerAngle = -Math.PI / 2 + this.innerRotOffset;
 
-    // 3. 仅绘制当前已选外环扇区高亮光带（其余5个扇区不可见）
+    // 2.5 相邻外环扇区微弱轮廓（增强巨型机械星盘旋转纵深感）
+    const curStyleIdx = Math.max(0, OUTER_RING_STYLES.indexOf(this.style));
+    for (const stepOff of [-1, 1]) {
+      const nbStyle = OUTER_RING_STYLES[(curStyleIdx + stepOff + 6) % 6];
+      const nbInfo = STYLE_LABELS[nbStyle];
+      const nbAngle = outerAngle + stepOff * (Math.PI / 3);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, baseR * 1.03, nbAngle - Math.PI / 6, nbAngle + Math.PI / 6);
+      ctx.closePath();
+      ctx.fillStyle = `${nbInfo.color}0E`;
+      ctx.fill();
+      ctx.strokeStyle = `${nbInfo.color}30`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      const lblX = cx + Math.cos(nbAngle) * (baseR * 0.80);
+      const lblY = cy + Math.sin(nbAngle) * (baseR * 0.80);
+      drawText(ctx, nbInfo.short, lblX, lblY, {
+        size: 13,
+        bold: true,
+        color: `${nbInfo.color}88`,
+        align: 'center',
+      });
+      ctx.restore();
+    }
+
+    // 3. 当前已选外环扇区高亮光带
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, baseR * 1.04, outerAngle - Math.PI / 6, outerAngle + Math.PI / 6);
     ctx.closePath();
-    const wedgeGrad = ctx.createRadialGradient(cx, cy, baseR * 0.45, cx, cy, baseR * 1.02);
-    wedgeGrad.addColorStop(0, `${styleInfo.color}08`);
-    wedgeGrad.addColorStop(0.55, `${styleInfo.color}24`);
-    wedgeGrad.addColorStop(1, `${styleInfo.color}0A`);
+    const wedgeGrad = ctx.createRadialGradient(cx, cy, baseR * 0.44, cx, cy, baseR * 1.04);
+    wedgeGrad.addColorStop(0, `${styleInfo.color}0C`);
+    wedgeGrad.addColorStop(0.55, `${styleInfo.color}2A`);
+    wedgeGrad.addColorStop(1, `${styleInfo.color}10`);
     ctx.fillStyle = wedgeGrad;
     ctx.fill();
-    ctx.strokeStyle = `${styleInfo.color}66`;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = `${styleInfo.color}88`;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.restore();
 
-    // 4. 仅绘制当前已选内环防线扇区高亮光带（其余2个体系不可见）
+    // 4. 当前已选内环防线扇区高亮光带
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, baseR * 0.48, innerAngle - Math.PI / 5, innerAngle + Math.PI / 5);
     ctx.closePath();
-    ctx.fillStyle = `${sysInfo.color}1C`;
+    ctx.fillStyle = `${sysInfo.color}22`;
     ctx.fill();
-    ctx.strokeStyle = `${sysInfo.color}55`;
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = `${sysInfo.color}66`;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
 
@@ -1204,18 +1410,18 @@ export class TitleScreen {
     const styleSkills = V6_ACTIVE_SKILLS.filter(s => s.source === 'style' && s.style === this.style);
     const atkSkill = styleSkills.find(s => s.tendency !== 'DEF') ?? styleSkills[0];
     const defSkill = styleSkills.find(s => s.tendency === 'DEF') ?? styleSkills[1];
-    const atkSkillPos = polar(outerAngle - 0.162, 0.79);
-    const defSkillPos = polar(outerAngle + 0.162, 0.79);
+    const atkSkillPos = polar(outerAngle - 0.165, 0.79);
+    const defSkillPos = polar(outerAngle + 0.165, 0.79);
 
     const styleDirs = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === this.style && d.route === 'steady');
     const atkDir = styleDirs.find(d => d.tendency === 'ATK') ?? styleDirs[0];
     const defDir = styleDirs.find(d => d.tendency === 'DEF') ?? styleDirs[1];
-    const atkDirPos = polar(outerAngle - 0.115, 0.895);
-    const defDirPos = polar(outerAngle + 0.115, 0.895);
+    const atkDirPos = polar(outerAngle - 0.118, 0.895);
+    const defDirPos = polar(outerAngle + 0.118, 0.895);
 
     const emblemPos = polar(outerAngle, 0.725);
 
-    // 6. 先画星轨连线（与 MetaScreen 保持一致的发光 + 粒子流）
+    // 6. 先画星轨连线
     drawAstrolabeEdgeLine(ctx, sysOriginPos.x, sysOriginPos.y, formPos.x, formPos.y, true, false, sysInfo.color, this.ambientTime, false);
     drawAstrolabeEdgeLine(ctx, sysOriginPos.x, sysOriginPos.y, fusionPos.x, fusionPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
     drawAstrolabeEdgeLine(ctx, fusionPos.x, fusionPos.y, styleOriginPos.x, styleOriginPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
@@ -1239,14 +1445,13 @@ export class TitleScreen {
       drawAstrolabeEdgeLine(ctx, defPassivePos.x, defPassivePos.y, defDirPos.x, defDirPos.y, true, false, ASTROLABE_ZONE_COLOR[defDir.zone], this.ambientTime);
     }
 
-    // 7. 绘制各层星盘节点
-    // 7a. 内环：防线体系原点 + 当前选中阵型
+    // 7. 绘制各层星盘节点（按大视口等比放大节点尺寸）
     if (sysOriginDef) {
       drawAstrolabeCircleNode(
         ctx,
         sysOriginPos.x,
         sysOriginPos.y,
-        12,
+        14,
         getAstrolabePassiveGlyph(sysOriginDef),
         sysInfo.color,
         true,
@@ -1255,8 +1460,8 @@ export class TitleScreen {
         this.ambientTime,
         true
       );
-      drawText(ctx, sysInfo.name.slice(0, 3), sysOriginPos.x + 18, sysOriginPos.y + 4, {
-        size: 12,
+      drawText(ctx, sysInfo.name.slice(0, 3), sysOriginPos.x + 22, sysOriginPos.y + 4, {
+        size: 13,
         bold: true,
         color: sysInfo.color,
       });
@@ -1265,14 +1470,14 @@ export class TitleScreen {
     ctx.save();
     ctx.fillStyle = THEME.BG_PITCH_ALT;
     ctx.beginPath();
-    ctx.arc(formPos.x, formPos.y, 14, 0, Math.PI * 2);
+    ctx.arc(formPos.x, formPos.y, 17, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = THEME.LIME;
     ctx.stroke();
     ctx.restore();
     drawText(ctx, this.formation, formPos.x, formPos.y + 1, {
-      size: 12,
+      size: 12.5,
       bold: true,
       color: THEME.TX1,
       align: 'center',
@@ -1283,7 +1488,7 @@ export class TitleScreen {
       ctx,
       fusionPos.x,
       fusionPos.y,
-      15.5,
+      19,
       true,
       false,
       true,
@@ -1295,7 +1500,7 @@ export class TitleScreen {
         ctx,
         styleOriginPos.x,
         styleOriginPos.y,
-        13,
+        15,
         getAstrolabePassiveGlyph(styleOriginDef),
         styleInfo.color,
         true,
@@ -1309,64 +1514,66 @@ export class TitleScreen {
     ctx.save();
     ctx.fillStyle = THEME.BG_PANEL;
     ctx.beginPath();
-    ctx.arc(emblemPos.x, emblemPos.y, 20, 0, Math.PI * 2);
+    ctx.arc(emblemPos.x, emblemPos.y, 24, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.8;
     ctx.strokeStyle = THEME.BRASS;
     ctx.stroke();
-    ctx.strokeStyle = `${styleInfo.color}99`;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = `${styleInfo.color}AA`;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.arc(emblemPos.x, emblemPos.y, 24.5, this.ambientTime * 0.55, this.ambientTime * 0.55 + Math.PI * 1.5);
+    ctx.arc(emblemPos.x, emblemPos.y, 30, this.ambientTime * 0.55, this.ambientTime * 0.55 + Math.PI * 1.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    drawSkillGlyph(ctx, ASTROLABE_STYLE_GLYPH[this.style], emblemPos.x, emblemPos.y, 24, styleInfo.color, THEME.BRASS);
+    drawSkillGlyph(ctx, ASTROLABE_STYLE_GLYPH[this.style], emblemPos.x, emblemPos.y, 28, styleInfo.color, THEME.BRASS);
     ctx.restore();
 
     if (atkPassive) {
-      drawAstrolabeCircleNode(ctx, atkPassivePos.x, atkPassivePos.y, 8.5, getAstrolabePassiveGlyph(atkPassive), styleInfo.color, true, false, false, this.ambientTime);
+      drawAstrolabeCircleNode(ctx, atkPassivePos.x, atkPassivePos.y, 10, getAstrolabePassiveGlyph(atkPassive), styleInfo.color, true, false, false, this.ambientTime);
     }
     if (defPassive) {
-      drawAstrolabeCircleNode(ctx, defPassivePos.x, defPassivePos.y, 8.5, getAstrolabePassiveGlyph(defPassive), styleInfo.color, true, false, false, this.ambientTime);
+      drawAstrolabeCircleNode(ctx, defPassivePos.x, defPassivePos.y, 10, getAstrolabePassiveGlyph(defPassive), styleInfo.color, true, false, false, this.ambientTime);
     }
     if (atkSkill) {
-      drawAstrolabeDiamondSkillNode(ctx, atkSkillPos.x, atkSkillPos.y, 10.5, ASTROLABE_STYLE_GLYPH[this.style], true, false, true, false, atkSkill.name);
+      drawAstrolabeDiamondSkillNode(ctx, atkSkillPos.x, atkSkillPos.y, 12.5, ASTROLABE_STYLE_GLYPH[this.style], true, false, true, false, atkSkill.name);
     }
     if (defSkill) {
-      drawAstrolabeDiamondSkillNode(ctx, defSkillPos.x, defSkillPos.y, 10.5, ASTROLABE_STYLE_GLYPH[this.style], true, false, true, false, defSkill.name);
+      drawAstrolabeDiamondSkillNode(ctx, defSkillPos.x, defSkillPos.y, 12.5, ASTROLABE_STYLE_GLYPH[this.style], true, false, true, false, defSkill.name);
     }
     if (atkDir) {
-      drawAstrolabeDirectiveNode(ctx, cx, cy, atkDirPos.x, atkDirPos.y, 9, atkDir.tendency, atkDir.zone, true, false, true, false, [], atkDir.name);
+      drawAstrolabeDirectiveNode(ctx, cx, cy, atkDirPos.x, atkDirPos.y, 10.5, atkDir.tendency, atkDir.zone, true, false, true, false, [], atkDir.name);
     }
     if (defDir) {
-      drawAstrolabeDirectiveNode(ctx, cx, cy, defDirPos.x, defDirPos.y, 9, defDir.tendency, defDir.zone, true, false, true, false, [], defDir.name);
+      drawAstrolabeDirectiveNode(ctx, cx, cy, defDirPos.x, defDirPos.y, 10.5, defDir.tendency, defDir.zone, true, false, true, false, [], defDir.name);
     }
 
-    drawRoundRect(ctx, sx + 12, sy + 12, sw - 24, 52, 8, THEME.BG_DEEP, styleInfo.color, 2);
-    drawSkillGlyph(ctx, ASTROLABE_SYSTEM_GLYPH[sys], sx + 32, sy + 38, 19, sysInfo.color, THEME.BRASS);
-    drawText(ctx, `${styleInfo.name} × ${this.formation}`, sx + sw / 2, sy + 28, {
-      size: 14.5,
+    // 顶部星盘共鸣铭牌
+    drawRoundRect(ctx, sx + 16, sy + 14, sw - 32, 56, 8, 'rgba(10, 26, 20, 0.90)', styleInfo.color, 2.2);
+    drawSkillGlyph(ctx, ASTROLABE_SYSTEM_GLYPH[sys], sx + 42, sy + 42, 22, sysInfo.color, THEME.BRASS);
+    drawText(ctx, `${styleInfo.name} × ${this.formation}`, sx + sw / 2, sy + 32, {
+      size: 17,
       bold: true,
       color: THEME.TX1,
       align: 'center',
     });
-    drawText(ctx, '星盘正上方 · 已选共鸣预览', sx + sw / 2, sy + 49, {
+    drawText(ctx, '12 点钟八卦星盘共鸣预览 · 切换右侧阵型与打法实时旋转对齐', sx + sw / 2, sy + 54, {
       size: 12,
       color: styleInfo.color,
       align: 'center',
     });
-    drawSkillGlyph(ctx, ASTROLABE_STYLE_GLYPH[this.style], sx + sw - 32, sy + 38, 19, styleInfo.color, THEME.BRASS);
+    drawSkillGlyph(ctx, ASTROLABE_STYLE_GLYPH[this.style], sx + sw - 42, sy + 42, 22, styleInfo.color, THEME.BRASS);
 
-    drawRoundRect(ctx, sx + 12, sy + sh - 66, sw - 24, 54, 8, THEME.BG_DEEP, THEME.BRASS, 2);
-    drawText(ctx, `✦ 碰撞奇点：${fusion.name}`, sx + sw / 2, sy + sh - 46, {
-      size: 13.5,
+    // 底部融合奇点铭牌
+    drawRoundRect(ctx, sx + 16, sy + sh - 74, sw - 32, 60, 8, 'rgba(10, 26, 20, 0.92)', THEME.BRASS, 2.2);
+    drawText(ctx, `✦ 碰撞奇点：${fusion.name}`, sx + sw / 2, sy + sh - 52, {
+      size: 15.5,
       bold: true,
       color: THEME.BRASS,
       align: 'center',
     });
-    drawText(ctx, `${fusion.branchA.label} / ${fusion.branchB.label}`, sx + sw / 2, sy + sh - 24, {
-      size: 12,
+    drawText(ctx, `${fusion.branchA.label} / ${fusion.branchB.label}`, sx + sw / 2, sy + sh - 28, {
+      size: 13,
       color: THEME.TX1,
       align: 'center',
     });
