@@ -440,14 +440,14 @@ export class TitleScreen {
       mono: true,
     });
 
-    const logoSize = hasActiveRun ? 156 : 172;
-    const logoCenterY = (hasActiveRun ? 166 : 182) + tyOff;
+    const logoSize = hasActiveRun ? 192 : 204;
+    const logoCenterY = (hasActiveRun ? 162 : 170) + tyOff;
     ctx.save();
-    ctx.translate(leftX + 252, logoCenterY);
+    ctx.translate(leftX + dockW / 2, logoCenterY);
     ctx.scale(pLogo, pLogo);
     drawGameLogoEmblem(ctx, 0, 0, logoSize, this.ambientTime, 'showcase');
     ctx.restore();
-    drawText(ctx, '38 岁老将重返草根母队 · 绿茵战术肉鸽足球经理', leftX + 4, logoCenterY + (hasActiveRun ? 96 : 104), {
+    drawText(ctx, '38 岁老将重返草根母队 · 绿茵战术肉鸽足球经理', leftX + 6, logoCenterY + (hasActiveRun ? 114 : 122), {
       size: 15.5,
       bold: true,
       color: THEME.TX1,
@@ -457,7 +457,7 @@ export class TitleScreen {
 
     const cyOff = Math.round((1 - pCard) * 16);
     const floatY = Math.round(Math.sin(this.ambientTime * 1.6) * 1.2);
-    const dockY = (hasActiveRun ? 320 : 352) + cyOff + floatY;
+    const dockY = (hasActiveRun ? 334 : 352) + cyOff + floatY;
     const row1H = hasActiveRun ? 116 : 64;
     const rowGap = 16;
     const row2H = 48;

@@ -220,7 +220,7 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   role_mid: 'assets/art/role_mid.webp',
   role_att: 'assets/art/role_att.webp',
   command_card_back: 'assets/art/command_card_back.webp',
-  game_logo: 'assets/art/game_logo.jpg',
+  game_logo: 'assets/art/game_logo.png',
   pitch_grass_top: 'assets/art/pitch_grass_top.webp',
   fixture_vs_bg: 'assets/art/fixture_vs_bg.webp',
   goal_banner: 'assets/art/goal_banner.webp',

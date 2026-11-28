@@ -2008,7 +2008,7 @@
     role_mid: "assets/art/role_mid.webp",
     role_att: "assets/art/role_att.webp",
     command_card_back: "assets/art/command_card_back.webp",
-    game_logo: "assets/art/game_logo.jpg",
+    game_logo: "assets/art/game_logo.png",
     pitch_grass_top: "assets/art/pitch_grass_top.webp",
     fixture_vs_bg: "assets/art/fixture_vs_bg.webp",
     goal_banner: "assets/art/goal_banner.webp",
@@ -26670,16 +26670,17 @@
     }
     const logoImg = AssetLoader.get("game_logo");
     if (logoImg && typeof ctx2.drawImage === "function") {
-      const lw = Math.max(380, size * 2.38);
-      const lh = Math.round(lw * 0.5);
+      const iw = logoImg.naturalWidth || logoImg.width || 835;
+      const ih = logoImg.naturalHeight || logoImg.height || 281;
+      const lw = Math.round(size * 3.05);
+      const lh = Math.round(lw * (ih / iw));
       ctx2.save();
-      drawRoundRect(ctx2, -lw / 2 + 5, -lh / 2 + 5, lw, lh, 10, THEME.HARD_SHADOW);
-      ctx2.beginPath();
-      ctx2.roundRect(-lw / 2, -lh / 2, lw, lh, 10);
-      ctx2.clip();
+      ctx2.imageSmoothingEnabled = true;
+      if ("imageSmoothingQuality" in ctx2) {
+        ctx2.imageSmoothingQuality = "high";
+      }
       ctx2.drawImage(logoImg, -lw / 2, -lh / 2, lw, lh);
       ctx2.restore();
-      drawRoundRect(ctx2, -lw / 2, -lh / 2, lw, lh, 10, void 0, "rgba(216, 168, 66, 0.35)", 1.5);
       ctx2.restore();
       return;
     }
@@ -26895,9 +26896,9 @@
       const cy = h / 2 - 36;
       const logoPop = easeOutBack(Math.min(1, this.elapsed / 0.36));
       ctx2.save();
-      ctx2.translate(cx, cy - 26);
+      ctx2.translate(cx, cy - 42);
       ctx2.scale(logoPop, logoPop);
-      drawGameLogoEmblem(ctx2, 0, 0, 164, this.elapsed, "showcase");
+      drawGameLogoEmblem(ctx2, 0, 0, 174, this.elapsed, "showcase");
       ctx2.restore();
       drawText(ctx2, "ONE MORE RUN \xB7 15 \u5206\u949F\u4E00\u5C40\u8089\u9E3D\u8DB3\u7403\u7ECF\u7406", cx, cy + 62, {
         size: 14,
@@ -45254,14 +45255,14 @@
         color: THEME.TX2,
         mono: true
       });
-      const logoSize = hasActiveRun ? 156 : 172;
-      const logoCenterY = (hasActiveRun ? 166 : 182) + tyOff;
+      const logoSize = hasActiveRun ? 192 : 204;
+      const logoCenterY = (hasActiveRun ? 162 : 170) + tyOff;
       ctx2.save();
-      ctx2.translate(leftX + 252, logoCenterY);
+      ctx2.translate(leftX + dockW / 2, logoCenterY);
       ctx2.scale(pLogo, pLogo);
       drawGameLogoEmblem(ctx2, 0, 0, logoSize, this.ambientTime, "showcase");
       ctx2.restore();
-      drawText(ctx2, "38 \u5C81\u8001\u5C06\u91CD\u8FD4\u8349\u6839\u6BCD\u961F \xB7 \u7EFF\u8335\u6218\u672F\u8089\u9E3D\u8DB3\u7403\u7ECF\u7406", leftX + 4, logoCenterY + (hasActiveRun ? 96 : 104), {
+      drawText(ctx2, "38 \u5C81\u8001\u5C06\u91CD\u8FD4\u8349\u6839\u6BCD\u961F \xB7 \u7EFF\u8335\u6218\u672F\u8089\u9E3D\u8DB3\u7403\u7ECF\u7406", leftX + 6, logoCenterY + (hasActiveRun ? 114 : 122), {
         size: 15.5,
         bold: true,
         color: THEME.TX1,
@@ -45270,7 +45271,7 @@
       ctx2.restore();
       const cyOff = Math.round((1 - pCard) * 16);
       const floatY = Math.round(Math.sin(this.ambientTime * 1.6) * 1.2);
-      const dockY = (hasActiveRun ? 320 : 352) + cyOff + floatY;
+      const dockY = (hasActiveRun ? 334 : 352) + cyOff + floatY;
       const row1H = hasActiveRun ? 116 : 64;
       const rowGap = 16;
       const row2H = 48;

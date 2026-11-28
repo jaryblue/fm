@@ -502,22 +502,18 @@ export function drawGameLogoEmblem(
     return;
   }
 
-  // showcase 模式：优先绘制俱乐部双框正式 Logo（1024x512），加载前兜底使用 PITCH PRINT 矢量横幅
+  // showcase 模式：透明抠图正式 Logo 直接悬浮渲染（无外框遮挡，按原图自然宽高比铺开）
   const logoImg = AssetLoader.get('game_logo');
   if (logoImg && typeof ctx.drawImage === 'function') {
-    const lw = Math.max(380, size * 2.38);
-    const lh = Math.round(lw * 0.5);
+    const iw = logoImg.naturalWidth || logoImg.width || 835;
+    const ih = logoImg.naturalHeight || logoImg.height || 281;
+    const lw = Math.round(size * 3.05);
+    const lh = Math.round(lw * (ih / iw));
     ctx.save();
-    // 硬阴影底托
-    drawRoundRect(ctx, -lw / 2 + 5, -lh / 2 + 5, lw, lh, 10, THEME.HARD_SHADOW);
-    // 圆角裁切绘制正式 Logo
-    ctx.beginPath();
-    ctx.roundRect(-lw / 2, -lh / 2, lw, lh, 10);
-    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
     ctx.drawImage(logoImg, -lw / 2, -lh / 2, lw, lh);
     ctx.restore();
-    // 细墨线外框保证与标题页左侧深背景干净融合
-    drawRoundRect(ctx, -lw / 2, -lh / 2, lw, lh, 10, undefined, 'rgba(216, 168, 66, 0.35)', 1.5);
     ctx.restore();
     return;
   }
@@ -771,9 +767,9 @@ export class BootIntro {
     const cy = h / 2 - 36;
     const logoPop = easeOutBack(Math.min(1, this.elapsed / 0.36));
     ctx.save();
-    ctx.translate(cx, cy - 26);
+    ctx.translate(cx, cy - 42);
     ctx.scale(logoPop, logoPop);
-    drawGameLogoEmblem(ctx, 0, 0, 164, this.elapsed, 'showcase');
+    drawGameLogoEmblem(ctx, 0, 0, 174, this.elapsed, 'showcase');
     ctx.restore();
 
     drawText(ctx, 'ONE MORE RUN · 15 分钟一局肉鸽足球经理', cx, cy + 62, {
