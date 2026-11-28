@@ -6,7 +6,7 @@ import { generateFictionalClubName } from '../../core/src/namePool';
 import { drawButton, drawPrintCard, drawRoundRect, drawText, HitRegistry } from './CanvasKit';
 import { PlatformAdapter } from './Platform';
 import { SoundEngine } from './SoundEngine';
-import { THEME } from './Theme';
+import { IS_MOBILE, THEME } from './Theme';
 
 export class TextInputModal {
   private visible = false;
@@ -120,7 +120,7 @@ export class TextInputModal {
       bold: true,
       color: THEME.PAPER_INK,
     });
-    drawText(ctx, '直接键盘输入（支持中文），回车确认 / ESC 取消', mx + 24, my + 74, {
+    drawText(ctx, IS_MOBILE ? '点击输入框呼出输入法（支持中文），完成后点确认' : '直接键盘输入（支持中文），回车确认 / ESC 取消', mx + 24, my + 74, {
       size: 12.5,
       color: THEME.PAPER_MUTED,
     });
@@ -130,6 +130,10 @@ export class TextInputModal {
     const iw = mw - 48;
     const ih = 50;
     drawRoundRect(ctx, ix, iy, iw, ih, 8, THEME.BG_DEEP, THEME.GOLD_LIGHT, 1.8);
+    hits.addTouchTarget(ix, iy, iw - 44, ih, () => {
+      const el = typeof document !== 'undefined' ? document.getElementById('imeBridge') : null;
+      el?.focus();
+    });
 
     const display = this.value || '';
     drawText(ctx, display, ix + 16, iy + ih / 2, {

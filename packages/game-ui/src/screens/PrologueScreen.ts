@@ -651,7 +651,7 @@ export class PrologueScreen {
       drawPrintCard(ctx, lx, ly, lw, lh, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 7, radius: 8, shadowOffset: lHover ? 7 : 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
       drawFoilShimmer(ctx, lx, ly, lw, lh, this.animTime * 0.8, 'rgba(216, 168, 66, 0.16)');
       drawBadge(ctx, lx + 22, ly + 18, 192, 24, '开启执教生涯 · 主线起点', THEME.BG_PANEL, THEME.GOLD_LIGHT);
-      const roarImg = AssetLoader.get('cmd_captain_roar');
+      const roarImg = AssetLoader.get('skill_captain_roar') ?? AssetLoader.get('dir_fu_4back_control');
       if (roarImg && typeof ctx.drawImage === 'function') {
         drawRoundRect(ctx, lx + 22, ly + 54, 118, 84, 6, THEME.BG_DEEP, THEME.INK_LINE, 2);
         ctx.drawImage(roarImg, lx + 24, ly + 56, 114, 80);

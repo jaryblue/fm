@@ -949,7 +949,8 @@ export class GameApp {
       ctx.font = `bold 13px ${THEME.FONT_FAMILY}`;
       const tw = Math.min(620, Math.max(260, ctx.measureText(this.toast.text).width + 52));
       const tx = 640 - tw / 2;
-      const ty = THEME.H - 52 + slide;
+      const topSafe = this.route === 'post_match' || this.route === 'season_end';
+      const ty = (topSafe ? 76 : THEME.H - 52) + slide;
       drawRoundRect(ctx, tx + 3, ty + 3, tw, 34, 6, THEME.HARD_SHADOW);
       drawRoundRect(ctx, tx, ty, tw, 34, 6, THEME.BG_DEEP, this.toast.color || THEME.BRASS, 2);
       ctx.fillStyle = this.toast.color;

@@ -800,8 +800,8 @@ export class MetaScreen {
     const equippedSkillSet = new Set(ast.equippedSkills);
 
     const cx = mapX + (this.drawerOpen ? (mapW - 410) / 2 : mapW / 2) + this.panX;
-    const cy = mapY + mapH / 2 + 6 + this.panY;
-    const baseR = Math.min(mapW, mapH) * 0.48 * this.zoom;
+    const cy = mapY + mapH / 2 + 16 + this.panY;
+    const baseR = Math.min(mapW, mapH) * 0.45 * this.zoom;
 
     ctx.save();
     ctx.beginPath();

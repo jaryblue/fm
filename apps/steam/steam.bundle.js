@@ -28961,7 +28961,7 @@
       ctx2.fillRect(0, 0, THEME.W, THEME.H);
       hits.clear();
       const mw = 560;
-      const mh = 468;
+      const mh = IS_MOBILE ? 316 : 468;
       const mx = (THEME.W - mw) / 2;
       const my = (THEME.H - mh) / 2;
       drawPrintCard(ctx2, mx, my, mw, mh, {
@@ -29029,31 +29029,33 @@
         this.applySliderAt("sfx", hits.hoverX, barX, barW, cb.onPersistSettings);
         SoundEngine.playClick();
       });
-      const isFs = cb.platform.isFullscreen?.() ?? false;
-      drawText(ctx2, "\u663E\u793A\u6A21\u5F0F", mx + 28, my + 268, { size: 14, bold: true, color: THEME.TX1 });
-      drawBadge(ctx2, mx + 136, my + 256, 124, 26, isFs ? "\u5F53\u524D\uFF1A\u5168\u5C4F\u6A21\u5F0F" : "\u5F53\u524D\uFF1A\u7A97\u53E3\u6A21\u5F0F", THEME.BG_DEEP, isFs ? THEME.LIME : THEME.GOLD_LIGHT);
-      if (cb.platform.toggleFullscreen) {
-        drawButton(ctx2, hits, mx + 272, my + 250, 260, 38, isFs ? "\u5207\u6362\u4E3A\u7A97\u53E3\u6A21\u5F0F (F11)" : "\u5207\u6362\u4E3A\u5168\u5C4F\u6A21\u5F0F (F11)", () => {
-          cb.platform.toggleFullscreen();
-          SoundEngine.playClick();
-        }, { variant: "primary", fontSize: 12.5 });
+      if (!IS_MOBILE) {
+        const isFs = cb.platform.isFullscreen?.() ?? false;
+        drawText(ctx2, "\u663E\u793A\u6A21\u5F0F", mx + 28, my + 268, { size: 14, bold: true, color: THEME.TX1 });
+        drawBadge(ctx2, mx + 136, my + 256, 124, 26, isFs ? "\u5F53\u524D\uFF1A\u5168\u5C4F\u6A21\u5F0F" : "\u5F53\u524D\uFF1A\u7A97\u53E3\u6A21\u5F0F", THEME.BG_DEEP, isFs ? THEME.LIME : THEME.GOLD_LIGHT);
+        if (cb.platform.toggleFullscreen) {
+          drawButton(ctx2, hits, mx + 272, my + 250, 260, 38, isFs ? "\u5207\u6362\u4E3A\u7A97\u53E3\u6A21\u5F0F (F11)" : "\u5207\u6362\u4E3A\u5168\u5C4F\u6A21\u5F0F (F11)", () => {
+            cb.platform.toggleFullscreen();
+            SoundEngine.playClick();
+          }, { variant: "primary", fontSize: 12.5 });
+        }
+        drawPrintCard(ctx2, mx + 28, my + 302, mw - 56, 84, {
+          paper: true,
+          radius: 8,
+          shadowOffset: 3,
+          strokeColor: THEME.INK_LINE,
+          lineWidth: 1.5
+        });
+        drawText(ctx2, "\u684C\u9762\u7AEF\u5FEB\u6377\u952E", mx + 44, my + 322, { size: 13.5, bold: true, color: THEME.PAPER_INK });
+        drawText(ctx2, "Space\uFF1A\u6682\u505C / \u7EE7\u7EED\u6BD4\u8D5B    |    1 ~ 4\uFF1A\u5207\u6362 1x ~ 8x \u500D\u901F", mx + 44, my + 348, {
+          size: 12.5,
+          color: THEME.PAPER_MUTED
+        });
+        drawText(ctx2, "F1 ~ F4\uFF1A\u91CA\u653E\u7EDD\u6280    |    F11\uFF1A\u5168\u5C4F\u5207\u6362    |    ESC\uFF1A\u5173\u95ED\u6D6E\u5C42", mx + 44, my + 370, {
+          size: 12.5,
+          color: THEME.PAPER_MUTED
+        });
       }
-      drawPrintCard(ctx2, mx + 28, my + 302, mw - 56, 84, {
-        paper: true,
-        radius: 8,
-        shadowOffset: 3,
-        strokeColor: THEME.INK_LINE,
-        lineWidth: 1.5
-      });
-      drawText(ctx2, "\u684C\u9762\u7AEF\u5FEB\u6377\u952E", mx + 44, my + 322, { size: 13.5, bold: true, color: THEME.PAPER_INK });
-      drawText(ctx2, "Space\uFF1A\u6682\u505C / \u7EE7\u7EED\u6BD4\u8D5B    |    1 ~ 4\uFF1A\u5207\u6362 1x ~ 8x \u500D\u901F", mx + 44, my + 348, {
-        size: 12.5,
-        color: THEME.PAPER_MUTED
-      });
-      drawText(ctx2, "F1 ~ F4\uFF1A\u91CA\u653E\u7EDD\u6280    |    F11\uFF1A\u5168\u5C4F\u5207\u6362    |    ESC\uFF1A\u5173\u95ED\u6D6E\u5C42", mx + 44, my + 370, {
-        size: 12.5,
-        color: THEME.PAPER_MUTED
-      });
       if (cb.platform.quitApp && cb.onRequestQuit) {
         drawButton(ctx2, hits, mx + 28, my + mh - 62, 156, 44, "\u9000\u51FA\u6E38\u620F", () => {
           cb.onRequestQuit();
@@ -29295,7 +29297,7 @@
         bold: true,
         color: THEME.PAPER_INK
       });
-      drawText(ctx2, "\u76F4\u63A5\u952E\u76D8\u8F93\u5165\uFF08\u652F\u6301\u4E2D\u6587\uFF09\uFF0C\u56DE\u8F66\u786E\u8BA4 / ESC \u53D6\u6D88", mx + 24, my + 74, {
+      drawText(ctx2, IS_MOBILE ? "\u70B9\u51FB\u8F93\u5165\u6846\u547C\u51FA\u8F93\u5165\u6CD5\uFF08\u652F\u6301\u4E2D\u6587\uFF09\uFF0C\u5B8C\u6210\u540E\u70B9\u786E\u8BA4" : "\u76F4\u63A5\u952E\u76D8\u8F93\u5165\uFF08\u652F\u6301\u4E2D\u6587\uFF09\uFF0C\u56DE\u8F66\u786E\u8BA4 / ESC \u53D6\u6D88", mx + 24, my + 74, {
         size: 12.5,
         color: THEME.PAPER_MUTED
       });
@@ -29304,6 +29306,10 @@
       const iw = mw - 48;
       const ih = 50;
       drawRoundRect(ctx2, ix, iy, iw, ih, 8, THEME.BG_DEEP, THEME.GOLD_LIGHT, 1.8);
+      hits.addTouchTarget(ix, iy, iw - 44, ih, () => {
+        const el = typeof document !== "undefined" ? document.getElementById("imeBridge") : null;
+        el?.focus();
+      });
       const display = this.value || "";
       drawText(ctx2, display, ix + 16, iy + ih / 2, {
         size: 20,
@@ -33389,7 +33395,7 @@
         const accentCol = isGoal ? THEME.BRASS : isRed ? THEME.VERMILION : isYellow ? "#FACC15" : isSub ? THEME.LIME : isMomentum ? "#38BDF8" : isShot ? "#FDE047" : isSave ? "#38BDF8" : isLull ? THEME.TX3 : ev.team === "home" ? homeKit.primary : awayKit.primary;
         const wrapX = isHighlighted ? 70 : 58;
         const wrapW = isHighlighted ? 168 : 180;
-        const lines = wrapTextLines(ctx2, ev.text, wrapW, 14, isGoal || isMomentum, 3, true);
+        const lines = wrapTextLines(ctx2, ev.text, wrapW, 14, isGoal || isMomentum, 4, true);
         const boxH2 = Math.max(32, lines.length * commLineH + 12);
         if (cy + boxH2 > 698) break;
         if (isGoal) {
@@ -34175,18 +34181,9 @@
         const spkImg = sbData.speaker.includes("\u6885\u5229\u7EB3") || sbData.speaker.includes("\u6797\u950B") ? AssetLoader.get("portrait_linfeng") : sbData.speaker.includes("\u9648\u5C0F\u5B87") ? AssetLoader.get("portrait_xiaoyu") : null;
         ctx2.save();
         ctx2.globalAlpha = Math.max(0, Math.min(1, alpha));
-        drawChamferPanel(ctx2, bx, by, bw, bh, 10, "rgba(7, 11, 22, 0.94)", sbData.color, 1.8, sbData.color);
-        let contentX = bx + 12;
-        if (spkImg && typeof ctx2.drawImage === "function") {
-          ctx2.save();
-          ctx2.beginPath();
-          ctx2.roundRect(bx + 8, by + 6, 36, 36, 6);
-          ctx2.clip();
-          ctx2.drawImage(spkImg, bx + 8, by + 6, 36, 36);
-          ctx2.restore();
-          contentX = bx + 52;
-        }
-        drawBadge(ctx2, contentX, by + 13, 128, 22, sbData.speaker, "#0F172A", sbData.color);
+        drawPrintCard(ctx2, bx, by, bw, bh, { paper: false, topBandColor: sbData.color, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
+        let contentX = bx + 14;
+        drawBadge(ctx2, contentX, by + 13, 128, 22, sbData.speaker, THEME.BG_DEEP, sbData.color);
         drawText(ctx2, fitText(ctx2, sbData.text, bx + bw - contentX - 144, 12.5, true), contentX + 136, by + 24, {
           size: 12.5,
           bold: true,
@@ -34195,7 +34192,7 @@
         ctx2.restore();
       }
       if (st.phase === "half_time" && this.isPaused) {
-        drawRoundRect(ctx2, 390, 240, 500, 152, 12, "rgba(8,12,20,0.94)", THEME.GOLD, 1.5);
+        drawPrintCard(ctx2, 390, 240, 500, 152, { paper: false, topBandColor: THEME.BRASS, radius: 10, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
         drawText(ctx2, `\u4E2D\u573A\u4F11\u606F \xB7 ${st.homeScore} : ${st.awayScore}`, 640, 274, {
           size: 20,
           bold: true,
@@ -34362,7 +34359,7 @@
         const bh = 80;
         if (this.isPrologueMode) {
           const skTip = "90' \u5E73\u5C40\u62FF\u4E0D\u5230\u51A0\u519B\uFF01\u70B9\u51FB\u3010\u7ACB\u5373\u91CA\u653E (F)\u3011\u8F70\u51FA\u7EDD\u6740\u7403\uFF0C4:3 \u9006\u8F6C\u6367\u676F\uFF01";
-          drawChamferPanel(ctx2, 326, 404, 628, 48, 8, "rgba(8, 15, 32, 0.96)", THEME.GOLD_LIGHT, 2);
+          drawPrintCard(ctx2, 326, 404, 628, 48, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
           drawBadge(ctx2, 338, 417, 84, 22, "\u7EDD\u6740\u65F6\u523B", "#78350F", THEME.GOLD_LIGHT);
           drawText(ctx2, skTip, 432, 428, { size: 12, bold: true, color: "#FEF08A" });
         }
@@ -34444,7 +34441,7 @@
       if (prologueTut?.waitingForCard && st.phase !== "full_time") {
         const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 6);
         const cardBadge = prologueTut.waitingForCard === 1 ? "\u573A\u5916\u6307\u6325" : "\u7EDD\u5883\u53CD\u6251";
-        drawChamferPanel(ctx2, 326, 444, 628, 52, 10, "rgba(8, 15, 32, 0.96)", THEME.GOLD_LIGHT, 2.2);
+        drawPrintCard(ctx2, 326, 444, 628, 52, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
         drawBadge(ctx2, 340, 459, 86, 22, cardBadge, "#78350F", THEME.GOLD_LIGHT);
         const tipMsg = prologueTut.waitingForCard === 1 ? `0:1 \u843D\u540E\uFF01\u70B9\u51FB\u4E0B\u65B9\u3010${firstPlayableCard?.name ?? "\u62C9\u5F00\u5BBD\u5EA6"}\u3011\u6495\u5F00\u9632\u7EBF\uFF01` : `1:3 \u9677\u5165\u7EDD\u5883\uFF01\u6253\u51FA\u3010${firstPlayableCard?.name ?? "\u8FB9\u8DEF\u5F3A\u7A81\u9020\u89D2"}\u3011\u640F\u547D\u53CD\u6251\uFF01`;
         drawText(ctx2, tipMsg, 438, 470, { size: 12.5, bold: true, color: "#FEF08A" });
@@ -34770,73 +34767,67 @@
             lineWidth: isSelected ? 3 : 2.2
           });
           ctx2.restore();
-          const artImg = AssetLoader.get(getCommandCardArtId(card)) ?? cmdBackImg;
+          const printArtId = card.id === "prologue_card_wing_stance" ? "dir_wp_atk" : card.id === "prologue_card_wing_combo" ? "dir_fu_setpiece_clutch" : card.id === "prologue_card_captain_roar" ? "dir_gp_atk" : getCommandCardArtId(card);
+          const artImg = AssetLoader.get(printArtId) ?? cmdBackImg;
           if (artImg && typeof ctx2.drawImage === "function") {
             ctx2.save();
             ctx2.beginPath();
-            ctx2.rect(cx + 3, cyL + 3, cw - 6, 48);
+            ctx2.rect(cx + 3, cyL + 6, cw - 6, 44);
             ctx2.clip();
-            ctx2.globalAlpha = used ? 0.2 : canPlay ? 0.92 : 0.45;
-            ctx2.drawImage(artImg, cx + 3, cyL + 3, cw - 6, 48);
-            const fadeG = ctx2.createLinearGradient(cx, cyL + 26, cx, cyL + 51);
-            fadeG.addColorStop(0, "rgba(11, 17, 30, 0)");
-            fadeG.addColorStop(1, "rgba(11, 17, 30, 0.95)");
-            ctx2.globalAlpha = 1;
-            ctx2.fillStyle = fadeG;
-            ctx2.fillRect(cx + 3, cyL + 26, cw - 6, 25);
+            ctx2.globalAlpha = used ? 0.22 : canPlay ? 0.96 : 0.62;
+            ctx2.drawImage(artImg, cx + 3, cyL + 6, cw - 6, 44);
             ctx2.restore();
+            ctx2.strokeStyle = THEME.INK_LINE;
+            ctx2.lineWidth = 1.2;
+            ctx2.strokeRect(cx + 3, cyL + 6, cw - 6, 44);
           }
           const isDiscounted = !used && effCost < card.cost;
           drawBadge(
             ctx2,
             cx + 5,
-            cyL + 5,
-            24,
+            cyL + 8,
+            26,
             16,
             `E${effCost}`,
-            isDiscounted ? "#065F46" : canPlay ? "#0C4A6E" : "#1E293B",
-            isDiscounted ? "#6EE7B7" : canPlay ? THEME.GOLD_LIGHT : THEME.TX3
+            isDiscounted ? "#15803D" : canPlay ? THEME.BG_DEEP : THEME.BG_PANEL,
+            isDiscounted ? THEME.LIME : canPlay ? THEME.LIME : THEME.TX3
           );
           if (isTimingZero) {
-            drawBadge(ctx2, cx + 31, cyL + 5, 34, 16, "\u65F6\u673A0", "#14532D", "#4ADE80");
+            drawBadge(ctx2, cx + 33, cyL + 8, 36, 16, "\u65F6\u673A0", "#15803D", THEME.LIME);
           } else if (isComboReady) {
-            drawBadge(ctx2, cx + 31, cyL + 5, 34, 16, "\u8FDE\u51FB!", "#581C87", "#E9D5FF");
+            drawBadge(ctx2, cx + 33, cyL + 8, 36, 16, "\u8FDE\u51FB!", THEME.VIOLET, THEME.PAPER_CREAM);
           } else if (scoutRes && !used) {
-            drawBadge(ctx2, cx + 31, cyL + 5, 34, 16, "\u51CF\u8D39", "#78350F", THEME.GOLD_LIGHT);
+            drawBadge(ctx2, cx + 33, cyL + 8, 36, 16, "\u51CF\u8D39", THEME.BRASS, THEME.PAPER_INK);
           }
-          const elemId = getCommandCardElemId(card);
-          const elemImg = AssetLoader.get(`elem_${elemId}`);
-          if (elemImg && typeof ctx2.drawImage === "function") {
-            ctx2.save();
-            ctx2.globalAlpha = used ? 0.3 : 1;
-            ctx2.drawImage(elemImg, cx + cw - 21, cyL + 5, 16, 16);
-            ctx2.restore();
-          }
-          const cardTitle = fitText(ctx2, card.name, cw - 8, 10.5, true);
+          const cardTitle = fitText(ctx2, card.name, cw - 8, 12, true, true);
           drawText(ctx2, cardTitle, cx + cw / 2, cyL + 59, {
             size: 12,
+            rawSize: true,
             bold: true,
-            color: used ? THEME.TX3 : card.affix?.kind === "negative" ? "#FCA5A5" : THEME.TX1,
+            color: used ? THEME.TX3 : card.affix?.kind === "negative" ? THEME.VERMILION : THEME.PAPER_INK,
             align: "center"
           });
           const shortLine = SHORT_LINE_MAP[card.targetLine ?? "ALL"] ?? "\u5168\u961F";
           const usesTag = card.isBase || card.id === "card_captain_roar" ? "\u5E38\u5907" : card.remainingUses !== void 0 ? `\u5269${card.remainingUses}\u6B21` : `${card.durationMinutes}\u5206`;
           drawText(ctx2, scoutRes ? `\u7834\u7EFD\u5171\u632F +5\u5206` : `${usesTag}\xB7${shortLine}`, cx + cw / 2, cyL + 74, {
-            size: 12,
-            color: used ? THEME.TX3 : scoutRes ? THEME.GOLD_LIGHT : "#93C5FD",
+            size: 11.5,
+            rawSize: true,
+            bold: true,
+            color: used ? THEME.TX3 : scoutRes ? "#9A6B12" : THEME.COBALT,
             align: "center"
           });
           const roleHint = card.stance ? card.stance === curStance ? `\u5F3A\u5316\xB7${STANCE_LABELS[card.stance]}` : `\u8D77\u624B\xB7\u5207${STANCE_LABELS[card.stance]}` : card.comboRule?.requiresStance && !isComboReady ? `\u5148\u5207${STANCE_LABELS[card.comboRule.requiresStance]}\u518D\u6253` : "\u70B9\u9009\u9884\u89C8";
           const footText = used ? "\u5DF2\u6253\u51FA" : prologueLocked ? "\u7B49\u5F85\u65F6\u673A" : isTutTarget ? "\u70B9\u51FB\u6253\u51FA!" : isSelected ? "\u518D\u70B9\u6253\u51FA" : !canPlay ? "\u80FD\u91CF\u4E0D\u8DB3" : isTimingZero ? "0\u8D39\u767D\u5AD6!" : isComboReady ? "\u8FDE\u51FB! \u53EF\u51FA" : roleHint;
-          const footCol = used ? THEME.TX3 : prologueLocked ? "#FBBF24" : isTutTarget || isSelected || isTimingZero ? THEME.GREEN : isComboReady ? "#E9D5FF" : !canPlay ? "#F87171" : card.stance ? "#7DD3FC" : card.comboRule?.requiresStance ? "#94A3B8" : THEME.GOLD_LIGHT;
+          const footCol = used ? THEME.TX3 : prologueLocked ? THEME.PAPER_MUTED : isTutTarget || isSelected || isTimingZero ? "#15803D" : isComboReady ? THEME.VIOLET : !canPlay ? THEME.VERMILION : THEME.PAPER_INK;
           drawText(ctx2, footText, cx + cw / 2, cyL + 89, {
-            size: 12,
+            size: 11.5,
+            rawSize: true,
             bold: true,
             color: footCol,
             align: "center"
           });
           if (used) {
-            ctx2.fillStyle = "rgba(8, 12, 20, 0.45)";
+            ctx2.fillStyle = "rgba(10, 26, 20, 0.45)";
             ctx2.fillRect(cx + 2, cyL + 2, cw - 4, ch - 4);
           }
           if (isTutTarget) {
@@ -34926,21 +34917,12 @@
         const linOnPitch = st.players.find((p) => p.team === this.userSide && (p.id === "prologue_vet_10" || p.name.includes("\u6885\u5229\u7EB3") || p.name.includes("\u6797\u950B")));
         const linSub = (this.userSide === "home" ? st.homeSubs : st.awaySubs).find((p) => p.id === "prologue_vet_10" || p.name.includes("\u6885\u5229\u7EB3") || p.name.includes("\u6797\u950B"));
         const linObj = linOnPitch ?? linSub;
-        const xiaoImg = AssetLoader.get("portrait_xiaoyu");
-        const linImg = AssetLoader.get("portrait_linfeng");
         if (chen) {
           const fit = Math.round(chen.fitness);
           const isCramped = fit <= 35;
           drawRoundRect(ctx2, 1042, 178, 210, 98, 6, THEME.BG_CARD_DARK, isCramped ? THEME.VERMILION : THEME.INK_LINE, 2);
-          if (xiaoImg && typeof ctx2.drawImage === "function") {
-            ctx2.save();
-            ctx2.beginPath();
-            ctx2.roundRect(1050, 186, 42, 42, 6);
-            ctx2.clip();
-            ctx2.drawImage(xiaoImg, 1050, 186, 42, 42);
-            ctx2.restore();
-          }
-          const cx0 = xiaoImg ? 1100 : 1052;
+          drawPlayerAvatar(ctx2, 1050, 186, 42, 46, { id: "prologue_st_19", name: "\u9648\u5C0F\u5B87", age: 21, role: "ST", tier: "A" }, homeClub, { radius: 6 });
+          const cx0 = 1100;
           drawBadge(ctx2, cx0, 188, 32, 18, "ST", THEME.BG_PANEL, THEME.TX1);
           drawText(ctx2, "#19 \u9648\u5C0F\u5B87", cx0 + 38, 197, { size: 13, bold: true, color: THEME.TX1, rawSize: true });
           drawText(ctx2, isCramped ? "\u62BD\u7B4B!" : `\u4F53\u80FD ${fit}%`, 1244, 219, { size: 12, bold: true, color: isCramped ? "#FCA5A5" : THEME.LIME, align: "right", rawSize: true });
@@ -34949,15 +34931,8 @@
         }
         if (linObj) {
           drawRoundRect(ctx2, 1042, 290, 210, 108, 6, THEME.BG_CARD_DARK, linOnPitch ? THEME.BRASS : THEME.INK_LINE, 2);
-          if (linImg && typeof ctx2.drawImage === "function") {
-            ctx2.save();
-            ctx2.beginPath();
-            ctx2.roundRect(1050, 298, 44, 44, 6);
-            ctx2.clip();
-            ctx2.drawImage(linImg, 1050, 298, 44, 44);
-            ctx2.restore();
-          }
-          const lx0 = linImg ? 1102 : 1052;
+          drawPlayerAvatar(ctx2, 1050, 298, 44, 48, { id: "prologue_vet_10", name: "\u6885\u5229\u7EB3", age: 37, role: "ST", tier: "S", isCaptain: true }, homeClub, { radius: 6 });
+          const lx0 = 1102;
           drawBadge(ctx2, lx0, 300, 32, 18, "ST", THEME.BRASS, THEME.PAPER_INK);
           drawText(ctx2, "#10 \u6885\u5229\u7EB3", lx0 + 38, 309, { size: 13, bold: true, color: THEME.BRASS, rawSize: true });
           drawText(ctx2, linOnPitch ? "\u5DF2\u767B\u573A" : "\u66FF\u8865\u5F85\u547D", lx0, 331, { size: 12, bold: true, color: linOnPitch ? THEME.LIME : THEME.BRASS, rawSize: true });
@@ -35050,14 +35025,14 @@
         const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 7);
         const subsUsedNow = this.userSide === "home" ? st.homeSubsUsed : st.awaySubsUsed;
         ctx2.save();
-        drawRoundRect(ctx2, 1036, 90, 222, 44, 8, "rgba(14, 22, 40, 0.98)", THEME.GOLD_LIGHT, 2.4);
+        drawRoundRect(ctx2, 1036, 90, 222, 44, 8, THEME.BG_DEEP, THEME.GOLD_LIGHT, 2.4);
         drawButton(ctx2, hits, 1042, 96, 210, 32, `\u6362\u4EBA / \u6218\u672F (${subsUsedNow}/5)`, () => {
           if (st.phase !== "full_time") this.openTacticalModal(st);
         }, { variant: "gold", fontSize: 12 });
-        ctx2.strokeStyle = `rgba(250, 204, 21, ${pulse.toFixed(2)})`;
+        ctx2.strokeStyle = `rgba(216, 168, 66, ${pulse.toFixed(2)})`;
         ctx2.lineWidth = 3;
         ctx2.strokeRect(1036, 90, 222, 44);
-        drawChamferPanel(ctx2, 666, 84, 358, 54, 10, "rgba(8, 15, 32, 0.96)", THEME.GOLD_LIGHT, 2.2);
+        drawPrintCard(ctx2, 666, 84, 358, 54, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
         drawBadge(ctx2, 678, 100, 72, 22, "80' \u6362\u4EBA", "#78350F", THEME.GOLD_LIGHT);
         drawText(ctx2, "\u9648\u5C0F\u5B87\u62BD\u7B4B\uFF01\u70B9\u53F3\u4FA7\u6309\u94AE\u6362\u4E0A\u8001\u961F\u957F \u25B6", 758, 111, { size: 12, bold: true, color: "#FEF08A" });
         ctx2.restore();
@@ -35094,14 +35069,14 @@
       SoundEngine.playClick();
     }
     renderTacticalModal(ctx2, hits, st) {
-      ctx2.fillStyle = "rgba(4, 7, 14, 0.88)";
+      ctx2.fillStyle = "rgba(7, 16, 12, 0.88)";
       ctx2.fillRect(0, 0, THEME.W, THEME.H);
       hits.clear();
       const mx = 24;
       const my = 18;
       const mw = 1232;
       const mh = 684;
-      drawChamferPanel(ctx2, mx, my, mw, mh, 14, "rgba(11, 17, 30, 0.98)", THEME.BORDER_GOLD, 1.6, THEME.GOLD_LIGHT);
+      drawPrintCard(ctx2, mx, my, mw, mh, { paper: false, topBandColor: THEME.BRASS, radius: 12, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
       const modalPrologueTut = this.isPrologueMode && this.engine ? this.engine.getPrologueTutorialState() : null;
       const vetOnPitch = this.isPrologueMode && st.players.some((p) => p.team === this.userSide && (p.id === "prologue_vet_10" || p.name.includes("\u6885\u5229\u7EB3") || p.name.includes("\u6797\u950B")));
       const modalSubTip = modalPrologueTut?.waitingForSub ? !this.selectedOutId ? "\u8BF7\u5148\u70B9\u51FB\u4E2D\u95F4\u7403\u573A\u4E0A\u7684\u3010#19 \u9648\u5C0F\u5B87\u3011\u5C06\u4ED6\u6362\u4E0B\uFF01" : "\u518D\u70B9\u51FB\u53F3\u4FA7\u300C\u66FF\u8865\u5E2D\u300D\u4E2D\u7684\u3010#10 \u6885\u5229\u7EB3\u3011\u7403\u5458\u5361\u7247\u5B8C\u6210\u6362\u4EBA\uFF01" : vetOnPitch ? "\u8001\u961F\u957F\u5DF2\u62AB\u6302\u4E0A\u9635\uFF01\u70B9\u51FB\u53F3\u4E0A\u89D2\u3010\u4FDD\u5B58\u5E76\u8FD4\u56DE\u6BD4\u8D5B \u25B6\u3011\u7EE7\u7EED\u51B3\u6218\uFF01" : this.modalBanner;
@@ -35641,47 +35616,42 @@
     renderFullTimeOverlay(ctx2, hits, st, league, homeClub, awayClub, onMatchFinished) {
       if (this.isPrologueMode && this.prologueChampionModal) {
         ctx2.save();
-        ctx2.fillStyle = "rgba(4, 7, 14, 0.92)";
+        ctx2.fillStyle = "rgba(7, 16, 12, 0.90)";
         ctx2.fillRect(0, 0, THEME.W, THEME.H);
         hits.clear();
         const bgCeremony = AssetLoader.get("bg_prologue_coronation") ?? AssetLoader.get("bg_season_ceremony");
         if (bgCeremony && typeof ctx2.drawImage === "function") {
           ctx2.save();
-          ctx2.globalAlpha = 0.56;
+          ctx2.globalAlpha = 0.42;
           ctx2.drawImage(bgCeremony, 0, 0, THEME.W, THEME.H);
           ctx2.restore();
         }
         const mx2 = 210;
-        const my2 = 68;
+        const my2 = 62;
         const mw2 = 860;
-        const mh2 = 584;
-        drawChamferPanel(ctx2, mx2, my2, mw2, mh2, 18, "rgba(9, 14, 26, 0.88)", THEME.GOLD_LIGHT, 2.4, THEME.GOLD_LIGHT);
+        const mh2 = 596;
+        drawPrintCard(ctx2, mx2, my2, mw2, mh2, { paper: true, topBandColor: THEME.BRASS, topBandHeight: 8, radius: 14, shadowOffset: 8, strokeColor: THEME.INK_LINE, lineWidth: 3 });
         if (bgCeremony && typeof ctx2.drawImage === "function") {
           ctx2.save();
           ctx2.beginPath();
-          ctx2.roundRect(mx2 + 18, my2 + 18, mw2 - 36, 224, 12);
+          ctx2.roundRect(mx2 + 22, my2 + 24, mw2 - 44, 244, 10);
           ctx2.clip();
-          ctx2.drawImage(bgCeremony, mx2 + 18, my2 + 10, mw2 - 36, 280);
-          const gradC = ctx2.createLinearGradient(0, my2 + 130, 0, my2 + 242);
-          gradC.addColorStop(0, "rgba(9, 14, 26, 0.12)");
-          gradC.addColorStop(1, "rgba(9, 14, 26, 0.94)");
+          ctx2.drawImage(bgCeremony, mx2 + 22, my2 + 12, mw2 - 44, 290);
+          const gradC = ctx2.createLinearGradient(0, my2 + 190, 0, my2 + 268);
+          gradC.addColorStop(0, "rgba(10, 26, 20, 0)");
+          gradC.addColorStop(1, "rgba(10, 26, 20, 0.78)");
           ctx2.fillStyle = gradC;
-          ctx2.fillRect(mx2 + 18, my2 + 18, mw2 - 36, 224);
+          ctx2.fillRect(mx2 + 22, my2 + 24, mw2 - 44, 244);
           ctx2.restore();
+          drawRoundRect(ctx2, mx2 + 22, my2 + 24, mw2 - 44, 244, 10, void 0, THEME.INK_LINE, 2.5);
         }
-        drawFoilShimmer(ctx2, mx2, my2, mw2, mh2, this.elapsedSec * 0.9, "rgba(250, 204, 21, 0.24)");
-        drawBadge(ctx2, 515, my2 + 26, 250, 26, "SUPER LEAGUE CHAMPIONS", "rgba(120, 53, 15, 0.92)", THEME.GOLD_LIGHT);
-        const cupImg = AssetLoader.get("trophy_grand_cup");
-        if (cupImg && typeof ctx2.drawImage === "function") {
-          ctx2.drawImage(cupImg, 588, my2 + 148, 104, 104);
-        } else {
-          drawIcon(ctx2, "trophy", 640, my2 + 196, 76, THEME.GOLD_LIGHT);
-        }
-        drawText(ctx2, "\u8D85\u7EA7\u8054\u8D5B\u51A0\u519B\u52A0\u5195 \xB7 4:3 \u53F2\u8BD7\u9006\u8F6C\uFF01", 640, my2 + 278, { size: 28, bold: true, color: THEME.GOLD_LIGHT, align: "center" });
-        drawText(ctx2, "\u66D9\u5149\u7ADE\u6280 4 : 3 \u94C1\u5E55\u8054  |  0:1 \u2192 1:1 \u2192 1:3 \u2192 4:3 \u7EDD\u5883\u6367\u676F", 640, my2 + 306, { size: 15, bold: true, color: THEME.TX1, align: "center" });
-        drawRoundRect(ctx2, mx2 + 90, my2 + 334, mw2 - 180, 94, 12, "rgba(15, 23, 42, 0.90)", THEME.BORDER_GOLD, 1.4);
-        drawText(ctx2, "37\u5C81\u961F\u957F #10 \u6885\u5229\u7EB3 80' \u66FF\u8865\u767B\u573A \xB7 85' \u8FDC\u5C04\u7EDD\u5E73 \xB7 90' \u8BFB\u79D2\u7EDD\u6740", 640, my2 + 364, { size: 14.5, bold: true, color: "#FEF08A", align: "center" });
-        drawText(ctx2, "\u96E8\u591C\u7684\u91D1\u8272\u7EB8\u5C51\u843D\u4E0B\uFF0C\u4F60\u6458\u4E0B\u6D78\u6EE1\u6C57\u6C34\u7684\u961F\u957F\u8896\u6807\uFF0C\u72EC\u81EA\u8D70\u56DE\u5BC2\u9759\u7684\u66F4\u8863\u5BA4\u2026\u2026", 640, my2 + 394, { size: 13, color: "#94A3B8", align: "center" });
+        drawBadge(ctx2, 510, my2 + 34, 260, 26, "SUPER LEAGUE CHAMPIONS", THEME.BG_DEEP, THEME.LIME);
+        drawStamp(ctx2, "\u7EDD\u5883\u6367\u676F", mx2 + mw2 - 88, my2 + 228, THEME.VERMILION, -10, 0.92);
+        drawText(ctx2, "\u8D85\u7EA7\u8054\u8D5B\u51A0\u519B\u52A0\u5195 \xB7 4:3 \u53F2\u8BD7\u9006\u8F6C\uFF01", 640, my2 + 304, { size: 28, bold: true, color: THEME.PAPER_INK, align: "center" });
+        drawText(ctx2, "\u66D9\u5149\u7ADE\u6280 4 : 3 \u94C1\u5E55\u8054  |  0:1 \u2192 1:1 \u2192 1:3 \u2192 4:3 \u7EDD\u5883\u6367\u676F", 640, my2 + 336, { size: 15, bold: true, color: THEME.VERMILION, align: "center" });
+        drawPrintCard(ctx2, mx2 + 64, my2 + 362, mw2 - 128, 98, { paper: false, topBandColor: THEME.LIME, topBandHeight: 4, radius: 10, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
+        drawText(ctx2, "37\u5C81\u961F\u957F #10 \u6885\u5229\u7EB3 80' \u66FF\u8865\u767B\u573A \xB7 85' \u8FDC\u5C04\u7EDD\u5E73 \xB7 90' \u8BFB\u79D2\u7EDD\u6740", 640, my2 + 394, { size: 15, bold: true, color: THEME.GOLD_LIGHT, align: "center" });
+        drawText(ctx2, "\u96E8\u591C\u7684\u91D1\u8272\u7EB8\u5C51\u843D\u4E0B\uFF0C\u4F60\u6458\u4E0B\u6D78\u6EE1\u6C57\u6C34\u7684\u961F\u957F\u8896\u6807\uFF0C\u72EC\u81EA\u8D70\u56DE\u5BC2\u9759\u7684\u66F4\u8863\u5BA4\u2026\u2026", 640, my2 + 428, { size: 13.5, color: THEME.TX2, align: "center" });
         drawButton(ctx2, hits, 450, my2 + mh2 - 74, 380, 50, "\u6367\u676F\u4E4B\u540E \xB7 \u56DE\u5230\u66F4\u8863\u5BA4 \u25B6", () => {
           SoundEngine.playClick();
           this.isPrologueMode = false;
@@ -36761,8 +36731,8 @@
       const equippedPoolSet = new Set(ast.checkpointPools[this.activeCheckpoint] ?? []);
       const equippedSkillSet = new Set(ast.equippedSkills);
       const cx = mapX + (this.drawerOpen ? (mapW - 410) / 2 : mapW / 2) + this.panX;
-      const cy = mapY + mapH / 2 + 6 + this.panY;
-      const baseR = Math.min(mapW, mapH) * 0.48 * this.zoom;
+      const cy = mapY + mapH / 2 + 16 + this.panY;
+      const baseR = Math.min(mapW, mapH) * 0.45 * this.zoom;
       ctx2.save();
       ctx2.beginPath();
       ctx2.rect(mapX + 4, mapY + 4, mapW - 8, mapH - 8);
@@ -38829,16 +38799,11 @@
         const talk = prep.playerTalk;
         if (talk) {
           drawRoundRect(ctx2, LX + 16, 504, LW - 32, 186, 10, THEME.BG_PANEL, talk.resolved ? THEME.LIME : THEME.BRASS, 2);
-          const coachImg = AssetLoader.get("portrait_linfeng");
-          if (coachImg && typeof ctx2.drawImage === "function") {
-            ctx2.save();
-            ctx2.beginPath();
-            ctx2.roundRect(LX + 28, 516, 56, 68, 6);
-            ctx2.clip();
-            ctx2.drawImage(coachImg, LX + 28, 516, 56, 68);
-            ctx2.restore();
+          const talkPlayer = club.squad.find((p) => p.name === talk.playerName) ?? club.squad[0];
+          if (talkPlayer) {
+            drawPlayerAvatar(ctx2, LX + 28, 516, 56, 68, talkPlayer, club, { radius: 6 });
           }
-          const txLeft = coachImg ? LX + 96 : LX + 30;
+          const txLeft = talkPlayer ? LX + 96 : LX + 30;
           drawBadge(ctx2, txLeft, 516, 52, 22, talk.role, THEME.BG_DEEP, THEME.TX1);
           drawText(ctx2, `${talk.playerName} \xB7 \u8D5B\u524D\u6C9F\u901A`, txLeft + 60, 527, { size: 14.5, bold: true, color: THEME.BRASS });
           if (talk.resolved) {
@@ -42345,7 +42310,7 @@
         drawPrintCard(ctx2, lx, ly, lw, lh, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 7, radius: 8, shadowOffset: lHover ? 7 : 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
         drawFoilShimmer(ctx2, lx, ly, lw, lh, this.animTime * 0.8, "rgba(216, 168, 66, 0.16)");
         drawBadge(ctx2, lx + 22, ly + 18, 192, 24, "\u5F00\u542F\u6267\u6559\u751F\u6DAF \xB7 \u4E3B\u7EBF\u8D77\u70B9", THEME.BG_PANEL, THEME.GOLD_LIGHT);
-        const roarImg = AssetLoader.get("cmd_captain_roar");
+        const roarImg = AssetLoader.get("skill_captain_roar") ?? AssetLoader.get("dir_fu_4back_control");
         if (roarImg && typeof ctx2.drawImage === "function") {
           drawRoundRect(ctx2, lx + 22, ly + 54, 118, 84, 6, THEME.BG_DEEP, THEME.INK_LINE, 2);
           ctx2.drawImage(roarImg, lx + 24, ly + 56, 114, 80);
@@ -45078,21 +45043,21 @@
       const tyOff = Math.round((1 - pTitle) * 18);
       ctx2.save();
       ctx2.globalAlpha = pTitle;
-      drawStamp(ctx2, "2026 \xB7 GRASSROOTS", leftX + 86, 62 + tyOff, THEME.LIME, -3, 0.88, THEME.BG_PANEL);
-      drawText(ctx2, "TACTICAL ROGUELIKE FOOTBALL", leftX + 186, 62 + tyOff, {
+      drawStamp(ctx2, "2026 \xB7 GRASSROOTS", leftX + 86, 38 + tyOff, THEME.LIME, -2, 0.84, THEME.BG_PANEL);
+      drawText(ctx2, "TACTICAL ROGUELIKE FOOTBALL", leftX + 186, 38 + tyOff, {
         size: 13,
         bold: true,
         color: THEME.TX2,
         mono: true
       });
-      const logoSize = hasActiveRun ? 176 : 196;
-      const logoCenterY = (hasActiveRun ? 156 : 176) + tyOff;
+      const logoSize = hasActiveRun ? 156 : 172;
+      const logoCenterY = (hasActiveRun ? 166 : 182) + tyOff;
       ctx2.save();
       ctx2.translate(leftX + 252, logoCenterY);
       ctx2.scale(pLogo, pLogo);
       drawGameLogoEmblem(ctx2, 0, 0, logoSize, this.ambientTime, "showcase");
       ctx2.restore();
-      drawText(ctx2, "38 \u5C81\u8001\u5C06\u91CD\u8FD4\u8349\u6839\u6BCD\u961F \xB7 \u7EFF\u8335\u6218\u672F\u8089\u9E3D\u8DB3\u7403\u7ECF\u7406", leftX + 4, logoCenterY + (hasActiveRun ? 88 : 98), {
+      drawText(ctx2, "38 \u5C81\u8001\u5C06\u91CD\u8FD4\u8349\u6839\u6BCD\u961F \xB7 \u7EFF\u8335\u6218\u672F\u8089\u9E3D\u8DB3\u7403\u7ECF\u7406", leftX + 4, logoCenterY + (hasActiveRun ? 96 : 104), {
         size: 15.5,
         bold: true,
         color: THEME.TX1,
@@ -46970,7 +46935,8 @@
         ctx2.font = `bold 13px ${THEME.FONT_FAMILY}`;
         const tw = Math.min(620, Math.max(260, ctx2.measureText(this.toast.text).width + 52));
         const tx = 640 - tw / 2;
-        const ty = THEME.H - 52 + slide;
+        const topSafe = this.route === "post_match" || this.route === "season_end";
+        const ty = (topSafe ? 76 : THEME.H - 52) + slide;
         drawRoundRect(ctx2, tx + 3, ty + 3, tw, 34, 6, THEME.HARD_SHADOW);
         drawRoundRect(ctx2, tx, ty, tw, 34, 6, THEME.BG_DEEP, this.toast.color || THEME.BRASS, 2);
         ctx2.fillStyle = this.toast.color;
@@ -46999,18 +46965,77 @@
   var canvas = document.getElementById("gameCanvas");
   var ctx = canvas.getContext("2d");
   var currentDpr = 1;
+  var viewCssW = THEME.W;
+  var viewCssH = THEME.H;
+  var renderScale = 1;
+  var offsetX = 0;
+  var offsetY = 0;
   function applyHiDPI() {
-    const dprCap = IS_MOBILE ? 1.25 : 2;
+    const dprCap = IS_MOBILE ? 1.5 : 2;
     const dpr = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
-    if (dpr !== currentDpr || canvas.width !== Math.round(THEME.W * dpr)) {
-      currentDpr = dpr;
-      canvas.width = Math.round(THEME.W * dpr);
-      canvas.height = Math.round(THEME.H * dpr);
+    const cw = Math.max(1, window.innerWidth || THEME.W);
+    const ch = Math.max(1, window.innerHeight || THEME.H);
+    const targetW = Math.round(cw * dpr);
+    const targetH = Math.round(ch * dpr);
+    currentDpr = dpr;
+    viewCssW = cw;
+    viewCssH = ch;
+    renderScale = Math.min(cw / THEME.W, ch / THEME.H);
+    offsetX = (cw - THEME.W * renderScale) * 0.5;
+    offsetY = (ch - THEME.H * renderScale) * 0.5;
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
+  }
+  function drawFullBleedWingBackdrop() {
+    if (offsetX <= 0.5 && offsetY <= 0.5) return;
+    ctx.save();
     ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    ctx.fillStyle = "#0A1A14";
+    ctx.fillRect(0, 0, viewCssW, viewCssH);
+    const stripeW = Math.max(48, Math.round(72 * renderScale));
+    ctx.fillStyle = "#0E241C";
+    for (let x = 0; x < viewCssW; x += stripeW * 2) {
+      ctx.fillRect(x, 0, stripeW, viewCssH);
+    }
+    const vig = ctx.createRadialGradient(
+      viewCssW * 0.5,
+      viewCssH * 0.45,
+      Math.min(viewCssW, viewCssH) * 0.25,
+      viewCssW * 0.5,
+      viewCssH * 0.5,
+      Math.max(viewCssW, viewCssH) * 0.72
+    );
+    vig.addColorStop(0, "rgba(216, 168, 66, 0.06)");
+    vig.addColorStop(1, "rgba(6, 14, 10, 0.58)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, viewCssW, viewCssH);
+    const innerW = THEME.W * renderScale;
+    const innerH = THEME.H * renderScale;
+    ctx.strokeStyle = "rgba(216, 168, 66, 0.22)";
+    ctx.lineWidth = 1.5;
+    if (offsetX > 1) {
+      ctx.beginPath();
+      ctx.moveTo(offsetX, 0);
+      ctx.lineTo(offsetX, viewCssH);
+      ctx.moveTo(offsetX + innerW, 0);
+      ctx.lineTo(offsetX + innerW, viewCssH);
+      ctx.stroke();
+    }
+    if (offsetY > 1) {
+      ctx.beginPath();
+      ctx.moveTo(0, offsetY);
+      ctx.lineTo(viewCssW, offsetY);
+      ctx.moveTo(0, offsetY + innerH);
+      ctx.lineTo(viewCssW, offsetY + innerH);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   applyHiDPI();
   window.addEventListener("resize", applyHiDPI);
+  window.addEventListener("orientationchange", () => window.setTimeout(applyHiDPI, 120));
   var SLOT_IDS = ["slot_1", "slot_2", "slot_3"];
   var ACTIVE_SLOT_KEY = "fm_league_active_slot";
   var SETTINGS_KEY = "fm_league_settings_v1";
@@ -47200,8 +47225,8 @@
   function toDesignCoord(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     return {
-      x: (clientX - rect.left) / rect.width * THEME.W,
-      y: (clientY - rect.top) / rect.height * THEME.H
+      x: (clientX - rect.left - offsetX) / renderScale,
+      y: (clientY - rect.top - offsetY) / renderScale
     };
   }
   function boot() {
@@ -47365,7 +47390,14 @@
       const dtSec = Math.min(0.05, elapsedMs / 1e3);
       lastRenderTs = now;
       app.update(dtSec);
+      drawFullBleedWingBackdrop();
+      ctx.save();
+      ctx.setTransform(currentDpr * renderScale, 0, 0, currentDpr * renderScale, currentDpr * offsetX, currentDpr * offsetY);
+      ctx.beginPath();
+      ctx.rect(0, 0, THEME.W, THEME.H);
+      ctx.clip();
       app.render(ctx);
+      ctx.restore();
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);

@@ -27,18 +27,80 @@ const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 
 let currentDpr = 1;
+let viewCssW: number = THEME.W;
+let viewCssH: number = THEME.H;
+let renderScale = 1;
+let offsetX = 0;
+let offsetY = 0;
+
 function applyHiDPI(): void {
-  const dprCap = IS_MOBILE ? 1.25 : 2.0;
+  const dprCap = IS_MOBILE ? 1.5 : 2.0;
   const dpr = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
-  if (dpr !== currentDpr || canvas.width !== Math.round(THEME.W * dpr)) {
-    currentDpr = dpr;
-    canvas.width = Math.round(THEME.W * dpr);
-    canvas.height = Math.round(THEME.H * dpr);
+  const cw = Math.max(1, window.innerWidth || THEME.W);
+  const ch = Math.max(1, window.innerHeight || THEME.H);
+  const targetW = Math.round(cw * dpr);
+  const targetH = Math.round(ch * dpr);
+  currentDpr = dpr;
+  viewCssW = cw;
+  viewCssH = ch;
+  renderScale = Math.min(cw / THEME.W, ch / THEME.H);
+  offsetX = (cw - THEME.W * renderScale) * 0.5;
+  offsetY = (ch - THEME.H * renderScale) * 0.5;
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
   }
-  ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
 }
+
+function drawFullBleedWingBackdrop(): void {
+  if (offsetX <= 0.5 && offsetY <= 0.5) return;
+  ctx.save();
+  ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+  ctx.fillStyle = '#0A1A14';
+  ctx.fillRect(0, 0, viewCssW, viewCssH);
+  const stripeW = Math.max(48, Math.round(72 * renderScale));
+  ctx.fillStyle = '#0E241C';
+  for (let x = 0; x < viewCssW; x += stripeW * 2) {
+    ctx.fillRect(x, 0, stripeW, viewCssH);
+  }
+  const vig = ctx.createRadialGradient(
+    viewCssW * 0.5,
+    viewCssH * 0.45,
+    Math.min(viewCssW, viewCssH) * 0.25,
+    viewCssW * 0.5,
+    viewCssH * 0.5,
+    Math.max(viewCssW, viewCssH) * 0.72
+  );
+  vig.addColorStop(0, 'rgba(216, 168, 66, 0.06)');
+  vig.addColorStop(1, 'rgba(6, 14, 10, 0.58)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, viewCssW, viewCssH);
+  const innerW = THEME.W * renderScale;
+  const innerH = THEME.H * renderScale;
+  ctx.strokeStyle = 'rgba(216, 168, 66, 0.22)';
+  ctx.lineWidth = 1.5;
+  if (offsetX > 1) {
+    ctx.beginPath();
+    ctx.moveTo(offsetX, 0);
+    ctx.lineTo(offsetX, viewCssH);
+    ctx.moveTo(offsetX + innerW, 0);
+    ctx.lineTo(offsetX + innerW, viewCssH);
+    ctx.stroke();
+  }
+  if (offsetY > 1) {
+    ctx.beginPath();
+    ctx.moveTo(0, offsetY);
+    ctx.lineTo(viewCssW, offsetY);
+    ctx.moveTo(0, offsetY + innerH);
+    ctx.lineTo(viewCssW, offsetY + innerH);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 applyHiDPI();
 window.addEventListener('resize', applyHiDPI);
+window.addEventListener('orientationchange', () => window.setTimeout(applyHiDPI, 120));
 
 const SLOT_IDS = ['slot_1', 'slot_2', 'slot_3'] as const;
 const ACTIVE_SLOT_KEY = 'fm_league_active_slot';
@@ -249,8 +311,8 @@ const steamPlatform: PlatformAdapter = {
 function toDesignCoord(clientX: number, clientY: number): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((clientX - rect.left) / rect.width) * THEME.W,
-    y: ((clientY - rect.top) / rect.height) * THEME.H,
+    x: (clientX - rect.left - offsetX) / renderScale,
+    y: (clientY - rect.top - offsetY) / renderScale,
   };
 }
 
@@ -439,7 +501,14 @@ function boot(): void {
     const dtSec = Math.min(0.05, elapsedMs / 1000);
     lastRenderTs = now;
     app.update(dtSec);
+    drawFullBleedWingBackdrop();
+    ctx.save();
+    ctx.setTransform(currentDpr * renderScale, 0, 0, currentDpr * renderScale, currentDpr * offsetX, currentDpr * offsetY);
+    ctx.beginPath();
+    ctx.rect(0, 0, THEME.W, THEME.H);
+    ctx.clip();
     app.render(ctx);
+    ctx.restore();
     requestAnimationFrame(loop);
   }
 

@@ -427,22 +427,22 @@ export class TitleScreen {
 
     ctx.save();
     ctx.globalAlpha = pTitle;
-    drawStamp(ctx, '2026 · GRASSROOTS', leftX + 86, 62 + tyOff, THEME.LIME, -3, 0.88, THEME.BG_PANEL);
-    drawText(ctx, 'TACTICAL ROGUELIKE FOOTBALL', leftX + 186, 62 + tyOff, {
+    drawStamp(ctx, '2026 · GRASSROOTS', leftX + 86, 38 + tyOff, THEME.LIME, -2, 0.84, THEME.BG_PANEL);
+    drawText(ctx, 'TACTICAL ROGUELIKE FOOTBALL', leftX + 186, 38 + tyOff, {
       size: 13,
       bold: true,
       color: THEME.TX2,
       mono: true,
     });
 
-    const logoSize = hasActiveRun ? 176 : 196;
-    const logoCenterY = (hasActiveRun ? 156 : 176) + tyOff;
+    const logoSize = hasActiveRun ? 156 : 172;
+    const logoCenterY = (hasActiveRun ? 166 : 182) + tyOff;
     ctx.save();
     ctx.translate(leftX + 252, logoCenterY);
     ctx.scale(pLogo, pLogo);
     drawGameLogoEmblem(ctx, 0, 0, logoSize, this.ambientTime, 'showcase');
     ctx.restore();
-    drawText(ctx, '38 岁老将重返草根母队 · 绿茵战术肉鸽足球经理', leftX + 4, logoCenterY + (hasActiveRun ? 88 : 98), {
+    drawText(ctx, '38 岁老将重返草根母队 · 绿茵战术肉鸽足球经理', leftX + 4, logoCenterY + (hasActiveRun ? 96 : 104), {
       size: 15.5,
       bold: true,
       color: THEME.TX1,

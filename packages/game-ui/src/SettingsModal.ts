@@ -5,7 +5,7 @@
 import { drawBadge, drawButton, drawPrintCard, drawRoundRect, drawText, HitRegistry } from './CanvasKit';
 import { PlatformAdapter } from './Platform';
 import { AudioMode, SoundEngine } from './SoundEngine';
-import { THEME } from './Theme';
+import { IS_MOBILE, THEME } from './Theme';
 
 export interface SettingsCallbacks {
   platform: PlatformAdapter;
@@ -64,7 +64,7 @@ export class SettingsModal {
     hits.clear();
 
     const mw = 560;
-    const mh = 468;
+    const mh = IS_MOBILE ? 316 : 468;
     const mx = (THEME.W - mw) / 2;
     const my = (THEME.H - mh) / 2;
 
@@ -138,32 +138,34 @@ export class SettingsModal {
       SoundEngine.playClick();
     });
 
-    const isFs = cb.platform.isFullscreen?.() ?? false;
-    drawText(ctx, '显示模式', mx + 28, my + 268, { size: 14, bold: true, color: THEME.TX1 });
-    drawBadge(ctx, mx + 136, my + 256, 124, 26, isFs ? '当前：全屏模式' : '当前：窗口模式', THEME.BG_DEEP, isFs ? THEME.LIME : THEME.GOLD_LIGHT);
-    if (cb.platform.toggleFullscreen) {
-      drawButton(ctx, hits, mx + 272, my + 250, 260, 38, isFs ? '切换为窗口模式 (F11)' : '切换为全屏模式 (F11)', () => {
-        cb.platform.toggleFullscreen!();
-        SoundEngine.playClick();
-      }, { variant: 'primary', fontSize: 12.5 });
-    }
+    if (!IS_MOBILE) {
+      const isFs = cb.platform.isFullscreen?.() ?? false;
+      drawText(ctx, '显示模式', mx + 28, my + 268, { size: 14, bold: true, color: THEME.TX1 });
+      drawBadge(ctx, mx + 136, my + 256, 124, 26, isFs ? '当前：全屏模式' : '当前：窗口模式', THEME.BG_DEEP, isFs ? THEME.LIME : THEME.GOLD_LIGHT);
+      if (cb.platform.toggleFullscreen) {
+        drawButton(ctx, hits, mx + 272, my + 250, 260, 38, isFs ? '切换为窗口模式 (F11)' : '切换为全屏模式 (F11)', () => {
+          cb.platform.toggleFullscreen!();
+          SoundEngine.playClick();
+        }, { variant: 'primary', fontSize: 12.5 });
+      }
 
-    drawPrintCard(ctx, mx + 28, my + 302, mw - 56, 84, {
-      paper: true,
-      radius: 8,
-      shadowOffset: 3,
-      strokeColor: THEME.INK_LINE,
-      lineWidth: 1.5,
-    });
-    drawText(ctx, '桌面端快捷键', mx + 44, my + 322, { size: 13.5, bold: true, color: THEME.PAPER_INK });
-    drawText(ctx, 'Space：暂停 / 继续比赛    |    1 ~ 4：切换 1x ~ 8x 倍速', mx + 44, my + 348, {
-      size: 12.5,
-      color: THEME.PAPER_MUTED,
-    });
-    drawText(ctx, 'F1 ~ F4：释放绝技    |    F11：全屏切换    |    ESC：关闭浮层', mx + 44, my + 370, {
-      size: 12.5,
-      color: THEME.PAPER_MUTED,
-    });
+      drawPrintCard(ctx, mx + 28, my + 302, mw - 56, 84, {
+        paper: true,
+        radius: 8,
+        shadowOffset: 3,
+        strokeColor: THEME.INK_LINE,
+        lineWidth: 1.5,
+      });
+      drawText(ctx, '桌面端快捷键', mx + 44, my + 322, { size: 13.5, bold: true, color: THEME.PAPER_INK });
+      drawText(ctx, 'Space：暂停 / 继续比赛    |    1 ~ 4：切换 1x ~ 8x 倍速', mx + 44, my + 348, {
+        size: 12.5,
+        color: THEME.PAPER_MUTED,
+      });
+      drawText(ctx, 'F1 ~ F4：释放绝技    |    F11：全屏切换    |    ESC：关闭浮层', mx + 44, my + 370, {
+        size: 12.5,
+        color: THEME.PAPER_MUTED,
+      });
+    }
 
     if (cb.platform.quitApp && cb.onRequestQuit) {
       drawButton(ctx, hits, mx + 28, my + mh - 62, 156, 44, '退出游戏', () => {

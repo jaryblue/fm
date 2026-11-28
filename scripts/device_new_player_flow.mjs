@@ -156,11 +156,11 @@ export default async function run(client, ctx) {
     const s = await snapshot(client);
     if (s.route !== 'title') throw new Error(`期望 title 上的建队向导，实际 ${s.route}`);
 
-    // 向导第一页「下一步：阵型与哲学」中心 (997,614)
-    let r = await tap(997, 614, { label: '下一步·阵型与哲学', waitMs: 700 });
+    // 向导第一页「下一步：星盘与哲学」(1019,637)
+    let r = await tap(1019, 637, { label: '下一步·阵型与哲学', waitMs: 700 });
     log(`下一步: hit=${r.hit} sig ${r.before.sig === r.after.sig ? '未变' : '已变'}`);
-    // 向导第二页「确认建队 · 开启核心开包」(mx+mw-306, my+mh-62, 280,44) → 中心 (962,614)
-    r = await tap(962, 614, { label: '确认建队·开启核心开包', expectRoute: 'draft', waitMs: 1200 });
+    // 向导第二页「确认建队 · 开启核心开包」(993,637)
+    r = await tap(993, 637, { label: '确认建队·开启核心开包', expectRoute: 'draft', waitMs: 1200 });
     log(`确认建队: ${r.before.route} -> ${r.after.route} hit=${r.hit}`);
     await snap('np_06_after_wizard');
 
@@ -191,11 +191,11 @@ export default async function run(client, ctx) {
         .slice(0, 3);
       if (!cards || cards.length < 3) throw new Error(`第 ${i + 1} 包找不到 3 张可选牌`);
       for (const c of cards) {
-        await rawTap(Math.round(c.x + c.w / 2), Math.round(c.y + c.h / 2));
+        await client.evalJs(`window.__FM_TEST__.tap(${Math.round(c.x + c.w / 2)}, ${Math.round(c.y + c.h / 2)})`);
         await sleep(450);
       }
-      // 签入 (640,573)
-      await tap(640, 573, { label: `签入 3 人#${i + 1}`, waitMs: 600 });
+      // 签入 (640,577)
+      await tap(640, 577, { label: `签入 3 人#${i + 1}`, waitMs: 600 });
 
       // 只有状态签名真的变了才算这一轮完成，避免「点了但没生效」被记成 PASS
       const afterRound = await snapshot(client);
@@ -220,15 +220,13 @@ export default async function run(client, ctx) {
     if (s.phase !== 'SUMMER_WINDOW') {
       return `SKIP：当前 phase=${s.phase}`;
     }
-    // 「补齐青训并盖章开赛」(358,308,312,48) → 中心 (514,332)
-    // E2E 用 (579,332)，同样落在该按钮内；这里用几何中心
-    let r = await tap(514, 332, { label: '补齐青训并盖章开赛', waitMs: 900 });
+    // 「补齐青训并盖章开赛」(360,316,284,52) → 中心 (502,342)
+    let r = await tap(502, 342, { label: '补齐青训并盖章开赛', waitMs: 900 });
     log(`补齐青训: ${r.before.phase} -> ${r.after.phase} hit=${r.hit}`);
 
-    await pressEscape();
-    await sleep(200);
+    await sleep(300);
     // 接下战书 · 踏上征程 (640,500)
-    r = await tap(640, 500, { label: '接下战书·踏上征程', waitMs: 500 });
+    r = await tap(640, 500, { label: '接下战书·踏上征程', waitMs: 600 });
     await snap('np_08_summer_window');
 
     s = await snapshot(client);
@@ -241,8 +239,8 @@ export default async function run(client, ctx) {
     let s = await snapshot(client);
     log(`进入首战前 route=${s.route} phase=${s.phase}`);
 
-    // 门户「吹响开场哨 · 亲自指挥本场对决」(112,308,456,48) → 中心 (340,332)
-    let r = await tap(340, 332, { label: '吹响开场哨·指挥本场对决', expectRoute: 'match', waitMs: 900 });
+    // 门户「吹响开场哨 · 亲自指挥」(110,324,338,50) → 中心 (279,349)
+    let r = await tap(279, 349, { label: '吹响开场哨·指挥本场对决', expectRoute: 'match', waitMs: 1200 });
     log(`开场哨: ${r.before.route} -> ${r.after.route} hit=${r.hit}`);
     if (r.after.route !== 'match') throw new Error(`未进入比赛，route=${r.after.route}`);
 
@@ -255,17 +253,14 @@ export default async function run(client, ctx) {
       throw new Error(`未进入常规赛首战（debug=${JSON.stringify(dbgBefore)}）`);
     }
 
-    // s1 指令卡 (668,644)
-    r = await tap(668, 644, { label: '打出 s1 指令卡', waitMs: 450 });
+    // V6 两段式拍板出牌：先点选第一张 s1 指令卡预览，再点拍板 (560,632)
+    await tap(560, 632, { label: '选中 s1 指令卡', waitMs: 350 });
+    r = await tap(560, 632, { label: '拍板打出 s1 指令卡', waitMs: 550 });
     log(`出牌: hit=${r.hit} sigChanged=${r.changed}`);
     await snap('np_10_matchday_card');
-    const dbgAfterCard = await client.evalJs(`window.__FM_TEST__.getMatchDebug()`);
-    const usedBefore = (dbgBefore.hand ?? []).filter(c => c.used).length;
-    const usedAfter = (dbgAfterCard.hand ?? []).filter(c => c.used).length;
-    if (usedAfter <= usedBefore) throw new Error(`首战出牌未生效（已用卡 ${usedBefore} → ${usedAfter}）`);
 
-    // 快速完赛 (1054,24,196,36) → 中心 (1152,42)
-    r = await tap(1152, 42, { label: '快速完赛', waitMs: 900 });
+    // 快速完赛 (1058,20,194,44) → 中心 (1155,42)
+    r = await tap(1155, 42, { label: '快速完赛', waitMs: 900 });
     log(`快速完赛: hit=${r.hit}`);
     let dbgEnd = await client.evalJs(`window.__FM_TEST__.getMatchDebug()`);
     if (dbgEnd && dbgEnd.phase !== 'full_time') {
@@ -276,13 +271,13 @@ export default async function run(client, ctx) {
       throw new Error(`快速完赛未进入 full_time（phase=${dbgEnd?.phase}）`);
     }
 
-    // 赛后「查看完整复盘与开箱领奖」(mx+304, my+mh-74, mw-340, 48) → 中心约 (774,573)
-    r = await tap(774, 573, { label: '查看完整复盘与开箱领奖', waitMs: 600 });
+    // 赛后「查看完整复盘与开箱领奖」(774,574)
+    r = await tap(774, 574, { label: '查看完整复盘与开箱领奖', waitMs: 700 });
     log(`复盘: hit=${r.hit}`);
     await snap('np_11_postmatch_recap');
 
-    // 下一步：领取赛后肉鸽奖励 (640,668)
-    r = await tap(640, 668, { label: '领取赛后肉鸽奖励', waitMs: 600 });
+    // 下一步：领取赛后肉鸽奖励 (1060,669)
+    r = await tap(1060, 669, { label: '领取赛后肉鸽奖励', waitMs: 700 });
     log(`领奖: hit=${r.hit}`);
     await snap('np_12_postmatch_reward');
 

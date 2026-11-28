@@ -16,6 +16,7 @@ import type { V6CheckpointKey, V6RelicId } from '../../../core/src/v6/types';
 import { FORMATIONS } from '../../../engine/src/formations';
 import { TacticalStyle, TACTICAL_PRESETS } from '../../../engine/src/types';
 import { ArtAssetId, AssetLoader, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
+import { drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -864,16 +865,11 @@ export class PortalScreen {
       const talk = prep.playerTalk;
       if (talk) {
         drawRoundRect(ctx, LX + 16, 504, LW - 32, 186, 10, THEME.BG_PANEL, talk.resolved ? THEME.LIME : THEME.BRASS, 2);
-        const coachImg = AssetLoader.get('portrait_linfeng');
-        if (coachImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(LX + 28, 516, 56, 68, 6);
-          ctx.clip();
-          ctx.drawImage(coachImg, LX + 28, 516, 56, 68);
-          ctx.restore();
+        const talkPlayer = club.squad.find(p => p.name === talk.playerName) ?? club.squad[0];
+        if (talkPlayer) {
+          drawPlayerAvatar(ctx, LX + 28, 516, 56, 68, talkPlayer, club, { radius: 6 });
         }
-        const txLeft = coachImg ? LX + 96 : LX + 30;
+        const txLeft = talkPlayer ? LX + 96 : LX + 30;
         drawBadge(ctx, txLeft, 516, 52, 22, talk.role, THEME.BG_DEEP, THEME.TX1);
         drawText(ctx, `${talk.playerName} · 赛前沟通`, txLeft + 60, 527, { size: 14.5, bold: true, color: THEME.BRASS });
         if (talk.resolved) {
