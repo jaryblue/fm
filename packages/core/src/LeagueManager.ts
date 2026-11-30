@@ -15,6 +15,7 @@ import {
   PlayerAttributes,
   PlayerDuty,
   PlayerInput,
+  ScoutExploitConfig,
   SkillBranchChoice,
   TacticalStyle,
   TeamSetup,
@@ -26,11 +27,21 @@ import {
   canUnlockV6Node,
   compileAstrolabeToMatchSetup,
   compileDirectiveToEffect,
+  getAligned12OClock,
+  getMaxRelicLevelForTier,
+  getRelicDescAtLevel,
+  getRelicLevel,
   getV6TierCaps,
   createDefaultAstrolabeState,
   createEmptySeasonRogueState,
   ensureV6AstrolabeState,
   getAlignedFusions,
+  INNER_RING_SYSTEMS,
+  isDirectiveAllowedInExclusiveSlots,
+  isSkillAllowedInExclusiveSlots,
+  OUTER_RING_STYLES,
+  STYLE_LABELS,
+  V6_ACTIVE_SKILLS,
   V6_ACTIVE_SKILL_MAP,
   V6_DIRECTIVES,
   V6_DIRECTIVE_ENCHANTS,
@@ -46,15 +57,18 @@ import {
   type V6DirectiveDef,
   type V6DirectiveEnchantId,
   type V6RelicId,
+  type V6RelicLevel,
   type V6SatelliteKey,
   type V6SeasonRogueState,
 } from './v6';
 import {
   calcTransferValue,
+  CHEN_XIAOYU_ID,
   computeInitialPA,
   computePerkSynergies,
   computeWeightedCA,
   createReturningCaptainLinFeng,
+  DAWN_CLUB_ID,
   FICTIONAL_CLUBS,
   generateBlackMarketPlayer,
   generateCorePackChoices,
@@ -68,12 +82,15 @@ import {
   SECONDARY_ROLE_POOL,
 } from './PlayerPool';
 import {
+  computeStadiumExpansionStatus,
   createDefaultMetaLevels,
   createDefaultTacticalMastery,
   getFormationMasteryInfo,
   getMetaUpgradeCost,
   getMetaUpgradeRequirement,
   getStyleMasteryInfo,
+  META_BRANCHES,
+  type StadiumExpansionStatus,
 } from './MetaTree';
 import {
   canUnlockNode,
@@ -108,8 +125,11 @@ import {
 } from './Chronicles';
 import {
   buildOpponentMatchupIntel,
+  buildUserScoutTokens,
+  evaluateScoutMatchup,
   generatePostMatchReview,
   getOpponentIntelRecord,
+  buildTacticalWeaknesses,
   updateOpponentIntelAfterMatch,
 } from './OpponentScouting';
 import {
@@ -146,6 +166,17 @@ import {
 } from './ShuffleDraft';
 import { computeStandings, generateRoundRobinFixtures, getLeagueTierInfo, getTierRegularRounds, TOTAL_TIERS } from './LeagueScheduler';
 import { getRoundCadence, rollTieredGambleOptions, rollTriStateGamble } from './PostMatchEvents';
+import { ensureWorldChronicle, generateRoundNewspaperIssue, generateStadiumRenovationIssue } from './NewsGenerator';
+import {
+  advanceWorldOffSeason,
+  ensureWorldPyramidIntegrity,
+  getWorldTierEntries,
+  getWorldTierStandings,
+  getWorldTierTotalRounds,
+  placeSoldUserPlayerInPyramid,
+  simulateWorldRound,
+  syncUserTierToPyramidAndPromoteAll,
+} from './WorldSimulator';
 import {
   CardShopOffer,
   ChemistryLink,
@@ -157,11 +188,16 @@ import {
   FixtureMatch,
   GambleOutcomeTier,
   HallOfFameData,
+  HonorBoardItem,
+  HonorBoardPage,
+  HonorBoardState,
+  HonorBoardTheme,
   InterMatchPrepState,
   LeagueClub,
   LeagueSaveState,
   MetaBranch,
   MetaLevels,
+  NewspaperClipping,
   PendingBrokerResult,
   PostMatchRewardCategory,
   PostMatchRewardOption,
@@ -172,11 +208,18 @@ import {
   SeasonBonusOption,
   SeasonMemory,
   SeasonSummary,
+  ShowcaseItemKind,
+  ShowcasePinItem,
   StandingRow,
+  TacticalMoveRecord,
+  TacticalPitchLine,
   TacticalPresetSlot,
+  TacticalReinforceRecord,
   TransferListing,
   TransferMarketState,
   TransferOffer,
+  TrophyInstanceRecord,
+  TrophyShelfRecord,
   TutorialProgress,
   YouthAcademyState,
 } from './types';
@@ -198,6 +241,15 @@ const RE_DRAFT_ROUNDS = new Set([8, 16, 24]);
 export const TOTAL_REGULAR_ROUNDS = 34;
 export const MAX_CLUB_ROSTER = 40;
 export const SEASON_SQUAD_SIZE = 26;
+export const MAX_HONOR_BOARDS = 5;
+export const HONOR_BOARD_UNLOCK_COSTS: readonly number[] = [0, 200, 400, 700, 1000];
+const HONOR_BOARD_PRESETS: ReadonlyArray<{ name: string; fullName: string; defaultTheme: HonorBoardTheme }> = [
+  { name: '1号板', fullName: '1号板 · 主墙', defaultTheme: 'chalkboard' },
+  { name: '2号板', fullName: '2号板 · 奖杯墙', defaultTheme: 'corkboard' },
+  { name: '3号板', fullName: '3号板 · 剪报墙', defaultTheme: 'newsprint' },
+  { name: '4号板', fullName: '4号板 · 王朝墙', defaultTheme: 'chalkboard' },
+  { name: '5号板', fullName: '5号板 · 殿堂墙', defaultTheme: 'corkboard' },
+];
 
 export interface PlayerMatchGrowth {
   famGain: number;
@@ -243,9 +295,7 @@ export class LeagueManager {
       this.state.clubFunds = 500;
     }
     if (!this.state.seasonPrivateTrainedIds) this.state.seasonPrivateTrainedIds = [];
-    if (!this.state.leaguePyramid) {
-      this.state.leaguePyramid = generateTierPyramid(this.state.userClubId || 'club_star');
-    }
+    ensureWorldPyramidIntegrity(this.state);
     if (!this.state.metaLevels) {
       this.state.metaLevels = createDefaultMetaLevels();
     } else {
@@ -389,6 +439,14 @@ export class LeagueManager {
     }
     if (uc && uc.starterIds.length === 11) {
       this.replaceUnavailableStarters(uc);
+    }
+    if (
+      this.state.activeTacticalPresetIdx === undefined ||
+      !Number.isInteger(this.state.activeTacticalPresetIdx) ||
+      this.state.activeTacticalPresetIdx < 0 ||
+      this.state.activeTacticalPresetIdx > 3
+    ) {
+      this.state.activeTacticalPresetIdx = 0;
     }
     this.getLoadoutIds();
   }
@@ -542,7 +600,565 @@ export class LeagueManager {
     if (!this.state.hallOfFame) {
       this.state.hallOfFame = createDefaultHallOfFame();
     }
-    return this.state.hallOfFame;
+    const hof = this.state.hallOfFame;
+    if (!hof.trophies) hof.trophies = {};
+    if (!hof.collectedRelics) hof.collectedRelics = [];
+    if (!hof.pinnedShowcase) hof.pinnedShowcase = [];
+    this.syncHallOfFameCollections();
+    return hof;
+  }
+
+  private formatRealDate(d = new Date()): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  public recordTrophyWin(trophyId: string, seasonNumber: number, clubName: string, note?: string): void {
+    if (!this.state.hallOfFame) {
+      this.state.hallOfFame = createDefaultHallOfFame();
+    }
+    const trophies = (this.state.hallOfFame.trophies ??= {});
+    const prev = trophies[trophyId];
+    const today = this.formatRealDate();
+    if (!prev) {
+      const inst: TrophyInstanceRecord = {
+        instanceId: `t_${trophyId}_s${seasonNumber}_1`,
+        seasonNumber,
+        obtainedAt: today,
+        clubName,
+        note,
+      };
+      trophies[trophyId] = {
+        id: trophyId,
+        count: 1,
+        firstSeason: seasonNumber,
+        lastSeason: seasonNumber,
+        clubName,
+        note,
+        instances: [inst],
+      };
+    } else {
+      prev.count += 1;
+      prev.firstSeason = Math.min(prev.firstSeason, seasonNumber);
+      prev.lastSeason = Math.max(prev.lastSeason, seasonNumber);
+      prev.clubName = clubName;
+      if (note) prev.note = note;
+      const list = (prev.instances ??= []);
+      list.push({
+        instanceId: `t_${trophyId}_s${seasonNumber}_${list.length + 1}`,
+        seasonNumber,
+        obtainedAt: today,
+        clubName,
+        note,
+      });
+    }
+  }
+
+  private ensureTrophyAtLeast(trophyId: string, minCount: number, seasonNumber: number, clubName: string, note?: string): void {
+    if (minCount <= 0) return;
+    if (!this.state.hallOfFame) return;
+    const trophies = (this.state.hallOfFame.trophies ??= {});
+    const prev = trophies[trophyId];
+    const today = this.formatRealDate();
+    if (!prev) {
+      const instances: TrophyInstanceRecord[] = [];
+      for (let i = 0; i < minCount; i++) {
+        instances.push({
+          instanceId: `t_${trophyId}_s${seasonNumber}_${i + 1}`,
+          seasonNumber,
+          obtainedAt: today,
+          clubName,
+          note,
+        });
+      }
+      trophies[trophyId] = {
+        id: trophyId,
+        count: minCount,
+        firstSeason: seasonNumber,
+        lastSeason: seasonNumber,
+        clubName,
+        note,
+        instances,
+      };
+    } else {
+      if (prev.count < minCount) {
+        prev.count = minCount;
+        prev.lastSeason = Math.max(prev.lastSeason, seasonNumber);
+        if (!prev.note && note) prev.note = note;
+      }
+      const list = (prev.instances ??= []);
+      while (list.length < prev.count) {
+        const idx = list.length + 1;
+        list.push({
+          instanceId: `t_${trophyId}_s${seasonNumber}_${idx}`,
+          seasonNumber: idx === 1 ? prev.firstSeason : seasonNumber,
+          obtainedAt: today,
+          clubName: prev.clubName || clubName,
+          note: prev.note || note,
+        });
+      }
+    }
+  }
+
+  public recordCollectedRelic(relicId: string): void {
+    if (!this.state.hallOfFame) {
+      this.state.hallOfFame = createDefaultHallOfFame();
+    }
+    const list = (this.state.hallOfFame.collectedRelics ??= []);
+    if (!list.includes(relicId)) {
+      list.push(relicId);
+    }
+  }
+
+  public syncHallOfFameCollections(): void {
+    const hof = this.state.hallOfFame;
+    if (!hof) return;
+    if (!hof.trophies) hof.trophies = {};
+    if (!hof.collectedRelics) hof.collectedRelics = [];
+    if (!hof.pinnedShowcase) hof.pinnedShowcase = [];
+
+    const seasonRelics = this.state.v6SeasonRogue?.seasonRelics ?? [];
+    for (const rid of seasonRelics) {
+      if (!hof.collectedRelics.includes(rid)) {
+        hof.collectedRelics.push(rid);
+      }
+    }
+
+    const fallbackClub = this.state.clubs.find(c => c.id === this.state.userClubId)?.name ?? '本俱乐部';
+    const tierChampCounts: Record<number, { count: number; firstSeason: number; lastSeason: number; clubName: string }> = {};
+    let regWinnerCount = 0;
+    let lastSeason = this.state.seasonNumber;
+    for (const r of hof.records) {
+      lastSeason = Math.max(lastSeason, r.seasonNumber);
+      if (r.isChampion) {
+        const t = Math.max(1, Math.min(7, r.tier ?? 7));
+        const cur = tierChampCounts[t];
+        if (!cur) {
+          tierChampCounts[t] = { count: 1, firstSeason: r.seasonNumber, lastSeason: r.seasonNumber, clubName: r.clubName };
+        } else {
+          cur.count += 1;
+          cur.firstSeason = Math.min(cur.firstSeason, r.seasonNumber);
+          cur.lastSeason = Math.max(cur.lastSeason, r.seasonNumber);
+          cur.clubName = r.clubName;
+        }
+      }
+      if (r.regularRank === 1) regWinnerCount += 1;
+    }
+    for (const [tierStr, info] of Object.entries(tierChampCounts)) {
+      const tid = `league_t${tierStr}`;
+      this.ensureTrophyAtLeast(tid, info.count, info.lastSeason, info.clubName, `第 ${info.lastSeason} 赛季夺冠`);
+      if (hof.trophies[tid]) {
+        hof.trophies[tid].firstSeason = Math.min(hof.trophies[tid].firstSeason, info.firstSeason);
+      }
+    }
+    if (regWinnerCount > 0) {
+      this.ensureTrophyAtLeast('salver_plate', regWinnerCount, lastSeason, fallbackClub, '常规赛头名优胜银盘');
+    }
+    if (hof.championships >= 2) {
+      this.ensureTrophyAtLeast('dynasty_crown', 1, lastSeason, fallbackClub, `累计 ${hof.championships} 座冠军加冕王朝`);
+      this.ensureTrophyAtLeast('cup_super', hof.championships - 1, lastSeason, fallbackClub, '超级杯卫冕传奇');
+    }
+    if (tierChampCounts[1]?.count) {
+      this.ensureTrophyAtLeast('cup_continental', tierChampCounts[1].count, tierChampCounts[1].lastSeason, tierChampCounts[1].clubName, '登顶 T1 超级联赛洲际荣耀');
+    }
+    const today = this.formatRealDate();
+    for (const [tid, rec] of Object.entries(hof.trophies)) {
+      if (!rec || rec.count <= 0) continue;
+      const list = (rec.instances ??= []);
+      while (list.length < rec.count) {
+        const idx = list.length + 1;
+        const sn = idx === 1 ? rec.firstSeason : rec.lastSeason;
+        list.push({
+          instanceId: `t_${tid}_s${sn}_${idx}`,
+          seasonNumber: sn,
+          obtainedAt: today,
+          clubName: rec.clubName || fallbackClub,
+          note: rec.note || rec.bestNote,
+        });
+      }
+    }
+  }
+
+  public getPinnedShowcase(): ShowcasePinItem[] {
+    const hof = this.getHallOfFame();
+    return [...(hof.pinnedShowcase ?? [])];
+  }
+
+  public togglePinShowcaseItem(item: ShowcasePinItem): { pinned: boolean; full?: boolean; items: ShowcasePinItem[] } {
+    const hof = this.getHallOfFame();
+    const list = (hof.pinnedShowcase ??= []);
+    const idx = list.findIndex(x => x.kind === item.kind && x.id === item.id);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      return { pinned: false, items: [...list] };
+    }
+    if (list.length >= 6) {
+      return { pinned: false, full: true, items: [...list] };
+    }
+    list.push({ kind: item.kind, id: item.id });
+    return { pinned: true, items: [...list] };
+  }
+
+  public movePinnedShowcaseItem(kind: ShowcaseItemKind, id: string, delta: -1 | 1): ShowcasePinItem[] {
+    const hof = this.getHallOfFame();
+    const list = (hof.pinnedShowcase ??= []);
+    const idx = list.findIndex(x => x.kind === kind && x.id === id);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return [...list];
+    const [picked] = list.splice(idx, 1);
+    list.splice(nextIdx, 0, picked);
+    return [...list];
+  }
+
+  public clearPinnedShowcase(): ShowcasePinItem[] {
+    const hof = this.getHallOfFame();
+    hof.pinnedShowcase = [];
+    return [];
+  }
+
+  public autoFillPinnedShowcase(): ShowcasePinItem[] {
+    const hof = this.getHallOfFame();
+    const next: ShowcasePinItem[] = [];
+    const pushUnique = (kind: ShowcaseItemKind, id: string) => {
+      if (next.length >= 6) return;
+      if (!next.some(x => x.kind === kind && x.id === id)) {
+        next.push({ kind, id });
+      }
+    };
+    const trophyPriority = [
+      'league_t1', 'cup_continental', 'dynasty_crown', 'league_t2', 'league_t3',
+      'league_t4', 'league_t5', 'league_t6', 'league_t7', 'golden_ball',
+      'golden_boot', 'golden_glove', 'cup_super', 'salver_plate', 'tactical_master',
+      'cup_fa', 'cup_league', 'silver_urn', 'bronze_wood', 'modern_spiral', 'twin_pillar',
+    ];
+    for (const tid of trophyPriority) {
+      if (hof.trophies?.[tid]?.count) pushUnique('trophy', tid);
+    }
+    for (const rid of this.state.v6SeasonRogue?.seasonRelics ?? []) {
+      pushUnique('relic', rid);
+    }
+    for (const rid of hof.collectedRelics ?? []) {
+      pushUnique('relic', rid);
+    }
+    for (const aid of hof.unlockedAchievements) {
+      pushUnique('ach', aid);
+    }
+    hof.pinnedShowcase = next;
+    return [...next];
+  }
+
+  public getHonorBoard(): HonorBoardState {
+    const hof = this.getHallOfFame();
+    if (!hof.honorBoard || !hof.honorBoard.initialized) {
+      const defaultItems: HonorBoardItem[] = [
+        { kind: 'heritage', id: 'merina_debut_2006', x: 0.21, y: 0.48, scale: 1.06, rotDeg: -4, pinStyle: 'tape' },
+        { kind: 'heritage', id: 'old_glory_1998', x: 0.50, y: 0.43, scale: 1.0, rotDeg: 2, pinStyle: 'pin' },
+        { kind: 'heritage', id: 'old_cup_2006', x: 0.78, y: 0.48, scale: 1.0, rotDeg: -2, pinStyle: 'pin' },
+      ];
+      const wonEntries: Array<{ tid: string; instanceId?: string }> = [];
+      for (const [tid, rec] of Object.entries(hof.trophies ?? {})) {
+        if (!rec || rec.count <= 0) continue;
+        const insts = rec.instances ?? [];
+        if (insts.length > 0) {
+          for (const inst of insts) wonEntries.push({ tid, instanceId: inst.instanceId });
+        } else {
+          wonEntries.push({ tid });
+        }
+      }
+      const extraSlots: Array<{ x: number; y: number; rot: number }> = [
+        { x: 0.36, y: 0.77, rot: -2 },
+        { x: 0.54, y: 0.78, rot: 2 },
+        { x: 0.71, y: 0.77, rot: -1 },
+      ];
+      wonEntries.slice(0, 3).forEach((ent, idx) => {
+        const sl = extraSlots[idx];
+        defaultItems.push({ kind: 'trophy', id: ent.tid, instanceId: ent.instanceId, x: sl.x, y: sl.y, scale: 1.0, rotDeg: sl.rot, pinStyle: 'pin' });
+      });
+      const firstPage: HonorBoardPage = {
+        id: 'board_1',
+        name: HONOR_BOARD_PRESETS[0].name,
+        theme: 'chalkboard',
+        items: defaultItems,
+      };
+      hof.honorBoard = {
+        theme: firstPage.theme,
+        items: firstPage.items,
+        initialized: true,
+        boards: [firstPage],
+        activeBoardIndex: 0,
+      };
+    } else {
+      // 旧存档迁移至多黑板结构
+      if (!hof.honorBoard.boards || hof.honorBoard.boards.length === 0) {
+        hof.honorBoard.boards = [
+          {
+            id: 'board_1',
+            name: HONOR_BOARD_PRESETS[0].name,
+            theme: hof.honorBoard.theme || 'chalkboard',
+            items: Array.isArray(hof.honorBoard.items) ? hof.honorBoard.items : [],
+          },
+        ];
+        hof.honorBoard.activeBoardIndex = 0;
+      }
+      const activeIdx = Math.max(0, Math.min(hof.honorBoard.boards.length - 1, hof.honorBoard.activeBoardIndex ?? 0));
+      hof.honorBoard.activeBoardIndex = activeIdx;
+      for (const page of hof.honorBoard.boards) {
+        for (const it of page.items) {
+          if (it.kind === 'trophy' && !it.instanceId) {
+            const firstInst = hof.trophies?.[it.id]?.instances?.[0]?.instanceId;
+            if (firstInst) it.instanceId = firstInst;
+          }
+        }
+      }
+      const activePage = hof.honorBoard.boards[activeIdx];
+      hof.honorBoard.theme = activePage.theme;
+      hof.honorBoard.items = activePage.items;
+    }
+    return hof.honorBoard;
+  }
+
+  public getHonorBoardsInfo(): {
+    boards: HonorBoardPage[];
+    activeIndex: number;
+    maxBoards: number;
+    nextExpandCost: number | null;
+    nextBoardName: string | null;
+    nextBoardDefaultTheme: HonorBoardTheme | null;
+  } {
+    const board = this.getHonorBoard();
+    const boards = board.boards ?? [];
+    const activeIndex = Math.max(0, Math.min(boards.length - 1, board.activeBoardIndex ?? 0));
+    const nextIdx = boards.length;
+    const canExpand = nextIdx < MAX_HONOR_BOARDS;
+    return {
+      boards,
+      activeIndex,
+      maxBoards: MAX_HONOR_BOARDS,
+      nextExpandCost: canExpand ? HONOR_BOARD_UNLOCK_COSTS[nextIdx] : null,
+      nextBoardName: canExpand ? HONOR_BOARD_PRESETS[nextIdx].fullName : null,
+      nextBoardDefaultTheme: canExpand ? HONOR_BOARD_PRESETS[nextIdx].defaultTheme : null,
+    };
+  }
+
+  public switchHonorBoard(index: number): { ok: boolean; activeIndex: number; board?: HonorBoardPage } {
+    const board = this.getHonorBoard();
+    const boards = board.boards ?? [];
+    if (index < 0 || index >= boards.length) {
+      return { ok: false, activeIndex: board.activeBoardIndex ?? 0 };
+    }
+    board.activeBoardIndex = index;
+    board.theme = boards[index].theme;
+    board.items = boards[index].items;
+    return { ok: true, activeIndex: index, board: boards[index] };
+  }
+
+  public expandHonorBoard(): {
+    ok: boolean;
+    board?: HonorBoardPage;
+    index?: number;
+    cost?: number;
+    reason?: string;
+  } {
+    const board = this.getHonorBoard();
+    const boards = (board.boards ??= []);
+    const nextIdx = boards.length;
+    if (nextIdx >= MAX_HONOR_BOARDS) {
+      return { ok: false, reason: `荣誉室已扩建至最大规模 (${MAX_HONOR_BOARDS} 块黑板)` };
+    }
+    const cost = HONOR_BOARD_UNLOCK_COSTS[nextIdx];
+    const curFunds = this.getClubFunds();
+    if (curFunds < cost) {
+      return { ok: false, cost, reason: `俱乐部资金不足（需要 ¥${cost}万，当前 ¥${curFunds}万）` };
+    }
+    this.spendClubFunds(cost);
+    const preset = HONOR_BOARD_PRESETS[nextIdx] ?? {
+      name: `${nextIdx + 1}号板`,
+      fullName: `${nextIdx + 1}号板`,
+      defaultTheme: 'chalkboard' as HonorBoardTheme,
+    };
+    const newPage: HonorBoardPage = {
+      id: `board_${nextIdx + 1}`,
+      name: preset.name,
+      theme: preset.defaultTheme,
+      items: [],
+    };
+    boards.push(newPage);
+    board.activeBoardIndex = nextIdx;
+    board.theme = newPage.theme;
+    board.items = newPage.items;
+    return { ok: true, board: newPage, index: nextIdx, cost };
+  }
+
+  public moveHonorBoardItemToBoard(
+    kind: ShowcaseItemKind,
+    id: string,
+    targetBoardIndex: number,
+    instanceId?: string
+  ): { ok: boolean; targetBoardName?: string; reason?: string } {
+    const board = this.getHonorBoard();
+    const boards = board.boards ?? [];
+    const curIdx = board.activeBoardIndex ?? 0;
+    if (targetBoardIndex < 0 || targetBoardIndex >= boards.length || targetBoardIndex === curIdx) {
+      return { ok: false, reason: '目标黑板无效' };
+    }
+    const curPage = boards[curIdx];
+    const targetPage = boards[targetBoardIndex];
+    if (targetPage.items.length >= 24) {
+      return { ok: false, reason: `${targetPage.name}已满 (24/24)，请先腾出位置` };
+    }
+    const targetInst = instanceId ?? '';
+    const idx = curPage.items.findIndex(
+      x => x.kind === kind && x.id === id && (x.instanceId ?? '') === targetInst
+    );
+    if (idx < 0) return { ok: false, reason: '未找到该展品' };
+    const [moved] = curPage.items.splice(idx, 1);
+    const duplicateInTarget = targetPage.items.some(
+      x => x.kind === moved.kind && x.id === moved.id && (x.instanceId ?? '') === (moved.instanceId ?? '')
+    );
+    if (!duplicateInTarget) {
+      targetPage.items.push(moved);
+    }
+    board.items = curPage.items;
+    return { ok: true, targetBoardName: targetPage.name };
+  }
+
+  public setHonorBoardTheme(theme: HonorBoardTheme): void {
+    const board = this.getHonorBoard();
+    const activePage = board.boards?.[board.activeBoardIndex ?? 0];
+    if (activePage) activePage.theme = theme;
+    board.theme = theme;
+  }
+
+  public upsertHonorBoardItem(item: HonorBoardItem): HonorBoardItem[] {
+    const board = this.getHonorBoard();
+    const activePage = board.boards?.[board.activeBoardIndex ?? 0];
+    const items = activePage ? activePage.items : board.items;
+    const clamped: HonorBoardItem = {
+      ...item,
+      x: Math.max(0.07, Math.min(0.93, item.x)),
+      y: Math.max(0.12, Math.min(0.88, item.y)),
+      scale: Math.max(0.75, Math.min(1.32, item.scale)),
+      rotDeg: Math.max(-24, Math.min(24, item.rotDeg)),
+    };
+    const targetInst = clamped.instanceId ?? '';
+    const idx = items.findIndex(
+      x => x.kind === clamped.kind && x.id === clamped.id && (x.instanceId ?? '') === targetInst
+    );
+    if (idx >= 0) {
+      items[idx] = clamped;
+    } else if (items.length < 24) {
+      items.push(clamped);
+    }
+    board.items = items;
+    return [...items];
+  }
+
+  public bringHonorBoardItemToFront(kind: ShowcaseItemKind, id: string, instanceId?: string): HonorBoardItem[] {
+    const board = this.getHonorBoard();
+    const activePage = board.boards?.[board.activeBoardIndex ?? 0];
+    const items = activePage ? activePage.items : board.items;
+    const targetInst = instanceId ?? '';
+    const idx = items.findIndex(
+      x => x.kind === kind && x.id === id && (x.instanceId ?? '') === targetInst
+    );
+    if (idx >= 0 && idx < items.length - 1) {
+      const [picked] = items.splice(idx, 1);
+      items.push(picked);
+    }
+    board.items = items;
+    return [...items];
+  }
+
+  public removeHonorBoardItem(kind: ShowcaseItemKind, id: string, instanceId?: string): HonorBoardItem[] {
+    const board = this.getHonorBoard();
+    const activePage = board.boards?.[board.activeBoardIndex ?? 0];
+    const targetInst = instanceId ?? '';
+    const filtered = (activePage ? activePage.items : board.items).filter(
+      x => !(x.kind === kind && x.id === id && (x.instanceId ?? '') === targetInst)
+    );
+    if (activePage) activePage.items = filtered;
+    board.items = filtered;
+    return [...filtered];
+  }
+
+  public setHonorBoardItems(items: HonorBoardItem[]): HonorBoardItem[] {
+    const board = this.getHonorBoard();
+    const activePage = board.boards?.[board.activeBoardIndex ?? 0];
+    const next = items.slice(0, 24).map(it => ({
+      ...it,
+      x: Math.max(0.07, Math.min(0.93, it.x)),
+      y: Math.max(0.12, Math.min(0.88, it.y)),
+      scale: Math.max(0.75, Math.min(1.32, it.scale)),
+      rotDeg: Math.max(-24, Math.min(24, it.rotDeg)),
+    }));
+    if (activePage) activePage.items = next;
+    board.items = next;
+    return [...next];
+  }
+
+  public getNewspaperClippings(): NewspaperClipping[] {
+    const hof = this.getHallOfFame();
+    if (!hof.clippings) hof.clippings = [];
+    return hof.clippings;
+  }
+
+  public hasNewspaperClipping(clippingId: string): boolean {
+    return this.getNewspaperClippings().some(c => c.id === clippingId);
+  }
+
+  public saveNewspaperClipping(
+    clip: Omit<NewspaperClipping, 'clippedAt'> & { clippedAt?: string },
+    pinToBoard = true
+  ): { ok: boolean; alreadyExists?: boolean; pinnedToBoard?: boolean; clipping: NewspaperClipping } {
+    const list = this.getNewspaperClippings();
+    const existing = list.find(c => c.id === clip.id);
+    const record: NewspaperClipping = existing ?? {
+      ...clip,
+      clippedAt: clip.clippedAt ?? this.formatRealDate(),
+    };
+    if (!existing) {
+      list.unshift(record);
+      if (list.length > 60) list.length = 60;
+    }
+    let pinnedToBoard = false;
+    if (pinToBoard) {
+      const board = this.getHonorBoard();
+      const boards = board.boards ?? [];
+      const alreadyOnAnyBoard = boards.some(pg => pg.items.some(it => it.kind === 'clipping' && it.id === record.id));
+      if (alreadyOnAnyBoard) {
+        pinnedToBoard = true;
+      } else if (board.items.length < 24) {
+        const cnt = board.items.length;
+        this.upsertHonorBoardItem({
+          kind: 'clipping',
+          id: record.id,
+          x: 0.24 + ((cnt * 0.17) % 0.56),
+          y: 0.30 + ((cnt * 0.19) % 0.42),
+          scale: 1.0,
+          rotDeg: ((cnt % 5) - 2) * 2.5,
+          pinStyle: 'tape',
+        });
+        pinnedToBoard = true;
+      } else {
+        const sparePage = boards.find(pg => pg.items.length < 24);
+        if (sparePage) {
+          const cnt = sparePage.items.length;
+          sparePage.items.push({
+            kind: 'clipping',
+            id: record.id,
+            x: 0.24 + ((cnt * 0.17) % 0.56),
+            y: 0.30 + ((cnt * 0.19) % 0.42),
+            scale: 1.0,
+            rotDeg: ((cnt % 5) - 2) * 2.5,
+            pinStyle: 'tape',
+          });
+          pinnedToBoard = true;
+        }
+      }
+    }
+    return { ok: true, alreadyExists: !!existing, pinnedToBoard, clipping: record };
   }
 
   public getTutorialProgress(): TutorialProgress {
@@ -650,7 +1266,21 @@ export class LeagueManager {
     return this.state.bestTierReached;
   }
 
-  public upgradeMetaBranch(branch: MetaBranch): { ok: boolean; reason?: string } {
+  public getStadiumExpansionStatus(): StadiumExpansionStatus {
+    return computeStadiumExpansionStatus(this.getMetaLevels(), this.getBestTierReached());
+  }
+
+  public consumePendingStadiumReveal(): { fromTier: number; toTier: number } | null {
+    const pending = this.state.pendingStadiumReveal ?? null;
+    this.state.pendingStadiumReveal = null;
+    return pending;
+  }
+
+  public upgradeMetaBranch(branch: MetaBranch): {
+    ok: boolean;
+    reason?: string;
+    stadiumUpgraded?: { fromTier: number; toTier: number; tierName: string };
+  } {
     if (!this.state.metaLevels) {
       this.state.metaLevels = createDefaultMetaLevels();
     }
@@ -665,12 +1295,31 @@ export class LeagueManager {
     if (funds < req.cost) {
       return { ok: false, reason: `俱乐部资金不足 (需要 ¥${req.cost}，当前 ¥${funds})` };
     }
+    const beforeStatus = this.getStadiumExpansionStatus();
     this.state.clubFunds = funds - req.cost;
     this.state.metaLevels[branch] = curLv + 1;
     if (this.state.metaLevels[branch] >= 3) {
       tryUnlockAchievement(this.state, 'ach_meta_lv3');
     }
-    return { ok: true };
+    const afterStatus = this.getStadiumExpansionStatus();
+    let stadiumUpgraded: { fromTier: number; toTier: number; tierName: string } | undefined;
+    if (afterStatus.visualTier < beforeStatus.visualTier) {
+      this.state.pendingStadiumReveal = { fromTier: beforeStatus.visualTier, toTier: afterStatus.visualTier };
+      const branchName = META_BRANCHES.find(d => d.id === branch)?.name ?? '主场基建';
+      generateStadiumRenovationIssue(
+        this.state,
+        beforeStatus.visualTier,
+        afterStatus.visualTier,
+        afterStatus.tierName,
+        branchName
+      );
+      stadiumUpgraded = {
+        fromTier: beforeStatus.visualTier,
+        toTier: afterStatus.visualTier,
+        tierName: afterStatus.tierName,
+      };
+    }
+    return { ok: true, stadiumUpgraded };
   }
 
   public getTacticalMastery() {
@@ -684,15 +1333,15 @@ export class LeagueManager {
     kind: 'formation' | 'style',
     key: FormationName | TacticalStyle
   ): { ok: boolean; newXp?: number; reason?: string } {
-    if (this.state.metaPointsTotal < 30) {
-      return { ok: false, reason: 'Meta 点数不足（战术研习需要 30 pt）' };
+    if (this.state.metaPointsTotal < 10) {
+      return { ok: false, reason: 'Meta 点数不足（战术研习需要 10 pt）' };
     }
     const m = this.getTacticalMastery();
     const cur = kind === 'formation'
       ? (m.formations[key as FormationName] ?? 0)
       : (m.styles[key as TacticalStyle] ?? 0);
     if (cur >= 15) return { ok: false, reason: '该项熟练度已达宗师 (Lv.3) 满级' };
-    this.state.metaPointsTotal -= 30;
+    this.state.metaPointsTotal -= 10;
     const next = Math.min(15, cur + 5);
     if (kind === 'formation') m.formations[key as FormationName] = next;
     else m.styles[key as TacticalStyle] = next;
@@ -934,7 +1583,7 @@ export class LeagueManager {
 
   public rotateV6Astrolabe(ring: 'outer' | 'inner', delta: number): { ok: boolean; reason?: string } {
     const ast = this.getV6Astrolabe();
-    if (ast.locked) return { ok: false, reason: '星盘已锁定，洗点重置后方可重新旋转内外双环' };
+    if (ast.locked) return { ok: false, reason: '天赋已锁定，洗点重置后方可重新旋转内外双环' };
     if (ring === 'outer') ast.outerRingStep = ((ast.outerRingStep + delta) % 6 + 6) % 6;
     else ast.innerRingStep = ((ast.innerRingStep + delta) % 3 + 3) % 3;
     return { ok: true };
@@ -1106,6 +1755,10 @@ export class LeagueManager {
     const r = this.state.v6SeasonRogue;
     r.directiveEnchants = r.directiveEnchants ?? {};
     r.seasonRelics = Array.isArray(r.seasonRelics) ? r.seasonRelics : [];
+    r.seasonRelicLevels = r.seasonRelicLevels ?? {};
+    for (const rid of r.seasonRelics) {
+      if (!r.seasonRelicLevels[rid]) r.seasonRelicLevels[rid] = 1;
+    }
     r.overclockedDirectives = Array.isArray(r.overclockedDirectives) ? r.overclockedDirectives : [];
     r.overloadedSkills = Array.isArray(r.overloadedSkills) ? r.overloadedSkills : [];
     return r;
@@ -1113,7 +1766,7 @@ export class LeagueManager {
 
   public toggleV6CheckpointCard(checkpoint: V6CheckpointKey, directiveId: string): { ok: boolean; equipped?: boolean; reason?: string } {
     const ast = this.getV6Astrolabe();
-    if (!ast.unlockedDirectives.includes(directiveId)) return { ok: false, reason: '请先在星盘中解锁该手牌' };
+    if (!ast.unlockedDirectives.includes(directiveId)) return { ok: false, reason: '请先在天赋中解锁该手牌' };
     const targetKey: V6CheckpointKey = ast.useUniversalPool ? 's1' : checkpoint;
     const list = ast.checkpointPools[targetKey];
     const idx = list.indexOf(directiveId);
@@ -1127,7 +1780,27 @@ export class LeagueManager {
       return { ok: true, equipped: false };
     }
     if (list.length >= 4) return { ok: false, reason: '该赛段临场指令槽已满 (4/4)，请先点击槽位卸下 1 张' };
+    const alignedStyle = getAligned12OClock(ast).style;
+    const def = V6_DIRECTIVE_MAP[directiveId];
+    const isExclusive = !!(def && isDirectiveAllowedInExclusiveSlots(def, alignedStyle));
+    const wildcardCount = list.filter(id => {
+      const d = V6_DIRECTIVE_MAP[id];
+      return !d || !isDirectiveAllowedInExclusiveSlots(d, alignedStyle);
+    }).length;
+    if (!isExclusive && wildcardCount >= 1) {
+      return {
+        ok: false,
+        reason: `绝活槽（第4槽）仅可携带 1 张跨流派手牌，前3槽须为【${STYLE_LABELS[alignedStyle].short}】或当前阵型专属`,
+      };
+    }
     list.push(directiveId);
+    list.sort((a, b) => {
+      const da = V6_DIRECTIVE_MAP[a];
+      const db = V6_DIRECTIVE_MAP[b];
+      const ea = da && isDirectiveAllowedInExclusiveSlots(da, alignedStyle) ? 0 : 1;
+      const eb = db && isDirectiveAllowedInExclusiveSlots(db, alignedStyle) ? 0 : 1;
+      return ea - eb;
+    });
     if (ast.useUniversalPool) {
       ast.checkpointPools.s2 = [...list];
       ast.checkpointPools.s3 = [...list];
@@ -1146,14 +1819,15 @@ export class LeagueManager {
     }
   }
 
-  /** 按当前俱乐部阵型与打法一键智能推荐装配四赛段手牌与主动技 */
+  /** 按当前俱乐部阵型与 12 点钟对齐流派一键智能推荐装配四赛段手牌与主动技（严格遵守 3+1 专属与绝活规则） */
   public autoFillV6LoadoutForClub(): { filledDirectives: number; filledSkills: number } {
     const ast = this.getV6Astrolabe();
     const club = this.getUserClub();
     const rogue = this.getV6SeasonRogue();
+    const alignedStyle = getAligned12OClock(ast).style;
 
-    // 若切换了新打法且尚无该打法基础稳健牌，免费同步赠送该打法原点与 2 张稳健起手牌，避免切流派后无契合牌可用
-    const styleSteady = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === club.style && d.route === 'steady');
+    // 若切换了新打法且尚无该打法基础稳健牌，免费同步赠送该流派 0pt 稳健起手牌，避免切流派后无牌可用
+    const styleSteady = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === alignedStyle && d.route === 'steady');
     for (const sd of styleSteady.slice(0, 2)) {
       if (!ast.unlockedDirectives.includes(sd.id)) ast.unlockedDirectives.push(sd.id);
     }
@@ -1163,7 +1837,7 @@ export class LeagueManager {
       if (!def) return -999;
       let sc = 0;
       if (def.formation === club.formation) sc += 50;
-      if (def.style === club.style) sc += 40;
+      if (def.style === alignedStyle) sc += 45;
       if (def.source === 'fusion') sc += 35;
       sc += (ast.directiveSatellites[id]?.length ?? 0) * 8;
       if (rogue.overclockedDirectives.includes(id)) sc += 20;
@@ -1175,17 +1849,28 @@ export class LeagueManager {
 
     const pickFour = (seg: V6CheckpointKey): string[] => {
       const sorted = [...ast.unlockedDirectives].sort((a, b) => scoreDir(b, seg) - scoreDir(a, seg));
-      const chosen: string[] = [];
-      // 优先保证攻守兼备 + 包含 1TP 灵活拼图牌
-      const steadyOne = sorted.find(id => V6_DIRECTIVE_MAP[id]?.tpCost === 1);
-      if (steadyOne) chosen.push(steadyOne);
-      const atkOne = sorted.find(id => !chosen.includes(id) && V6_DIRECTIVE_MAP[id]?.tendency === 'ATK');
-      if (atkOne) chosen.push(atkOne);
-      const defOne = sorted.find(id => !chosen.includes(id) && V6_DIRECTIVE_MAP[id]?.tendency === 'DEF');
-      if (defOne) chosen.push(defOne);
-      for (const id of sorted) {
-        if (chosen.length >= 4) break;
-        if (!chosen.includes(id)) chosen.push(id);
+      const exclusivePool = sorted.filter(id => {
+        const d = V6_DIRECTIVE_MAP[id];
+        return !!(d && isDirectiveAllowedInExclusiveSlots(d, alignedStyle));
+      });
+      const wildcardPool = sorted.filter(id => !exclusivePool.includes(id));
+
+      const chosenExclusive: string[] = [];
+      const steadyOne = exclusivePool.find(id => V6_DIRECTIVE_MAP[id]?.tpCost === 1);
+      if (steadyOne) chosenExclusive.push(steadyOne);
+      const atkOne = exclusivePool.find(id => !chosenExclusive.includes(id) && V6_DIRECTIVE_MAP[id]?.tendency === 'ATK');
+      if (atkOne) chosenExclusive.push(atkOne);
+      const defOne = exclusivePool.find(id => !chosenExclusive.includes(id) && V6_DIRECTIVE_MAP[id]?.tendency === 'DEF');
+      if (defOne) chosenExclusive.push(defOne);
+      for (const id of exclusivePool) {
+        if (chosenExclusive.length >= 3) break;
+        if (!chosenExclusive.includes(id)) chosenExclusive.push(id);
+      }
+      const chosen = [...chosenExclusive];
+      const slot4Candidates = [...exclusivePool.filter(id => !chosen.includes(id)), ...wildcardPool]
+        .sort((a, b) => scoreDir(b, seg) - scoreDir(a, seg));
+      if (chosen.length < 4 && slot4Candidates[0]) {
+        chosen.push(slot4Candidates[0]);
       }
       return chosen.slice(0, 4);
     };
@@ -1202,15 +1887,21 @@ export class LeagueManager {
       };
     }
 
-    const sortedSkills = [...ast.unlockedSkills].sort((a, b) => {
-      const sa = V6_ACTIVE_SKILL_MAP[a];
-      const sb = V6_ACTIVE_SKILL_MAP[b];
-      const scoreS = (sk?: typeof sa, id?: string) =>
-        (sk?.source === 'core' ? 60 : sk?.source === 'mastery' ? 50 : sk?.formation === club.formation ? 45 : sk?.style === club.style ? 35 : 10) +
-        (id && rogue.overloadedSkills.includes(id) ? 20 : 0);
-      return scoreS(sb, b) - scoreS(sa, a);
+    const scoreS = (id: string) => {
+      const sk = V6_ACTIVE_SKILL_MAP[id];
+      return (sk?.source === 'core' ? 60 : sk?.source === 'mastery' ? 50 : sk?.formation === club.formation ? 45 : sk?.style === alignedStyle ? 40 : 10) +
+        (rogue.overloadedSkills.includes(id) ? 20 : 0);
+    };
+    const sortedSkills = [...ast.unlockedSkills].sort((a, b) => scoreS(b) - scoreS(a));
+    const exclusiveSkills = sortedSkills.filter(id => {
+      const sk = V6_ACTIVE_SKILL_MAP[id];
+      return !!(sk && isSkillAllowedInExclusiveSlots(sk, alignedStyle));
     });
-    ast.equippedSkills = sortedSkills.slice(0, 4);
+    const wildcardSkills = sortedSkills.filter(id => !exclusiveSkills.includes(id));
+    const chosenSkills = exclusiveSkills.slice(0, 3);
+    const f4Candidates = [...exclusiveSkills.slice(3), ...wildcardSkills].sort((a, b) => scoreS(b) - scoreS(a));
+    if (f4Candidates[0]) chosenSkills.push(f4Candidates[0]);
+    ast.equippedSkills = chosenSkills.slice(0, 4);
 
     return {
       filledDirectives: ast.checkpointPools.s1.length,
@@ -1220,14 +1911,34 @@ export class LeagueManager {
 
   public toggleV6EquippedSkill(skillId: string): { ok: boolean; equipped?: boolean; reason?: string } {
     const ast = this.getV6Astrolabe();
-    if (!ast.unlockedSkills.includes(skillId)) return { ok: false, reason: '请先在星盘中解锁该主动技' };
+    if (!ast.unlockedSkills.includes(skillId)) return { ok: false, reason: '请先在天赋中解锁该主动技' };
     const idx = ast.equippedSkills.indexOf(skillId);
     if (idx >= 0) {
       ast.equippedSkills.splice(idx, 1);
       return { ok: true, equipped: false };
     }
     if (ast.equippedSkills.length >= 4) return { ok: false, reason: '主动技出战槽已满 (4/4)' };
+    const alignedStyle = getAligned12OClock(ast).style;
+    const sk = V6_ACTIVE_SKILL_MAP[skillId];
+    const isExclusive = !!(sk && isSkillAllowedInExclusiveSlots(sk, alignedStyle));
+    const wildcardCount = ast.equippedSkills.filter(id => {
+      const sdef = V6_ACTIVE_SKILL_MAP[id];
+      return !sdef || !isSkillAllowedInExclusiveSlots(sdef, alignedStyle);
+    }).length;
+    if (!isExclusive && wildcardCount >= 1) {
+      return {
+        ok: false,
+        reason: `绝活槽（F4）仅可携带 1 个跨流派主动技，F1~F3 须为【${STYLE_LABELS[alignedStyle].short}】或阵型/核心技`,
+      };
+    }
     ast.equippedSkills.push(skillId);
+    ast.equippedSkills.sort((a, b) => {
+      const sa = V6_ACTIVE_SKILL_MAP[a];
+      const sb = V6_ACTIVE_SKILL_MAP[b];
+      const ea = sa && isSkillAllowedInExclusiveSlots(sa, alignedStyle) ? 0 : 1;
+      const eb = sb && isSkillAllowedInExclusiveSlots(sb, alignedStyle) ? 0 : 1;
+      return ea - eb;
+    });
     return { ok: true, equipped: true };
   }
 
@@ -1236,11 +1947,6 @@ export class LeagueManager {
     const rogue = this.getV6SeasonRogue();
     const club = this.getUserClub();
     const ids = ast.useUniversalPool ? ast.checkpointPools.s1 : ast.checkpointPools[checkpoint];
-    const noCrossPenalty = ast.unlockedFusions.some(fid => {
-      const f = V6_FUSION_MAP[fid];
-      const br = ast.fusionBranchChoice[fid] === 'B' ? f?.branchB : f?.branchA;
-      return !!br?.immunityFlags?.noCrossStylePenalty;
-    });
     const out: V6CompiledDirectiveEntry[] = [];
     for (const id of (ids ?? []).slice(0, 4)) {
       const def = V6_DIRECTIVE_MAP[id];
@@ -1249,7 +1955,6 @@ export class LeagueManager {
         const isOverclocked = rogue.overclockedDirectives.includes(id);
         const enchant = rogue.directiveEnchants[id];
         const isGreenSynergy = !!(
-          noCrossPenalty ||
           (def.style && def.style === club.style) ||
           (def.formation && def.formation === club.formation)
         );
@@ -1277,6 +1982,7 @@ export class LeagueManager {
     hasEmergencyCall: boolean;
     totalFootballMaster: boolean;
     relics: V6RelicId[];
+    relicLevels: Partial<Record<V6RelicId, V6RelicLevel>>;
   } {
     const ast = this.getV6Astrolabe();
     const rogue = this.getV6SeasonRogue();
@@ -1289,6 +1995,7 @@ export class LeagueManager {
       hasEmergencyCall: compiled.hasEmergencyCall,
       totalFootballMaster: compiled.v6TotalFootballMaster,
       relics: compiled.relics,
+      relicLevels: compiled.relicLevels,
     };
   }
 
@@ -1366,6 +2073,9 @@ export class LeagueManager {
     const prevRosterSel = this.state?.rosterSelectedIds ? [...this.state.rosterSelectedIds] : undefined;
     const prevRosterRefreshes = this.state?.rosterRefreshesRemaining;
     const prevSkillWeb = this.state?.skillWebUnlocked ? [...this.state.skillWebUnlocked] : undefined;
+    const prevWorldChronicle = carryOverSquad && this.state?.worldChronicle
+      ? JSON.parse(JSON.stringify(this.state.worldChronicle))
+      : undefined;
     const prevSkillLoadout = this.state?.skillLoadoutIds ? [...this.state.skillLoadoutIds] : undefined;
     const prevSkillRanks = this.state?.skillRanks ? { ...this.state.skillRanks } : undefined;
     const prevSkillMutations = this.state?.skillMutations ? { ...this.state.skillMutations } : undefined;
@@ -1378,6 +2088,8 @@ export class LeagueManager {
     const prevStayedTier = carryOverSquad ? (this.state?.stayedTierCount ?? 0) : 0;
     const prevExPool = carryOverSquad && this.state?.exUserPlayersPool ? JSON.parse(JSON.stringify(this.state.exUserPlayersPool)) : undefined;
     const prevRivals = carryOverSquad && this.state?.rivalClubIds ? [...this.state.rivalClubIds] : undefined;
+    const prevTacticalPresets = carryOverSquad && this.state?.tacticalPresets ? JSON.parse(JSON.stringify(this.state.tacticalPresets)) : undefined;
+    const prevActiveTacticalPresetIdx = carryOverSquad ? this.state?.activeTacticalPresetIdx : undefined;
 
     this.state = this.createNewSeasonState(
       opts,
@@ -1402,10 +2114,13 @@ export class LeagueManager {
     if (carryOverSquad && prevRosterSel) this.state.rosterSelectedIds = prevRosterSel;
     if (prevRosterRefreshes !== undefined) this.state.rosterRefreshesRemaining = prevRosterRefreshes;
     if (prevChronicles) this.state.chronicles = prevChronicles;
+    if (carryOverSquad && prevWorldChronicle) this.state.worldChronicle = prevWorldChronicle;
     if (prevIntel) this.state.opponentIntel = prevIntel;
     if (prevExPool) this.state.exUserPlayersPool = prevExPool;
     if (prevRivals) this.state.rivalClubIds = prevRivals;
     if (prevChemLinks) this.state.chemistryLinks = prevChemLinks;
+    if (prevTacticalPresets) this.state.tacticalPresets = prevTacticalPresets;
+    if (prevActiveTacticalPresetIdx !== undefined) this.state.activeTacticalPresetIdx = prevActiveTacticalPresetIdx;
     if (prevPrologue) this.state.prologueCompleted = true;
     if (prevSecretEnded) this.state.secretRetiredEnding = true;
     this.state.stayedTierCount = prevStayedTier;
@@ -1415,12 +2130,32 @@ export class LeagueManager {
     if ((this.state.currentTier ?? 7) === 1) {
       tryUnlockAchievement(this.state, 'ach_top_tier');
     }
+    ensureWorldPyramidIntegrity(this.state);
     if (this.state.phase === 'REGULAR_SEASON') {
       const ucNow = this.getUserClub();
       this.markPreSeasonRetiringNotices(ucNow);
       this.state.interMatchPrep = createInterMatchPrep(this.state, ucNow);
       const startChr = triggerSeasonStartChronicle(this.state, ucNow);
       if (startChr) this.state.pendingStoryEvent = startChr;
+      if ((this.state.currentTier ?? 7) === 1 && !this.state.storyLog?.includes('t1_reunion_chen')) {
+        const dawnClub = this.state.clubs.find(c => c.id === DAWN_CLUB_ID && !c.isUser);
+        const xiaoyu = dawnClub?.squad.find(p => p.id === CHEN_XIAOYU_ID);
+        if (dawnClub && xiaoyu) {
+          this.state.storyLog = [...(this.state.storyLog ?? []), 't1_reunion_chen'];
+          this.state.pendingStoryEvent = {
+            id: `t1_reunion_${this.state.seasonNumber}`,
+            kind: 'briefing',
+            round: 1,
+            badge: '顶峰相见',
+            title: '顶峰相见 · 昔日少年已成巨星',
+            body: `踏入 T1 超级联赛的聚光灯下，赛程表上赫然出现了一个熟悉的名字——【${dawnClub.name}】。当年老队长 #10 梅利纳托付给你的少年 #${xiaoyu.shirtNumber} 陈小宇，如今已成长为 CA ${xiaoyu.ca} 的超级锋霸。从第 7 级业余草根一路杀回顶级殿堂，你们终于要在最高舞台正面交锋！`,
+            artId: 'portrait_xiaoyu',
+            options: [
+              { id: 'reunion_ack', label: '在顶级赛场堂堂正正较量', effectDesc: '全队冷静 +1，准备迎接宿命重逢', effect: { composureBonus: 1 } },
+            ],
+          };
+        }
+      }
     } else {
       this.markPreSeasonRetiringNotices(this.getUserClub());
     }
@@ -1494,9 +2229,8 @@ export class LeagueManager {
 
     const clubs: LeagueClub[] = tierEntries.map((entry, idx) => {
       const isUser = entry.id === userClubTemplateId;
-      const aiForm = AI_FORMATIONS[(idx + seasonNumber) % AI_FORMATIONS.length];
-      const aiStyle = AI_STYLES[(idx + seasonNumber) % AI_STYLES.length];
-      // 全级别四层集团分层：争冠集团 / 中游集团 / 下游集团 / 保级集团
+      const aiForm = entry.formation ?? AI_FORMATIONS[(idx + seasonNumber) % AI_FORMATIONS.length];
+      const aiStyle = entry.style ?? AI_STYLES[(idx + seasonNumber) % AI_STYLES.length];
       const ratio = idx / totalEntries;
       const [minCA, maxCA] =
         ratio <= 0.22
@@ -1508,14 +2242,35 @@ export class LeagueManager {
           : [curTierBaseCA - 5, curTierBaseCA - 3];
       const clampedAiBase = Math.max(minCA, Math.min(maxCA, entry.baseStrength));
       if (!isUser) entry.baseStrength = clampedAiBase;
-      const aiSquad = isUser ? carriedSquad : generateAIDraftSquad(Math.max(32, Math.min(93, clampedAiBase)));
+      let aiSquad: DraftPlayer[];
+      if (isUser) {
+        aiSquad = carriedSquad;
+      } else if (entry.squad && entry.squad.length >= 14) {
+        aiSquad = (JSON.parse(JSON.stringify(entry.squad)) as DraftPlayer[]).map(p => ({
+          ...p,
+          goldTraits: p.goldTraits ?? [],
+          silverTraits: p.silverTraits ?? [],
+          traits: p.traits ?? [...(p.goldTraits ?? []), ...(p.silverTraits ?? [])],
+          secondaryRoles: p.secondaryRoles ?? [],
+          fitness: 100,
+          suspendedRounds: 0,
+          seasonYellowsSinceBan: 0,
+          seasonStats: {
+            appearances: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, ratingSum: 0, ratingMatches: 0,
+          },
+        }));
+      } else {
+        aiSquad = generateAIDraftSquad(Math.max(32, Math.min(93, clampedAiBase)), 18);
+        entry.squad = JSON.parse(JSON.stringify(aiSquad));
+      }
       const avgAge = aiSquad.length > 0 ? aiSquad.reduce((s, p) => s + p.age, 0) / aiSquad.length : 25;
-      const ecoTag = isUser ? undefined :
+      const ecoTag = isUser ? undefined : (entry.ecoTag ?? (
         avgAge <= 23.2 ? '青春风暴' :
         avgAge >= 27.0 ? '铁血老兵' :
         aiStyle === 'gegenpress' ? '高位绞肉机' :
         aiStyle === 'tiki_taka' ? '传控大师' :
-        aiStyle === 'counter' || aiStyle === 'park_bus' ? '防反黑马' : '均衡劲旅';
+        aiStyle === 'counter' || aiStyle === 'park_bus' ? '防反黑马' : '均衡劲旅'
+      ));
       const name = isUser && opts.customName ? opts.customName : entry.name;
       return {
         id: entry.id,
@@ -2450,7 +3205,22 @@ export class LeagueManager {
     starterIds?: string[]
   ): void {
     const club = this.getUserClub();
+    const oldStyle = club.style;
     const formationChanged = club.formation !== formation;
+    const ast = this.getV6Astrolabe();
+
+    // 切换战术前，将当前配置快照存入对应流派记忆槽
+    ast.styleLoadouts = ast.styleLoadouts ?? {};
+    ast.styleLoadouts[oldStyle] = {
+      checkpointPools: {
+        s1: [...ast.checkpointPools.s1],
+        s2: [...ast.checkpointPools.s2],
+        s3: [...ast.checkpointPools.s3],
+        s4: [...ast.checkpointPools.s4],
+      },
+      equippedSkills: [...ast.equippedSkills],
+    };
+
     club.formation = formation;
     club.style = style;
     if (formationChanged) {
@@ -2463,6 +3233,95 @@ export class LeagueManager {
       club.starterIds = autoSelectStarters(club.squad, formation);
     }
     this.replaceUnavailableStarters(club);
+
+    // 未锁盘时，星盘 12 点钟自动对齐新战术流派与防线体系
+    if (!ast.locked && (oldStyle !== style || formationChanged)) {
+      const sIdx = OUTER_RING_STYLES.indexOf(style);
+      if (sIdx >= 0) ast.outerRingStep = (6 - sIdx) % 6;
+      const sys = getDefenseSystem(formation);
+      const sysIdx = INNER_RING_SYSTEMS.indexOf(sys);
+      if (sysIdx >= 0) ast.innerRingStep = (3 - sysIdx) % 3;
+    }
+
+    // 若流派发生变化，恢复新流派记忆配置并按 unlockedDirectives/unlockedSkills 与 3+1 规则过滤；无记忆则兜底 0pt 稳健牌
+    if (oldStyle !== style) {
+      const alignedStyle = getAligned12OClock(ast).style;
+      const sanitizePool = (rawPool: string[] | undefined): string[] => {
+        const valid = (rawPool ?? []).filter(id => ast.unlockedDirectives.includes(id) && !!V6_DIRECTIVE_MAP[id]);
+        const ex: string[] = [];
+        let wild: string | null = null;
+        for (const id of valid) {
+          const def = V6_DIRECTIVE_MAP[id];
+          if (def && isDirectiveAllowedInExclusiveSlots(def, alignedStyle)) {
+            ex.push(id);
+          } else if (!wild) {
+            wild = id;
+          }
+        }
+        const out = ex.slice(0, 3);
+        if (wild) out.push(wild);
+        else if (ex[3]) out.push(ex[3]);
+        return out.slice(0, 4);
+      };
+
+      const saved = ast.styleLoadouts[style];
+      if (saved) {
+        ast.checkpointPools = {
+          s1: sanitizePool(saved.checkpointPools?.s1),
+          s2: sanitizePool(saved.checkpointPools?.s2),
+          s3: sanitizePool(saved.checkpointPools?.s3),
+          s4: sanitizePool(saved.checkpointPools?.s4),
+        };
+        const validSkills = (saved.equippedSkills ?? []).filter(id => ast.unlockedSkills.includes(id) && !!V6_ACTIVE_SKILL_MAP[id]);
+        const exSkills: string[] = [];
+        let wildSkill: string | null = null;
+        for (const id of validSkills) {
+          const sk = V6_ACTIVE_SKILL_MAP[id];
+          if (sk && isSkillAllowedInExclusiveSlots(sk, alignedStyle)) exSkills.push(id);
+          else if (!wildSkill) wildSkill = id;
+        }
+        const nextSkills = exSkills.slice(0, 3);
+        if (wildSkill) nextSkills.push(wildSkill);
+        else if (exSkills[3]) nextSkills.push(exSkills[3]);
+        ast.equippedSkills = nextSkills.slice(0, 4);
+      } else {
+        ast.checkpointPools = { s1: [], s2: [], s3: [], s4: [] };
+        ast.equippedSkills = [];
+      }
+
+      // 0pt 兜底：确保每个赛段都有新流派基础稳健手牌与至少可用技能
+      const hasAnyDir = ast.checkpointPools.s1.length > 0;
+      if (!hasAnyDir || ast.equippedSkills.length === 0) {
+        const starterDirs = V6_DIRECTIVES
+          .filter(d => d.source === 'style' && d.style === alignedStyle && d.route === 'steady')
+          .slice(0, 4)
+          .map(d => d.id);
+        for (const did of starterDirs) {
+          if (!ast.unlockedDirectives.includes(did)) ast.unlockedDirectives.push(did);
+        }
+        if (ast.checkpointPools.s1.length === 0) ast.checkpointPools.s1 = [...starterDirs];
+        if (ast.checkpointPools.s2.length === 0) ast.checkpointPools.s2 = [...starterDirs];
+        if (ast.checkpointPools.s3.length === 0) ast.checkpointPools.s3 = [...starterDirs];
+        if (ast.checkpointPools.s4.length === 0) ast.checkpointPools.s4 = [...starterDirs];
+
+        if (ast.equippedSkills.length === 0) {
+          const unlockedAlignedSkills = ast.unlockedSkills.filter(id => {
+            const sk = V6_ACTIVE_SKILL_MAP[id];
+            return !!(sk && isSkillAllowedInExclusiveSlots(sk, alignedStyle));
+          });
+          if (unlockedAlignedSkills.length > 0) {
+            ast.equippedSkills = unlockedAlignedSkills.slice(0, 3);
+          } else {
+            const starterSk = V6_ACTIVE_SKILLS.filter(s => s.source === 'style' && s.style === alignedStyle).slice(0, 1).map(s => s.id);
+            for (const sid of starterSk) {
+              if (!ast.unlockedSkills.includes(sid)) ast.unlockedSkills.push(sid);
+            }
+            ast.equippedSkills = [...starterSk];
+          }
+        }
+      }
+    }
+    this.syncActiveTacticalPreset();
   }
 
   /**
@@ -2543,6 +3402,7 @@ export class LeagueManager {
       col: Math.max(0, Math.min(4, Math.round(col))),
       row: Math.max(0, Math.min(5, Math.round(row))),
     };
+    this.syncActiveTacticalPreset();
   }
 
   public setClubSlotDuty(slotIdx: number, duty: PlayerDuty): void {
@@ -2550,12 +3410,14 @@ export class LeagueManager {
     const club = this.getUserClub();
     club.slotDuties = club.slotDuties ?? {};
     club.slotDuties[slotIdx] = duty;
+    this.syncActiveTacticalPreset();
   }
 
   public resetClubGridAndDuties(): void {
     const club = this.getUserClub();
     club.gridSlots = undefined;
     club.slotDuties = undefined;
+    this.syncActiveTacticalPreset();
   }
 
   public getCaptainId(targetClub?: LeagueClub): string | undefined {
@@ -2592,6 +3454,7 @@ export class LeagueManager {
       return { ok: false, msg: '伤停/停赛球员无法佩戴本场袖标' };
     }
     club.captainId = playerId;
+    this.syncActiveTacticalPreset();
     return { ok: true, msg: `已任命【${p.name}】佩戴队长袖标（本人在场冷静+4/传球+3，全队冷静+2/传球+1）` };
   }
 
@@ -2646,8 +3509,21 @@ export class LeagueManager {
     const club = this.getUserClub();
     if (!this.state.tacticalPresets || this.state.tacticalPresets.length < 4) {
       const curStarters = club.starterIds.length === 11 ? [...club.starterIds] : autoSelectStarters(club.squad, club.formation);
+      const curGridSlots = club.gridSlots
+        ? Object.fromEntries(Object.entries(club.gridSlots).map(([k, v]) => [Number(k), { col: v.col, row: v.row }]))
+        : undefined;
+      const curSlotDuties = club.slotDuties ? { ...club.slotDuties } : undefined;
       const defaults: TacticalPresetSlot[] = [
-        { id: 'preset_1', name: '主力控场', formation: club.formation, style: club.style, starterIds: curStarters },
+        {
+          id: 'preset_1',
+          name: '主力控场',
+          formation: club.formation,
+          style: club.style,
+          starterIds: curStarters,
+          gridSlots: curGridSlots,
+          slotDuties: curSlotDuties,
+          captainId: club.captainId,
+        },
         { id: 'preset_2', name: '高位逼抢', formation: '4-2-3-1', style: 'gegenpress', starterIds: autoSelectStarters(club.squad, '4-2-3-1') },
         { id: 'preset_3', name: '两翼齐飞', formation: '4-3-3', style: 'wing_play', starterIds: autoSelectStarters(club.squad, '4-3-3') },
         { id: 'preset_4', name: '铁桶防反', formation: '5-3-2', style: 'park_bus', starterIds: autoSelectStarters(club.squad, '5-3-2') },
@@ -2658,19 +3534,59 @@ export class LeagueManager {
     return this.state.tacticalPresets;
   }
 
+  public getActiveTacticalPresetIdx(): number {
+    this.getTacticalPresets();
+    const raw = this.state.activeTacticalPresetIdx;
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > 3) {
+      this.state.activeTacticalPresetIdx = 0;
+      return 0;
+    }
+    return raw;
+  }
+
+  private syncActiveTacticalPreset(): void {
+    const idx = this.getActiveTacticalPresetIdx();
+    const presets = this.getTacticalPresets();
+    const club = this.getUserClub();
+    const starterIds = club.starterIds.length === 11 ? [...club.starterIds] : autoSelectStarters(club.squad, club.formation);
+    const existing = presets[idx];
+    const gridSlots = club.gridSlots
+      ? Object.fromEntries(Object.entries(club.gridSlots).map(([k, v]) => [Number(k), { col: v.col, row: v.row }]))
+      : undefined;
+    const slotDuties = club.slotDuties ? { ...club.slotDuties } : undefined;
+    presets[idx] = {
+      id: existing?.id ?? `preset_${idx + 1}`,
+      name: existing?.name || `预案 ${idx + 1}`,
+      formation: club.formation,
+      style: club.style,
+      starterIds,
+      gridSlots,
+      slotDuties,
+      captainId: club.captainId,
+    };
+  }
+
   public saveTacticalPreset(slotIndex: number, name?: string): { ok: boolean; preset?: TacticalPresetSlot } {
     if (slotIndex < 0 || slotIndex > 3) return { ok: false };
     const presets = this.getTacticalPresets();
     const club = this.getUserClub();
     const starterIds = club.starterIds.length === 11 ? [...club.starterIds] : autoSelectStarters(club.squad, club.formation);
+    const gridSlots = club.gridSlots
+      ? Object.fromEntries(Object.entries(club.gridSlots).map(([k, v]) => [Number(k), { col: v.col, row: v.row }]))
+      : undefined;
+    const slotDuties = club.slotDuties ? { ...club.slotDuties } : undefined;
     const next: TacticalPresetSlot = {
       id: `preset_${slotIndex + 1}`,
       name: name?.trim() || presets[slotIndex].name || `预案 ${slotIndex + 1}`,
       formation: club.formation,
       style: club.style,
       starterIds,
+      gridSlots,
+      slotDuties,
+      captainId: club.captainId,
     };
     presets[slotIndex] = next;
+    this.state.activeTacticalPresetIdx = slotIndex;
     return { ok: true, preset: next };
   }
 
@@ -2679,6 +3595,7 @@ export class LeagueManager {
     const presets = this.getTacticalPresets();
     const preset = presets[slotIndex];
     if (!preset) return { ok: false };
+    this.state.activeTacticalPresetIdx = slotIndex;
     const club = this.getUserClub();
     const healthyMap = new Map(
       club.squad
@@ -2688,7 +3605,17 @@ export class LeagueManager {
     const validStarters = preset.starterIds.filter(id => healthyMap.has(id));
     const finalStarters = validStarters.length === 11 ? validStarters : autoSelectStarters(club.squad, preset.formation);
     this.updateUserTactics(preset.formation, preset.style, finalStarters);
-    return { ok: true, preset };
+    club.gridSlots = preset.gridSlots
+      ? Object.fromEntries(Object.entries(preset.gridSlots).map(([k, v]) => [Number(k), { col: v.col, row: v.row }]))
+      : undefined;
+    club.slotDuties = preset.slotDuties ? { ...preset.slotDuties } : undefined;
+    if (preset.captainId && club.starterIds.includes(preset.captainId) && healthyMap.has(preset.captainId)) {
+      club.captainId = preset.captainId;
+    } else {
+      this.getCaptainId(club);
+    }
+    this.syncActiveTacticalPreset();
+    return { ok: true, preset: presets[slotIndex] };
   }
 
   public renameTacticalPreset(slotIndex: number, name: string): boolean {
@@ -2701,32 +3628,99 @@ export class LeagueManager {
   /**
    * 休赛期专项特训（方案 A：仅赛季结算期可用）：消耗 10 Meta 点数定向提升 3 项核心属性 +2，每名球员每季限训 1 次
    */
+  public getClubTrainQuota(): { used: number; max: number; cost: number } {
+    const tgLv = this.getMetaLevels().training_ground ?? 0;
+    const max = tgLv >= 6 ? 8 : tgLv >= 3 ? 6 : 4;
+    const used = this.state.seasonClubTrainCount ?? 0;
+    const tier = this.state.currentTier ?? 7;
+    const baseByTier: Record<number, number> = { 7: 40, 6: 55, 5: 75, 4: 95, 3: 120, 2: 150, 1: 180 };
+    const rawCost = baseByTier[tier] ?? 75;
+    const discount = tgLv >= 6 ? 0.65 : tgLv >= 3 ? 0.80 : 1.0;
+    return { used, max, cost: Math.round(rawCost * discount) };
+  }
+
+  public ensurePlayerSnapshot(p: DraftPlayer): void {
+    if (!p.initialSnapshot) {
+      p.initialSnapshot = {
+        ca: p.ca,
+        marketValue: p.marketValue ?? calcTransferValue(p),
+        age: p.age ?? 22,
+        seasonJoined: this.state.seasonNumber ?? 1,
+      };
+    }
+    const tierBase = getLeagueTierInfo(this.state.currentTier ?? 7).baseCA;
+    const caGain = p.ca - p.initialSnapshot.ca;
+    if ((p.age ?? 24) <= 21 && caGain >= 8) p.growthTitle = '联赛金童';
+    else if (p.ca >= tierBase + 9) p.growthTitle = '队内王牌';
+    else if (caGain >= 4 || p.ca >= tierBase + 3) p.growthTitle = '一线新星';
+    else if (p.isAcademy) p.growthTitle = '青训学徒';
+  }
+
+  private checkAndAwakenTraits(p: DraftPlayer): { awakened?: string; promoted?: string } {
+    p.silverTraits = p.silverTraits ?? [];
+    p.goldTraits = p.goldTraits ?? [];
+    p.traits = p.traits ?? [];
+
+    const rules: Array<{ attr: keyof DraftPlayer['attributes']; silver: string; gold: string }> = [
+      { attr: 'shooting', silver: '禁区狐狸', gold: '禁区狐狸' },
+      { attr: 'passing', silver: '节拍器', gold: '节拍器' },
+      { attr: 'defending', silver: '铁闸拦截', gold: '铁闸拦截' },
+      { attr: 'pace', silver: '边路快马', gold: '边路快马' },
+      { attr: 'goalkeeping', silver: '门线神扑', gold: '门线神扑' },
+    ];
+
+    this.ensurePlayerSnapshot(p);
+    const caGain = p.initialSnapshot ? p.ca - p.initialSnapshot.ca : 0;
+    let awakened: string | undefined;
+    let promoted: string | undefined;
+    for (const r of rules) {
+      if (r.attr === 'goalkeeping' && p.role !== 'GK') continue;
+      if (r.attr !== 'goalkeeping' && p.role === 'GK') continue;
+      const val = p.attributes[r.attr];
+      if (val >= 85 && p.silverTraits.includes(r.silver) && !p.goldTraits.includes(r.gold) && p.goldTraits.length < 2) {
+        p.silverTraits = p.silverTraits.filter(t => t !== r.silver);
+        p.goldTraits.push(r.gold);
+        if (!p.traits.includes(r.gold)) p.traits.push(r.gold);
+        promoted = r.gold;
+        break;
+      }
+      if ((val >= 75 || (caGain >= 8 && val >= 55)) && !p.silverTraits.includes(r.silver) && !p.goldTraits.includes(r.silver) && p.silverTraits.length < 3) {
+        p.silverTraits.push(r.silver);
+        if (!p.traits.includes(r.silver)) p.traits.push(r.silver);
+        awakened = r.silver;
+        break;
+      }
+    }
+    return { awakened, promoted };
+  }
+
   public trainPlayer(
     playerId: string,
-    focus: 'auto' | 'attack' | 'playmake' | 'defense' = 'auto'
-  ): { ok: boolean; player?: DraftPlayer; oldCA?: number; newCA?: number; gainedText?: string; reason?: string } {
-    if (this.state.phase !== 'SEASON_END') {
-      return { ok: false, reason: '专项特训仅在赛季末休赛期开放' };
+    focus: 'auto' | 'attack' | 'playmake' | 'defense' | 'fitness' = 'auto'
+  ): { ok: boolean; player?: DraftPlayer; oldCA?: number; newCA?: number; gainedText?: string; awakenedTrait?: string; promotedTrait?: string; reason?: string } {
+    const quota = this.getClubTrainQuota();
+    if (quota.used >= quota.max) {
+      return { ok: false, reason: `本赛季专项特训次数已满 (${quota.used}/${quota.max})` };
     }
-    const tgLv = this.getMetaLevels().training_ground ?? 0;
-    const maxTrainsPerSeason = tgLv >= 6 ? 3 : tgLv >= 4 ? 2 : 1;
     this.state.seasonTrainedIds = this.state.seasonTrainedIds ?? [];
     const trainedCount = this.state.seasonTrainedIds.filter(id => id === playerId).length;
-    if (trainedCount >= maxTrainsPerSeason) {
-      return { ok: false, reason: `该球员本休赛期特训次数已满 (${trainedCount}/${maxTrainsPerSeason})` };
-    }
-    if (this.state.metaPointsTotal < 10) {
-      return { ok: false, reason: 'PT 点数不足（休赛期特训需要 10 pt）' };
+    if (trainedCount >= 3) {
+      return { ok: false, reason: `该球员本赛季专项特训次数已满 (${trainedCount}/3)` };
     }
     const club = this.getUserClub();
-    const p = club.squad.find(x => x.id === playerId);
+    const roster = this.getClubRoster();
+    const p = club.squad.find(x => x.id === playerId) ?? roster.find(x => x.id === playerId);
     if (!p) return { ok: false, reason: '未找到该球员' };
+    this.ensurePlayerSnapshot(p);
     const pa = p.pa ?? computeInitialPA(p.ca, p.age ?? 24, (p.age ?? 24) <= 19);
     p.pa = pa;
     if (p.ca >= pa) return { ok: false, reason: `该球员已达潜力上限 (PA ${pa})` };
+    if (!this.spendClubFunds(quota.cost)) {
+      return { ok: false, reason: `俱乐部资金不足（需要 ¥${quota.cost}万）` };
+    }
 
     const oldCA = p.ca;
-    this.state.metaPointsTotal -= 10;
+    this.state.seasonClubTrainCount = quota.used + 1;
     const clamp = (v: number) => Math.min(99, v);
 
     let mode = focus;
@@ -2744,33 +3738,38 @@ export class LeagueManager {
       gainedText = '扑救+2 站位+2 冷静+2';
     } else if (mode === 'defense') {
       p.attributes.defending = clamp(p.attributes.defending + 2);
-      p.attributes.positioning = clamp(p.attributes.positioning + 2);
-      p.attributes.stamina = clamp(p.attributes.stamina + 2);
-      gainedText = '抢断+2 选位+2 体能+2';
+      p.attributes.strength = clamp(p.attributes.strength + 2);
+      p.attributes.positioning = clamp(p.attributes.positioning + 1);
+      gainedText = '抢断+2 力量+2 站位+1';
     } else if (mode === 'playmake') {
       p.attributes.passing = clamp(p.attributes.passing + 2);
       p.attributes.dribbling = clamp(p.attributes.dribbling + 2);
-      p.attributes.composure = clamp(p.attributes.composure + 2);
-      gainedText = '传球+2 盘带+2 冷静+2';
+      p.attributes.composure = clamp(p.attributes.composure + 1);
+      gainedText = '传球+2 盘带+2 冷静+1';
+    } else if (mode === 'fitness') {
+      p.attributes.pace = clamp(p.attributes.pace + 2);
+      p.attributes.stamina = clamp(p.attributes.stamina + 2);
+      gainedText = '速度+2 体能+2';
     } else {
       p.attributes.shooting = clamp(p.attributes.shooting + 2);
-      p.attributes.pace = clamp(p.attributes.pace + 2);
-      p.attributes.dribbling = clamp(p.attributes.dribbling + 2);
-      gainedText = '射门+2 速度+2 盘带+2';
+      p.attributes.composure = clamp(p.attributes.composure + 2);
+      p.attributes.dribbling = clamp(p.attributes.dribbling + 1);
+      gainedText = '射门+2 冷静+2 盘带+1';
     }
 
     p.ca = Math.min(pa, computeWeightedCA(p.role, p.attributes));
     p.marketValue = calcTransferValue(p);
+    const { awakened, promoted } = this.checkAndAwakenTraits(p);
     this.state.seasonTrainedIds.push(playerId);
-    if (this.state.persistentSquad) {
-      const idx = this.state.persistentSquad.findIndex(x => x.id === playerId);
-      if (idx >= 0) this.state.persistentSquad[idx] = JSON.parse(JSON.stringify(p));
-    }
-    if (this.state.clubRoster) {
-      const rIdx = this.state.clubRoster.findIndex(x => x.id === playerId);
-      if (rIdx >= 0) this.state.clubRoster[rIdx] = JSON.parse(JSON.stringify(p));
-    }
-    return { ok: true, player: p, oldCA, newCA: p.ca, gainedText };
+
+    const syncCopy = (arr?: DraftPlayer[]) => {
+      const idx = arr?.findIndex(x => x.id === playerId) ?? -1;
+      if (arr && idx >= 0) arr[idx] = JSON.parse(JSON.stringify(p));
+    };
+    syncCopy(club.squad);
+    syncCopy(this.state.persistentSquad);
+    syncCopy(this.state.clubRoster);
+    return { ok: true, player: p, oldCA, newCA: p.ca, gainedText, awakenedTrait: awakened, promotedTrait: promoted };
   }
 
   // ==================== 2.5 俱乐部 26 人常驻大名单与 16 人出战注册 ====================
@@ -3221,6 +4220,22 @@ export class LeagueManager {
         }
       }
 
+      // 赛前 11v11 战术推演：我方单人加固（100% 稳健兑现本场单人定向增益）
+      if (club.isUser && this.state.interMatchPrep?.matchupIntel?.tacticalReinforces?.length) {
+        const re = this.state.interMatchPrep.matchupIntel.tacticalReinforces.find(r => r.playerId === p.id);
+        if (re) {
+          if (re.line === 'DEF') {
+            if (p.role === 'GK') attrs.goalkeeping = clampAttr(attrs.goalkeeping + 2);
+            else attrs.defending = clampAttr(attrs.defending + 2);
+          } else if (re.line === 'MID') {
+            attrs.passing = clampAttr(attrs.passing + 2);
+          } else {
+            attrs.shooting = clampAttr(attrs.shooting + 2);
+            attrs.pace = clampAttr(attrs.pace + 1);
+          }
+        }
+      }
+
       // L3 静态总加成软上限（+15 以内全额生效，超过部分按 0.5 折算，总增益封顶 +24）
       if (club.isUser) {
         for (const k of Object.keys(attrs) as Array<keyof PlayerAttributes>) {
@@ -3244,12 +4259,12 @@ export class LeagueManager {
           if (p.role === 'GK') attrs.goalkeeping = clampAttr(attrs.goalkeeping + aiTierBonus);
         }
 
-        // 赛前侦查破绽减益（红利 A：针对对手弱点位置/全队削弱对应属性）
+        // 赛前侦查/磁力黑板破绽减益（针对对手弱点位置/全队削弱对应属性）
         const scoutIntel = this.state.interMatchPrep?.matchupIntel;
         if (
           scoutIntel?.oppClubId === club.id &&
           scoutIntel.spotCorrect &&
-          (scoutIntel.chosenRewardKind ?? 'buff_debuff') === 'buff_debuff' &&
+          (scoutIntel.boardLocked || (scoutIntel.chosenRewardKind ?? 'buff_debuff') === 'buff_debuff') &&
           scoutIntel.activeDebuff
         ) {
           const db = scoutIntel.activeDebuff;
@@ -3262,14 +4277,16 @@ export class LeagueManager {
               ? 'MID'
               : 'ATT';
           if (db.targetLine === 'ALL' || db.targetLine === pLine) {
-            if (db.pacePenalty) attrs.pace = clampAttr(attrs.pace - db.pacePenalty);
-            if (db.defendingPenalty) attrs.defending = clampAttr(attrs.defending - db.defendingPenalty);
-            if (db.composurePenalty) attrs.composure = clampAttr(attrs.composure - db.composurePenalty);
+            const famVal = scoutIntel.familiarity ?? 0;
+            const famExtra = famVal >= 75 ? 2 : famVal >= 45 ? 1 : 0;
+            if (db.pacePenalty) attrs.pace = clampAttr(attrs.pace - (db.pacePenalty + famExtra));
+            if (db.defendingPenalty) attrs.defending = clampAttr(attrs.defending - (db.defendingPenalty + famExtra));
+            if (db.composurePenalty) attrs.composure = clampAttr(attrs.composure - (db.composurePenalty + famExtra));
             if (db.goalkeepingPenalty && p.role === 'GK') {
-              attrs.goalkeeping = clampAttr(attrs.goalkeeping - db.goalkeepingPenalty);
+              attrs.goalkeeping = clampAttr(attrs.goalkeeping - (db.goalkeepingPenalty + famExtra));
             }
-            if (db.passingPenalty) attrs.passing = clampAttr(attrs.passing - db.passingPenalty);
-            if (db.shootingPenalty) attrs.shooting = clampAttr(attrs.shooting - db.shootingPenalty);
+            if (db.passingPenalty) attrs.passing = clampAttr(attrs.passing - (db.passingPenalty + famExtra));
+            if (db.shootingPenalty) attrs.shooting = clampAttr(attrs.shooting - (db.shootingPenalty + famExtra));
           }
         }
       }
@@ -3439,7 +4456,7 @@ export class LeagueManager {
       userEquippedSkills &&
       userEquippedSkills.length > 0 &&
       this.state.interMatchPrep?.matchupIntel?.spotCorrect &&
-      this.state.interMatchPrep.matchupIntel.chosenRewardKind === 'skill_overclock'
+      (this.state.interMatchPrep.matchupIntel.v6SkillOverclock || this.state.interMatchPrep.matchupIntel.chosenRewardKind === 'skill_overclock')
     ) {
       const counterStyles = this.state.interMatchPrep.matchupIntel.counterStyles ?? [];
       let matchedAny = false;
@@ -3465,6 +4482,44 @@ export class LeagueManager {
       }
     }
 
+    let scoutExploit: ScoutExploitConfig | undefined;
+    if (club.isUser) {
+      const intel = this.state.interMatchPrep?.matchupIntel;
+      const hitWeaknesses = (intel?.tacticalWeaknesses ?? []).filter(w => w.hit);
+      if (intel && (!opponentClubId || intel.oppClubId === opponentClubId) && (intel.spotCorrect || hitWeaknesses.length > 0)) {
+        const targetPlayerIds = Array.from(new Set(hitWeaknesses.map(w => w.playerId).filter(Boolean)));
+        const lineSet = new Set<'GK' | 'DEF' | 'MID' | 'ATT'>();
+        for (const w of hitWeaknesses) {
+          lineSet.add(w.role === 'GK' ? 'GK' : w.line);
+        }
+        const debuffLine = intel.activeDebuff?.targetLine;
+        if (debuffLine && debuffLine !== 'ALL') {
+          lineSet.add(debuffLine);
+        }
+        let targetFlank: 'left' | 'center' | 'right' | undefined;
+        const hitRoles = hitWeaknesses.map(w => w.role);
+        const hitOppLeft = hitRoles.some(r => r === 'LB' || r === 'LWB' || r === 'LM' || r === 'LW');
+        const hitOppRight = hitRoles.some(r => r === 'RB' || r === 'RWB' || r === 'RM' || r === 'RW');
+        if (hitOppLeft && !hitOppRight) targetFlank = 'right';
+        else if (hitOppRight && !hitOppLeft) targetFlank = 'left';
+        else if (hitRoles.some(r => r === 'CB' || r === 'CDM' || r === 'CM' || r === 'CAM' || r === 'ST')) targetFlank = 'center';
+        else if (debuffLine === 'DEF' || debuffLine === 'MID') targetFlank = 'center';
+
+        const fam = intel.familiarity ?? 0;
+        const famBonus = fam >= 75 ? 0.15 : fam >= 45 ? 0.08 : 0;
+        const hitBonus = hitWeaknesses.length >= 2 ? 0.15 : 0;
+        const potency = Math.min(1.3, Number((1.0 + famBonus + hitBonus).toFixed(2)));
+        const label = intel.activeDebuff?.label || hitWeaknesses[0]?.weaknessTitle || '破绽压制';
+        scoutExploit = {
+          targetPlayerIds,
+          targetLines: Array.from(lineSet),
+          targetFlank,
+          label,
+          potency,
+        };
+      }
+    }
+
     return {
       name: club.name,
       formation: club.formation,
@@ -3478,10 +4533,8 @@ export class LeagueManager {
       perkSynergies: club.isUser ? this.getUserPerkSynergyFlags() : undefined,
       teamFamiliarityAvg: club.isUser || aiTierLv > 0 ? teamFamAvg : undefined,
       teamChemistryAvg: club.isUser || aiTierLv > 0 ? teamChemAvg : undefined,
-      scoutCounterLabel:
-        club.isUser && this.state.interMatchPrep?.matchupIntel?.spotCorrect
-          ? '破绽压制'
-          : undefined,
+      scoutCounterLabel: scoutExploit?.label ?? (club.isUser && this.state.interMatchPrep?.matchupIntel?.spotCorrect ? '破绽压制' : undefined),
+      scoutExploit,
       gridSlots: club.gridSlots,
       slotDuties: club.slotDuties,
       weather: this.state.interMatchPrep?.weather ?? 'sunny',
@@ -3882,15 +4935,16 @@ export class LeagueManager {
         const goodSeasonPerf = pst.goals >= 8 || pst.assists >= 6 || pst.cleanSheets >= 8;
         const seasonCap = this.computeSeasonTargetAttrGain(p, p.age ?? 24, goodSeasonPerf, tgLv);
         const gainedSoFar = p.seasonAttrGained ?? 0;
-        if (gainedSoFar < seasonCap) {
-          const mStats = matchStatsByPlayer.get(p.id);
+        const mStats = matchStatsByPlayer.get(p.id);
+        const isSuperHighlight = !!mStats && (mStats.goals >= 3 || mStats.assists >= 2 || (p.role === 'GK' && oppGoals === 0 && (mStats.saves ?? 0) >= 4));
+        if (gainedSoFar < seasonCap || isSuperHighlight) {
           const matchHighlight = !!mStats && (mStats.goals > 0 || mStats.assists > 0 || (p.role === 'GK' && oppGoals === 0));
           const ageBaseXp = (p.age ?? 24) < 18 ? 18 : (p.age ?? 24) <= 23 ? 32 : 15;
           const storyXp = this.state.storyline?.id === 'wonderkid' && (p.age ?? 24) <= 23 ? 10 : 0;
           const roundPaceMul = 34 / Math.max(10, this.getTotalRegularRounds());
-          const xpAdd = Math.round((ageBaseXp + (matchHighlight ? 12 : 0) + Math.round(tgLv * 1.5) + storyXp) * roundPaceMul);
+          const xpAdd = isSuperHighlight ? 100 : Math.round((ageBaseXp + (matchHighlight ? 12 : 0) + Math.round(tgLv * 1.5) + storyXp) * roundPaceMul);
           p.seasonGrowthXp = (p.seasonGrowthXp ?? 0) + xpAdd;
-          while (p.seasonGrowthXp >= 100 && (p.seasonAttrGained ?? 0) < seasonCap && p.ca < pa) {
+          while (p.seasonGrowthXp >= 100 && ((p.seasonAttrGained ?? 0) < seasonCap || isSuperHighlight) && p.ca < pa) {
             p.seasonGrowthXp -= 100;
             const beforeCa = p.ca;
             for (const k of this.getRoleWeightedKeys(p.role)) {
@@ -3898,8 +4952,12 @@ export class LeagueManager {
             }
             p.ca = Math.min(pa, computeWeightedCA(p.role, p.attributes));
             p.marketValue = calcTransferValue(p);
+            const { awakened, promoted } = this.checkAndAwakenTraits(p);
+            if (awakened) unlockedTraitMap.set(p.id, `觉醒银标【${awakened}】`);
+            if (promoted) unlockedTraitMap.set(p.id, `晋升金标+【${promoted}+】`);
             p.seasonAttrGained = (p.seasonAttrGained ?? 0) + 1;
             caGainThisMatch += Math.max(0, p.ca - beforeCa);
+            if (isSuperHighlight && (p.seasonAttrGained ?? 0) > seasonCap) break;
           }
         }
       }
@@ -3921,6 +4979,43 @@ export class LeagueManager {
         unlockedTrait: unlockedTraitMap.get(p.id),
       };
     }
+
+    // 生成本轮《绿茵快报》与焦点轮豪门主动挖角报价
+    const highlightPlayers = userClubNow.squad
+      .map(p => {
+        const ms = matchStatsByPlayer.get(p.id);
+        const traitMsg = unlockedTraitMap.get(p.id);
+        const isAwakened = traitMsg?.includes('觉醒银标');
+        const isPromoted = traitMsg?.includes('晋升金标');
+        const goals = ms?.goals ?? 0;
+        const assists = ms?.assists ?? 0;
+        if (!traitMsg && goals < 2 && assists < 2) return null;
+        return {
+          player: p,
+          goals,
+          assists,
+          awakenedTrait: isAwakened ? traitMsg : undefined,
+          promotedTrait: isPromoted ? traitMsg : undefined,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x);
+    const newPoachOffers = (userFixture.round % 4 === 0 || userFixture.round === this.getMidSeasonRound())
+      ? this.generatePoachOffersIfEligible()
+      : [];
+    // 同步推进其余 6 个级别的本轮比赛，确保《绿茵快报》能抓取真实跨级与陈小宇战报
+    simulateWorldRound(this.state);
+
+    const oppIdForNews = userIsHome ? userFixture.awayClubId : userFixture.homeClubId;
+    const oppNameForNews = this.state.clubs.find(c => c.id === oppIdForNews)?.name ?? '对手';
+    generateRoundNewspaperIssue(this.state, {
+      round: userFixture.round,
+      userWon,
+      userGoals: myGoals,
+      oppGoals,
+      oppClubName: oppNameForNews,
+      highlightPlayers,
+      newPoachOffers,
+    });
 
     // 搭档默契度成长：并肩首发 + 比赛真实传球连线 + 助攻破门
     const links = this.getChemistryLinks();
@@ -4046,12 +5141,15 @@ export class LeagueManager {
     const cadence = getRoundCadence(completedRound, this.state.winlessStreak ?? 0);
     const picked = this.rollPostMatchCategories(won, cadence, completedRound);
     this.state.recentRewardCategories = picked;
+    const rogue = this.getV6SeasonRogue();
+    const scoutWireLv = rogue.seasonRelics.includes('scout_wire') ? getRelicLevel(rogue, 'scout_wire') : 0;
+    const baseRerolls = 1 + (scoutWireLv >= 2 ? 2 : scoutWireLv === 1 ? 1 : 0);
 
     return {
       round: completedRound,
       won,
       cadence,
-      rerollsLeft: 1,
+      rerollsLeft: baseRerolls,
       categories: picked,
       chosenCategory: null,
       options: [],
@@ -4113,14 +5211,18 @@ export class LeagueManager {
     if ((rw.rerollsLeft ?? 0) <= 0) return { ok: false, reason: '本轮重抽次数已用完' };
 
     let costLabel = '';
-    if (this.state.interMatchPrep && this.state.interMatchPrep.actionsLeft > 0) {
+    const rogue = this.getV6SeasonRogue();
+    const scoutWireLv = rogue.seasonRelics.includes('scout_wire') ? getRelicLevel(rogue, 'scout_wire') : 0;
+    if (scoutWireLv >= 3 && (rw.rerollsLeft ?? 0) >= 3) {
+      costLabel = '球探热线 Lv.3 免费重抽';
+    } else if (this.state.interMatchPrep && this.state.interMatchPrep.actionsLeft > 0) {
       this.state.interMatchPrep.actionsLeft -= 1;
       costLabel = '消耗 1 备战点';
-    } else if (this.state.metaPointsTotal >= 8) {
-      this.state.metaPointsTotal -= 8;
-      costLabel = '消耗 8 Meta';
+    } else if (this.state.metaPointsTotal >= 4) {
+      this.state.metaPointsTotal -= 4;
+      costLabel = '消耗 4 Meta';
     } else {
-      return { ok: false, reason: '需要 1 备战点或 8 Meta 方可重抽' };
+      return { ok: false, reason: '需要 1 备战点或 4 Meta 方可重抽' };
     }
 
     rw.rerollsLeft = (rw.rerollsLeft ?? 1) - 1;
@@ -4241,25 +5343,61 @@ export class LeagueManager {
         ])
       );
 
-      // 选项 1：赛季战术圣物（未满当前级别上限时）或跨界融合奇点借用
+      // 选项 1：方案 C 圣物池（mythic 限 T5 及以上解锁 + 赛季内同件圣物升星至 Lv.2/Lv.3）或跨界融合奇点借用
       const maxRelics = getV6TierCaps(this.getBestTierReached()).maxRelics;
+      const maxRelicLv = getMaxRelicLevelForTier(tier);
       const allRelicIds = Object.keys(V6_RELICS) as V6RelicId[];
-      const availRelics = allRelicIds.filter(rid => !rogue.seasonRelics.includes(rid));
-      if (rogue.seasonRelics.length < maxRelics && availRelics.length > 0) {
-        const pickedRelicId = availRelics[Math.floor(Math.random() * availRelics.length)];
+      const availNewRelics = allRelicIds.filter(rid => {
+        if (rogue.seasonRelics.includes(rid)) return false;
+        if (tier > 5 && V6_RELICS[rid].rarity === 'mythic') return false;
+        return true;
+      });
+      const upgradableRelics = rogue.seasonRelics.filter(rid => getRelicLevel(rogue, rid) < maxRelicLv);
+      const canRollNew = rogue.seasonRelics.length < maxRelics && availNewRelics.length > 0;
+      const canRollUpgrade = upgradableRelics.length > 0;
+      const rollUpgrade =
+        canRollUpgrade && (!canRollNew ? Math.random() < 0.65 : Math.random() < 0.35);
+
+      if (rollUpgrade) {
+        const pickedRelicId = upgradableRelics[Math.floor(Math.random() * upgradableRelics.length)];
+        const curLv = getRelicLevel(rogue, pickedRelicId);
+        const nextLv = Math.min(maxRelicLv, curLv + 1) as V6RelicLevel;
         const relic = V6_RELICS[pickedRelicId];
+        const nextDesc = getRelicDescAtLevel(pickedRelicId, nextLv);
+        options.push({
+          id: `pm_v6_relic_up_${pickedRelicId}_lv${nextLv}`,
+          category: 'craft_card',
+          title: `传承升星：《${relic.name}》Lv.${nextLv}`,
+          subtitle: `${nextDesc}（Lv.${curLv}→Lv.${nextLv} · 另赠 +1 Meta 天赋点）`,
+          rarity: nextLv >= 3 || relic.rarity === 'mythic' ? 'epic' : 'rare',
+          v6RogueReward: {
+            kind: 'relic',
+            relicId: pickedRelicId,
+            relicLevel: nextLv,
+            isRelicUpgrade: true,
+            metaBonus: 1,
+            badge: `升星 Lv.${nextLv}`,
+            description: nextDesc,
+          },
+        });
+      } else if (canRollNew) {
+        const pickedRelicId = availNewRelics[Math.floor(Math.random() * availNewRelics.length)];
+        const relic = V6_RELICS[pickedRelicId];
+        const lv1Desc = getRelicDescAtLevel(pickedRelicId, 1);
         options.push({
           id: `pm_v6_relic_${pickedRelicId}`,
           category: 'craft_card',
-          title: `赛季战术圣物：《${relic.name}》`,
-          subtitle: `${relic.desc}（本季常驻 ${rogue.seasonRelics.length + 1}/${maxRelics} · 另赠 +1 Meta 星盘点）`,
+          title: `赛季战术传承：《${relic.name}》`,
+          subtitle: `${lv1Desc}（本季常驻 ${rogue.seasonRelics.length + 1}/${maxRelics} · 另赠 +1 Meta 天赋点）`,
           rarity: relic.rarity === 'mythic' ? 'epic' : 'rare',
           v6RogueReward: {
             kind: 'relic',
             relicId: pickedRelicId,
+            relicLevel: 1,
+            isRelicUpgrade: false,
             metaBonus: 1,
-            badge: '赛季圣物',
-            description: relic.desc,
+            badge: '赛季传承',
+            description: lv1Desc,
           },
         });
       } else {
@@ -4273,7 +5411,7 @@ export class LeagueManager {
           id: `pm_v6_fusion_${fPick.id}`,
           category: 'craft_card',
           title: `跨界奇点借用：【${fPick.name}·${fBranch}】`,
-          subtitle: `${brDef.desc}（本季临时跨流派生效 · 另赠 +2 Meta 星盘点）`,
+          subtitle: `${brDef.desc}（本季临时跨流派生效 · 另赠 +2 Meta 天赋点）`,
           rarity: 'epic',
           v6RogueReward: {
             kind: 'borrow_fusion',
@@ -4300,7 +5438,7 @@ export class LeagueManager {
           id: `pm_v6_ench_${targetDir.id}`,
           category: 'craft_card',
           title: `手牌附魔：《${targetDir.name}》·【${ench.name}】`,
-          subtitle: `${ench.desc}（本赛季生效 · 另赠 +1 Meta 星盘点）`,
+          subtitle: `${ench.desc}（本赛季生效 · 另赠 +1 Meta 天赋点）`,
           rarity: ench.rarity === 'mythic' ? 'epic' : 'rare',
           v6RogueReward: {
             kind: 'enchant',
@@ -4326,7 +5464,7 @@ export class LeagueManager {
             id: `pm_v6_skov_${skDef.id}`,
             category: 'craft_card',
             title: `绝技过载觉醒：《${skDef.name}》双质变`,
-            subtitle: `本赛季同时激活 A+B 双分支质变、冷却 -3' 且限次 +1（另赠 +2 Meta 星盘点）`,
+            subtitle: `本赛季同时激活 A+B 双分支质变、冷却 -3' 且限次 +1（另赠 +2 Meta 天赋点）`,
             rarity: 'epic',
             v6RogueReward: {
               kind: 'overload_skill',
@@ -4345,7 +5483,7 @@ export class LeagueManager {
             id: `pm_v6_diroc_${ocDef.id}`,
             category: 'craft_card',
             title: `卫星满载超频：《${ocDef.name}》★3`,
-            subtitle: `本赛季免费激活该牌全部 A+B+C 三颗卫星（含宗师质变：${ocDef.satellites.C.desc}）并赠 +2 Meta 星盘点`,
+            subtitle: `本赛季免费激活该牌全部 A+B+C 三颗卫星（含宗师质变：${ocDef.satellites.C.desc}）并赠 +2 Meta 天赋点`,
             rarity: 'epic',
             v6RogueReward: {
               kind: 'overclock_dir',
@@ -4429,8 +5567,8 @@ export class LeagueManager {
         {
           id: 'pm_tp_alchemy',
           category: 'tactical_pact',
-          title: '契约·战术研习所：星盘点与备战双收',
-          subtitle: '代价：赞助研发费 ¥30万 | 收益：Meta 星盘点 +6pt、下轮备战点 +1、全队冷静 +1',
+          title: '契约·战术研习所：天赋点与备战双收',
+          subtitle: '代价：赞助研发费 ¥30万 | 收益：Meta 天赋点 +6pt、下轮备战点 +1、全队冷静 +1',
           rarity: 'epic',
           pactReward: { kind: 'black_market_alchemy', description: '花费 ¥30万换取 Meta +6pt、备战点 +1 及全队冷静 +1' },
         },
@@ -4477,10 +5615,10 @@ export class LeagueManager {
         {
           id: 'pm_cf_overclock',
           category: 'chemistry_forge',
-          title: '星盘指令超频：免费满载三颗卫星',
-          subtitle: '本赛季随机为 1 张已装配三区手牌激活全部 A+B+C 卫星改造，并赠 Meta +3pt',
+          title: '天赋指令超频：免费满载三颗卫星',
+          subtitle: '本赛季随机为 1 张已装配三区手牌激活全部 A+B+C 卫星改造，并赠 Meta +2pt',
           rarity: 'epic',
-          chemReward: { kind: 'card_overclock', description: '已装手牌满载激活三颗卫星 + Meta +3pt' },
+          chemReward: { kind: 'card_overclock', description: '已装手牌满载激活三颗卫星 + Meta +2pt' },
         },
       ];
       for (let i = chemPool.length - 1; i > 0; i--) {
@@ -4507,26 +5645,26 @@ export class LeagueManager {
       evPool.push({
         id: 'pm_ev_meta',
         category: 'event',
-        title: '理事会嘉奖：Meta 天赋 +15pt',
-        subtitle: '直接入账教练天赋树与 SkillWeb 技能网点数 +15pt',
+        title: '理事会嘉奖：Meta 天赋 +4pt',
+        subtitle: '直接入账教练天赋树与 SkillWeb 技能网点数 +4pt',
         rarity: 'rare',
-        eventReward: { kind: 'meta_grant', amount: 15, description: '直接获得 Meta 天赋点数 +15pt' },
+        eventReward: { kind: 'meta_grant', amount: 4, description: '直接获得 Meta 天赋点数 +4pt' },
       });
       evPool.push({
         id: 'pm_ev_prep',
         category: 'event',
         title: '战术室加班：下轮备战点 +2',
-        subtitle: '下轮赛前整备行动点 +2（可多做理疗/演练/侦察）且 Meta +10pt',
+        subtitle: '下轮赛前整备行动点 +2（可多做理疗/演练/侦察）且 Meta +2pt',
         rarity: 'epic',
-        eventReward: { kind: 'prep_actions', amount: 2, description: '下轮赛前备战行动点 +2，Meta +10pt' },
+        eventReward: { kind: 'prep_actions', amount: 2, description: '下轮赛前备战行动点 +2，Meta +2pt' },
       });
       evPool.push({
         id: 'pm_ev_intel',
         category: 'event',
         title: '球探密电：摸透下轮对手 +45%',
-        subtitle: '下轮对手球探了解度直接 +45%（解锁更多破绽线索）且 Meta +15pt',
+        subtitle: '下轮对手球探了解度直接 +45%（解锁更多破绽线索）且 Meta +3pt',
         rarity: 'rare',
-        eventReward: { kind: 'scout_intel', amount: 45, description: '下轮对手了解度 +45%，Meta +15pt' },
+        eventReward: { kind: 'scout_intel', amount: 45, description: '下轮对手了解度 +45%，Meta +3pt' },
       });
       if (chrons.relegation_fight.status === 'active') {
         evPool.push({
@@ -4559,7 +5697,7 @@ export class LeagueManager {
         id: 'pm_ev_reveal',
         category: 'event',
         title: chrons.academy_roots.status === 'active' ? '青训秘报 · 激发潜能' : '球探密报 · 激发潜能',
-        subtitle: '揭示队内 1 名球员的隐藏觉醒特质（若无则赠 Meta +25pt）',
+        subtitle: '揭示队内 1 名球员的隐藏觉醒特质（若无则赠 Meta +4pt）',
         rarity: 'rare',
         eventReward: { kind: 'reveal_hidden', description: '提前觉醒 1 名球员的隐藏特质' },
       });
@@ -4757,33 +5895,46 @@ export class LeagueManager {
       this.state.metaPointsTotal += vr.metaBonus;
       if (vr.kind === 'relic' && vr.relicId) {
         const maxRelics = getV6TierCaps(this.getBestTierReached()).maxRelics;
-        if (!rogue.seasonRelics.includes(vr.relicId) && rogue.seasonRelics.length < maxRelics) {
-          rogue.seasonRelics.push(vr.relicId);
-        }
+        const maxRelicLv = getMaxRelicLevelForTier(this.state.currentTier ?? 7);
         const relic = V6_RELICS[vr.relicId];
-        rw.summaryText = `已装备赛季战术圣物《${relic.name}》（${rogue.seasonRelics.length}/${maxRelics}）· 星盘点 +${vr.metaBonus}pt`;
+        rogue.seasonRelicLevels = rogue.seasonRelicLevels ?? {};
+        if (rogue.seasonRelics.includes(vr.relicId)) {
+          const curLv = getRelicLevel(rogue, vr.relicId);
+          const nextLv = Math.min(maxRelicLv, vr.relicLevel ?? (curLv + 1)) as V6RelicLevel;
+          rogue.seasonRelicLevels[vr.relicId] = nextLv;
+          this.recordCollectedRelic(vr.relicId);
+          rw.summaryText = `赛季战术传承《${relic.name}》升星至 Lv.${nextLv}（${getRelicDescAtLevel(vr.relicId, nextLv)}）· 天赋点 +${vr.metaBonus}pt`;
+        } else if (rogue.seasonRelics.length < maxRelics) {
+          rogue.seasonRelics.push(vr.relicId);
+          rogue.seasonRelicLevels[vr.relicId] = 1;
+          this.recordCollectedRelic(vr.relicId);
+          rw.summaryText = `已装备赛季战术传承《${relic.name}》Lv.1（${rogue.seasonRelics.length}/${maxRelics}）· 天赋点 +${vr.metaBonus}pt`;
+        } else {
+          this.recordCollectedRelic(vr.relicId);
+          rw.summaryText = `传承槽位已满，改赠天赋点 +${vr.metaBonus}pt`;
+        }
       } else if (vr.kind === 'enchant' && vr.targetId && vr.enchantId) {
         rogue.directiveEnchants[vr.targetId] = vr.enchantId;
         const dName = V6_DIRECTIVE_MAP[vr.targetId]?.name ?? '三区手牌';
         const eName = V6_DIRECTIVE_ENCHANTS[vr.enchantId].name;
-        rw.summaryText = `手牌《${dName}》本赛季已附魔【${eName}】· 星盘点 +${vr.metaBonus}pt`;
+        rw.summaryText = `手牌《${dName}》本赛季已附魔【${eName}】· 天赋点 +${vr.metaBonus}pt`;
       } else if (vr.kind === 'overclock_dir' && vr.targetId) {
         if (!rogue.overclockedDirectives.includes(vr.targetId)) {
           rogue.overclockedDirectives.push(vr.targetId);
         }
         const dName = V6_DIRECTIVE_MAP[vr.targetId]?.name ?? '三区手牌';
-        rw.summaryText = `手牌《${dName}》本赛季已满载超频 ★3（A+B+C 全卫星激活）· 星盘点 +${vr.metaBonus}pt`;
+        rw.summaryText = `手牌《${dName}》本赛季已满载超频 ★3（A+B+C 全卫星激活）· 天赋点 +${vr.metaBonus}pt`;
       } else if (vr.kind === 'overload_skill' && vr.targetId) {
         if (!rogue.overloadedSkills.includes(vr.targetId)) {
           rogue.overloadedSkills.push(vr.targetId);
         }
         const sName = V6_ACTIVE_SKILL_MAP[vr.targetId]?.name ?? '主动技';
-        rw.summaryText = `主动技《${sName}》本赛季已觉醒 A+B 双质变且冷却缩减 · 星盘点 +${vr.metaBonus}pt`;
+        rw.summaryText = `主动技《${sName}》本赛季已觉醒 A+B 双质变且冷却缩减 · 天赋点 +${vr.metaBonus}pt`;
       } else if (vr.kind === 'borrow_fusion' && vr.fusionId) {
         const br = vr.fusionBranch ?? 'A';
         rogue.borrowedFusion = { id: vr.fusionId, branch: br };
         const fName = V6_FUSION_MAP[vr.fusionId]?.name ?? '融合奇点';
-        rw.summaryText = `跨界奇点【${fName}·${br}】已在本赛季激活 · 星盘点 +${vr.metaBonus}pt`;
+        rw.summaryText = `跨界奇点【${fName}·${br}】已在本赛季激活 · 天赋点 +${vr.metaBonus}pt`;
       }
       rw.completed = true;
       return { ok: true, summary: rw.summaryText };
@@ -4902,7 +6053,7 @@ export class LeagueManager {
         }
       } else if (pr.kind === 'black_market_alchemy') {
         const paid = this.spendClubFunds(30);
-        this.state.metaPointsTotal += 6;
+        this.state.metaPointsTotal += 3;
         if (this.state.interMatchPrep) {
           this.state.interMatchPrep.actionsLeft += 1;
         }
@@ -4910,7 +6061,7 @@ export class LeagueManager {
           p.attributes.composure = clampAttr(p.attributes.composure + 1);
           p.ca = computeWeightedCA(p.role, p.attributes);
         }
-        rw.summaryText = `战术研习所结算：${paid ? '投入 ¥30万，' : ''}入账 Meta +6pt、下轮备战点 +1、全队冷静 +1`;
+        rw.summaryText = `战术研习所结算：${paid ? '投入 ¥30万，' : ''}入账 Meta +3pt、下轮备战点 +1、全队冷静 +1`;
       } else if (pr.kind === 'stamina_limit_break') {
         for (const p of club.squad) {
           p.attributes.stamina = clampAttr(p.attributes.stamina + 4);
@@ -4941,8 +6092,8 @@ export class LeagueManager {
           lk.title = '黄金连线';
           rw.summaryText = `黄金连线铸成：${picked.playerA.name} × ${picked.playerB.name} 默契 +25（当前 ${lk.score}）`;
         } else {
-          this.state.metaPointsTotal += 25;
-          rw.summaryText = '暂无可连线首发，改赠 Meta +25pt';
+          this.state.metaPointsTotal += 4;
+          rw.summaryText = '暂无可连线首发，改赠 Meta +4pt';
         }
       } else if (cr.kind === 'formation_master') {
         for (const p of club.squad) {
@@ -4952,8 +6103,8 @@ export class LeagueManager {
         }
         const m = this.getTacticalMastery();
         m.formations[club.formation] = Math.min(15, (m.formations[club.formation] ?? 0) + 3);
-        this.state.metaPointsTotal += 15;
-        rw.summaryText = `阵型宗师灌顶：全队【${club.formation}】熟练度 +12%、宗师经验 +3、Meta +15pt`;
+        this.state.metaPointsTotal += 3;
+        rw.summaryText = `阵型宗师灌顶：全队【${club.formation}】熟练度 +12%、宗师经验 +3、Meta +3pt`;
       } else if (cr.kind === 'spine_boost') {
         const spineRoles = new Set(['GK', 'CB', 'CDM', 'CM', 'CAM', 'ST']);
         const boosted: string[] = [];
@@ -4979,13 +6130,13 @@ export class LeagueManager {
         const ast = this.getV6Astrolabe();
         const rogue = this.getV6SeasonRogue();
         const cand = ast.checkpointPools.s1.find(id => !rogue.overclockedDirectives.includes(id)) ?? ast.unlockedDirectives[0];
-        this.state.metaPointsTotal += 3;
+        this.state.metaPointsTotal += 2;
         if (cand) {
           if (!rogue.overclockedDirectives.includes(cand)) rogue.overclockedDirectives.push(cand);
           const dName = V6_DIRECTIVE_MAP[cand]?.name ?? '三区手牌';
-          rw.summaryText = `星盘指令超频：《${dName}》本季已激活全部三颗卫星 ★3，并获赠 Meta +3pt`;
+          rw.summaryText = `天赋指令超频：《${dName}》本季已激活全部三颗卫星 ★3，并获赠 Meta +2pt`;
         } else {
-          rw.summaryText = '已获赠星盘 Meta +3pt';
+          rw.summaryText = '已获赠天赋 Meta +2pt';
         }
       }
       rw.completed = true;
@@ -4995,7 +6146,7 @@ export class LeagueManager {
     if (opt.category === 'event' && opt.eventReward) {
       const ev = opt.eventReward;
       if (ev.kind === 'meta_grant') {
-        const pts = ev.amount ?? 35;
+        const pts = ev.amount ?? 4;
         this.state.metaPointsTotal += pts;
         rw.summaryText = `理事会嘉奖：Meta 天赋点数 +${pts}pt（当前 ${this.state.metaPointsTotal}pt）`;
       } else if (ev.kind === 'prep_actions') {
@@ -5003,11 +6154,11 @@ export class LeagueManager {
         if (this.state.interMatchPrep) {
           this.state.interMatchPrep.actionsLeft += actGain;
         }
-        this.state.metaPointsTotal += 10;
-        rw.summaryText = `战术室加班：下轮赛前备战点 +${actGain}（当前 ${this.state.interMatchPrep?.actionsLeft ?? actGain} 点）且 Meta +10pt`;
+        this.state.metaPointsTotal += 2;
+        rw.summaryText = `战术室加班：下轮赛前备战点 +${actGain}（当前 ${this.state.interMatchPrep?.actionsLeft ?? actGain} 点）且 Meta +2pt`;
       } else if (ev.kind === 'scout_intel') {
         const intelGain = ev.amount ?? 45;
-        this.state.metaPointsTotal += 15;
+        this.state.metaPointsTotal += 3;
         const prep = this.state.interMatchPrep;
         if (prep?.matchupIntel) {
           const rec = getOpponentIntelRecord(this.state, prep.matchupIntel.oppClubId);
@@ -5019,10 +6170,10 @@ export class LeagueManager {
             refreshed.scoutedThisRound = prep.matchupIntel.scoutedThisRound;
             prep.matchupIntel = refreshed;
           }
-          rw.summaryText = `球探密电：【${prep.matchupIntel.oppClubName}】了解度 +${intelGain}%（当前 ${rec.familiarity}%），Meta +15pt`;
+          rw.summaryText = `球探密电：【${prep.matchupIntel.oppClubName}】了解度 +${intelGain}%（当前 ${rec.familiarity}%），Meta +3pt`;
         } else {
-          this.state.metaPointsTotal += 15;
-          rw.summaryText = '球探密电归档：Meta 额外 +30pt';
+          this.state.metaPointsTotal += 2;
+          rw.summaryText = '球探密电归档：Meta 额外 +5pt';
         }
       } else if (ev.kind === 'heal_all') {
         for (const p of club.squad) p.fitness = 100;
@@ -5044,8 +6195,8 @@ export class LeagueManager {
           if (!target.traits.includes(trait)) target.traits.push(trait);
           rw.summaryText = `球探密报：${target.name} 提前觉醒隐藏特质【${trait}】`;
         } else {
-          this.state.metaPointsTotal += 25;
-          rw.summaryText = '全队隐藏特质已全部显露，改赠 Meta +25pt';
+          this.state.metaPointsTotal += 4;
+          rw.summaryText = '全队隐藏特质已全部显露，改赠 Meta +4pt';
         }
       } else if (ev.kind === 'team_familiarity') {
         for (const p of club.squad) {
@@ -5065,8 +6216,8 @@ export class LeagueManager {
           if (lk.score >= 85) lk.title = '黄金连线';
           rw.summaryText = `合练升温：${picked.playerA.name} × ${picked.playerB.name} 默契度 +12（当前 ${lk.score}）`;
         } else {
-          this.state.metaPointsTotal += 15;
-          rw.summaryText = '暂无可连线首发，改赠 Meta +15pt';
+          this.state.metaPointsTotal += 3;
+          rw.summaryText = '暂无可连线首发，改赠 Meta +3pt';
         }
       } else if (ev.kind === 'captain_mentor') {
         const capId = this.getCaptainId(club);
@@ -5080,8 +6231,8 @@ export class LeagueManager {
           if (lk.score >= 85) lk.title = '黄金连线';
           rw.summaryText = `老将传帮带：${cap.name} × ${rookie.name} 默契度 +15（当前 ${lk.score}）`;
         } else {
-          this.state.metaPointsTotal += 15;
-          rw.summaryText = '全队状态稳定，改赠 Meta +15pt';
+          this.state.metaPointsTotal += 3;
+          rw.summaryText = '全队状态稳定，改赠 Meta +3pt';
         }
       }
       rw.completed = true;
@@ -5117,7 +6268,8 @@ export class LeagueManager {
         }
       }
       if (ef.metaDelta !== undefined) {
-        this.state.metaPointsTotal = Math.max(0, this.state.metaPointsTotal + ef.metaDelta);
+        const scaledMeta = ef.metaDelta > 0 ? Math.max(1, Math.round(ef.metaDelta / 5)) : ef.metaDelta;
+        this.state.metaPointsTotal = Math.max(0, this.state.metaPointsTotal + scaledMeta);
       }
       if (ef.prepActionsDelta !== undefined && this.state.interMatchPrep) {
         this.state.interMatchPrep.actionsLeft = Math.max(0, this.state.interMatchPrep.actionsLeft + ef.prepActionsDelta);
@@ -5281,6 +6433,13 @@ export class LeagueManager {
       dp.seasonStats.passesSuccess = (dp.seasonStats.passesSuccess ?? 0) + mp.matchStats.passesSuccess;
       dp.seasonStats.distanceM = (dp.seasonStats.distanceM ?? 0) + mp.matchStats.distanceM;
       dp.seasonStats.saves = (dp.seasonStats.saves ?? 0) + mp.matchStats.saves;
+      const concededForTeam = mp.team === 'home' ? awayGoals : homeGoals;
+      const teamWon = mp.team === 'home' ? homeGoals > awayGoals : awayGoals > homeGoals;
+      const teamDrew = homeGoals === awayGoals;
+      const baseR = teamWon ? 6.9 : teamDrew ? 6.5 : 6.1;
+      const mRating = Math.max(5.0, Math.min(10.0, baseR + mp.matchStats.goals * 0.9 + mp.matchStats.assists * 0.55 + (dp.role === 'GK' && concededForTeam === 0 ? 0.7 : 0)));
+      dp.seasonStats.ratingSum = Math.round(((dp.seasonStats.ratingSum ?? 0) + mRating) * 10) / 10;
+      dp.seasonStats.ratingMatches = (dp.seasonStats.ratingMatches ?? 0) + 1;
       if (mp.redCard) {
         dp.seasonStats.redCards++;
         dp.suspendedRounds = (dp.suspendedRounds ?? 0) + 1;
@@ -5837,7 +6996,8 @@ export class LeagueManager {
     }
 
     if (opt.metaPointsDelta) {
-      this.state.metaPointsTotal += opt.metaPointsDelta;
+      const scaledDelta = opt.metaPointsDelta > 6 ? Math.max(2, Math.round(opt.metaPointsDelta / 5)) : opt.metaPointsDelta;
+      this.state.metaPointsTotal += scaledDelta;
     }
     recordChronicleChoice(this.state, ev, opt.label);
     this.state.storyLog = this.state.storyLog ?? [];
@@ -5924,7 +7084,7 @@ export class LeagueManager {
     const prev = prep.matchupIntel;
     const rec = getOpponentIntelRecord(this.state, prev.oppClubId);
     rec.familiarity = Math.min(100, rec.familiarity + 30);
-    const refreshed = buildOpponentMatchupIntel(this.state, this.getUserClub());
+    const refreshed = buildOpponentMatchupIntel(this.state, this.getUserClub(), prep.weather);
     if (refreshed) {
       refreshed.scoutedThisRound = true;
       refreshed.chosenCounterId = prev.chosenCounterId;
@@ -5936,6 +7096,15 @@ export class LeagueManager {
       refreshed.counterStyles = prev.counterStyles;
       refreshed.activeDebuff = prev.activeDebuff;
       refreshed.masteryBonusElement = prev.masteryBonusElement;
+      refreshed.tacticalWeaknesses = prev.tacticalWeaknesses;
+      refreshed.tacticalMoves = prev.tacticalMoves;
+      refreshed.tacticalReinforces = prev.tacticalReinforces;
+      refreshed.v6DiscountZones = prev.v6DiscountZones;
+      refreshed.v6BonusStartTp = prev.v6BonusStartTp;
+      refreshed.v6SkillOverclock = prev.v6SkillOverclock;
+      refreshed.boardLocked = prev.boardLocked;
+      const newCap = rec.familiarity >= 75 ? 6 : rec.familiarity >= 45 ? 5 : 4;
+      refreshed.maxTacticalMoves = Math.max(prev.maxTacticalMoves ?? 4, newCap);
       if (prev.analysisPoints !== undefined && refreshed.analysisPoints !== undefined) {
         refreshed.analysisPoints = Math.min(refreshed.maxAnalysisPoints ?? 3, prev.analysisPoints + 1);
       }
@@ -5965,6 +7134,10 @@ export class LeagueManager {
     const rec = getOpponentIntelRecord(this.state, intel.oppClubId);
     rec.familiarity = Math.min(100, rec.familiarity + 10);
     intel.familiarity = rec.familiarity;
+    const newCap = rec.familiarity >= 75 ? 6 : rec.familiarity >= 45 ? 5 : 4;
+    if ((intel.maxTacticalMoves ?? 4) < newCap) {
+      intel.maxTacticalMoves = newCap;
+    }
 
     return {
       ok: true,
@@ -6055,6 +7228,476 @@ export class LeagueManager {
       note: `${prep.nextMatchBuff?.note ? `${prep.nextMatchBuff.note} · ` : ''}${tagMsg}`,
     };
     return { ok: true, msg: tagMsg };
+  }
+
+  /** 确保战术推演数据已就绪（兼容旧存档并补齐 11v11 3 弱点与 3 步推演状态） */
+  public ensureScoutBoardReady(): void {
+    const prep = this.getInterMatchPrep();
+    const intel = prep?.matchupIntel;
+    if (!prep || !intel) return;
+    if (!intel.oppTokens || intel.oppTokens.length === 0) {
+      const rebuilt = buildOpponentMatchupIntel(this.state, this.getUserClub(), prep.weather);
+      if (rebuilt) {
+        intel.oppTokens = rebuilt.oppTokens;
+        intel.userTokens = rebuilt.userTokens;
+        intel.boardLinks = intel.boardLinks ?? [];
+        intel.maxBoardLinks = rebuilt.maxBoardLinks;
+        intel.boardLocked = !!intel.chosenCounterId;
+      }
+    } else if (!intel.boardLocked) {
+      intel.userTokens = buildUserScoutTokens(this.getUserClub());
+      const validUserIds = new Set(intel.userTokens.map(t => t.playerId));
+      if (intel.boardLinks) {
+        intel.boardLinks = intel.boardLinks.filter(lk => validUserIds.has(lk.userPlayerId));
+      }
+    }
+    const roundSeed = this.state.seasonNumber * 41 + this.state.currentRound * 17;
+    if (!intel.tacticalWeaknesses || intel.tacticalWeaknesses.length === 0) {
+      const opp = this.state.clubs.find(c => c.id === intel.oppClubId);
+      if (opp) {
+        intel.tacticalWeaknesses = buildTacticalWeaknesses(opp, roundSeed, prep.weather);
+      }
+    } else if (intel.tacticalWeaknesses.some(w => !w.dossierClue)) {
+      const opp = this.state.clubs.find(c => c.id === intel.oppClubId);
+      if (opp) {
+        const fresh = buildTacticalWeaknesses(opp, roundSeed, prep.weather);
+        intel.tacticalWeaknesses.forEach((w, idx) => {
+          if (!w.dossierClue) {
+            w.dossierClue = fresh.find(f => f.oppSlotIdx === w.oppSlotIdx)?.dossierClue ?? fresh[idx]?.dossierClue ?? w.weaknessDetail;
+          }
+        });
+      }
+    }
+    if (!intel.tacticalMoves) intel.tacticalMoves = [];
+    if (!intel.tacticalReinforces) intel.tacticalReinforces = [];
+    const famVal = intel.familiarity ?? 0;
+    const famTarget = famVal >= 75 ? 6 : famVal >= 45 ? 5 : 4;
+    if (
+      !intel.maxTacticalMoves ||
+      (intel.maxTacticalMoves < famTarget && intel.tacticalMoves.length === 0 && intel.tacticalReinforces.length === 0)
+    ) {
+      intel.maxTacticalMoves = famTarget;
+    }
+  }
+
+  /** 计算 11v11 战术推演剩余共享战术点（拆牛皮纸袋 -1 点、抓对手弱点 -1 点、加固我方 -1 点，共 4 点） */
+  public getTacticalPointsLeft(): {
+    left: number;
+    total: number;
+    openedCount: number;
+    movesCount: number;
+    reinforcesCount: number;
+  } {
+    this.ensureScoutBoardReady();
+    const intel = this.getInterMatchPrep()?.matchupIntel;
+    const total = intel?.maxTacticalMoves ?? 4;
+    const openedCount = (intel?.tacticalWeaknesses ?? []).filter(w => w.envelopeOpened).length;
+    const movesCount = (intel?.tacticalMoves ?? []).length;
+    const reinforcesCount = (intel?.tacticalReinforces ?? []).length;
+    return {
+      left: Math.max(0, total - openedCount - movesCount - reinforcesCount),
+      total,
+      openedCount,
+      movesCount,
+      reinforcesCount,
+    };
+  }
+
+  /** 拆开右侧牛皮纸机密袋（消耗 1 战术点，查看近几场真实战报推理线索并按分析室等级点亮黑板提示） */
+  public openTacticalEnvelope(weaknessId: string): { ok: boolean; clue?: string; pointsLeft?: number; msg?: string } {
+    this.ensureScoutBoardReady();
+    const intel = this.getInterMatchPrep()?.matchupIntel;
+    if (!intel?.tacticalWeaknesses) return { ok: false, msg: '暂无本轮推演数据' };
+    if (intel.boardLocked) return { ok: false, pointsLeft: 0, msg: '本轮战术推演已结束' };
+    const target = intel.tacticalWeaknesses.find(w => w.id === weaknessId);
+    if (!target) return { ok: false, msg: '未找到对应情报袋' };
+    if (target.envelopeOpened || target.hit) return { ok: true, clue: target.dossierClue, pointsLeft: this.getTacticalPointsLeft().left };
+
+    const pts = this.getTacticalPointsLeft();
+    if (pts.left <= 0) {
+      return { ok: false, pointsLeft: 0, msg: '本轮 4 个战术点已用尽' };
+    }
+    target.envelopeOpened = true;
+    const afterLeft = Math.max(0, pts.left - 1);
+    if (afterLeft === 0) {
+      intel.boardLocked = true;
+      intel.chosenCounterId = intel.chosenCounterId ?? 'tactical_rehearsal_done';
+    }
+    return { ok: true, clue: target.dossierClue, pointsLeft: afterLeft };
+  }
+
+  /**
+   * 11v11 战术推演：执行一步走棋（与拆纸袋共享 4 个战术点，命中对手 3 个阵型弱点之一立即生效对应 V6 红利）
+   */
+  public executeTacticalMove(
+    userSlotIdx: number,
+    oppSlotIdx: number
+  ): { ok: boolean; move?: TacticalMoveRecord; movesLeft?: number; hitCount?: number; msg?: string } {
+    this.ensureScoutBoardReady();
+    const prep = this.getInterMatchPrep();
+    const intel = prep?.matchupIntel;
+    if (!prep || !intel || !intel.tacticalWeaknesses) return { ok: false, msg: '暂无本轮推演数据' };
+    intel.tacticalMoves = intel.tacticalMoves ?? [];
+    const ptsBefore = this.getTacticalPointsLeft();
+    if (ptsBefore.left <= 0 || intel.boardLocked) {
+      return { ok: false, movesLeft: 0, msg: '本轮 4 个战术点已全部用尽' };
+    }
+
+    const club = this.getUserClub();
+    const opp = this.state.clubs.find(c => c.id === intel.oppClubId);
+    if (!opp) return { ok: false, msg: '未找到本轮对手' };
+
+    const userSlots = FORMATIONS[club.formation] ?? FORMATIONS['4-4-2'];
+    const oppSlots = FORMATIONS[opp.formation] ?? FORMATIONS['4-4-2'];
+    const uIdx = Math.max(0, Math.min(userSlots.length - 1, userSlotIdx));
+    const oIdx = Math.max(0, Math.min(oppSlots.length - 1, oppSlotIdx));
+
+    if (intel.tacticalMoves.some(m => m.oppSlotIdx === oIdx)) {
+      return { ok: false, movesLeft: ptsBefore.left, msg: '该对手防区已推演过，请选择其他目标' };
+    }
+
+    const uPlayer = club.squad.find(p => p.id === club.starterIds[uIdx]) ?? club.squad[uIdx] ?? club.squad[0];
+    const oPlayer = opp.squad.find(p => p.id === opp.starterIds[oIdx]) ?? opp.squad[oIdx] ?? opp.squad[0];
+    const matchedWeak = intel.tacticalWeaknesses.find(w => w.oppSlotIdx === oIdx && !w.hit);
+    const hit = !!matchedWeak;
+
+    const move: TacticalMoveRecord = {
+      moveIndex: intel.tacticalMoves.length + 1,
+      userSlotIdx: uIdx,
+      userPlayerId: uPlayer.id,
+      userPlayerName: uPlayer.name,
+      userShirtNumber: uPlayer.shirtNumber,
+      userRole: userSlots[uIdx]?.role ?? uPlayer.role,
+      oppSlotIdx: oIdx,
+      oppPlayerName: oPlayer.name,
+      oppShirtNumber: oPlayer.shirtNumber,
+      oppRole: oppSlots[oIdx]?.role ?? oPlayer.role,
+      hitWeaknessId: matchedWeak?.id,
+      hit,
+      headline: hit ? `击穿【${matchedWeak!.weaknessTitle}】！` : '常规对抗 · 防区稳固',
+      rewardSummary: hit ? matchedWeak!.rewardSummary : '对手此点防守严密，试试其他线路',
+    };
+    intel.tacticalMoves.push(move);
+
+    if (matchedWeak) {
+      matchedWeak.hit = true;
+      intel.v6DiscountZones = intel.v6DiscountZones ?? [];
+      if (matchedWeak.rewardType === 'discount_zone') {
+        if (!intel.v6DiscountZones.includes(matchedWeak.rewardZone)) {
+          intel.v6DiscountZones.push(matchedWeak.rewardZone);
+        }
+      } else if (matchedWeak.rewardType === 'bonus_tp') {
+        intel.v6BonusStartTp = Math.min(2, (intel.v6BonusStartTp ?? 0) + 1);
+      } else if (matchedWeak.rewardType === 'skill_overclock') {
+        intel.v6SkillOverclock = true;
+      }
+      intel.spotCorrect = true;
+      intel.chosenRewardKind = intel.v6SkillOverclock ? 'skill_overclock' : 'buff_debuff';
+      const winCounter = intel.counters.find(c => c.isCorrect);
+      if (winCounter) {
+        intel.counterElements = winCounter.counterElements;
+        intel.counterStyles = winCounter.counterStyles;
+        intel.activeDebuff = winCounter.oppDebuff;
+      }
+      const rec = getOpponentIntelRecord(this.state, intel.oppClubId);
+      rec.familiarity = Math.min(100, rec.familiarity + 8);
+      intel.familiarity = rec.familiarity;
+      const newCap = rec.familiarity >= 75 ? 6 : rec.familiarity >= 45 ? 5 : 4;
+      if ((intel.maxTacticalMoves ?? 4) < newCap) {
+        intel.maxTacticalMoves = newCap;
+      }
+
+      const famBonus = rec.familiarity >= 75 ? 2 : 1;
+      const famCap = rec.familiarity >= 75 ? 4 : 3;
+      const hitNotes = intel.tacticalWeaknesses.filter(w => w.hit).map(w => w.rewardSummary);
+      const nextBuff: NonNullable<typeof prep.nextMatchBuff> = {
+        ...(prep.nextMatchBuff ?? {}),
+        passingBonus: Math.min(famCap, (prep.nextMatchBuff?.passingBonus ?? 0) + famBonus),
+        shootingBonus: Math.min(famCap, (prep.nextMatchBuff?.shootingBonus ?? 0) + famBonus),
+        paceBonus: Math.min(famCap, (prep.nextMatchBuff?.paceBonus ?? 0) + famBonus),
+        note: `战术推演命中 ${hitNotes.length}/3 · ${hitNotes.join(' · ')}`,
+      };
+      if (rec.familiarity >= 45) {
+        nextBuff.composureBonus = Math.min(3, (prep.nextMatchBuff?.composureBonus ?? 0) + 1);
+      }
+      if (rec.familiarity >= 75) {
+        intel.v6BonusStartTp = Math.min(2, (intel.v6BonusStartTp ?? 0) + 1);
+      }
+      prep.nextMatchBuff = nextBuff;
+    }
+
+    const hitCount = intel.tacticalWeaknesses.filter(w => w.hit).length;
+    const movesLeft = this.getTacticalPointsLeft().left;
+    if (hitCount >= 3) {
+      intel.mastery = 'master';
+      tryUnlockAchievement(this.state, 'ach_scout_master');
+    } else if (hitCount > 0) {
+      intel.mastery = 'standard';
+    }
+    if (movesLeft === 0) {
+      intel.boardLocked = true;
+      intel.chosenCounterId = intel.chosenCounterId ?? 'tactical_rehearsal_done';
+    }
+
+    return {
+      ok: true,
+      move,
+      movesLeft,
+      hitCount,
+      msg: hit
+        ? `第 ${move.moveIndex} 步命中弱点【${matchedWeak!.weaknessTitle}】· 生效：${matchedWeak!.rewardSummary}`
+        : `第 ${move.moveIndex} 步走棋：${oPlayer.name}(${move.oppRole}) 防守稳健，剩余 ${movesLeft} 点`,
+    };
+  }
+
+  /**
+   * 11v11 战术推演：加固我方一名首发球员（消耗 1 战术点，4 点内不限次数，同一球员最多加固 1 次，100% 稳定兑现本场定向增益）
+   */
+  public reinforceTacticalPlayer(
+    userSlotIdx: number
+  ): { ok: boolean; reinforce?: TacticalReinforceRecord; pointsLeft?: number; msg?: string } {
+    this.ensureScoutBoardReady();
+    const prep = this.getInterMatchPrep();
+    const intel = prep?.matchupIntel;
+    if (!prep || !intel) return { ok: false, msg: '暂无本轮推演数据' };
+    intel.tacticalReinforces = intel.tacticalReinforces ?? [];
+    const ptsBefore = this.getTacticalPointsLeft();
+    if (ptsBefore.left <= 0 || intel.boardLocked) {
+      return { ok: false, pointsLeft: 0, msg: '本轮 4 个战术点已全部用尽' };
+    }
+
+    const club = this.getUserClub();
+    const userSlots = FORMATIONS[club.formation] ?? FORMATIONS['4-4-2'];
+    const uIdx = Math.max(0, Math.min(userSlots.length - 1, userSlotIdx));
+    if (intel.tacticalReinforces.some(r => r.userSlotIdx === uIdx)) {
+      return { ok: false, pointsLeft: ptsBefore.left, msg: '该球员本轮已加固过，每名球员最多加固 1 次' };
+    }
+
+    const uPlayer = club.squad.find(p => p.id === club.starterIds[uIdx]) ?? club.squad[uIdx] ?? club.squad[0];
+    const role = userSlots[uIdx]?.role ?? uPlayer.role;
+    const line: TacticalPitchLine =
+      role === 'GK' || ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(role)
+        ? 'DEF'
+        : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(role)
+          ? 'MID'
+          : 'ATT';
+
+    // 计算阵型上距离最近的 2 名我方队友用于协防收拢演练动画
+    const targetSlot = userSlots[uIdx];
+    const helperSlotIndices = userSlots
+      .map((s, idx) => ({
+        idx,
+        dist: Math.hypot((s.baseX ?? 50) - (targetSlot?.baseX ?? 50), (s.baseY ?? 34) - (targetSlot?.baseY ?? 34)),
+      }))
+      .filter(x => x.idx !== uIdx)
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, 2)
+      .map(x => x.idx);
+
+    let headline = '';
+    let buffSummary = '';
+    if (line === 'DEF') {
+      const fatigued = (uPlayer.fitness ?? 100) < 90;
+      if (fatigued) {
+        uPlayer.fitness = Math.min(100, Math.round((uPlayer.fitness ?? 100) + 4));
+        if (uPlayer.fitness >= 68) uPlayer.strainWarning = false;
+      }
+      headline = role === 'GK' ? '门线专项协防加固' : '后防协防保护加固';
+      buffSummary = role === 'GK'
+        ? (fatigued ? '本场扑救+2 · 体能+4%' : '本场扑救+2')
+        : (fatigued ? '本场防守+2 · 体能+4%' : '本场防守+2');
+    } else if (line === 'MID') {
+      headline = '中场出球支点加固';
+      buffSummary = '本场传球+2';
+    } else {
+      headline = '锋线终结策应加固';
+      buffSummary = '本场射门+2 · 速度+1';
+    }
+
+    const actionIndex = (intel.tacticalMoves?.length ?? 0) + intel.tacticalReinforces.length + 1;
+    const reinforce: TacticalReinforceRecord = {
+      actionIndex,
+      userSlotIdx: uIdx,
+      playerId: uPlayer.id,
+      playerName: uPlayer.name,
+      shirtNumber: uPlayer.shirtNumber,
+      role,
+      line,
+      helperSlotIndices,
+      headline,
+      buffSummary,
+    };
+    intel.tacticalReinforces.push(reinforce);
+
+    const pointsLeft = this.getTacticalPointsLeft().left;
+    if (pointsLeft === 0) {
+      intel.boardLocked = true;
+      intel.chosenCounterId = intel.chosenCounterId ?? 'tactical_rehearsal_done';
+    }
+
+    return {
+      ok: true,
+      reinforce,
+      pointsLeft,
+      msg: `已加固 #${uPlayer.shirtNumber} ${uPlayer.name}(${role}) · ${buffSummary}（剩余 ${pointsLeft} 点）`,
+    };
+  }
+
+  /** 翻开黑板上一枚对手暗棋磁扣（消耗 1 点免费翻牌点，不抢占赛前整备点） */
+  public flipScoutOppToken(zoneId: ScoutingZoneId): { ok: boolean; kind?: string; msg?: string } {
+    this.ensureScoutBoardReady();
+    const prep = this.getInterMatchPrep();
+    const intel = prep?.matchupIntel;
+    if (!prep || !intel || !intel.oppTokens) return { ok: false, msg: '暂无对手黑板情报' };
+    const tok = intel.oppTokens.find(t => t.zoneId === zoneId);
+    if (!tok) return { ok: false, msg: '未找到该对位磁扣' };
+    if (tok.revealed) return { ok: true, kind: tok.kind, msg: `${tok.zoneLabel} · ${tok.playerName}：${tok.detail}` };
+    const ap = intel.analysisPoints ?? 2;
+    if (ap <= 0) return { ok: false, msg: '本轮免费翻牌点已用完，可直接拉粉笔箭头推演！' };
+
+    intel.analysisPoints = ap - 1;
+    tok.revealed = true;
+    const zObj = intel.zones?.find(z => z.id === zoneId);
+    if (zObj) zObj.scanned = true;
+    const rec = getOpponentIntelRecord(this.state, intel.oppClubId);
+    rec.familiarity = Math.min(100, rec.familiarity + 10);
+    intel.familiarity = rec.familiarity;
+
+    const msg =
+      tok.kind === 'weakness'
+        ? `发现真实破绽！【${tok.playerName}】${tok.detail}`
+        : tok.kind === 'threat'
+          ? `锁定对手真核！【${tok.playerName}】${tok.detail}`
+          : tok.kind === 'smoke'
+            ? `识破假情报烟雾弹！【${tok.playerName}】${tok.detail}`
+            : `【${tok.playerName}】${tok.detail}`;
+    return { ok: true, kind: tok.kind, msg };
+  }
+
+  /** 在更衣室磁力黑板上拉起或撤销一根粉笔对位箭头 */
+  public toggleScoutBoardLink(userPlayerId: string, oppZoneId: ScoutingZoneId): { ok: boolean; linked?: boolean; msg?: string } {
+    this.ensureScoutBoardReady();
+    const prep = this.getInterMatchPrep();
+    const intel = prep?.matchupIntel;
+    if (!prep || !intel || !intel.oppTokens || !intel.userTokens) return { ok: false, msg: '暂无对位黑板数据' };
+    if (intel.boardLocked) return { ok: false, msg: '本轮赛前推演已拍板锁定' };
+
+    const uTok = intel.userTokens.find(t => t.playerId === userPlayerId);
+    const oTok = intel.oppTokens.find(t => t.zoneId === oppZoneId);
+    if (!uTok || !oTok) return { ok: false, msg: '无效的磁扣对位' };
+
+    intel.boardLinks = intel.boardLinks ?? [];
+    const existingIdx = intel.boardLinks.findIndex(l => l.userPlayerId === userPlayerId && l.oppZoneId === oppZoneId);
+    if (existingIdx >= 0) {
+      intel.boardLinks.splice(existingIdx, 1);
+      return { ok: true, linked: false, msg: `已擦除 ${uTok.playerName} → ${oTok.playerName} 粉笔线` };
+    }
+
+    // 若该我方球员或该对手节点已有箭头，先替换之；若超过上限，顶替最早一条
+    intel.boardLinks = intel.boardLinks.filter(l => l.userPlayerId !== userPlayerId && l.oppZoneId !== oppZoneId);
+    const maxLinks = intel.maxBoardLinks ?? 1;
+    while (intel.boardLinks.length >= maxLinks) {
+      intel.boardLinks.shift();
+    }
+
+    const winCounter = intel.counters.find(c => c.isCorrect);
+    const link = evaluateScoutMatchup(uTok, oTok, winCounter?.oppDebuff?.label);
+    intel.boardLinks.push(link);
+
+    const previewMsg = oTok.revealed
+      ? `粉笔推演：${uTok.playerName} ➔ ${oTok.playerName} · ${link.headline}`
+      : `盲狙布阵：${uTok.playerName} ➔ ${oTok.zoneLabel}(暗棋) · 拍板后揭晓结果`;
+    return { ok: true, linked: true, msg: previewMsg };
+  }
+
+  /** 拍板定局：锁定黑板上的所有粉笔对位，翻开暗棋并兑现 V6 比赛日战术红利 */
+  public lockScoutBoard(): { ok: boolean; hitGood?: boolean; mastery?: 'master' | 'standard'; msg?: string } {
+    this.ensureScoutBoardReady();
+    const prep = this.getInterMatchPrep();
+    const intel = prep?.matchupIntel;
+    if (!prep || !intel || !intel.oppTokens || !intel.userTokens) return { ok: false, msg: '暂无对位黑板数据' };
+    if (intel.boardLocked) return { ok: false, msg: '本轮推演已拍板锁定' };
+    const links = intel.boardLinks ?? [];
+    if (links.length === 0) return { ok: false, msg: '请先点选我方主力磁扣，拉 1 根粉笔箭头指明对位目标！' };
+
+    // 记录是否盲猜抓破绽（有未翻开的棋子就敢拍板）
+    const hadHiddenTokens = intel.oppTokens.some(t => !t.revealed);
+    const winCounter = intel.counters.find(c => c.isCorrect);
+
+    // 重新用真实底牌结算全部箭头，并翻开黑板所有对手棋子
+    const finalLinks = links.map(lk => {
+      const uTok = intel.userTokens!.find(t => t.playerId === lk.userPlayerId)!;
+      const oTok = intel.oppTokens!.find(t => t.zoneId === lk.oppZoneId)!;
+      return evaluateScoutMatchup(uTok, oTok, winCounter?.oppDebuff?.label);
+    });
+    for (const oTok of intel.oppTokens) oTok.revealed = true;
+
+    intel.boardLinks = finalLinks;
+    intel.boardLocked = true;
+    intel.chosenCounterId = winCounter?.id ?? 'board_locked';
+
+    const discountSet = new Set<'ATT' | 'MID' | 'DEF'>();
+    let bonusStartTp = 0;
+    let skillOverclock = false;
+    let hitWeakness = false;
+    let hitGood = false;
+
+    for (const lk of finalLinks) {
+      if (lk.discountZone) discountSet.add(lk.discountZone);
+      if (lk.bonusStartTp) bonusStartTp += lk.bonusStartTp;
+      if (lk.skillOverclock) skillOverclock = true;
+      if (lk.outcome === 'exploit' || lk.outcome === 'overclock') hitWeakness = true;
+      if (lk.outcome === 'exploit' || lk.outcome === 'lockdown' || lk.outcome === 'overclock') hitGood = true;
+    }
+
+    intel.v6DiscountZones = Array.from(discountSet);
+    intel.v6BonusStartTp = Math.min(2, bonusStartTp);
+    intel.v6SkillOverclock = skillOverclock;
+    intel.spotCorrect = hitGood;
+    intel.chosenRewardKind = skillOverclock ? 'skill_overclock' : 'buff_debuff';
+    if (hitGood && winCounter) {
+      intel.counterElements = winCounter.counterElements;
+      intel.counterStyles = winCounter.counterStyles;
+      intel.activeDebuff = winCounter.oppDebuff;
+    }
+
+    if (hitWeakness && hadHiddenTokens) {
+      intel.mastery = 'master';
+      tryUnlockAchievement(this.state, 'ach_scout_master');
+    } else if (hitGood) {
+      intel.mastery = 'standard';
+    }
+
+    const rewardNotes: string[] = [];
+    if (intel.v6DiscountZones.length > 0) {
+      const zNames = intel.v6DiscountZones.map(z => (z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场')).join('/');
+      rewardNotes.push(`${zNames}指令 -1 TP`);
+    }
+    if (intel.v6BonusStartTp > 0) rewardNotes.push(`开场 +${intel.v6BonusStartTp} TP`);
+    if (intel.v6SkillOverclock) rewardNotes.push('主动技超频 +1 Rank');
+
+    if (hitGood) {
+      prep.nextMatchBuff = {
+        ...(prep.nextMatchBuff ?? {}),
+        passingBonus: (prep.nextMatchBuff?.passingBonus ?? 0) + (winCounter?.buff.passingBonus ?? 2),
+        shootingBonus: (prep.nextMatchBuff?.shootingBonus ?? 0) + (winCounter?.buff.shootingBonus ?? 2),
+        paceBonus: (prep.nextMatchBuff?.paceBonus ?? 0) + (winCounter?.buff.paceBonus ?? 2),
+        note: `赛前黑板推演命中 · ${rewardNotes.join(' · ')}`,
+      };
+      return {
+        ok: true,
+        hitGood: true,
+        mastery: intel.mastery,
+        msg: `${intel.mastery === 'master' ? '宗师级推演！' : '推演命中！'}本场生效：${rewardNotes.join(' · ')}`,
+      };
+    }
+
+    const hitSmoke = finalLinks.some(l => l.outcome === 'smoke_trap');
+    return {
+      ok: true,
+      hitGood: false,
+      msg: hitSmoke ? '踩中对手假情报烟雾弹！本场按常规战术出战（无惩罚）' : '势均力敌，双方中规中矩展开对攻（无额外惩罚）',
+    };
   }
 
   public resolvePlayerTalk(choice: 'A' | 'B'): { ok: boolean; msg?: string } {
@@ -6303,52 +7946,8 @@ export class LeagueManager {
     const tier = this.state.currentTier ?? 7;
     const tierInfo = getLeagueTierInfo(tier);
 
-    // 7 级联赛升降级判定（前 3 升级，后 3 降级；第 1 级无升级，第 7 级无降级）
-    let promotionStatus: 'promoted' | 'relegated' | 'stayed' = 'stayed';
-    let newTier = tier;
-    if (tier > 1 && regularRank <= tierInfo.promoteCount) {
-      promotionStatus = 'promoted';
-      newTier = tier - 1;
-    } else if (tier < TOTAL_TIERS && regularRank > standings.length - tierInfo.relegateCount) {
-      promotionStatus = 'relegated';
-      newTier = tier + 1;
-    }
-
-    // 同步更新金字塔目录中的升降级球队位置
-    if (this.state.leaguePyramid) {
-      const pyr = this.state.leaguePyramid;
-      const curList = pyr[tier] ?? [];
-      const orderedIds = standings.map(s => s.clubId);
-      const entryMap = new Map(curList.map(e => [e.id, e]));
-      const sortedCur = orderedIds.map(id => entryMap.get(id)).filter((e): e is ClubDirectoryEntry => !!e);
-      if (sortedCur.length === curList.length) {
-        const promoN = tier > 1 ? tierInfo.promoteCount : 0;
-        const relN = tier < TOTAL_TIERS ? tierInfo.relegateCount : 0;
-        const top3 = sortedCur.slice(0, promoN);
-        const mid = sortedCur.slice(promoN, sortedCur.length - relN);
-        const bot3 = sortedCur.slice(sortedCur.length - relN);
-
-        const nextCur: ClubDirectoryEntry[] = [...mid];
-        if (tier > 1 && pyr[tier - 1] && top3.length > 0) {
-          const upper = pyr[tier - 1];
-          const upperDrop = upper.splice(Math.max(0, upper.length - top3.length), top3.length);
-          upper.push(...top3);
-          nextCur.push(...upperDrop);
-        } else {
-          nextCur.unshift(...top3);
-        }
-        if (tier < TOTAL_TIERS && pyr[tier + 1] && bot3.length > 0) {
-          const lower = pyr[tier + 1];
-          const lowerUp = lower.splice(0, Math.min(bot3.length, lower.length));
-          lower.push(...bot3);
-          nextCur.push(...lowerUp);
-        } else {
-          nextCur.push(...bot3);
-        }
-        pyr[tier] = nextCur;
-      }
-    }
-    this.state.currentTier = newTier;
+    // 7 级联赛同步完赛 + 全金字塔守恒 3 升 3 降交接
+    const { promotionStatus, newTier } = syncUserTierToPyramidAndPromoteAll(this.state, standings);
     this.state.bestTierReached = Math.min(this.state.bestTierReached ?? 7, newTier);
     this.state.stayedTierCount = promotionStatus === 'stayed' ? (this.state.stayedTierCount ?? 0) + 1 : 0;
     if (promotionStatus === 'promoted') {
@@ -6381,13 +7980,13 @@ export class LeagueManager {
     }
 
     const rankBase =
-      finalRank === 1 ? 140 :
-      finalRank === 2 ? 95 :
-      finalRank === 3 ? 75 :
-      finalRank <= 6 ? 55 : Math.max(25, 50 - (finalRank - 6) * 2);
+      finalRank === 1 ? 16 :
+      finalRank === 2 ? 12 :
+      finalRank === 3 ? 10 :
+      finalRank <= 6 ? 7 : Math.max(3, 6 - Math.floor((finalRank - 6) / 2));
     const tierScaled = Math.round(rankBase * tierInfo.metaMul);
-    const promoBonus = promotionStatus === 'promoted' ? 40 : 0;
-    const champBonus = tier === 1 && finalRank === 1 ? 100 : 0;
+    const promoBonus = promotionStatus === 'promoted' ? 6 : 0;
+    const champBonus = tier === 1 && finalRank === 1 ? 15 : 0;
     let metaEarned = tierScaled + promoBonus + champBonus;
     if ((this.state.metaLevels?.finance ?? 0) >= 8) {
       metaEarned = Math.round(metaEarned * 1.15);
@@ -6458,6 +8057,23 @@ export class LeagueManager {
       const sb = b.seasonStats.goals * 3 + b.seasonStats.assists * 2 + b.seasonStats.cleanSheets * 2 + b.ca * 0.25;
       return sb - sa;
     })[0];
+
+    if (finalRank === 1) {
+      this.recordTrophyWin(`league_t${tier}`, this.state.seasonNumber, userClub.name, `第 ${this.state.seasonNumber} 赛季 T${tier} 冠军`);
+      if (mvpPlayer) {
+        this.recordTrophyWin('golden_ball', this.state.seasonNumber, userClub.name, `赛季 MVP · ${mvpPlayer.name}`);
+      }
+    }
+    if (regularRank === 1) {
+      this.recordTrophyWin('salver_plate', this.state.seasonNumber, userClub.name, `常规赛头名 · ${userRow?.points ?? 0} 分`);
+    }
+    if (top && top.clubName === userClub.name && top.goals > 0) {
+      this.recordTrophyWin('golden_boot', this.state.seasonNumber, userClub.name, `${top.playerName} · ${top.goals} 球`);
+    }
+    if (goldenGlove && goldenGlove.clubName === userClub.name && goldenGlove.cleanSheets > 0) {
+      this.recordTrophyWin('golden_glove', this.state.seasonNumber, userClub.name, `${goldenGlove.name} · ${goldenGlove.cleanSheets} 场零封`);
+    }
+    this.syncHallOfFameCollections();
 
     const roleWeightedKeys = (role: DraftPlayer['role']) => this.getRoleWeightedKeys(role);
 
@@ -6610,7 +8226,7 @@ export class LeagueManager {
         appearances: capEntity.seasonStats.appearances,
         goals: capEntity.seasonStats.goals,
         assists: capEntity.seasonStats.assists,
-        note: '游子归家圆满落幕！#10 梅利纳正式挂靴转任主教练，传承手牌【老队长的怒吼】并注入 +50 Meta 执教基金！',
+        note: '游子归家圆满落幕！#10 梅利纳正式挂靴转任主教练，传承手牌【老队长的怒吼】并注入 +8 Meta 执教基金！',
       };
       if (capIdx >= 0) userClub.squad.splice(capIdx, 1);
       if (rosterCapIdx >= 0) roster.splice(rosterCapIdx, 1);
@@ -6620,8 +8236,8 @@ export class LeagueManager {
         this.state.rosterSelectedIds = this.state.rosterSelectedIds.filter(id => id !== capEntity.id);
       }
       this.grantCaptainRoarCard();
-      this.state.metaPointsTotal += 50;
-      metaEarned += 50;
+      this.state.metaPointsTotal += 8;
+      metaEarned += 8;
     }
 
     // 常规老将到期退役换血（玻璃人早退、常青树晚退，至少保留 1 名门将）
@@ -6635,8 +8251,8 @@ export class LeagueManager {
           continue;
         }
         retiredIds.add(p.id);
-        if ((p.careerStats?.appearances ?? 0) >= 10 && vetMetaBonus < 15) {
-          vetMetaBonus += 5;
+        if ((p.careerStats?.appearances ?? 0) >= 10 && vetMetaBonus < 6) {
+          vetMetaBonus += 2;
         }
       }
     }
@@ -6676,7 +8292,7 @@ export class LeagueManager {
     const rewardCount = metaLv.scout >= 4 ? 4 : 3;
     this.state.seasonRewardDrafts = generateShuffleSet(rewardCount, rewardBase, rewardBase + 14);
 
-    const jackpotMeta = finalRank <= 3 || promotionStatus === 'promoted' ? 90 : 60;
+    const jackpotMeta = finalRank <= 3 || promotionStatus === 'promoted' ? 12 : 8;
     const seasonBonusOptions: SeasonBonusOption[] = [
       {
         id: 'sb_command_pack',
@@ -6742,6 +8358,8 @@ export class LeagueManager {
     this.state.lastSummary = summary;
     this.state.phase = 'SEASON_END';
     this.state.seasonPrivateTrainedIds = [];
+    this.state.seasonClubTrainCount = 0;
+    advanceWorldOffSeason(this.state);
     this.advanceYouthAcademyEndSeason();
     this.state.transferMarket = null;
     this.getTransferMarketState();
@@ -6848,7 +8466,7 @@ export class LeagueManager {
       }
       this.state.persistentSquad = JSON.parse(JSON.stringify(club.squad));
     } else {
-      const jackpotMeta = sum.finalRank <= 3 || sum.promotionStatus === 'promoted' ? 90 : 60;
+      const jackpotMeta = sum.finalRank <= 3 || sum.promotionStatus === 'promoted' ? 12 : 8;
       this.state.metaPointsTotal += jackpotMeta;
       sum.seasonBonusSummary = `理事会嘉奖基金入账：额外获得 +${jackpotMeta} Meta 点数！`;
     }
@@ -7119,6 +8737,8 @@ export class LeagueManager {
 
   private refreshTransferShelfForWindow(): void {
     const tm = this.getTransferMarketState();
+    tm.windowListedIds = [];
+    tm.listings = [];
     const meta = this.getMetaLevels();
     const trLv = meta.transfer ?? 0;
     const scoutLv = meta.scout ?? 0;
@@ -7249,18 +8869,24 @@ export class LeagueManager {
       const exCopy = JSON.parse(JSON.stringify(sold)) as DraftPlayer;
       exCopy.formerUserClub = true;
       this.state.exUserPlayersPool = [exCopy, ...(this.state.exUserPlayersPool ?? [])].slice(0, 12);
-      const aiTargets = this.state.clubs.filter(c => !c.isUser);
-      if (aiTargets.length > 0) {
-        const dest = aiTargets[Math.floor(Math.random() * aiTargets.length)];
-        const weakest = [...dest.squad].filter(q => q.role !== 'GK').sort((a, b) => a.ca - b.ca)[0];
-        if (weakest && weakest.ca <= exCopy.ca + 3) {
-          const wIdx = dest.squad.findIndex(q => q.id === weakest.id);
-          if (wIdx >= 0) {
-            dest.squad[wIdx] = exCopy;
-            dest.starterIds = autoSelectStarters(dest.squad, dest.formation);
-          }
-        }
-      }
+      const dest = placeSoldUserPlayerInPyramid(this.state, exCopy);
+      const wc = ensureWorldChronicle(this.state);
+      wc.alumniWatch.unshift({
+        playerId: sold.id,
+        name: sold.name,
+        role: sold.role,
+        age: sold.age,
+        soldPrice: revenue,
+        soldSeason: this.state.seasonNumber,
+        soldCA: sold.ca,
+        destClub: dest.clubName,
+        destTier: dest.tier,
+        simCA: sold.ca,
+        simValue: revenue,
+        simGoals: 0,
+        simAssists: 0,
+      });
+      wc.alumniWatch = wc.alumniWatch.slice(0, 12);
     }
     this.state.rosterSelectedIds = (this.state.rosterSelectedIds ?? []).filter(id => id !== playerId);
     this.addClubFunds(revenue);
@@ -7274,10 +8900,10 @@ export class LeagueManager {
     const win = this.getTransferWindowState();
     if (!win.isOpen) return { ok: false, reason: `${win.label}，仅夏窗与冬窗可挂牌出售` };
     const tm = this.getTransferMarketState();
-    const trLv = this.getMetaLevels().transfer ?? 0;
-    const maxSlots = trLv >= 4 ? 5 : 3;
-    if (tm.listings.length >= maxSlots) return { ok: false, reason: `挂牌槽位已满 (${maxSlots}/${maxSlots})` };
-    if (tm.listings.some(l => l.playerId === playerId)) return { ok: false, reason: '该球员已在挂牌中' };
+    tm.windowListedIds = tm.windowListedIds ?? [];
+    if (tm.windowListedIds.includes(playerId) || tm.listings.some(l => l.playerId === playerId)) {
+      return { ok: false, reason: '该球员本转会窗已挂牌过，下个窗口期可再试' };
+    }
     const roster = this.getClubRoster();
     const minKeep = this.state.phase === 'SUMMER_WINDOW' ? 11 : SEASON_SQUAD_SIZE;
     if (roster.length <= minKeep) return { ok: false, reason: `至少需保留 ${minKeep} 名球员` };
@@ -7287,15 +8913,43 @@ export class LeagueManager {
       return { ok: false, reason: '老队长 #10 梅利纳正在上演游子归家最后一舞，无法挂牌！' };
     }
     if (p.role === 'GK' && roster.filter(x => x.role === 'GK').length <= 1) return { ok: false, reason: '不能挂牌最后 1 名门将' };
+
+    const trLv = this.getMetaLevels().transfer ?? 0;
+    const tierBase = getLeagueTierInfo(this.state.currentTier ?? 7).baseCA;
+    const ageScore = p.age <= 21 ? 26 : p.age <= 25 ? 14 : p.age <= 28 ? 0 : p.age <= 30 ? -18 : -34;
+    const caScore = (p.ca - tierBase) * 3;
+    const upsideScore = Math.min(24, Math.max(0, ((p.pa ?? p.ca) - p.ca) * 1.5));
+    const perfScore = Math.min(18, (p.seasonStats?.goals ?? 0) * 3 + (p.seasonStats?.assists ?? 0) * 2 + (p.seasonStats?.cleanSheets ?? 0) * 2);
+    const interestScore = 24 + ageScore + caScore + upsideScore + perfScore + trLv * 4;
+
+    const r = Math.random();
+    let offerCount = 0;
+    if (interestScore < 18) {
+      offerCount = r < 0.55 ? 0 : 1;
+    } else if (interestScore < 48) {
+      offerCount = r < 0.15 ? 0 : r < 0.80 ? 1 : 2;
+    } else if (interestScore < 78) {
+      offerCount = r < 0.10 ? 1 : r < 0.65 ? 2 : 3;
+    } else {
+      offerCount = r < 0.60 ? 2 : 3;
+    }
+
     const baseValue = p.marketValue ?? calcTransferValue(p);
-    const offerCount = (trLv >= 5 ? 2 : 1) + (Math.random() < 0.5 ? 1 : 0);
-    const maxMul = trLv >= 8 ? 1.35 : trLv >= 7 ? 1.28 : 1.18;
+    const maxMul = trLv >= 8 ? 1.38 : trLv >= 7 ? 1.30 : 1.20;
     const offers: TransferOffer[] = [];
-    const aiClubs = FICTIONAL_CLUBS.filter(c => c.id !== this.state.userClubId);
+    const curTier = this.state.currentTier ?? 7;
+    const buyerPool: ClubDirectoryEntry[] = [];
+    for (let t = Math.max(1, curTier - 2); t <= curTier; t++) {
+      for (const e of getWorldTierEntries(this.state, t)) {
+        if (e.id !== this.state.userClubId) buyerPool.push(e);
+      }
+    }
+    const aiClubs = buyerPool.length > 0 ? buyerPool : FICTIONAL_CLUBS.filter(c => c.id !== this.state.userClubId);
     for (let i = 0; i < offerCount; i++) {
       const club = aiClubs[Math.floor(Math.random() * aiClubs.length)];
-      const isGiant = (p.pa ?? p.ca) >= 82 && Math.random() < 0.4;
-      const mul = 0.92 + Math.random() * (maxMul - 0.92) + (isGiant ? 0.1 : 0);
+      const isGiant = interestScore >= 68 && Math.random() < 0.45;
+      const minMul = interestScore < 18 ? 0.78 : 0.90;
+      const mul = minMul + Math.random() * (maxMul - minMul) + (isGiant ? 0.14 : 0);
       offers.push({
         id: `offer_${Date.now()}_${i}`,
         clubName: club.name,
@@ -7313,7 +8967,8 @@ export class LeagueManager {
       baseValue,
       offers: offers.sort((a, b) => b.offerPrice - a.offerPrice),
     };
-    tm.listings.push(listing);
+    tm.windowListedIds.push(playerId);
+    tm.listings.unshift(listing);
     return { ok: true, listing };
   }
 
@@ -7333,14 +8988,24 @@ export class LeagueManager {
       const exCopy = JSON.parse(JSON.stringify(soldAuc)) as DraftPlayer;
       exCopy.formerUserClub = true;
       this.state.exUserPlayersPool = [exCopy, ...(this.state.exUserPlayersPool ?? [])].slice(0, 12);
-      const aiDest = this.state.clubs.find(c => !c.isUser && c.name === offer.clubName) ?? this.state.clubs.find(c => !c.isUser);
-      if (aiDest) {
-        const weakIdx = aiDest.squad.findIndex(q => q.role !== 'GK');
-        if (weakIdx >= 0) {
-          aiDest.squad[weakIdx] = exCopy;
-          aiDest.starterIds = autoSelectStarters(aiDest.squad, aiDest.formation);
-        }
-      }
+      const dest = placeSoldUserPlayerInPyramid(this.state, exCopy, offer.clubName);
+      const wc = ensureWorldChronicle(this.state);
+      wc.alumniWatch.unshift({
+        playerId: soldAuc.id,
+        name: soldAuc.name,
+        role: soldAuc.role,
+        age: soldAuc.age,
+        soldPrice: offer.offerPrice,
+        soldSeason: this.state.seasonNumber,
+        soldCA: soldAuc.ca,
+        destClub: dest.clubName,
+        destTier: dest.tier,
+        simCA: soldAuc.ca,
+        simValue: offer.offerPrice,
+        simGoals: 0,
+        simAssists: 0,
+      });
+      wc.alumniWatch = wc.alumniWatch.slice(0, 12);
     }
     this.state.rosterSelectedIds = (this.state.rosterSelectedIds ?? []).filter(id => id !== playerId);
     tm.listings.splice(lIdx, 1);
@@ -7424,6 +9089,11 @@ export class LeagueManager {
     return { ok: true, players: pack };
   }
 
+  public getDevilTrainCost(): number {
+    const tier = this.state.currentTier ?? 7;
+    return Math.round(120 + (7 - Math.max(1, Math.min(7, tier))) * 38);
+  }
+
   public privateDevilTraining(playerId: string): { ok: boolean; success?: boolean; paBreak?: number; note?: string; reason?: string } {
     const win = this.getTransferWindowState();
     if (!win.isOpen) return { ok: false, reason: `${win.label}，仅夏窗与冬窗可安排私教魔鬼特训` };
@@ -7437,13 +9107,14 @@ export class LeagueManager {
     const club = this.getUserClub();
     const p = club.squad.find(x => x.id === playerId) ?? roster.find(x => x.id === playerId);
     if (!p) return { ok: false, reason: '未找到该球员' };
-    if (!this.spendClubFunds(350)) return { ok: false, reason: '资金不足 (私人魔鬼特训需要 ¥350万)' };
+    const devilCost = this.getDevilTrainCost();
+    if (!this.spendClubFunds(devilCost)) return { ok: false, reason: `资金不足 (私人魔鬼特训需要 ¥${devilCost}万)` };
 
     tm.privateTrainCount += 1;
     this.state.seasonPrivateTrainedIds.push(playerId);
     const tgLv = this.getMetaLevels().training_ground ?? 0;
     const medLv = this.getMetaLevels().medical ?? 0;
-    const successRate = Math.min(0.75, 0.5 + (tgLv >= 5 ? 0.15 : tgLv >= 2 ? 0.1 : tgLv >= 1 ? 0.05 : 0));
+    const successRate = Math.min(0.78, 0.52 + (tgLv >= 5 ? 0.15 : tgLv >= 2 ? 0.1 : tgLv >= 1 ? 0.05 : 0));
     if (Math.random() < successRate) {
       const paGain = tgLv >= 7 ? 3 : 2;
       p.pa = Math.min(99, (p.pa ?? computeInitialPA(p.ca, p.age)) + paGain);
@@ -7451,24 +9122,361 @@ export class LeagueManager {
       p.attributes.stamina = Math.min(99, p.attributes.stamina + 2);
       p.ca = Math.min(p.pa, computeWeightedCA(p.role, p.attributes));
       p.marketValue = calcTransferValue(p);
+      this.ensurePlayerSnapshot(p);
       const syncTarget = (arr?: DraftPlayer[]) => {
         const t = arr?.find(x => x.id === playerId);
         if (t) Object.assign(t, JSON.parse(JSON.stringify(p)));
       };
       syncTarget(club.squad);
       syncTarget(roster);
-      return { ok: true, success: true, paBreak: paGain, note: `特训突破成功！${p.name} 潜力 PA +${paGain}（当前 PA ${p.pa}）` };
+      return { ok: true, success: true, paBreak: paGain, note: `突破潜能上限！${p.name} 潜力 PA +${paGain}（当前 PA ${p.pa}）` };
     } else {
-      p.fitness = Math.max(40, (p.fitness ?? 100) - (medLv >= 7 ? 15 : 30));
-      p.injuredRounds = medLv >= 7 ? 1 : 2;
-      p.careerInjuries = (p.careerInjuries ?? 0) + 1;
+      p.fitness = Math.max(55, (p.fitness ?? 100) - (medLv >= 7 ? 12 : 22));
+      p.injuredRounds = 1;
       const syncTarget = (arr?: DraftPlayer[]) => {
         const t = arr?.find(x => x.id === playerId);
         if (t) { t.fitness = p.fitness; t.injuredRounds = p.injuredRounds; }
       };
       syncTarget(club.squad);
       syncTarget(roster);
-      return { ok: true, success: false, note: `高强度加练拉伤！${p.name} 需伤停 ${p.injuredRounds} 轮` };
+      return { ok: true, success: false, note: `加练负荷略高，${p.name} 需轮休调整 1 轮（不影响生涯寿命）` };
     }
+  }
+
+  public generatePoachOffersIfEligible(): Array<NonNullable<LeagueSaveState['pendingPoachOffers']>[number]> {
+    const curTier = this.state.currentTier ?? 7;
+    if (curTier <= 1) return [];
+    const round = this.state.currentRound ?? 1;
+    const roster = this.getClubRoster();
+    this.state.pendingPoachOffers = (this.state.pendingPoachOffers ?? []).filter(o => o.status === 'pending' || o.status === 'deferred');
+    const existingIds = new Set(this.state.pendingPoachOffers.map(o => o.playerId));
+
+    const candidates = roster.filter(p => {
+      if (p.isPrologueCaptain || p.id === 'captain_lin_feng' || existingIds.has(p.id)) return false;
+      if ((p.age ?? 24) > 23) return false;
+      this.ensurePlayerSnapshot(p);
+      const caGain = p.ca - (p.initialSnapshot?.ca ?? p.ca);
+      const contrib = (p.seasonStats?.goals ?? 0) + (p.seasonStats?.assists ?? 0);
+      return caGain >= 4 || contrib >= 4 || (p.pa ?? p.ca) >= 78;
+    });
+
+    if (candidates.length === 0) return [];
+    const target = [...candidates].sort((a, b) => (b.ca - (b.initialSnapshot?.ca ?? b.ca)) - (a.ca - (a.initialSnapshot?.ca ?? a.ca)) || b.ca - a.ca)[0];
+    const targetTier = Math.max(1, curTier - (Math.random() < 0.45 ? 2 : 1));
+    const pyramidClubs = this.state.leaguePyramid?.[targetTier] ?? [];
+    const clubName = pyramidClubs.length > 0
+      ? pyramidClubs[Math.floor(Math.random() * pyramidClubs.length)].name
+      : `${getLeagueTierInfo(targetTier).shortLabel}劲旅`;
+    const baseVal = target.marketValue ?? calcTransferValue(target);
+    const offerPrice = Math.round(baseVal * (1.45 + Math.random() * 0.75));
+
+    const poach = {
+      id: `poach_${this.state.seasonNumber}_${round}_${target.id}`,
+      playerId: target.id,
+      playerName: target.name,
+      role: target.role,
+      age: target.age,
+      ca: target.ca,
+      pa: target.pa ?? target.ca,
+      marketValue: baseVal,
+      clubName,
+      clubTier: targetTier,
+      offerPrice,
+      round,
+      status: 'pending' as const,
+    };
+    this.state.pendingPoachOffers.push(poach);
+    return [poach];
+  }
+
+  public respondToPoachOffer(poachId: string, decision: 'reject' | 'accept' | 'defer'): { ok: boolean; note: string } {
+    const list = this.state.pendingPoachOffers ?? [];
+    const item = list.find(o => o.id === poachId);
+    if (!item) return { ok: false, note: '未找到该豪门邀请' };
+    const roster = this.getClubRoster();
+    const club = this.getUserClub();
+    const p = club.squad.find(x => x.id === item.playerId) ?? roster.find(x => x.id === item.playerId);
+
+    if (decision === 'reject') {
+      item.status = 'rejected';
+      if (p) {
+        p.morale = 'high';
+        p.attributes.composure = Math.min(99, p.attributes.composure + 2);
+        const rP = roster.find(x => x.id === p.id);
+        if (rP) { rP.morale = 'high'; rP.attributes.composure = p.attributes.composure; }
+      }
+      return { ok: true, note: `霸气回绝 ${item.clubName}！${item.playerName} 备受鼓舞，士气高涨且冷静 +2！` };
+    }
+    if (decision === 'defer') {
+      item.status = 'deferred';
+      return { ok: true, note: `已礼貌告知 ${item.clubName}，赛季窗口期后再议。` };
+    }
+
+    if (roster.length <= 18) {
+      return { ok: false, note: '大名单至少需保留 18 人，无法放行' };
+    }
+    if (p?.role === 'GK' && roster.filter(x => x.role === 'GK').length <= 1) {
+      return { ok: false, note: '不能放行最后 1 名门将' };
+    }
+    item.status = 'accepted';
+    const rIdx = roster.findIndex(x => x.id === item.playerId);
+    if (rIdx >= 0) roster.splice(rIdx, 1);
+    const sIdx = club.squad.findIndex(x => x.id === item.playerId);
+    if (sIdx >= 0) {
+      club.squad.splice(sIdx, 1);
+      club.starterIds = autoSelectStarters(club.squad, club.formation);
+    }
+    this.state.rosterSelectedIds = (this.state.rosterSelectedIds ?? []).filter(id => id !== item.playerId);
+    this.addClubFunds(item.offerPrice);
+    if (p) {
+      placeSoldUserPlayerInPyramid(this.state, p, item.clubName, item.clubTier);
+      const wc = ensureWorldChronicle(this.state);
+      wc.alumniWatch.unshift({
+        playerId: p.id,
+        name: p.name,
+        role: p.role,
+        age: p.age,
+        soldPrice: item.offerPrice,
+        soldSeason: this.state.seasonNumber,
+        soldCA: p.ca,
+        destClub: item.clubName,
+        destTier: item.clubTier,
+        simCA: p.ca,
+        simValue: item.offerPrice,
+        simGoals: 0,
+        simAssists: 0,
+      });
+      wc.alumniWatch = wc.alumniWatch.slice(0, 8);
+    }
+    return { ok: true, note: `成交！${item.playerName} 以 ¥${item.offerPrice}万 溢价转会 ${item.clubName}！` };
+  }
+
+  public getLatestNewspaperIssue() {
+    const wc = ensureWorldChronicle(this.state);
+    return wc.issues[0] ?? null;
+  }
+
+  public getNewspaperIssues() {
+    const wc = ensureWorldChronicle(this.state);
+    return wc.issues;
+  }
+
+  public markNewspaperRead(round: number): void {
+    const wc = ensureWorldChronicle(this.state);
+    const issue = wc.issues.find(i => i.round === round && i.season === (this.state.seasonNumber ?? 1));
+    if (issue) issue.unread = false;
+  }
+
+  public answerNewsCoachPrompt(round: number, choice: 'A' | 'B'): { ok: boolean; note?: string } {
+    const wc = ensureWorldChronicle(this.state);
+    const issue = wc.issues.find(i => i.round === round && i.season === (this.state.seasonNumber ?? 1));
+    const item = issue?.lead.coachPrompt ? issue.lead : issue?.briefs.find(b => b.coachPrompt);
+    if (!item?.coachPrompt || item.coachPrompt.chosen) return { ok: false };
+    item.coachPrompt.chosen = choice;
+    const chosenOpt = choice === 'A' ? item.coachPrompt.optA : item.coachPrompt.optB;
+    if (chosenOpt.moraleShift && item.playerId) {
+      const club = this.getUserClub();
+      const p = club.squad.find(x => x.id === item.playerId);
+      if (p) p.morale = chosenOpt.moraleShift;
+    }
+    return { ok: true, note: chosenOpt.effectNote };
+  }
+
+  public getPendingPoachOffers() {
+    return (this.state.pendingPoachOffers ?? []).filter(o => o.status === 'pending' || o.status === 'deferred');
+  }
+
+  public getU21GoldenBoyLeaderboard(limit = 5): Array<{
+    playerId: string;
+    name: string;
+    clubName: string;
+    isUser: boolean;
+    role: string;
+    age: number;
+    ca: number;
+    goals: number;
+    assists: number;
+    score: number;
+  }> {
+    const rows: Array<{
+      playerId: string;
+      name: string;
+      clubName: string;
+      isUser: boolean;
+      role: string;
+      age: number;
+      ca: number;
+      goals: number;
+      assists: number;
+      score: number;
+    }> = [];
+    for (const c of this.state.clubs) {
+      for (const p of c.squad) {
+        if ((p.age ?? 24) > 21) continue;
+        const g = p.seasonStats?.goals ?? 0;
+        const a = p.seasonStats?.assists ?? 0;
+        const caGain = p.initialSnapshot ? Math.max(0, p.ca - p.initialSnapshot.ca) : 0;
+        const score = g * 4 + a * 3 + caGain * 2 + Math.round(p.ca * 0.25);
+        rows.push({
+          playerId: p.id,
+          name: p.name,
+          clubName: c.name,
+          isUser: c.isUser,
+          role: p.role,
+          age: p.age,
+          ca: p.ca,
+          goals: g,
+          assists: a,
+          score,
+        });
+      }
+    }
+    return rows.sort((x, y) => y.score - x.score || y.ca - x.ca).slice(0, limit);
+  }
+
+  // ==================== 8. 全 7 级演播室跨级别数据查询 API ====================
+
+  public getTierClubs(tier: number): ClubDirectoryEntry[] {
+    const curTier = this.state.currentTier ?? 7;
+    if (tier === curTier && this.state.phase !== 'SEASON_END') {
+      const entries = getWorldTierEntries(this.state, tier);
+      return this.state.clubs.map(c => {
+        const dir = entries.find(e => e.id === c.id);
+        return {
+          id: c.id,
+          name: c.name,
+          shortName: c.shortName,
+          primaryColor: c.primaryColor,
+          secondaryColor: c.secondaryColor,
+          awayPrimaryColor: c.awayPrimaryColor,
+          awaySecondaryColor: c.awaySecondaryColor,
+          baseStrength: Math.round(c.squad.reduce((s, p) => s + p.ca, 0) / Math.max(1, c.squad.length)),
+          tier,
+          squad: c.squad,
+          formation: c.formation,
+          style: c.style,
+          ecoTag: c.ecoTag,
+          lastSeasonTier: dir?.lastSeasonTier ?? tier,
+          lastSeasonRank: dir?.lastSeasonRank,
+          clubHistory: dir?.clubHistory,
+        };
+      });
+    }
+    return getWorldTierEntries(this.state, tier);
+  }
+
+  public getTierStandings(tier: number): StandingRow[] {
+    return getWorldTierStandings(this.state, tier, this.getStandings());
+  }
+
+  public getTierTotalRounds(tier: number): number {
+    if (tier === (this.state.currentTier ?? 7)) return this.getTotalRegularRounds();
+    return getWorldTierTotalRounds(this.state, tier);
+  }
+
+  public getTierCurrentRound(tier: number): number {
+    if (tier === (this.state.currentTier ?? 7)) return this.state.currentRound;
+    ensureWorldPyramidIntegrity(this.state);
+    return this.state.worldTierSeasons?.[tier]?.currentRound ?? 1;
+  }
+
+  public getTierFixtures(tier: number, round?: number): Array<{
+    round: number;
+    homeClubId: string;
+    awayClubId: string;
+    played: boolean;
+    homeGoals: number;
+    awayGoals: number;
+  }> {
+    const targetRound = round ?? this.getTierCurrentRound(tier);
+    if (tier === (this.state.currentTier ?? 7)) {
+      return this.state.fixtures
+        .filter(f => f.stage === 'regular' && f.round === targetRound)
+        .map(f => ({
+          round: f.round,
+          homeClubId: f.homeClubId,
+          awayClubId: f.awayClubId,
+          played: f.played,
+          homeGoals: f.homeGoals,
+          awayGoals: f.awayGoals,
+        }));
+    }
+    ensureWorldPyramidIntegrity(this.state);
+    const ws = this.state.worldTierSeasons?.[tier];
+    if (!ws) return [];
+    return ws.fixtures
+      .filter(f => f.round === targetRound)
+      .map(f => ({
+        round: f.round,
+        homeClubId: f.homeClubId,
+        awayClubId: f.awayClubId,
+        played: f.played,
+        homeGoals: f.homeGoals ?? 0,
+        awayGoals: f.awayGoals ?? 0,
+      }));
+  }
+
+  private getTierPlayerRows(tier: number): Array<{
+    player: DraftPlayer;
+    clubId: string;
+    clubName: string;
+    isUserClub: boolean;
+    avgRating: number;
+  }> {
+    const entries = this.getTierClubs(tier);
+    const rows: Array<{ player: DraftPlayer; clubId: string; clubName: string; isUserClub: boolean; avgRating: number }> = [];
+    for (const c of entries) {
+      const isUser = c.id === this.state.userClubId;
+      for (const p of c.squad ?? []) {
+        const rm = p.seasonStats?.ratingMatches ?? 0;
+        const rs = p.seasonStats?.ratingSum ?? 0;
+        const avgRating = rm > 0 ? Math.round((rs / rm) * 10) / 10 : 6.5;
+        rows.push({ player: p, clubId: c.id, clubName: c.name, isUserClub: isUser, avgRating });
+      }
+    }
+    return rows;
+  }
+
+  public getTierTopScorers(tier: number, limit = 15) {
+    return this.getTierPlayerRows(tier)
+      .filter(r => (r.player.seasonStats?.goals ?? 0) > 0 || (r.player.seasonStats?.appearances ?? 0) > 0)
+      .sort((a, b) =>
+        (b.player.seasonStats.goals - a.player.seasonStats.goals) ||
+        (b.player.seasonStats.assists - a.player.seasonStats.assists) ||
+        (b.player.ca - a.player.ca)
+      )
+      .slice(0, limit);
+  }
+
+  public getTierTopAssisters(tier: number, limit = 15) {
+    return this.getTierPlayerRows(tier)
+      .filter(r => (r.player.seasonStats?.assists ?? 0) > 0 || (r.player.seasonStats?.appearances ?? 0) > 0)
+      .sort((a, b) =>
+        (b.player.seasonStats.assists - a.player.seasonStats.assists) ||
+        (b.player.seasonStats.goals - a.player.seasonStats.goals) ||
+        (b.player.ca - a.player.ca)
+      )
+      .slice(0, limit);
+  }
+
+  public getTierGoldenBoy(tier: number, limit = 15) {
+    return this.getTierPlayerRows(tier)
+      .filter(r => (r.player.age ?? 24) <= 21)
+      .map(r => {
+        const g = r.player.seasonStats?.goals ?? 0;
+        const a = r.player.seasonStats?.assists ?? 0;
+        const score = g * 4 + a * 3 + Math.round(r.player.ca * 0.3);
+        return { ...r, score };
+      })
+      .sort((a, b) => (b.score - a.score) || (b.player.ca - a.player.ca))
+      .slice(0, limit);
+  }
+
+  public hasAlumniInTier(tier: number): boolean {
+    return this.getTierClubs(tier).some(c => c.id !== this.state.userClubId && (c.squad ?? []).some(p => p.formerUserClub));
+  }
+
+  public hasChenXiaoyuInTier(tier: number): boolean {
+    return this.getTierClubs(tier).some(c => (c.squad ?? []).some(p => p.id === CHEN_XIAOYU_ID));
   }
 }

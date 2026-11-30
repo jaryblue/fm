@@ -152,9 +152,11 @@ export function evaluatePassCompletion(
   }
 
   const skillBonus = ((passer.attributes.passing - 60) / 100) * 0.12;
+  const receiverPocketReduction = clamp((target.attributes.positioning - 50) / 100, -0.04, 0.22);
+  const effectiveTargetPressure = targetPressure * (1 - receiverPocketReduction);
   const traitPassBonus =
     (passer.traits?.includes('节拍器') ? 0.05 : 0) +
     (isLofted && passer.traits?.includes('精准长传') ? 0.07 : 0);
-  prob = prob + skillBonus + traitPassBonus - passerPressure - targetPressure - corridorRisk;
+  prob = prob + skillBonus + traitPassBonus - passerPressure - effectiveTargetPressure - corridorRisk;
   return clamp(prob, 0.18, 0.97);
 }

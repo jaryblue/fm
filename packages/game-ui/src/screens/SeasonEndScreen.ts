@@ -64,6 +64,7 @@ export class SeasonEndScreen {
     actions: {
       onNewSeason: (carryOver?: boolean) => void;
       onOpenMeta: () => void;
+      onOpenTrophyRoom?: () => void;
       onGoTitle: () => void;
       onSave?: () => void;
       onToast?: (msg: string, color?: string) => void;
@@ -111,7 +112,8 @@ export class SeasonEndScreen {
       drawClubCrest(ctx, 102, 73, 24, club);
     }
 
-    drawText(ctx, isChamp ? `${club.name} · ${summary?.tierName ?? '联赛'} 冠军` : `${club.name} · 第 ${st.seasonNumber} 赛季结算`, 146, 62, {
+    const titleStr = isChamp ? `${club.name} · ${summary?.tierName ?? '联赛'} 冠军` : `${club.name} · 第 ${st.seasonNumber} 赛季结算`;
+    drawText(ctx, fitText(ctx, titleStr, 398, 24, true), 146, 62, {
       size: 24,
       bold: true,
       italic: true,
@@ -186,6 +188,7 @@ export class SeasonEndScreen {
     actions: {
       onNewSeason: (carryOver?: boolean) => void;
       onOpenMeta: () => void;
+      onOpenTrophyRoom?: () => void;
       onGoTitle: () => void;
       onSave?: () => void;
       onToast?: (msg: string, color?: string) => void;
@@ -211,6 +214,13 @@ export class SeasonEndScreen {
       lineWidth: 2.2,
     });
     drawText(ctx, '赛季个人荣誉殿堂 · SEASON AWARDS', 84, panelTop + 26, { size: 14.5, bold: true, color: THEME.GOLD_LIGHT });
+    if (actions.onOpenTrophyRoom) {
+      drawButton(ctx, hits, 384, panelTop + 12, 130, 30, '去陈列馆摆台 ›', actions.onOpenTrophyRoom, {
+        variant: 'gold',
+        fontSize: 12,
+        icon: 'trophy',
+      });
+    }
     drawText(
       ctx,
       isChamp ? '冠军荣耀加冕！全队载入俱乐部史册' : isPromo ? '成功冲级！下赛季迎战更强对手' : '赛季征程圆满收官，总结得失再出发',
@@ -328,6 +338,14 @@ export class SeasonEndScreen {
 
       drawRoundRect(ctx, 412, ay + 24, 86, 38, 7, THEME.BG_DEEP, THEME.INK_LINE, 1.6);
       drawText(ctx, aw.value, 455, ay + 43, { size: 16, bold: true, italic: true, color: THEME.LIME, align: 'center', mono: true });
+      const wonIntoMuseum =
+        aw.clubName === club.name &&
+        ((i === 0 && isChamp) ||
+          (i === 1 && (summary?.topScorer?.goals ?? 0) > 0) ||
+          (i === 3 && (summary?.goldenGlove?.cleanSheets ?? 0) > 0));
+      if (wonIntoMuseum) {
+        drawStamp(ctx, '已入陈列馆', 356, ay + 22, THEME.VERMILION, -8, 0.70);
+      }
       ctx.restore();
     });
 

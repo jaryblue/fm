@@ -24,12 +24,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies & sync Capacitor
+      - name: Install dependencies
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-        run: |
-          npm ci
-          npm run android:sync
+        run: npm ci
 
       - name: Configure Gradle Maven Central mirror
         run: |
@@ -47,18 +45,25 @@ jobs:
           }
           EOF
 
-      - name: Build Debug APK
-        working-directory: android
+      - name: Build Minimal Debug APK
         run: |
+          npm run android:sync:minimal
+          cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../再开一局-android-minimal-debug.apk
 
-      - name: Rename APK
+      - name: Build Full Debug APK
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk 再开一局-android-debug.apk
+          npm run android:sync
+          cd android
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../再开一局-android-debug.apk
 
-      - name: Upload APK Artifact
+      - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: zaikaiyiju-android-apk
-          path: 再开一局-android-debug.apk
+          name: zaikaiyiju-android-apks
+          path: |
+            再开一局-android-minimal-debug.apk
+            再开一局-android-debug.apk

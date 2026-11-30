@@ -242,7 +242,73 @@ export function drawChamferPanel(
 }
 
 /**
- * PITCH PRINT 实体档案卡 / 暖纸卡绘制（硬阴影 + 2.5px 墨线 + 纸噪点 + 可选顶部色带/半调网点）
+ * 全局统一半透明战术 HUD 玻璃面板（零 ctx.filter / 零 shadowBlur，兼容 Steam / Web / 微信小游戏）
+ */
+export function drawHudGlassPanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  opts: {
+    radius?: number;
+    accentColor?: string;
+    borderColor?: string;
+    deep?: boolean;
+    lightPaper?: boolean;
+    cornerBrackets?: boolean;
+    lineWidth?: number;
+  } = {}
+): void {
+  const r = opts.radius ?? 8;
+  const lw = opts.lineWidth ?? 1.25;
+  ctx.save();
+  drawRoundRect(ctx, x + 2, y + 3, w, h, r, THEME.HUD_SHADOW);
+
+  const bgGrad = ctx.createLinearGradient(x, y, x, y + h);
+  if (opts.lightPaper) {
+    bgGrad.addColorStop(0, 'rgba(246, 241, 230, 0.90)');
+    bgGrad.addColorStop(1, 'rgba(234, 226, 208, 0.84)');
+  } else if (opts.deep) {
+    bgGrad.addColorStop(0, 'rgba(11, 26, 20, 0.74)');
+    bgGrad.addColorStop(1, 'rgba(7, 17, 13, 0.82)');
+  } else {
+    bgGrad.addColorStop(0, 'rgba(12, 28, 22, 0.62)');
+    bgGrad.addColorStop(1, 'rgba(7, 18, 14, 0.72)');
+  }
+
+  const borderCol =
+    opts.borderColor ??
+    (opts.lightPaper ? 'rgba(26, 25, 23, 0.52)' : THEME.HUD_BORDER);
+  drawRoundRect(ctx, x, y, w, h, r, bgGrad, borderCol, lw);
+
+  if (opts.accentColor) {
+    const accW = Math.min(84, w * 0.34);
+    ctx.fillStyle = opts.accentColor;
+    ctx.fillRect(x + Math.max(8, r), y, accW, 2.2);
+    ctx.fillStyle = opts.lightPaper ? 'rgba(255,255,255,0.62)' : 'rgba(244, 239, 228, 0.20)';
+    ctx.fillRect(x + Math.max(8, r) + accW + 5, y + 0.5, Math.max(0, w - accW - Math.max(8, r) * 2 - 5), 1);
+  } else {
+    ctx.fillStyle = opts.lightPaper ? 'rgba(255,255,255,0.55)' : 'rgba(244, 239, 228, 0.16)';
+    ctx.fillRect(x + Math.max(8, r), y + 0.5, Math.max(0, w - Math.max(8, r) * 2), 1);
+  }
+
+  if (opts.cornerBrackets && opts.accentColor) {
+    const cl = Math.min(8, Math.floor(Math.min(w, h) * 0.2));
+    ctx.strokeStyle = opts.accentColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y + cl); ctx.lineTo(x, y); ctx.lineTo(x + cl, y);
+    ctx.moveTo(x + w - cl, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cl);
+    ctx.moveTo(x, y + h - cl); ctx.lineTo(x, y + h); ctx.lineTo(x + cl, y + h);
+    ctx.moveTo(x + w - cl, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - cl);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * PITCH PRINT 实体档案卡 / 暖纸卡绘制（暖纸保持实体高可读；深色结构面板默认透出半透明战术 HUD 玻璃感）
  */
 export function drawPrintCard(
   ctx: CanvasRenderingContext2D,
@@ -252,6 +318,8 @@ export function drawPrintCard(
   h: number,
   opts: {
     paper?: boolean;
+    glass?: boolean;
+    opaque?: boolean;
     topBandColor?: string;
     topBandHeight?: number;
     halftone?: boolean;
@@ -264,28 +332,50 @@ export function drawPrintCard(
   const paper = opts.paper ?? true;
   const radius = opts.radius ?? 3;
   const shadowOffset = opts.shadowOffset ?? 5;
-  const strokeColor = opts.strokeColor ?? THEME.INK_LINE;
-  const lineWidth = opts.lineWidth ?? 2.5;
-  const fillCol = paper ? THEME.PAPER_CREAM : THEME.BG_CARD_DARK;
+  const isGlassDark = !paper && !opts.opaque;
+  const strokeColor = opts.strokeColor ?? (isGlassDark ? THEME.HUD_BORDER : THEME.INK_LINE);
+  const lineWidth = opts.lineWidth ?? (isGlassDark ? 1.5 : 2.5);
 
   ctx.save();
   if (shadowOffset > 0) {
-    drawRoundRect(ctx, x + shadowOffset, y + shadowOffset, w, h, radius, THEME.HARD_SHADOW);
+    drawRoundRect(
+      ctx,
+      x + (isGlassDark ? Math.min(3, shadowOffset) : shadowOffset),
+      y + (isGlassDark ? Math.min(4, shadowOffset) : shadowOffset),
+      w,
+      h,
+      radius,
+      isGlassDark ? THEME.HUD_SHADOW : THEME.HARD_SHADOW
+    );
   }
-  drawRoundRect(ctx, x, y, w, h, radius, fillCol);
 
   if (paper) {
+    drawRoundRect(ctx, x, y, w, h, radius, THEME.PAPER_CREAM);
     const grain = getPaperGrainPattern(ctx);
     if (grain) {
       drawRoundRect(ctx, x, y, w, h, radius, grain);
     }
+  } else if (opts.opaque) {
+    drawRoundRect(ctx, x, y, w, h, radius, THEME.BG_CARD_DARK);
+  } else {
+    const glassGrad = ctx.createLinearGradient(x, y, x, y + h);
+    if (opts.glass) {
+      glassGrad.addColorStop(0, 'rgba(13, 30, 23, 0.62)');
+      glassGrad.addColorStop(1, 'rgba(8, 19, 15, 0.72)');
+    } else {
+      glassGrad.addColorStop(0, 'rgba(13, 29, 23, 0.74)');
+      glassGrad.addColorStop(1, 'rgba(8, 20, 16, 0.82)');
+    }
+    drawRoundRect(ctx, x, y, w, h, radius, glassGrad);
+    ctx.fillStyle = 'rgba(244, 239, 228, 0.14)';
+    ctx.fillRect(x + Math.max(6, radius), y + 0.8, Math.max(0, w - Math.max(6, radius) * 2), 1);
   }
 
   if (opts.halftone) {
     const ht = getHalftonePattern(ctx, !paper);
     if (ht) {
       ctx.save();
-      ctx.globalAlpha = paper ? 0.16 : 0.34;
+      ctx.globalAlpha = paper ? 0.16 : 0.22;
       drawRoundRect(ctx, x, y, w, h, radius, ht);
       ctx.restore();
     }
@@ -793,22 +883,17 @@ export function drawBroadcastHeader(
     backLabel?: string;
     rightAction?: { label: string; icon?: IconName; variant?: ButtonVariant; onClick: () => void };
     showSoundToggle?: boolean;
+    transparentBg?: boolean;
   }
 ): void {
-  ctx.fillStyle = THEME.BG_DEEP;
+  ctx.fillStyle = opts.transparentBg ? 'rgba(10, 24, 18, 0.56)' : THEME.HUD_BAR;
   ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, 68 - VIEWPORT.top);
 
-  const ht = getHalftonePattern(ctx, true);
-  if (ht) {
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = ht;
-    ctx.fillRect(VIEWPORT.left, 0, VIEWPORT.w, 68);
-    ctx.restore();
-  }
+  ctx.fillStyle = 'rgba(244, 239, 228, 0.14)';
+  ctx.fillRect(VIEWPORT.left, 66, VIEWPORT.w, 1);
 
-  ctx.strokeStyle = THEME.INK_LINE;
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(17, 20, 18, 0.78)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(VIEWPORT.left, 68);
   ctx.lineTo(VIEWPORT.right, 68);
@@ -832,7 +917,7 @@ export function drawBroadcastHeader(
   let rightReserve = 0;
   if (opts.showSoundToggle) rightReserve += 96;
   if (opts.rightAction) rightReserve += 156;
-  const rightEdge = rightAnchor - rightReserve - 16;
+  const rightEdge = Math.min(rightAnchor - rightReserve - 16, 544);
 
   ctx.font = `bold 12px ${THEME.FONT_FAMILY}`;
   const badgeW = opts.badge ? Math.max(96, Math.ceil(ctx.measureText(opts.badge).width) + 22) : 0;
@@ -899,7 +984,7 @@ export function formatFunds(amount: number): string {
   return `¥${Math.round(amount)}万`;
 }
 
-export type NavRailTab = 'portal' | 'league' | 'tactics' | 'cards' | 'transfer_hub' | 'meta' | 'hof' | 'title';
+export type NavRailTab = 'portal' | 'infra' | 'league' | 'tactics' | 'cards' | 'transfer_hub' | 'meta' | 'hof' | 'title';
 
 /**
  * 绘制 PITCH PRINT 风格立体图钉（针孔 + 投射阴影 + 钢针 + 双层红帽）
@@ -993,39 +1078,41 @@ export function drawNavRail(
   const railX = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + 20, -68) : 14;
   const itemX = railX + 6;
   const centerX = railX + 34;
-  drawChamferPanel(ctx, railX, 80, 68, 624, 10, THEME.BG_DEEP, THEME.INK_LINE, 2.5);
+  drawHudGlassPanel(ctx, railX, 80, 68, 624, { radius: 10, borderColor: THEME.HUD_BORDER, lineWidth: 1.5 });
   const items: Array<{ key: NavRailTab; label: string; icon: IconName }> = [
     { key: 'portal', label: '门户', icon: 'ball' },
     { key: 'league', label: '联赛', icon: 'chart' },
     { key: 'tactics', label: '战术', icon: 'tactics' },
     { key: 'transfer_hub', label: '引援', icon: 'refresh' },
-    { key: 'meta', label: '星盘', icon: 'talent' },
+    { key: 'meta', label: '天赋', icon: 'talent' },
+    { key: 'infra', label: '基建', icon: 'infra' },
     { key: 'hof', label: '荣誉', icon: 'trophy' },
   ];
 
   items.forEach((item, i) => {
-    const iy = 92 + i * 72;
+    const iy = 90 + i * 68;
+    const itemH = 58;
     const isAct = activeTab === item.key;
-    const hovered = hits.isHovered(itemX, iy, 56, 62);
+    const hovered = hits.isHovered(itemX, iy, 56, itemH);
     if (isAct) {
       ctx.save();
-      ctx.translate(centerX, iy + 31);
+      ctx.translate(centerX, iy + itemH / 2);
       ctx.rotate(-0.04);
-      drawRoundRect(ctx, -28 + 3, -31 + 3, 56, 62, 4, THEME.HARD_SHADOW);
-      drawRoundRect(ctx, -28, -31, 56, 62, 4, THEME.PAPER_CREAM, THEME.INK_LINE, 2.2);
-      drawIcon(ctx, item.icon, 0, -4, 18, THEME.VERMILION);
-      drawText(ctx, item.label, 0, 19, { size: 12.5, bold: true, color: THEME.PAPER_INK, align: 'center', rawSize: true });
+      drawRoundRect(ctx, -28 + 3, -itemH / 2 + 3, 56, itemH, 4, THEME.HARD_SHADOW);
+      drawRoundRect(ctx, -28, -itemH / 2, 56, itemH, 4, THEME.PAPER_CREAM, THEME.INK_LINE, 2.2);
+      drawIcon(ctx, item.icon, 0, -5, 17, THEME.VERMILION);
+      drawText(ctx, item.label, 0, 17, { size: 12.5, bold: true, color: THEME.PAPER_INK, align: 'center', rawSize: true });
       ctx.restore();
       drawPushpin(ctx, centerX, iy + 5);
     } else {
       if (hovered) {
-        drawRoundRect(ctx, itemX, iy, 56, 62, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
+        drawRoundRect(ctx, itemX, iy, 56, itemH, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
       }
       const col = hovered ? THEME.TX1 : THEME.TX2;
-      drawIcon(ctx, item.icon, centerX, iy + 22, 19, col);
-      drawText(ctx, item.label, centerX, iy + 47, { size: 12.5, bold: false, color: col, align: 'center', rawSize: true });
+      drawIcon(ctx, item.icon, centerX, iy + 20, 18, col);
+      drawText(ctx, item.label, centerX, iy + 44, { size: 12.5, bold: false, color: col, align: 'center', rawSize: true });
     }
-    hits.addTouchTarget(itemX, iy, 56, 62, () => {
+    hits.addTouchTarget(itemX, iy, 56, itemH, () => {
       SoundEngine.playClick();
       onNavigate(item.key);
     });
@@ -1066,11 +1153,11 @@ export function drawBackdrop(
     const dh = ih * coverScale;
     const dx = THEME.W * 0.5 - dw * 0.5;
     const dy = THEME.H * 0.5 - dh * 0.5;
-    ctx.globalAlpha = brighten ? 0.52 : 0.30;
+    ctx.globalAlpha = brighten ? 0.72 : 0.54;
     ctx.drawImage(img, dx, dy, dw, dh);
     ctx.restore();
 
-    ctx.fillStyle = brighten ? 'rgba(10, 26, 20, 0.42)' : 'rgba(10, 26, 20, 0.65)';
+    ctx.fillStyle = brighten ? 'rgba(8, 20, 16, 0.28)' : 'rgba(8, 20, 16, 0.44)';
     ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
   } else {
     ctx.fillStyle = THEME.BG_MID;

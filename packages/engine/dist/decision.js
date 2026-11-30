@@ -6,6 +6,22 @@ import { clamp, FORMATIONS, getDefenseSystem, getDynamicAnchor, toRelativeX } fr
 import { dist2D } from './physics';
 import { computeShotXG, evaluatePassCompletion, evaluateXT, getOffsideLineX, } from './evaluator';
 const WIDE_ROLES = new Set(['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB']);
+function roleToLine(role) {
+    if (role === 'GK')
+        return 'GK';
+    if (role === 'CB' || role === 'LB' || role === 'RB' || role === 'LWB' || role === 'RWB')
+        return 'DEF';
+    if (role === 'ST' || role === 'LW' || role === 'RW')
+        return 'ATT';
+    return 'MID';
+}
+function isInTargetFlank(y, flank) {
+    if (flank === 'left')
+        return y < 24;
+    if (flank === 'right')
+        return y > 44;
+    return y >= 20 && y <= 48;
+}
 /**
  * 持球人效用决策：统一在预期收益下比较 射门 / 传球 / 盘带
  */
@@ -13,6 +29,17 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
     const preset = TACTICAL_PRESETS[style];
     const relX = toRelativeX(holder.pos.x, attackDir);
     const currentXT = evaluateXT(holder.pos, attackDir);
+    // 预计算持球人受压迫距离，区分“无压迫后场横传”与“受压安全转移”
+    let nearestOppDist = 99;
+    for (const opp of players) {
+        if (opp.team === holder.team || opp.redCard)
+            continue;
+        const dOpp = dist2D(holder.pos, opp.pos);
+        if (dOpp < nearestOppDist)
+            nearestOppDist = dOpp;
+    }
+    const isUnpressured = nearestOppDist >= 5.5;
+    const isBackPivotHolder = holder.role === 'CB' || holder.role === 'CDM';
     // 门将持球：优先短传给禁区外/边路安全接应点，或长传找中前场（绝不往有对手逼抢的禁区内乱传）
     if (holder.role === 'GK') {
         const mates = players
@@ -94,7 +121,10 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
             holder.duty === 'inside_forward' ? 0.22 :
                 holder.duty === 'target_man' ? 0.10 :
                     holder.duty === 'false_nine' || holder.duty === 'regista' ? -0.10 : 0;
-        const shootScore = (0.20 + xG * 3.8 + boxBonus) * preset.shootBias * roleShootMul + longShotMod + wingCutInBonus + midCrashBonus + stSoloTrim + stBoxFinishBonus + dutyShootBonus;
+        const gkExploitBonus = mods?.scoutExploit?.targetLines.includes('GK') && distToGoal >= 18 && distToGoal <= 25
+            ? 0.11 * clamp(mods.scoutExploit.potency ?? 1.0, 0.5, 1.5)
+            : 0;
+        const shootScore = (0.20 + xG * 3.8 + boxBonus) * preset.shootBias * roleShootMul + longShotMod + wingCutInBonus + midCrashBonus + stSoloTrim + stBoxFinishBonus + dutyShootBonus + gkExploitBonus;
         if (xG >= minShootXG && shootScore > bestScore) {
             bestScore = shootScore;
             bestAction = { type: 'shoot', xG };
@@ -104,7 +134,8 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
     const offsideX = getOffsideLineX(holder.team, attackDir, players);
     const teammates = players.filter(p => p.team === holder.team && p.id !== holder.id && !p.redCard);
     for (const mate of teammates) {
-        const isDeepOffside = mate.role !== 'GK' &&
+        const isDeepOffside = !mods?.bypassOffside &&
+            mate.role !== 'GK' &&
             (attackDir === 1 ? mate.pos.x > offsideX + 2.2 : mate.pos.x < offsideX - 2.2);
         if (isDeepOffside)
             continue;
@@ -112,23 +143,23 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
         if (d < 3.5)
             continue;
         const mateRelX = toRelativeX(mate.pos.x, attackDir);
-        const holderWide = holder.pos.y < 19 || holder.pos.y > PITCH.WIDTH - 19;
-        const crossMinX = style === 'wing_play' || (mods?.crossBias ?? 0) > 0.03 ? 58 : 63;
+        const holderWide = holder.pos.y < 21.5 || holder.pos.y > PITCH.WIDTH - 21.5;
+        const crossMinX = style === 'wing_play' || (mods?.crossBias ?? 0) > 0.03 ? 56 : 60;
         const crossMateMinX = style === 'wing_play' || (mods?.crossBias ?? 0) > 0.03 ? 72 : 76;
-        const isBylineCross = relX >= 83 &&
+        const isBylineCross = relX >= 81 &&
             holderWide &&
             Math.abs(mate.pos.y - PITCH.HALF_Y) < 16 &&
-            mateRelX >= 84;
+            mateRelX >= 82;
         const isEarlyCross = relX >= crossMinX &&
-            relX < 83 &&
+            relX < 81 &&
             holderWide &&
             Math.abs(mate.pos.y - PITCH.HALF_Y) < 18 &&
             mateRelX >= crossMateMinX &&
             mateRelX - relX >= 8;
         const isCross = isBylineCross || isEarlyCross;
-        const isCutback = relX >= 82 &&
+        const isCutback = relX >= 80 &&
             holderWide &&
-            mateRelX >= 74 &&
+            mateRelX >= 72 &&
             mateRelX <= 88 &&
             Math.abs(mate.pos.y - PITCH.HALF_Y) < 16 &&
             mate.role !== 'CB' &&
@@ -196,15 +227,80 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
         const modPassBias = passBiasScale * (passType === 'through' ? clamp(mods?.throughPassBias ?? 0, -0.10, 0.14) :
             passType === 'cross' ? clamp(mods?.crossBias ?? 0, -0.10, 0.14) :
                 passType === 'short' ? clamp(mods?.shortPassBias ?? 0, -0.10, 0.14) : 0);
-        const antiPingPong = ball.lastPasserId === mate.id ? (relX >= 64 ? -0.26 : -0.14) : 0;
-        const avoidGK = mate.role === 'GK' ? (style === 'tiki_taka' ? -0.06 : -0.16) : 0;
-        // 激活中卫/边卫/中场后场传导枢纽，抑制后卫线直接越级长找 ST
+        const dxRelBack = mateRelX - relX;
+        const dyAbsBack = Math.abs(mate.pos.y - holder.pos.y);
+        const antiPingPong = ball.lastPasserId === mate.id
+            ? (relX < 58 && dxRelBack < 5
+                ? -0.32
+                : relX >= 64
+                    ? -0.26
+                    : -0.14)
+            : 0;
+        const avoidGK = mate.role === 'GK'
+            ? (style === 'tiki_taka' ? -0.06 : -0.16) + (isUnpressured && relX > 18 ? -0.10 : 0)
+            : 0;
+        // 激活边卫/中场后场出球，取消无条件 CB->CB 奖励并接入连续横传惩罚
         const isFBTarget = mate.role === 'LB' || mate.role === 'RB' || mate.role === 'LWB' || mate.role === 'RWB';
         const isBackBuildupHolder = holder.role === 'CB' || holder.role === 'CDM' || holder.role === 'CM';
-        const fbOutletBonus = isFBTarget && relX < 62 && mateRelX >= relX - 6 && pComp > 0.60
-            ? (isBackBuildupHolder ? 0.34 : 0.22)
-            : (mate.role === 'CB' && relX < 56 && pComp > 0.68 ? 0.22 : 0) +
-                ((mate.role === 'CM' || mate.role === 'CDM') && relX < 64 && mateRelX >= relX - 4 && pComp > 0.65 ? 0.14 : 0);
+        let mateNearestOpp = 99;
+        for (const opp of players) {
+            if (opp.team === holder.team || opp.redCard)
+                continue;
+            const dOpp = dist2D(opp.pos, mate.pos);
+            if (dOpp < mateNearestOpp)
+                mateNearestOpp = dOpp;
+        }
+        const mateOpen = mateNearestOpp >= 4.2;
+        const fbOutletBonus = isFBTarget && relX < 62 && dxRelBack >= -6 && pComp > 0.58
+            ? (isBackBuildupHolder ? 0.36 : 0.24)
+            : (holder.role === 'CB' && mate.role === 'CB' && relX < 56
+                ? (nearestOppDist < 3.8 ? 0.08 : style === 'tiki_taka' ? -0.05 : -0.08)
+                : 0) +
+                ((mate.role === 'CM' || mate.role === 'CDM') && relX < 64 && dxRelBack >= 0 && pComp > 0.64 ? 0.14 : 0);
+        const backStreak = ball.backPassStreak ?? 0;
+        let backfieldLateralPenalty = 0;
+        let backfieldProgressBonus = 0;
+        if (relX < 52 && backStreak >= 2) {
+            if (dxRelBack < 6) {
+                backfieldLateralPenalty += Math.max(-0.54, -0.18 * (backStreak - 1));
+            }
+            else if (dxRelBack >= 10 && pComp >= 0.58 && mate.role !== 'GK' && mate.role !== 'CB') {
+                backfieldProgressBonus += 0.16;
+            }
+        }
+        if (isBackPivotHolder && relX < 56) {
+            if ((mate.role === 'CB' || mate.role === 'CDM') && dxRelBack < 5 && isUnpressured && backStreak < 2) {
+                const basePen = holder.role === 'CB' && mate.role === 'CB' ? -0.10 : -0.07;
+                backfieldLateralPenalty += style === 'tiki_taka' ? basePen * 0.65 : basePen;
+            }
+            if ((isFBTarget || WIDE_ROLES.has(mate.role)) && dxRelBack >= 2 && dyAbsBack >= 14 && pComp >= 0.58) {
+                backfieldProgressBonus += 0.10;
+            }
+        }
+        let scoutPassBonus = 0;
+        if (mods?.scoutExploit) {
+            const ex = mods.scoutExploit;
+            const pot = clamp(ex.potency ?? 1.0, 0.5, 1.5);
+            const matchesTargetPlayer = ex.targetPlayerIds.length > 0 &&
+                players.some(op => op.team !== holder.team && !op.redCard && ex.targetPlayerIds.includes(op.id) && dist2D(op.pos, mate.pos) < 10);
+            const matchesFlank = !!ex.targetFlank && isInTargetFlank(mate.pos.y, ex.targetFlank) && mateRelX >= relX - 2;
+            if (matchesTargetPlayer)
+                scoutPassBonus += 0.14 * pot;
+            else if (matchesFlank)
+                scoutPassBonus += 0.11 * pot;
+            if (ex.targetLines.includes('DEF') && (isThrough || (passType === 'long' && dxRelBack >= 14))) {
+                scoutPassBonus += 0.09 * pot;
+            }
+        }
+        const wideFeedBonus = relX >= 42 &&
+            relX < 74 &&
+            (mate.role === 'LW' || mate.role === 'RW' || mate.role === 'LM' || mate.role === 'RM') &&
+            dxRelBack >= 2 &&
+            dyAbsBack >= 10 &&
+            pComp >= 0.58
+            ? 0.07
+            : 0;
+        const bypassThroughBonus = mods?.bypassOffside && (isThrough || (dxRelBack >= 8 && mateRelX >= 58)) ? 0.14 : 0;
         const skipLinePenalty = (holder.role === 'CB' || holder.role === 'CDM') &&
             relX < 44 &&
             mate.role === 'ST' &&
@@ -216,7 +312,7 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
         // 前场三区(relX>=68)：豁免“下底倒三角回传”，鼓励下底传中、45°斜传与中路肋部穿插
         let finalThirdMod = 0;
         if (isCutback) {
-            finalThirdMod = style === 'tiki_taka' || style === 'gegenpress' ? 0.40 : 0.34;
+            finalThirdMod = style === 'tiki_taka' || style === 'gegenpress' ? 0.46 : 0.42;
         }
         else if (relX >= 68) {
             const dxRel = mateRelX - relX;
@@ -230,9 +326,9 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
                 finalThirdMod = 0.11;
             }
             if (isBylineCross)
-                finalThirdMod += 0.34;
+                finalThirdMod += 0.46;
             else if (isEarlyCross)
-                finalThirdMod += (style === 'counter' || style === 'park_bus' || style === 'wing_play' ? 0.28 : 0.16);
+                finalThirdMod += (style === 'counter' || style === 'park_bus' || style === 'wing_play' ? 0.36 : 0.25);
             if (isThrough && mateRelX >= 74)
                 finalThirdMod += 0.10;
         }
@@ -244,6 +340,11 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
             throughTraitBonus +
             dutyPassBonus +
             fbOutletBonus +
+            backfieldLateralPenalty +
+            backfieldProgressBonus +
+            wideFeedBonus +
+            scoutPassBonus +
+            bypassThroughBonus +
             skipLinePenalty +
             antiPingPong +
             avoidGK +
@@ -296,17 +397,35 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
     const roleDribbleBias = holder.role === 'LW' || holder.role === 'RW' || holder.role === 'CAM' ||
         ((holder.role === 'LM' || holder.role === 'RM' || isFBHolder) && relX < 74)
         ? (isFBHolder && nearestFrontOpp > 4.2 ? 0.15 : 0.08)
-        : holder.role === 'CB' || holder.role === 'CDM'
-            ? -0.18
-            : -0.05;
+        : holder.role === 'CB'
+            ? (relX < 42 && nearestFrontOpp > 9.0 ? -0.02 : -0.18)
+            : holder.role === 'CDM'
+                ? -0.18
+                : -0.05;
     const styleDribbleBias = style === 'tiki_taka' ? -0.05 :
         style === 'wing_play' && isWidePlayer ? 0.10 :
             style === 'counter' && relX > 45 && nearestFrontOpp > 6 ? 0.10 : 0;
+    let scoutDribbleBonus = 0;
+    if (mods?.scoutExploit) {
+        const ex = mods.scoutExploit;
+        const pot = clamp(ex.potency ?? 1.0, 0.5, 1.5);
+        const flankHit = !!ex.targetFlank && isInTargetFlank(dribbleTarget.y, ex.targetFlank);
+        const weakDefInFront = ex.targetPlayerIds.length > 0 &&
+            players.some(opp => {
+                if (opp.team === holder.team || opp.redCard || !ex.targetPlayerIds.includes(opp.id))
+                    return false;
+                const fDist = (opp.pos.x - holder.pos.x) * attackDir;
+                return fDist > 0 && fDist < 10 && Math.abs(opp.pos.y - holder.pos.y) < 5;
+            });
+        if (flankHit || weakDefInFront)
+            scoutDribbleBonus = 0.11 * pot;
+    }
     const dribbleScore = (currentXT * 0.35 + dribbleXT * 0.58) * (0.68 + dribbleSkill * 0.30) +
         spaceBonus +
         finalThirdDriveBonus +
         roleDribbleBias +
-        styleDribbleBias;
+        styleDribbleBias +
+        scoutDribbleBonus;
     if (!bestAction || dribbleScore > bestScore) {
         bestAction = { type: 'dribble', targetPos: dribbleTarget };
     }
@@ -318,79 +437,183 @@ export function decideOnBall(holder, attackDir, style, players, ball, mods) {
 export function updateOffBallTargets(players, ball, homeDir, homeStyle, awayStyle, homeFormation, awayFormation, homeMods, awayMods) {
     const holder = ball.holderId ? players.find(p => p.id === ball.holderId) : null;
     const ballTeam = holder ? holder.team : ball.lastTouchTeam;
-    // 1. 为防守方挑选逼抢球员（分层防守：中后卫在禁区外且有协防时优先退守卡位，中场/边卫负责上抢）
-    const pressers = new Set();
-    const defendingTeam = ballTeam === 'home' ? 'away' : ballTeam === 'away' ? 'home' : null;
-    if (defendingTeam) {
-        const defDir = defendingTeam === 'home' ? homeDir : (homeDir === 1 ? -1 : 1);
-        const defBallRelX = toRelativeX(ball.pos.x, defDir);
-        const defStyle = defendingTeam === 'home' ? homeStyle : awayStyle;
-        const defForm = defendingTeam === 'home' ? homeFormation : awayFormation;
-        const defMods = defendingTeam === 'home' ? homeMods : awayMods;
-        const isLowBlock = defStyle === 'park_bus' || getDefenseSystem(defForm) === '5-back';
-        const preset = TACTICAL_PRESETS[defStyle];
-        const pressDist = preset.pressDistance + clamp(defMods?.pressDistBonus ?? 0, 0, 8);
-        const defPlayers = players
-            .filter(p => {
-            if (p.team !== defendingTeam || p.redCard || p.role === 'GK')
-                return false;
-            if (defStyle !== 'gegenpress' && defBallRelX < 46 && p.role === 'ST')
-                return false;
-            return true;
-        })
-            .sort((a, b) => dist2D(a.pos, ball.pos) - dist2D(b.pos, ball.pos));
-        // 判断是否为应该“退守延阻”的最后防线中卫（18~46m 内中卫优先退守卡位，不迎面扑空）
-        const shouldCBHold = (p) => {
-            if (p.role !== 'CB')
-                return false;
-            if (ball.mode === 'loose')
-                return false;
-            if (defBallRelX >= 18)
-                return true;
-            return false;
-        };
-        const primaryPresser = defPlayers.find(p => !shouldCBHold(p) && (dist2D(p.pos, ball.pos) < pressDist + 10 || ball.mode === 'loose'));
-        if (primaryPresser) {
-            pressers.add(primaryPresser.id);
-        }
-        else if (defPlayers[0] && (defBallRelX < 18 || ball.mode === 'loose')) {
-            pressers.add(defPlayers[0].id);
-        }
-        const allowMultiPress = defBallRelX >= 48 || defStyle === 'gegenpress';
-        const secondPresser = defPlayers.find(p => p.id !== primaryPresser?.id && !shouldCBHold(p));
-        if (secondPresser && allowMultiPress && (preset.pressIntensity >= 1.1 || defMods?.extraPresser) && dist2D(secondPresser.pos, ball.pos) < pressDist + 3) {
-            pressers.add(secondPresser.id);
-        }
-        const thirdPresser = defPlayers.find(p => !pressers.has(p.id) && p.role !== 'CB');
-        if (thirdPresser && allowMultiPress && (defStyle === 'gegenpress' || defMods?.extraPresser) && dist2D(thirdPresser.pos, ball.pos) < pressDist) {
-            pressers.add(thirdPresser.id);
-        }
-    }
-    else {
+    // 0. 无主球状态：双方各自按预测落点选出第一追球手（禁区内最近可由门将出击），跳过 shouldCBHold / 阻尼
+    const loosePrimaryChasers = new Set();
+    const looseSupportChasers = new Set();
+    const looseTarget = {
+        x: clamp(ball.pos.x + ball.vel.x * 0.45, 2, PITCH.LENGTH - 2),
+        y: clamp(ball.pos.y + ball.vel.y * 0.45, 2, PITCH.WIDTH - 2),
+    };
+    if (ball.mode === 'loose') {
         for (const side of ['home', 'away']) {
-            const nearest = players
-                .filter(p => p.team === side && !p.redCard && p.role !== 'GK')
-                .sort((a, b) => dist2D(a.pos, ball.pos) - dist2D(b.pos, ball.pos))[0];
-            if (nearest)
-                pressers.add(nearest.id);
+            const sideDir = side === 'home' ? homeDir : (homeDir === 1 ? -1 : 1);
+            const inOwnBox = toRelativeX(looseTarget.x, sideDir) <= PITCH.PENALTY_BOX_DEPTH &&
+                Math.abs(looseTarget.y - PITCH.GOAL_Y) <= PITCH.PENALTY_BOX_HALF_W;
+            const candidates = players
+                .filter(p => p.team === side && !p.redCard && (inOwnBox || p.role !== 'GK'))
+                .sort((a, b) => (dist2D(a.pos, looseTarget) + (a.stunTicks > 0 ? 12 : 0)) -
+                (dist2D(b.pos, looseTarget) + (b.stunTicks > 0 ? 12 : 0)));
+            if (candidates[0])
+                loosePrimaryChasers.add(candidates[0].id);
+            if (candidates[1] && candidates[1].role !== 'GK' && candidates[1].stunTicks === 0 && dist2D(candidates[1].pos, looseTarget) < 7.5) {
+                looseSupportChasers.add(candidates[1].id);
+            }
         }
     }
-    // 2. 统一计算每名无球球员目标坐标（锚点 + 越位线空间边界 + 分层退守延阻 + 简洁前插）
+    // 0.5 失误长传 / 传中 / 低速传球：防守方最近球员若更接近落点或距落点 < 12m，解除 shouldCBHold 提前前顶拦截
+    const earlyPassInterceptors = new Map();
+    const defendingTeam = ballTeam === 'home' ? 'away' : ballTeam === 'away' ? 'home' : null;
+    if (ball.mode === 'pass' && !ball.skillProtectedPass && defendingTeam) {
+        const passSpeed = Math.hypot(ball.vel.x, ball.vel.y);
+        if (ball.passType === 'long' || ball.passType === 'cross' || passSpeed < 11) {
+            const passPredPos = ball.passTargetPos && dist2D(ball.pos, ball.passTargetPos) <= 14
+                ? { x: clamp(ball.passTargetPos.x, 2, PITCH.LENGTH - 2), y: clamp(ball.passTargetPos.y, 2, PITCH.WIDTH - 2) }
+                : { x: clamp(ball.pos.x + ball.vel.x * 0.45, 2, PITCH.LENGTH - 2), y: clamp(ball.pos.y + ball.vel.y * 0.45, 2, PITCH.WIDTH - 2) };
+            const intendedTarget = ball.targetPlayerId ? players.find(p => p.id === ball.targetPlayerId) : null;
+            const nearestDef = players
+                .filter(p => p.team === defendingTeam && !p.redCard && p.role !== 'GK' && p.stunTicks === 0)
+                .sort((a, b) => dist2D(a.pos, passPredPos) - dist2D(b.pos, passPredPos))[0];
+            if (nearestDef) {
+                const defDist = dist2D(nearestDef.pos, passPredPos);
+                const tgtDist = intendedTarget ? dist2D(intendedTarget.pos, passPredPos) : 99;
+                const shouldInterceptEarly = (ball.passType === 'long' && (defDist <= tgtDist - 1.0 || (tgtDist > 8.5 && defDist < 11.0))) ||
+                    (ball.passType === 'cross' && tgtDist > 7.5 && defDist < 12) ||
+                    (passSpeed < 9.5 && tgtDist > 5.0 && (defDist <= tgtDist + 0.5 || defDist < 11));
+                if (shouldInterceptEarly) {
+                    earlyPassInterceptors.set(nearestDef.id, passPredPos);
+                }
+            }
+        }
+    }
+    // 1. 为防守方挑选逼抢球员（含侦查弱点多人合围与切断出球线路）
+    const pressers = new Set();
+    let scoutCutLanePos = null;
+    if (ball.mode !== 'loose') {
+        if (defendingTeam) {
+            const defDir = defendingTeam === 'home' ? homeDir : (homeDir === 1 ? -1 : 1);
+            const defBallRelX = toRelativeX(ball.pos.x, defDir);
+            const defStyle = defendingTeam === 'home' ? homeStyle : awayStyle;
+            const defForm = defendingTeam === 'home' ? homeFormation : awayFormation;
+            const defMods = defendingTeam === 'home' ? homeMods : awayMods;
+            const defExploit = defMods?.scoutExploit;
+            const defPot = clamp(defExploit?.potency ?? 1.0, 0.5, 1.5);
+            const isMarkedHolder = !!holder &&
+                !!defExploit &&
+                (defExploit.targetPlayerIds.includes(holder.id) || defExploit.targetLines.includes(roleToLine(holder.role)));
+            const preset = TACTICAL_PRESETS[defStyle];
+            const pressDist = preset.pressDistance +
+                clamp(defMods?.pressDistBonus ?? 0, 0, 8) +
+                (isMarkedHolder ? 4.5 * defPot : 0);
+            const defPlayers = players
+                .filter(p => {
+                if (p.team !== defendingTeam || p.redCard || p.role === 'GK')
+                    return false;
+                if (defStyle !== 'gegenpress' && defBallRelX < 46 && p.role === 'ST')
+                    return false;
+                return true;
+            })
+                .sort((a, b) => dist2D(a.pos, ball.pos) - dist2D(b.pos, ball.pos));
+            // 判断是否为应该“退守延阻”的最后防线中卫（18~46m 内中卫优先退守卡位，不迎面扑空）
+            const shouldCBHold = (p) => {
+                if (p.role !== 'CB')
+                    return false;
+                if (defBallRelX >= 18)
+                    return true;
+                return false;
+            };
+            const primaryPresser = defPlayers.find(p => !shouldCBHold(p) && dist2D(p.pos, ball.pos) < pressDist + 10);
+            if (primaryPresser) {
+                pressers.add(primaryPresser.id);
+            }
+            else if (defPlayers[0] && defBallRelX < 18) {
+                pressers.add(defPlayers[0].id);
+            }
+            const allowMultiPress = defBallRelX >= 48 || defStyle === 'gegenpress' || isMarkedHolder;
+            const secondPresser = defPlayers.find(p => p.id !== primaryPresser?.id && !shouldCBHold(p));
+            if (secondPresser &&
+                allowMultiPress &&
+                (preset.pressIntensity >= 1.1 || defMods?.extraPresser || isMarkedHolder) &&
+                dist2D(secondPresser.pos, ball.pos) < pressDist + 3) {
+                pressers.add(secondPresser.id);
+                if (isMarkedHolder && holder) {
+                    const attDir = holder.team === 'home' ? homeDir : (homeDir === 1 ? -1 : 1);
+                    const outlet = players
+                        .filter(m => m.team === holder.team && m.id !== holder.id && !m.redCard && m.role !== 'GK')
+                        .sort((a, b) => toRelativeX(b.pos.x, attDir) - toRelativeX(a.pos.x, attDir))[0];
+                    if (outlet) {
+                        scoutCutLanePos = {
+                            x: clamp(holder.pos.x * 0.62 + outlet.pos.x * 0.38, 2, PITCH.LENGTH - 2),
+                            y: clamp(holder.pos.y * 0.62 + outlet.pos.y * 0.38, 2, PITCH.WIDTH - 2),
+                        };
+                    }
+                }
+            }
+            const thirdPresser = defPlayers.find(p => !pressers.has(p.id) && p.role !== 'CB');
+            if (thirdPresser && allowMultiPress && (defStyle === 'gegenpress' || defMods?.extraPresser || isMarkedHolder) && dist2D(thirdPresser.pos, ball.pos) < pressDist) {
+                pressers.add(thirdPresser.id);
+            }
+        }
+        else {
+            for (const side of ['home', 'away']) {
+                const nearest = players
+                    .filter(p => p.team === side && !p.redCard && p.role !== 'GK')
+                    .sort((a, b) => dist2D(a.pos, ball.pos) - dist2D(b.pos, ball.pos))[0];
+                if (nearest)
+                    pressers.add(nearest.id);
+            }
+        }
+    }
+    // 2. 统一计算每名无球球员目标坐标（无主球追抢 + 失误球拦截 + 接球追踪 + 锚点 + 越位线空间边界 + 行为倾斜）
     for (const p of players) {
         if (p.redCard || p.hasBall)
             continue;
-        if (ball.mode === 'pass' && ball.targetPlayerId === p.id) {
+        if (loosePrimaryChasers.has(p.id)) {
+            p.targetPos = { x: looseTarget.x, y: looseTarget.y };
+            continue;
+        }
+        if (looseSupportChasers.has(p.id)) {
+            const dir = p.team === 'home' ? homeDir : (homeDir === 1 ? -1 : 1);
+            const sideOffsetY = p.pos.y >= looseTarget.y ? 2.0 : -2.0;
             p.targetPos = {
-                x: clamp(ball.pos.x + ball.vel.x * 0.25, 2, PITCH.LENGTH - 2),
-                y: clamp(ball.pos.y + ball.vel.y * 0.25, 2, PITCH.WIDTH - 2),
+                x: clamp(looseTarget.x - dir * 1.4, 2, PITCH.LENGTH - 2),
+                y: clamp(looseTarget.y + sideOffsetY, 2, PITCH.WIDTH - 2),
             };
+            continue;
+        }
+        const earlyPred = earlyPassInterceptors.get(p.id);
+        if (earlyPred) {
+            p.targetPos = { x: earlyPred.x, y: earlyPred.y };
+            continue;
+        }
+        if (ball.mode === 'pass' && ball.targetPlayerId === p.id) {
+            const passTeamMods = ball.lastTouchTeam === 'home' ? homeMods :
+                ball.lastTouchTeam === 'away' ? awayMods : undefined;
+            const usePassLanding = !!ball.passTargetPos &&
+                (ball.skillProtectedPass || !!passTeamMods?.bypassOffside) &&
+                dist2D(ball.pos, ball.passTargetPos) > 5.5;
+            if (usePassLanding && ball.passTargetPos) {
+                p.targetPos = {
+                    x: clamp(ball.passTargetPos.x, 2, PITCH.LENGTH - 2),
+                    y: clamp(ball.passTargetPos.y, 2, PITCH.WIDTH - 2),
+                };
+            }
+            else {
+                p.targetPos = {
+                    x: clamp(ball.pos.x + ball.vel.x * 0.25, 2, PITCH.LENGTH - 2),
+                    y: clamp(ball.pos.y + ball.vel.y * 0.25, 2, PITCH.WIDTH - 2),
+                };
+            }
             continue;
         }
         if (pressers.has(p.id)) {
             const dir = p.team === 'home' ? homeDir : (homeDir === 1 ? -1 : 1);
-            // 仅最近的第一上抢者直扑持球人，第二/三协防者偏移 3.2m 封堵传球线路，避免多人扎堆
+            // 仅最近的第一上抢者直扑持球人；若命中侦查弱点陷阱，第二上抢者切向出球线路，否则偏移 3.2m
             const presserArr = Array.from(pressers);
             const pIdx = presserArr.indexOf(p.id);
+            if (pIdx === 1 && scoutCutLanePos) {
+                p.targetPos = { x: scoutCutLanePos.x, y: scoutCutLanePos.y };
+                continue;
+            }
             const laneOffsetY = pIdx === 0 ? 0 : (p.pos.y >= ball.pos.y ? 3.2 : -3.2);
             const laneOffsetX = pIdx === 0 ? -dir * 0.6 : -dir * 2.4;
             p.targetPos = {
@@ -423,8 +646,10 @@ export function updateOffBallTargets(players, ball, homeDir, homeStyle, awayStyl
                 const jockeyGap = style === 'park_bus' || style === 'counter' ? 4.2 : 3.4;
                 const jockeyX = dir === 1 ? Math.max(6, ball.pos.x - jockeyGap) : Math.min(PITCH.LENGTH - 6, ball.pos.x + jockeyGap);
                 if (myRelX > ballRelX - 4.5) {
+                    const posBlend = clamp((p.attributes.positioning - 50) / 50, -0.15, 0.30);
+                    const goalLineY = ball.pos.y * 0.75 + PITCH.GOAL_Y * 0.25;
                     tx = jockeyX;
-                    ty = ty * 0.45 + (ball.pos.y * 0.75 + PITCH.GOAL_Y * 0.25) * 0.55;
+                    ty = ty * (0.45 - posBlend * 0.25) + goalLineY * (0.55 + posBlend * 0.25);
                 }
             }
         }
@@ -446,7 +671,8 @@ export function updateOffBallTargets(players, ball, homeDir, homeStyle, awayStyl
                 ((isCounterStyle || style === 'wing_play' || isThreeBack) && (p.role === 'LWB' || p.role === 'RWB')) ||
                 ((isSingleStrikerForm || style === 'balanced' || style === 'tiki_taka' || style === 'gegenpress' || isThreeBack || (teamMods?.boxCrashBonus ?? 0) > 0) && p.role === 'CM');
             if (isAttRole && holderRelX > triggerRelX) {
-                tx += dir * (sameFlankFB ? 13 : isCounterStyle ? 12 : (p.role === 'CAM' || p.role === 'LW' || p.role === 'RW') ? 12 : (p.role === 'LM' || p.role === 'RM' || p.role === 'CM') ? 13 : 8);
+                const attPosShift = Math.round(clamp((p.attributes.positioning - 55) / 45, -0.15, 0.30) * 3.5);
+                tx += dir * ((sameFlankFB ? 13 : isCounterStyle ? 12 : (p.role === 'CAM' || p.role === 'LW' || p.role === 'RW') ? 12 : (p.role === 'LM' || p.role === 'RM' || p.role === 'CM') ? 13 : 8) + attPosShift);
                 if (holderRelX > 64) {
                     // 进攻三区：持球侧边后卫沿边线套上，弱侧边锋/前腰/中前卫内收肋部与点球点接应倒三角/后点传中
                     if (sameFlankFB) {
@@ -462,12 +688,36 @@ export function updateOffBallTargets(players, ball, homeDir, homeStyle, awayStyl
                 }
             }
         }
-        const rawTx = clamp(clampOnside(tx), 3, PITCH.LENGTH - 3);
+        // 侦查弱点行为偏移：防守时压缩对方中场核心传球通道；持球时向弱点边路倾斜并冲击对方防线身后
+        if (hasPossession === false && teamMods?.scoutExploit?.targetLines.includes('MID') && (p.role === 'CM' || p.role === 'CDM' || p.role === 'CAM')) {
+            const squeeze = 0.20 * clamp(teamMods.scoutExploit.potency ?? 1.0, 0.5, 1.5);
+            ty = ty * (1 - squeeze) + ball.pos.y * squeeze;
+        }
+        if (hasPossession && holder && teamMods?.scoutExploit) {
+            const ex = teamMods.scoutExploit;
+            const pot = clamp(ex.potency ?? 1.0, 0.5, 1.5);
+            const holderRelX = toRelativeX(holder.pos.x, dir);
+            if (ex.targetFlank && holderRelX > 36 && ['CM', 'CAM', 'LW', 'RW', 'LM', 'RM', 'LB', 'RB'].includes(p.role)) {
+                const flankY = ex.targetFlank === 'left' ? 12 : ex.targetFlank === 'right' ? PITCH.WIDTH - 12 : PITCH.HALF_Y;
+                const flankPull = 0.22 * pot;
+                ty = ty * (1 - flankPull) + flankY * flankPull;
+            }
+            if (ex.targetLines.includes('DEF') && holderRelX > 38 && (p.role === 'ST' || p.role === 'LW' || p.role === 'RW')) {
+                tx += dir * (2.5 * pot);
+            }
+        }
+        const isBypassRunner = !!hasPossession &&
+            !!teamMods?.bypassOffside &&
+            (p.role === 'ST' || p.role === 'LW' || p.role === 'RW' || p.role === 'CAM' || p.role === 'LM' || p.role === 'RM');
+        if (isBypassRunner) {
+            tx += dir * 5;
+        }
+        const rawTx = clamp(isBypassRunner ? tx : clampOnside(tx), 3, PITCH.LENGTH - 3);
         const rawTy = clamp(ty, 4, PITCH.WIDTH - 4);
         const moveDist = dist2D(p.targetPos, { x: rawTx, y: rawTy });
         // 防抖死区 (<0.8m 保持不动) + 指数平滑阻尼 (0.28)，消除球权切换时中后卫线拉风箱晃动
         if (moveDist >= 0.8) {
-            const damp = moveDist > 18 ? 0.45 : 0.28;
+            const damp = isBypassRunner ? 0.75 : (moveDist > 18 ? 0.45 : 0.28);
             p.targetPos = {
                 x: p.targetPos.x + (rawTx - p.targetPos.x) * damp,
                 y: p.targetPos.y + (rawTy - p.targetPos.y) * damp,

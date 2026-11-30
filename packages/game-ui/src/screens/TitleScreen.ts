@@ -33,7 +33,7 @@ import {
   drawAstrolabeCircleNode,
   drawAstrolabeDiamondSkillNode,
   drawAstrolabeDirectiveNode,
-  drawAstrolabeEdgeLine,
+  drawAstrolabePolarCircuitEdge,
   drawAstrolabeHexFusionNode,
   getAstrolabePassiveGlyph,
 } from '../AstrolabeVisuals';
@@ -89,7 +89,7 @@ const STYLE_PROS_CONS: Record<TacticalStyle, { pros: string; cons: string }> = {
   wing_play: { pros: '双翼宽度拉满 · 传中造角能力强', cons: '中路密度略降 · 忌五后卫铁桶' },
   counter: { pros: '纵深直塞致命 · 专克高位逼抢', cons: '控球率偏低 · 面对铁桶难破门' },
   park_bus: { pros: '禁区封堵拉满 · 强队克星护盾多', cons: '进攻兵力有限 · 阵地推进较慢' },
-  balanced: { pros: '无明显短板 · 跨流派手牌惩罚减半', cons: '单点极限爆发略逊专精流派' },
+  balanced: { pros: '攻守天平连携 · 单段双面全队+3且反噬减半', cons: '单点极限爆发略逊专精流派' },
 };
 
 const SYSTEM_NOTE: Record<DefenseSystem, string> = {
@@ -432,32 +432,26 @@ export class TitleScreen {
 
     ctx.save();
     ctx.globalAlpha = pTitle;
-    drawStamp(ctx, '2026 · GRASSROOTS', leftX + 86, 38 + tyOff, THEME.LIME, -2, 0.84, THEME.BG_PANEL);
-    drawText(ctx, 'TACTICAL ROGUELIKE FOOTBALL', leftX + 186, 38 + tyOff, {
+    drawStamp(ctx, '2026 · GRASSROOTS', leftX + 86, 100 + tyOff, THEME.LIME, -2, 0.84, THEME.BG_PANEL);
+    drawText(ctx, 'TACTICAL ROGUELIKE FOOTBALL', leftX + 186, 100 + tyOff, {
       size: 13,
       bold: true,
       color: THEME.TX2,
       mono: true,
     });
 
-    const logoSize = hasActiveRun ? 192 : 204;
-    const logoCenterY = (hasActiveRun ? 162 : 170) + tyOff;
+    const logoSize = hasActiveRun ? 176 : 186;
+    const logoCenterY = (hasActiveRun ? 236 : 244) + tyOff;
     ctx.save();
     ctx.translate(leftX + dockW / 2, logoCenterY);
     ctx.scale(pLogo, pLogo);
     drawGameLogoEmblem(ctx, 0, 0, logoSize, this.ambientTime, 'showcase');
     ctx.restore();
-    drawText(ctx, '38 岁老将重返草根母队 · 绿茵战术肉鸽足球经理', leftX + 6, logoCenterY + (hasActiveRun ? 114 : 122), {
-      size: 15.5,
-      bold: true,
-      color: THEME.TX1,
-      align: 'left',
-    });
     ctx.restore();
 
     const cyOff = Math.round((1 - pCard) * 16);
     const floatY = Math.round(Math.sin(this.ambientTime * 1.6) * 1.2);
-    const dockY = (hasActiveRun ? 334 : 352) + cyOff + floatY;
+    const dockY = (hasActiveRun ? 386 : 404) + cyOff + floatY;
     const row1H = hasActiveRun ? 116 : 64;
     const rowGap = 16;
     const row2H = 48;
@@ -571,11 +565,22 @@ export class TitleScreen {
       fontSize: 14,
       icon: 'tactics',
     });
-    drawButton(ctx, hits, innerX + (dockBtnW + dockGap) * 2, row2Y, dockBtnW, row2H, `荣誉室 (${hof?.unlockedAchievements.length ?? 0}/${ACHIEVEMENTS.length})`, actions.onOpenHallOfFame, {
-      variant: 'ghost',
-      fontSize: 14,
-      icon: 'trophy',
-    });
+    const trophyCount = Object.values(league.getHallOfFame().trophies ?? {}).filter(t => t.count > 0).length;
+    drawButton(
+      ctx,
+      hits,
+      innerX + (dockBtnW + dockGap) * 2,
+      row2Y,
+      dockBtnW,
+      row2H,
+      `荣誉馆 (${trophyCount}杯·${hof?.unlockedAchievements.length ?? 0}成就)`,
+      actions.onOpenHallOfFame,
+      {
+        variant: 'ghost',
+        fontSize: 13.5,
+        icon: 'trophy',
+      }
+    );
     ctx.restore();
 
     if (!this.wizardOpen) {
@@ -868,7 +873,7 @@ export class TitleScreen {
 
     const steps: Array<[1 | 2, string]> = [
       [1, '1. 俱乐部形象室'],
-      [2, '2. 阵型与战术星盘'],
+      [2, '2. 阵型与战术天赋'],
     ];
     const tabCenterX = THEME.W / 2;
     steps.forEach(([s, lbl], i) => {
@@ -901,7 +906,7 @@ export class TitleScreen {
 
     if (this.wizardStep === 1) {
       this.renderStep1RightPanel(ctx, hits, rx, ry, rw, actions);
-      drawButton(ctx, hits, rightEdge - 284, 646, 284, 52, '下一步：星盘与哲学 ▶', () => {
+      drawButton(ctx, hits, rightEdge - 284, 646, 284, 52, '下一步：天赋与哲学 ▶', () => {
         this.enterStep2();
       }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
     } else {
@@ -1283,7 +1288,9 @@ export class TitleScreen {
     const baseR = Math.min(sw * 0.86, sh * 0.82) * scaleFactor;
     const cy = sy + sh + 44;
 
-    // 1. 星空底图 + 8层同心轨道 + 对齐冲击波
+    // 1. 曜石蓝珐琅实体主齿轮 + 咬合卫星齿轮 + 对齐冲击波
+    const styleDialAngle = (Math.max(0, OUTER_RING_STYLES.indexOf(this.style)) * Math.PI) / 3 + this.outerRotOffset;
+    const sysDialAngle = (Math.max(0, INNER_RING_SYSTEMS.indexOf(sys)) * 2 * Math.PI) / 3 + this.innerRotOffset;
     drawAstrolabeBackdropAndRings(
       ctx,
       cx,
@@ -1293,7 +1300,7 @@ export class TitleScreen {
       this.ambientTime,
       this.rotFlashTimer,
       this.rotFlashRing,
-      { backdropAlpha: 0.62, topArchOnly: true }
+      { backdropAlpha: 0.45, topArchOnly: true, outerAngle: styleDialAngle, innerAngle: sysDialAngle }
     );
 
     // 2. Step1 -> Step2 降临星芒扫射光柱
@@ -1421,28 +1428,28 @@ export class TitleScreen {
 
     const emblemPos = polar(outerAngle, 0.725);
 
-    // 6. 先画星轨连线
-    drawAstrolabeEdgeLine(ctx, sysOriginPos.x, sysOriginPos.y, formPos.x, formPos.y, true, false, sysInfo.color, this.ambientTime, false);
-    drawAstrolabeEdgeLine(ctx, sysOriginPos.x, sysOriginPos.y, fusionPos.x, fusionPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
-    drawAstrolabeEdgeLine(ctx, fusionPos.x, fusionPos.y, styleOriginPos.x, styleOriginPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
+    // 6. 先画极坐标精密电路板走线
+    drawAstrolabePolarCircuitEdge(ctx, cx, cy, sysOriginPos.x, sysOriginPos.y, formPos.x, formPos.y, true, false, sysInfo.color, this.ambientTime, false);
+    drawAstrolabePolarCircuitEdge(ctx, cx, cy, sysOriginPos.x, sysOriginPos.y, fusionPos.x, fusionPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
+    drawAstrolabePolarCircuitEdge(ctx, cx, cy, fusionPos.x, fusionPos.y, styleOriginPos.x, styleOriginPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
 
     if (atkPassive) {
-      drawAstrolabeEdgeLine(ctx, styleOriginPos.x, styleOriginPos.y, atkPassivePos.x, atkPassivePos.y, true, false, styleInfo.color, this.ambientTime);
+      drawAstrolabePolarCircuitEdge(ctx, cx, cy, styleOriginPos.x, styleOriginPos.y, atkPassivePos.x, atkPassivePos.y, true, false, styleInfo.color, this.ambientTime);
     }
     if (defPassive) {
-      drawAstrolabeEdgeLine(ctx, styleOriginPos.x, styleOriginPos.y, defPassivePos.x, defPassivePos.y, true, false, styleInfo.color, this.ambientTime);
+      drawAstrolabePolarCircuitEdge(ctx, cx, cy, styleOriginPos.x, styleOriginPos.y, defPassivePos.x, defPassivePos.y, true, false, styleInfo.color, this.ambientTime);
     }
     if (atkSkill && atkPassive) {
-      drawAstrolabeEdgeLine(ctx, atkPassivePos.x, atkPassivePos.y, atkSkillPos.x, atkSkillPos.y, true, false, '#38BDF8', this.ambientTime);
+      drawAstrolabePolarCircuitEdge(ctx, cx, cy, atkPassivePos.x, atkPassivePos.y, atkSkillPos.x, atkSkillPos.y, true, false, '#38BDF8', this.ambientTime);
     }
     if (defSkill && defPassive) {
-      drawAstrolabeEdgeLine(ctx, defPassivePos.x, defPassivePos.y, defSkillPos.x, defSkillPos.y, true, false, '#38BDF8', this.ambientTime);
+      drawAstrolabePolarCircuitEdge(ctx, cx, cy, defPassivePos.x, defPassivePos.y, defSkillPos.x, defSkillPos.y, true, false, '#38BDF8', this.ambientTime);
     }
     if (atkDir && atkPassive) {
-      drawAstrolabeEdgeLine(ctx, atkPassivePos.x, atkPassivePos.y, atkDirPos.x, atkDirPos.y, true, false, ASTROLABE_ZONE_COLOR[atkDir.zone], this.ambientTime);
+      drawAstrolabePolarCircuitEdge(ctx, cx, cy, atkPassivePos.x, atkPassivePos.y, atkDirPos.x, atkDirPos.y, true, false, ASTROLABE_ZONE_COLOR[atkDir.zone], this.ambientTime);
     }
     if (defDir && defPassive) {
-      drawAstrolabeEdgeLine(ctx, defPassivePos.x, defPassivePos.y, defDirPos.x, defDirPos.y, true, false, ASTROLABE_ZONE_COLOR[defDir.zone], this.ambientTime);
+      drawAstrolabePolarCircuitEdge(ctx, cx, cy, defPassivePos.x, defPassivePos.y, defDirPos.x, defDirPos.y, true, false, ASTROLABE_ZONE_COLOR[defDir.zone], this.ambientTime);
     }
 
     // 7. 绘制各层星盘节点（按大视口等比放大节点尺寸）
@@ -1557,7 +1564,7 @@ export class TitleScreen {
       color: THEME.TX1,
       align: 'center',
     });
-    drawText(ctx, '12 点钟八卦星盘共鸣预览 · 切换右侧阵型与打法实时旋转对齐', sx + sw / 2, sy + 54, {
+    drawText(ctx, '12 点钟八卦天赋共鸣预览 · 切换右侧阵型与打法实时旋转对齐', sx + sw / 2, sy + 54, {
       size: 12,
       color: styleInfo.color,
       align: 'center',
@@ -1709,7 +1716,7 @@ export class TitleScreen {
     const formSkill = V6_ACTIVE_SKILLS.find(s => s.source === 'formation' && s.formation === this.formation);
     const repSkills = [styleSkill, formSkill].filter((x): x is NonNullable<typeof x> => !!x).slice(0, 2);
 
-    drawText(ctx, '代表主动技 (星盘解锁后 F 键瞬发)', rColX, dashY + 20, {
+    drawText(ctx, '代表主动技 (天赋解锁后 F 键瞬发)', rColX, dashY + 20, {
       size: 12.5,
       bold: true,
       color: THEME.LIME,

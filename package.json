@@ -14,9 +14,13 @@
     "build:engine": "npm run build --workspace=@fm-league/engine",
     "electron:dev": "npm run build:web && npx electron apps/steam/electron/main.cjs",
     "electron:pack": "npm run build:web && npx electron-builder --config apps/steam/electron-builder.json --dir",
+    "electron:pack:minimal": "npm run build:web && npx electron-builder --config apps/steam/electron-builder.minimal.json --dir",
     "electron:build": "npm run build:web && npx electron-builder --config apps/steam/electron-builder.json",
-    "android:sync": "npm run build:web && node scripts/build_android_web.mjs && npx cap sync android",
-    "build:ota": "npm run android:sync && node scripts/build_ota_package.mjs",
+    "electron:build:minimal": "npm run build:web && npx electron-builder --config apps/steam/electron-builder.minimal.json",
+    "android:sync": "npm run build:web && node scripts/build_android_web.mjs --pack=full && npx cap sync android",
+    "android:sync:minimal": "npm run build:web && node scripts/build_android_web.mjs --pack=minimal && npx cap sync android",
+    "build:ota": "npm run build:web && node scripts/build_android_web.mjs --pack=minimal && node scripts/build_ota_package.mjs --pack=minimal && node scripts/build_android_web.mjs --pack=full && npx cap sync android && node scripts/build_ota_package.mjs --pack=full",
+    "build:ota:minimal": "npm run android:sync:minimal && node scripts/build_ota_package.mjs --pack=minimal",
     "deploy:ota": "node scripts/deploy_ota.mjs",
     "sim:100": "npm run sim:100 --workspace=@fm-league/engine",
     "cli:play": "node scripts/cli_playtest.mjs",
@@ -27,7 +31,8 @@
     "cli:ui": "node scripts/capture_ui_all.mjs",
     "test:ui": "npm run build:web && npm run cli:ui",
     "test:ui:fast": "npm run build:web && npm run cli:ui -- --no-shots",
-    "verify": "npm run typecheck && npm run cli:e2e && npm run test:ui:fast"
+    "verify": "npm run typecheck && npm run cli:e2e && npm run test:ui:fast",
+    "art:optimize": "node scripts/optimize_art_assets.mjs"
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.3",

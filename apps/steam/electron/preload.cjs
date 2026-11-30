@@ -14,5 +14,11 @@ contextBridge.exposeInMainWorld('electronBridge', {
   otaSave: (hash, code) => ipcRenderer.invoke('fm:ota-save', hash, code),
   otaClear: () => ipcRenderer.invoke('fm:ota-clear'),
   getOtaStatus: () => ipcRenderer.invoke('fm:ota-status'),
+  onOtaReady: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    const handler = (_event, payload) => cb(payload);
+    ipcRenderer.on('fm:ota-ready', handler);
+    return () => ipcRenderer.removeListener('fm:ota-ready', handler);
+  },
   restartApp: () => ipcRenderer.send('fm:restart-app'),
 });

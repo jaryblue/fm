@@ -8,4 +8,5 @@ export * from './PlayerPool';
 export * from './ShuffleDraft';
 export * from './LeagueScheduler';
 export * from './v6';
+export * from './NewsGenerator';
 export { LeagueManager } from './LeagueManager';

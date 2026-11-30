@@ -1,0 +1,17 @@
+{
+  "name": "再开一局 · 轻度 Rogue 足球经理",
+  "short_name": "再开一局",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0A1A14",
+  "theme_color": "#0A1A14",
+  "icons": [
+    {
+      "src": "./assets/art/app_icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -184,7 +184,7 @@ export const V6_FUSION_KEYSTONES: V6FusionKeystoneDef[] = [
     branchB: { choice: 'B', label: '零封回血', desc: '开局+1护盾；0失球回体+12%', startingShields: 1, hooks: [{ trigger: 'onDirectiveEnd', requireZeroConceded: true, action: 'healTeam', value: 12 }] } },
   { id: 'fuse_5_bl', system: '5-back', style: 'balanced', name: '五卫全能宗师冠', unlockCost: 3, royalDirectiveId: 'fu_5_bl',
     branchA: { choice: 'A', label: '主动升阶', desc: '全装备主动技临时+1 Rank', skillTempRankBonus: 1 },
-    branchB: { choice: 'B', label: '万法归宗', desc: '解除全部跨流派指令契合惩罚', immunityFlags: { noCrossStylePenalty: true } } },
+    branchB: { choice: 'B', label: '天平铁幕', desc: '门前封堵+10%、体能消耗×0.90；封堵成功全队回体+1.5%', tacticalMod: { blockBonus: 0.10, staminaDrainMul: 0.90 }, hooks: [{ trigger: 'onBlock', action: 'healTeam', value: 1.5 }] } },
 ];
 
 export const V6_FUSION_MAP: Record<string, V6FusionKeystoneDef> = Object.fromEntries(

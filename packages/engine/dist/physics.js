@@ -26,18 +26,19 @@ export function pointToSegment(p, a, b) {
 /**
  * 发起传球物理轨迹（短传贴地，长传/传中带 Z 轴抛物线）
  */
-export function launchPassBall(ball, from, to, passer, target, passType) {
+export function launchPassBall(ball, from, to, passer, target, passType, opts) {
     const d = Math.max(2, dist2D(from, to));
     // 传球初速度：短传 ~16-20 m/s，长传/直塞 ~22-27 m/s
     const baseSpeed = passType === 'short' ? 16 + Math.min(4, d * 0.15) :
         passType === 'through' ? 21 :
             passType === 'cross' ? 22 : 24;
-    const flightTime = clamp(d / baseSpeed, 0.25, 2.2);
+    const boostedSpeed = baseSpeed * (opts?.speedBoost ?? 1.0);
+    const flightTime = clamp(d / boostedSpeed, 0.22, 2.2);
     // 地面传球略有摩擦，略提高初速以保证到达
     const isLofted = passType === 'long' || passType === 'cross' || d > 26;
     const speedMul = isLofted ? 1.0 : 1.18;
     // 加入轻微传球误差（受 passing 与高压影响）
-    const accFactor = (100 - passer.attributes.passing) * 0.015;
+    const accFactor = (100 - passer.attributes.passing) * 0.015 * (opts?.accuracyMul ?? 1.0);
     const errX = (Math.random() - 0.5) * accFactor * (d * 0.08);
     const errY = (Math.random() - 0.5) * accFactor * (d * 0.08);
     const tx = clamp(to.x + errX, 1.5, PITCH.LENGTH - 1.5);
@@ -48,11 +49,39 @@ export function launchPassBall(ball, from, to, passer, target, passType) {
     ball.lastPasserId = passer.id;
     ball.targetPlayerId = target.id;
     ball.passType = passType;
+    ball.passTargetPos = { x: tx, y: ty };
+    ball.skillProtectedPass = !!opts?.skillProtectedPass;
+    ball.isThrowIn = false;
     ball.pos = { x: from.x, y: from.y, z: 0.15 };
     ball.vel = {
         x: ((tx - from.x) / flightTime) * speedMul,
         y: ((ty - from.y) / flightTime) * speedMul,
         z: isLofted ? 0.5 * GRAVITY * flightTime : 0,
+    };
+}
+/**
+ * 边线手抛界外球物理轨迹：中速 12-15 m/s、低弧度抛物线、豁免越位
+ */
+export function launchThrowInBall(ball, from, to, passer, target) {
+    const d = Math.max(3, dist2D(from, to));
+    const throwSpeed = clamp(12 + d * 0.14, 12, 15);
+    const flightTime = clamp(d / throwSpeed, 0.35, 1.7);
+    const tx = clamp(to.x, 1.5, PITCH.LENGTH - 1.5);
+    const ty = clamp(to.y, 1.5, PITCH.WIDTH - 1.5);
+    ball.mode = 'pass';
+    ball.holderId = null;
+    ball.lastTouchTeam = passer.team;
+    ball.lastPasserId = passer.id;
+    ball.targetPlayerId = target.id;
+    ball.passType = 'short';
+    ball.passTargetPos = { x: tx, y: ty };
+    ball.skillProtectedPass = false;
+    ball.isThrowIn = true;
+    ball.pos = { x: from.x, y: from.y, z: 1.65 };
+    ball.vel = {
+        x: (tx - from.x) / flightTime,
+        y: (ty - from.y) / flightTime,
+        z: Math.max(1.2, 0.5 * GRAVITY * flightTime * 0.55 - 1.65 / flightTime),
     };
 }
 /**
@@ -138,7 +167,8 @@ export function stepPlayersPhysics(players, ball) {
         const fitNorm = Math.max(0, Math.min(1, (100 - p.fitness) / 80));
         const fatigueFactor = 1.0 - 0.14 * Math.pow(fitNorm, 1.35);
         const ballCarryFactor = p.hasBall ? 0.88 : 1.0;
-        const maxSpeed = baseMaxSpeed * fatigueFactor * ballCarryFactor;
+        const chasingLoose = ball.mode === 'loose' && p.role !== 'GK' && dist2D(p.targetPos, ball.pos) < 4.5;
+        const maxSpeed = baseMaxSpeed * fatigueFactor * ballCarryFactor * (chasingLoose ? 1.04 : 1.0);
         const dx = p.targetPos.x - p.pos.x;
         const dy = p.targetPos.y - p.pos.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
@@ -147,12 +177,12 @@ export function stepPlayersPhysics(players, ball) {
             p.vel.y *= 0.55;
         }
         else {
-            // 接近目标时平滑减速
-            const desiredSpeed = dist < 2.0 ? maxSpeed * (dist / 2.0) : maxSpeed;
+            // 接近目标时平滑减速（追无主球时不减速直接贴近抢球）
+            const desiredSpeed = chasingLoose ? maxSpeed : (dist < 2.0 ? maxSpeed * (dist / 2.0) : maxSpeed);
             const desiredVx = (dx / dist) * desiredSpeed;
             const desiredVy = (dy / dist) * desiredSpeed;
             // 加速度混合（模拟转向惯性）
-            const accel = 0.42;
+            const accel = chasingLoose ? 0.56 : 0.42;
             p.vel.x += (desiredVx - p.vel.x) * accel;
             p.vel.y += (desiredVy - p.vel.y) * accel;
         }

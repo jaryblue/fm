@@ -1,0 +1,43 @@
+name: Build Windows Portable EXE
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Web Bundle
+        run: npm run build:web
+
+      - name: Build Windows Minimal Portable EXE
+        run: |
+          npx electron-builder --config apps/steam/electron-builder.minimal.json --win portable
+          Get-ChildItem dist-desktop-minimal -Filter "*.exe" | Select-Object -First 1 | Copy-Item -Destination "再开一局-0.1.0-win-minimal-portable.exe"
+
+      - name: Build Windows Full Portable EXE
+        run: |
+          npx electron-builder --config apps/steam/electron-builder.json --win portable
+          Get-ChildItem dist-desktop -Filter "*.exe" | Select-Object -First 1 | Copy-Item -Destination "再开一局-0.1.0-win-portable.exe"
+
+      - name: Upload Windows EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaikaiyiju-windows-portable
+          path: |
+            再开一局-0.1.0-win-minimal-portable.exe
+            再开一局-0.1.0-win-portable.exe

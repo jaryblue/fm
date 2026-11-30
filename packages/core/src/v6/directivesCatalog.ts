@@ -652,8 +652,8 @@ const FUSION_RAW: Array<{ system: DefenseSystem; style: TacticalStyle; tuple: Ra
     { targetLine: 'DEF', goalkeepingDelta: 14, shootingDelta: -4, mechanic: 'iron_wall_block', tacticalMod: { oppShotXgPenalty: 0.30, tempoMul: 0.92 } },
     ['稳健出球', '移除传球-8惩罚', { removeRisk: true, extraEffect: { passingDelta: 8 } }], ['铁血省体', '体能消耗×0.75', { tacticalMod: { staminaDrainMul: 0.75 } }],
     ['零封大典', '0失球全队回体+15%且叠+1护盾', [{ trigger: 'onDirectiveEnd', requireZeroConceded: true, action: 'healTeam', value: 15 }, { trigger: 'onDirectiveEnd', requireZeroConceded: true, action: 'addShield', value: 1 }]]] },
-  { system: '5-back', style: 'balanced', tuple: ['fu_5_bl', '五卫全能铁血宗师盾', 'DEF', 'DEF', 'fusion', '全队防+10/冷静+10/传+8 · 犯规×0.55 · 无跨系惩罚', '节奏×0.88',
-    { targetLine: 'ALL', defendingDelta: 10, composureDelta: 10, passingDelta: 8, tacticalMod: { foulRateMul: 0.55, tempoMul: 0.88 }, immunityFlags: { noCrossStylePenalty: true } },
+  { system: '5-back', style: 'balanced', tuple: ['fu_5_bl', '五卫全能铁血宗师盾', 'DEF', 'DEF', 'fusion', '全队防+10/冷静+10/传+8 · 犯规×0.55 · 封堵+12%', '节奏×0.88',
+    { targetLine: 'ALL', defendingDelta: 10, composureDelta: 10, passingDelta: 8, tacticalMod: { foulRateMul: 0.55, tempoMul: 0.88, blockBonus: 0.12 } },
     ['全速运转', '移除降速惩罚', { removeRisk: true, extraEffect: { tacticalMod: { tempoMul: 1.14 } } }], ['红点护身', '免疫1次点球或红牌', undefined, { preventPenaltyOrRedOnce: true }],
     ['神扑封堵', '扑救或封堵CD-2分且回体+3%', [{ trigger: 'onSave', action: 'cutSkillCd', value: 2 }, { trigger: 'onSave', action: 'healTeam', value: 3 }, { trigger: 'onBlock', action: 'cutSkillCd', value: 2 }]]] },
 ];

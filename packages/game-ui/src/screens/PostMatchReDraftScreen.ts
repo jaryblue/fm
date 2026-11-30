@@ -6,8 +6,9 @@
 
 import { MatchState } from '../../../engine/src/types';
 import { LeagueManager } from '../../../core/src/LeagueManager';
-import { DraftPlayer } from '../../../core/src/types';
-import { ArtAssetId, AssetLoader, getRelicAssetId } from '../AssetLoader';
+import { DraftPlayer, PostMatchRewardOption } from '../../../core/src/types';
+import { V6_ACTIVE_SKILL_MAP, V6_DIRECTIVE_MAP } from '../../../core/src/v6';
+import { ArtAssetId, AssetLoader, getDirectiveAssetId, getPerkAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
 import { drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
@@ -186,12 +187,182 @@ export class PostMatchReDraftScreen {
   }
 
   private getPackArtIdForCategory(cat: string): ArtAssetId {
-    if (cat === 'player') return 'pack_recruit';
-    if (cat === 'season_perk' || cat === 'craft_card' || cat === 'trait_forge') return 'pack_perk';
-    return 'pack_tactics';
+    switch (cat) {
+      case 'player': return 'pack_recruit';
+      case 'stat_boost': return 'pack_tactics';
+      case 'line_boost': return 'pack_line';
+      case 'craft_card': return 'pack_relic';
+      case 'season_perk': return 'pack_perk';
+      case 'chemistry_forge': return 'pack_chemistry';
+      case 'gamble': return 'pack_gamble';
+      case 'tactical_pact': return 'pack_pact';
+      case 'trait_forge': return 'pack_trait';
+      case 'event': return 'pack_event';
+      default: return 'pack_tactics';
+    }
   }
 
-  /** 绘制 PITCH PRINT 风格印刷战术盲盒卡包（优先新卡包插画，兜底矢量档案袋） */
+  /** 绘制暗金蜡封印章（叠加在手牌漫画底图右下角，表现暗金附魔/三星超频） */
+  private drawDarkGoldWaxSeal(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    radius: number,
+    label: string
+  ): void {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-8 * Math.PI / 180);
+    ctx.fillStyle = THEME.HARD_SHADOW;
+    ctx.beginPath();
+    ctx.arc(2, 2.5, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#B8862D';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = THEME.INK_LINE;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#E5B952';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#6D4C12';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    drawText(ctx, label, 0, 0.5, {
+      size: radius >= 18 ? 12 : 11,
+      rawSize: true,
+      bold: true,
+      color: THEME.PAPER_INK,
+      align: 'center',
+    });
+    ctx.restore();
+  }
+
+  /** 绘制赛后战利品卡片/结算盒的统一 PITCH PRINT 模切贴纸或漫画底图+暗金蜡封印章 */
+  private drawRewardOptionVisual(
+    ctx: CanvasRenderingContext2D,
+    opt: PostMatchRewardOption | undefined,
+    cx: number,
+    cy: number,
+    size: number,
+    tiltDeg = -2
+  ): boolean {
+    if (!opt || typeof ctx.drawImage !== 'function') return false;
+    const vr = opt.v6RogueReward;
+    if (vr) {
+      if (vr.kind === 'relic' && vr.relicId) {
+        const art = getRelicAssetId(vr.relicId);
+        const img = art ? AssetLoader.get(art) : null;
+        if (img) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((tiltDeg * Math.PI) / 180);
+          ctx.drawImage(img, -size / 2, -size / 2, size, size);
+          ctx.restore();
+          const lv = vr.relicLevel ?? 1;
+          if (vr.isRelicUpgrade || lv >= 2) {
+            this.drawDarkGoldWaxSeal(ctx, cx + size * 0.34, cy + size * 0.32, Math.max(14, Math.round(size * 0.21)), `★${lv}`);
+          }
+          return true;
+        }
+      }
+      if (vr.kind === 'borrow_fusion') {
+        const img = AssetLoader.get('v6_borrow_fusion');
+        if (img) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((tiltDeg * Math.PI) / 180);
+          ctx.drawImage(img, -size / 2, -size / 2, size, size);
+          ctx.restore();
+          return true;
+        }
+      }
+      if ((vr.kind === 'enchant' || vr.kind === 'overclock_dir') && vr.targetId) {
+        const dDef = V6_DIRECTIVE_MAP[vr.targetId];
+        const art = getDirectiveAssetId({
+          source: dDef?.source,
+          style: dDef?.style,
+          system: dDef?.defenseSystem,
+          tendency: dDef?.tendency,
+          zone: dDef?.zone,
+        });
+        const img = AssetLoader.get(art);
+        if (img) {
+          const fw = Math.round(size * 1.18);
+          const fh = Math.round(size * 0.86);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((tiltDeg * Math.PI) / 180);
+          drawRoundRect(ctx, -fw / 2 + 3, -fh / 2 + 3, fw, fh, 7, THEME.HARD_SHADOW);
+          ctx.beginPath();
+          ctx.roundRect(-fw / 2, -fh / 2, fw, fh, 7);
+          ctx.clip();
+          ctx.drawImage(img, -fw / 2, -fh / 2, fw, fh);
+          ctx.restore();
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((tiltDeg * Math.PI) / 180);
+          drawRoundRect(ctx, -fw / 2, -fh / 2, fw, fh, 7, undefined, THEME.INK_LINE, 2.2);
+          ctx.restore();
+          this.drawDarkGoldWaxSeal(
+            ctx,
+            cx + fw * 0.40,
+            cy + fh * 0.34,
+            Math.max(15, Math.round(size * 0.22)),
+            vr.kind === 'overclock_dir' ? '★3' : '✦'
+          );
+          return true;
+        }
+      }
+      if (vr.kind === 'overload_skill' && vr.targetId) {
+        const sDef = V6_ACTIVE_SKILL_MAP[vr.targetId];
+        const art = getSkillAssetId(vr.targetId, sDef?.style, sDef?.tendency);
+        const img = AssetLoader.get(art);
+        if (img) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((tiltDeg * Math.PI) / 180);
+          ctx.drawImage(img, -size / 2, -size / 2, size, size);
+          ctx.restore();
+          this.drawDarkGoldWaxSeal(ctx, cx + size * 0.34, cy + size * 0.32, Math.max(15, Math.round(size * 0.22)), '双支');
+          return true;
+        }
+      }
+    }
+
+    let artId: ArtAssetId | null = null;
+    if (opt.perk) {
+      artId = getPerkAssetId(opt.perk.category);
+    } else if (opt.category === 'stat_boost') {
+      artId = 'reward_stat_boost';
+    } else if (opt.category === 'line_boost') {
+      artId = 'reward_line_boost';
+    } else if (opt.category === 'trait_forge') {
+      artId = 'reward_trait_forge';
+    } else if (opt.category === 'tactical_pact') {
+      artId = 'reward_tactical_pact';
+    } else if (opt.category === 'chemistry_forge') {
+      artId = 'reward_chemistry_forge';
+    } else if (opt.category === 'event') {
+      artId = 'reward_event_morale';
+    } else if (opt.category === 'gamble') {
+      artId = 'pack_gamble';
+    }
+
+    const img = artId ? AssetLoader.get(artId) : null;
+    if (!img) return false;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((tiltDeg * Math.PI) / 180);
+    ctx.drawImage(img, -size / 2, -size / 2, size, size);
+    ctx.restore();
+    return true;
+  }
+
+  /** 绘制 PITCH PRINT 风格印刷战术盲盒卡包（深绿档案袋底座 + 透明模切贴纸主视觉） */
   private drawPrintTacticalPack(
     ctx: CanvasRenderingContext2D,
     px: number,
@@ -206,15 +377,14 @@ export class PostMatchReDraftScreen {
   ): void {
     const packImg = packArtId ? AssetLoader.get(packArtId) : null;
     if (packImg && typeof ctx.drawImage === 'function') {
-      drawRoundRect(ctx, px + (hovered ? 6 : 4), py + (hovered ? 6 : 4), pw, ph, 10, THEME.HARD_SHADOW);
+      const stickerSize = Math.round(Math.min(pw + 34, ph));
+      const sx = px + pw / 2;
+      const sy = py + ph / 2;
       ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(px, py, pw, ph, 10);
-      ctx.clip();
-      ctx.drawImage(packImg, px, py, pw, ph);
+      ctx.translate(sx, sy);
+      ctx.rotate((hovered ? 2 : -2) * Math.PI / 180);
+      ctx.drawImage(packImg, -stickerSize / 2, -stickerSize / 2, stickerSize, stickerSize);
       ctx.restore();
-      drawRoundRect(ctx, px, py, pw, ph, 10, undefined, hovered ? THEME.LIME : THEME.INK_LINE, 2.5);
-      drawBadge(ctx, px + 14, py + ph - 30, pw - 28, 22, shortTag, THEME.BG_DEEP, THEME.GOLD_LIGHT);
       return;
     }
     // 硬阴影 + 档案袋主体
@@ -992,7 +1162,7 @@ export class PostMatchReDraftScreen {
       drawButton(ctx, hits, 666, 584, 86, 26, '◀ 上页', () => {
         this.ratingPage = Math.max(0, this.ratingPage - 1);
       }, { disabled: this.ratingPage === 0, fontSize: 12 });
-      drawText(ctx, `第 ${this.ratingPage + 1} / ${totalPages} 页 (共 ${ratedList.length} 人出场 · 点击查看详情)`, 957, 597, {
+      drawText(ctx, `第 ${this.ratingPage + 1} / ${totalPages} 页 (共 ${ratedList.length} 人出场)`, 957, 597, {
         size: 12,
         color: THEME.TX2,
         align: 'center',
@@ -1085,7 +1255,7 @@ export class PostMatchReDraftScreen {
     drawText(ctx, rewardTitle, 130, 653, { size: 13.5, bold: true, color: THEME.GOLD_LIGHT });
     drawText(
       ctx,
-      hasPendingReward ? '赛季圣物 · 手牌附魔 · 星盘点数等你挑选' : '俱乐部资金与积分榜排名已实时更新',
+      hasPendingReward ? '赛季传承 · 手牌附魔 · 天赋点数等你挑选' : '俱乐部资金与积分榜排名已实时更新',
       130,
       673,
       { size: 12, color: THEME.TX2 }
@@ -1107,7 +1277,7 @@ export class PostMatchReDraftScreen {
     drawText(ctx, `+¥${countFunds}万`, 480, 678, { size: 14.5, bold: true, color: THEME.LIME, align: 'center', mono: true });
 
     drawRoundRect(ctx, 556, 644, 114, 50, 8, THEME.BG_DEEP, THEME.COBALT, 1.4);
-    drawText(ctx, '星盘点数', 613, 658, { size: 12, color: THEME.TX2, align: 'center' });
+    drawText(ctx, '天赋点数', 613, 658, { size: 12, color: THEME.TX2, align: 'center' });
     drawText(ctx, `+${metaGain} pt`, 613, 678, { size: 14.5, bold: true, color: '#7DD3FC', align: 'center', mono: true });
 
     const rankCol = rankDelta > 0 ? THEME.LIME : rankDelta < 0 ? THEME.VERMILION : THEME.BRASS;
@@ -1336,7 +1506,7 @@ export class PostMatchReDraftScreen {
     const cadBadgeText = cadence === 'crisis' ? '连败救火轮' : cadence === 'focus' ? '焦点强强轮' : '常规赛后轮';
     const cadBadgeBg = cadence === 'crisis' ? THEME.VERMILION : cadence === 'focus' ? THEME.BRASS : THEME.BG_DEEP;
     const cadBadgeCol = cadence === 'crisis' ? THEME.PAPER_CREAM : cadence === 'focus' ? THEME.PAPER_INK : THEME.TX2;
-    drawBadge(ctx, 608, 29, 108, 26, cadBadgeText, cadBadgeBg, cadBadgeCol);
+    drawBadge(ctx, 820, 29, 108, 26, cadBadgeText, cadBadgeBg, cadBadgeCol);
 
     if ((rw.rerollsLeft ?? 0) > 0 && !rw.completed && !rw.pendingStatOptionId) {
       const prepLeft = st.interMatchPrep?.actionsLeft ?? 0;
@@ -1409,10 +1579,10 @@ export class PostMatchReDraftScreen {
         icon: 'shield',
       },
       craft_card: {
-        title: '星盘圣物 · 手牌暗金附魔',
-        badge: '赛季圣物 / 附魔 + 星盘点',
-        shortTag: '战术圣物',
-        desc: '装备单季规则圣物、手牌附魔或三星超频',
+        title: '天赋传承 · 手牌暗金附魔',
+        badge: '赛季传承 / 附魔 + 天赋点',
+        shortTag: '战术传承',
+        desc: '装备单季规则传承、手牌附魔或三星超频',
         color: THEME.VIOLET,
         icon: 'sparkle',
       },
@@ -1775,19 +1945,12 @@ export class PostMatchReDraftScreen {
       drawBadge(ctx, mx + 28, my + 24, 188, 26, resBadgeTxt, THEME.BG_DEEP, THEME.LIME);
       drawBadge(ctx, mx + mw - 148, my + 24, 120, 26, catMeta.shortTag, THEME.PAPER_WARM, THEME.PAPER_INK);
 
-      // 中央勋章图标盒（若获得圣物则直接居中贴上暖纸模切贴纸，不套深色方框压边）
+      // 中央勋章图标盒（全品类优先渲染 PITCH PRINT 模切贴纸/球员立绘，绝不退化为矢量兜底）
       const iconBoxX = mx + 36;
       const iconBoxY = my + 74;
-      const rewardRelicId = pickedOpt?.v6RogueReward?.relicId;
-      const rewardRelicArt = rewardRelicId ? getRelicAssetId(rewardRelicId) : null;
-      const rewardRelicImg = rewardRelicArt ? AssetLoader.get(rewardRelicArt) : null;
-      if (rewardRelicImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.translate(iconBoxX + 60, iconBoxY + 60);
-        ctx.rotate(-2 * Math.PI / 180);
-        ctx.drawImage(rewardRelicImg, -56, -56, 112, 112);
-        ctx.restore();
-      } else {
+      if (pickedOpt?.player) {
+        drawPlayerAvatar(ctx, iconBoxX + 16, iconBoxY + 4, 88, 112, pickedOpt.player, club, { radius: 10 });
+      } else if (!this.drawRewardOptionVisual(ctx, pickedOpt, iconBoxX + 60, iconBoxY + 60, 108, -2)) {
         drawPrintCard(ctx, iconBoxX, iconBoxY, 120, 120, {
           paper: false,
           radius: 12,
@@ -1815,7 +1978,7 @@ export class PostMatchReDraftScreen {
         color: THEME.PAPER_INK,
       });
       if (pickedOpt?.v6RogueReward) {
-        drawBadge(ctx, tx, iconBoxY + 46, 224, 24, `${pickedOpt.v6RogueReward.badge} · 另赠星盘点 +${pickedOpt.v6RogueReward.metaBonus}pt`, THEME.VIOLET, THEME.PAPER_CREAM);
+        drawBadge(ctx, tx, iconBoxY + 46, 224, 24, `${pickedOpt.v6RogueReward.badge} · 另赠天赋点 +${pickedOpt.v6RogueReward.metaBonus}pt`, THEME.VIOLET, THEME.PAPER_CREAM);
       } else {
         drawBadge(ctx, tx, iconBoxY + 46, 168, 24, catMeta.badge, THEME.BG_DEEP, THEME.GOLD_LIGHT);
       }
@@ -1950,33 +2113,45 @@ export class PostMatchReDraftScreen {
 
       drawBadge(ctx, cx + 20, cy + 22, 116, 24, rLabel, THEME.BG_DEEP, opt.rarity === 'epic' ? THEME.GOLD_LIGHT : THEME.LIME);
       if (opt.v6RogueReward) {
-        drawBadge(ctx, cx + cw - 122, cy + 22, 102, 24, `${opt.v6RogueReward.badge} +${opt.v6RogueReward.metaBonus}pt`, THEME.VIOLET, THEME.PAPER_CREAM);
+        const isUp = !!opt.v6RogueReward.isRelicUpgrade;
+        drawBadge(
+          ctx,
+          cx + cw - 126,
+          cy + 22,
+          106,
+          24,
+          `${opt.v6RogueReward.badge} +${opt.v6RogueReward.metaBonus}pt`,
+          isUp ? THEME.BRASS : THEME.VIOLET,
+          isUp ? THEME.PAPER_INK : THEME.PAPER_CREAM
+        );
       }
-      drawText(ctx, fitText(ctx, opt.title, cw - 40, 17, true), cx + 20, cy + 74, { size: 17, bold: true, color: THEME.PAPER_INK });
-      drawWrappedText(ctx, opt.subtitle, cx + 20, cy + 106, cw - 40, 21, { size: 13.5, color: THEME.PAPER_MUTED, maxLines: 4 });
+      drawText(ctx, fitText(ctx, opt.title, cw - 40, 16.5, true), cx + 20, cy + 72, { size: 16.5, bold: true, color: THEME.PAPER_INK });
+      drawWrappedText(ctx, opt.subtitle, cx + 20, cy + 98, cw - 40, 20, { size: 13, color: THEME.PAPER_MUTED, maxLines: 3 });
 
       if (opt.v6RogueReward) {
-        const optRelicArt = opt.v6RogueReward.relicId ? getRelicAssetId(opt.v6RogueReward.relicId) : null;
-        const optRelicImg = optRelicArt ? AssetLoader.get(optRelicArt) : null;
-        if (optRelicImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.translate(cx + cw / 2, cy + 190);
-          ctx.rotate((idx % 2 === 0 ? -2 : 2) * Math.PI / 180);
-          ctx.drawImage(optRelicImg, -36, -36, 72, 72);
-          ctx.restore();
-        }
-        drawRoundRect(ctx, cx + 20, cy + 232, cw - 40, 58, 8, THEME.PAPER_WARM, THEME.VIOLET, 1.6);
-        drawText(ctx, `★ 本季常驻 · 另赠星盘点 +${opt.v6RogueReward.metaBonus}pt`, cx + cw / 2, cy + 250, {
-          size: 12,
-          bold: true,
-          color: THEME.VIOLET,
-          align: 'center',
-        });
-        drawText(ctx, fitText(ctx, opt.v6RogueReward.description, cw - 56, 12), cx + cw / 2, cy + 272, {
+        this.drawRewardOptionVisual(ctx, opt, cx + cw / 2, cy + 194, 78, idx % 2 === 0 ? -2 : 2);
+        drawRoundRect(ctx, cx + 20, cy + 242, cw - 40, 56, 8, THEME.PAPER_WARM, opt.v6RogueReward.isRelicUpgrade ? THEME.BRASS : THEME.VIOLET, 1.6);
+        drawText(
+          ctx,
+          opt.v6RogueReward.isRelicUpgrade
+            ? `★ 传承升星至 Lv.${opt.v6RogueReward.relicLevel ?? 2} · 另赠 +${opt.v6RogueReward.metaBonus}pt`
+            : `★ 本季常驻 · 另赠天赋点 +${opt.v6RogueReward.metaBonus}pt`,
+          cx + cw / 2,
+          cy + 259,
+          {
+            size: 12,
+            bold: true,
+            color: opt.v6RogueReward.isRelicUpgrade ? '#9A6B12' : THEME.VIOLET,
+            align: 'center',
+          }
+        );
+        drawText(ctx, fitText(ctx, opt.v6RogueReward.description, cw - 56, 12), cx + cw / 2, cy + 281, {
           size: 12,
           color: THEME.PAPER_INK,
           align: 'center',
         });
+      } else if (!opt.player && !opt.gamble) {
+        this.drawRewardOptionVisual(ctx, opt, cx + cw / 2, cy + 236, 108, idx % 2 === 0 ? -2 : 2);
       }
 
       if (opt.player) {
@@ -2153,14 +2328,23 @@ export class PostMatchReDraftScreen {
         );
         drawBadge(ctx, cx + 92, cy + 20, 64, 22, catLabel, THEME.PAPER_WARM, catColor);
 
-        drawPrintCard(ctx, cx + cw / 2 - 42, cy + 68, 84, 84, {
-          paper: false,
-          radius: 12,
-          shadowOffset: 3,
-          strokeColor: THEME.INK_LINE,
-          lineWidth: 2,
-        });
-        drawIcon(ctx, catIcon, cx + cw / 2, cy + 110, 38, catColor);
+        const perkImg = AssetLoader.get(getPerkAssetId(pk.category));
+        if (perkImg && typeof ctx.drawImage === 'function') {
+          ctx.save();
+          ctx.translate(cx + cw / 2, cy + 112);
+          ctx.rotate((i % 2 === 0 ? -2 : 2) * Math.PI / 180);
+          ctx.drawImage(perkImg, -46, -46, 92, 92);
+          ctx.restore();
+        } else {
+          drawPrintCard(ctx, cx + cw / 2 - 42, cy + 68, 84, 84, {
+            paper: false,
+            radius: 12,
+            shadowOffset: 3,
+            strokeColor: THEME.INK_LINE,
+            lineWidth: 2,
+          });
+          drawIcon(ctx, catIcon, cx + cw / 2, cy + 110, 38, catColor);
+        }
 
         drawText(ctx, pk.name, cx + 22, cy + 184, { size: 20, bold: true, color: THEME.PAPER_INK });
         drawWrappedText(ctx, pk.description, cx + 22, cy + 220, cw - 44, 22, {

@@ -5,7 +5,7 @@
  */
 import { TeamSide } from './types';
 export type CommentaryLevel = 'critical' | 'important' | 'normal' | 'minor' | 'phase';
-export type NarrativeTag = 'BRACE' | 'HATTRICK' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
+export type NarrativeTag = 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
 export interface CommentaryResult {
     text: string;
     level: CommentaryLevel;
@@ -35,7 +35,8 @@ export declare class NarrativeState {
     };
     lastEventMinute: number;
     momentum: 'home' | 'away' | 'even';
-    onGoal(player: string, team: TeamSide, minute: number): 'HATTRICK' | 'BRACE' | null;
+    onGoal(player: string, team: TeamSide, minute: number): 'HAUL' | 'HATTRICK' | 'BRACE' | null;
+    getGoalCount(player: string, team: TeamSide): number;
     onShot(team: TeamSide, teamName: string, minute: number): string | null;
     markActive(minute: number): void;
     checkLull(minute: number): string | null;

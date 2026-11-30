@@ -100,6 +100,14 @@ export interface PlayerInput {
   isStarred?: boolean;
 }
 
+export interface ScoutExploitConfig {
+  targetPlayerIds: string[];
+  targetLines: Array<'GK' | 'DEF' | 'MID' | 'ATT'>;
+  targetFlank?: 'left' | 'center' | 'right';
+  label: string;
+  potency: number; // 默认 1.0，可随了解度与命中数上浮至 1.3
+}
+
 export interface TacticalMods {
   overlapDepthBonus?: number; // 0..12 m 边卫/翼卫套上深度加成
   dualOverlap?: boolean;      // 允许双侧边卫同时前插
@@ -114,6 +122,11 @@ export interface TacticalMods {
   shortPassBias?: number;     // -0.1..+0.14 短传渗透偏好
   gkQuickLaunch?: boolean;    // 门将快发长传反击
   staminaDrainMul?: number;   // 0.7..1.0 体能消耗倍率
+  cornerRateMul?: number;     // 定位球/角球制造倍率（圣遗物等常驻加成）
+  freeKickRateMul?: number;   // 前场任意球制造倍率（圣遗物等常驻加成）
+  blockBonus?: number;        // 门前封堵成功率加成
+  bypassOffside?: boolean;    // 运行时反越位免死窗口激活标记
+  scoutExploit?: ScoutExploitConfig; // 运行时赛前侦查弱点行为倾斜
 }
 
 export type SkillBranchChoice = 'A' | 'B';
@@ -193,7 +206,6 @@ export interface EventHookRule {
 export interface ImmunityFlags {
   preventPenaltyOrRedOnce?: boolean;
   immuneHighPressTackle?: boolean;
-  noCrossStylePenalty?: boolean;
 }
 
 export type LegendaryAspectId = string;
@@ -308,6 +320,7 @@ export interface TeamSetup {
   teamFamiliarityAvg?: number;
   teamChemistryAvg?: number;
   scoutCounterLabel?: string;
+  scoutExploit?: ScoutExploitConfig;
   gridSlots?: Record<number, { col: number; row: number }>;
   slotDuties?: Record<number, PlayerDuty>;
   prologueScripted?: boolean;
@@ -377,6 +390,10 @@ export interface BallState {
   lastPasserId: string | null;
   targetPlayerId: string | null;
   passType: 'short' | 'through' | 'cross' | 'long' | null;
+  passTargetPos?: Vec2;
+  skillProtectedPass?: boolean;
+  isThrowIn?: boolean;
+  backPassStreak?: number;
   shotShooterId: string | null;
   shotXG: number;
   shotOnTarget: boolean;
@@ -423,7 +440,7 @@ export interface MatchEvent {
   xG?: number;
   text: string;
   level?: 'critical' | 'important' | 'normal' | 'minor' | 'phase';
-  narrativeTag?: 'BRACE' | 'HATTRICK' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
+  narrativeTag?: 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
 }
 
 export interface TacticalCallout {
@@ -704,6 +721,17 @@ export interface MatchState {
   // V6 三区轨迹与全攻全守 Zone
   usedDirectiveZones?: { home: DirectiveZone[]; away: DirectiveZone[] };
   totalFootballZoneTriggered?: { home: boolean; away: boolean };
+  lastRestartEvent?: RestartEvent;
+}
+
+export interface RestartEvent {
+  seq: number;
+  tick: number;
+  minute: number;
+  type: BallState['restartType'];
+  team: TeamSide;
+  relX: number;
+  pos: Vec2;
 }
 
 export interface TacticalStyleConfig {

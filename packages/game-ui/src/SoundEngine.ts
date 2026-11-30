@@ -1,18 +1,29 @@
 /**
- * 零外部音频文件依赖的 WebAudio 程序化摇滚 BGM 与音效合成引擎
- * - 菜单/备战 (menu)：118 BPM 复古硬摇滚（强力五度和弦闷音切分 + 蓝调五声音阶滑音主音 + 随机变奏）
- * - 比赛日 (match)：146 BPM 热血日系动漫摇滚（王道进行/疾走音阶 + 八度跳跃贝斯 + 动机变奏主旋律 + 双踩高潮）
- * - 25ms 前瞻步进音序器 + 电子管过载箱体滤波 + 母带动态压缩，确保音色饱满且节拍零抖动
+ * PITCH FM 双轨流式车载电台 + WebAudio 现场音效/声浪/调频白噪合成引擎
+ * - 4 大主题电台（28 首原音质 .m4a）+ AUTO 智能随场景切台，双 <audio> 0.55s 交叉淡入淡出
+ * - 切台附带 120ms FM 调频白噪扫频，支持单曲点播、跳过/屏蔽、解说闪避、最小包远程回退与后台自动暂停
  */
 
 import {
-  EXTERNAL_BGM_FILES,
   EXTERNAL_SFX_FILES,
   EXTERNAL_VOICE_FILES,
-  ExternalBgmId,
   ExternalSfxId,
   VoiceAssetId,
 } from './AudioManifest';
+import {
+  getTrackById,
+  getTracksByStation,
+  RADIO_STATION_MAP,
+  RADIO_STATIONS,
+  RADIO_TRACKS,
+  RadioMode,
+  RadioStation,
+  RadioStationId,
+  RadioTrack,
+  resolveAutoStation,
+  resolvePreferredTrackForScene,
+} from './RadioManifest';
+import { IS_MOBILE } from './Theme';
 
 export type BgmScene =
   | 'title'
@@ -28,15 +39,23 @@ export type AudioMode = 'all' | 'sfx_only' | 'muted';
 export type BgmStyle = 'title' | 'prologue' | 'portal' | 'celebration' | 'match' | 'match_climax';
 export type RockStyle = BgmStyle;
 
-const SCENE_TO_BGM_ID: Record<BgmScene, ExternalBgmId> = {
-  title: 'bgm_title',
-  menu: 'bgm_title',
-  prologue: 'bgm_prologue',
-  portal: 'bgm_portal',
-  match: 'bgm_match_normal',
-  match_climax: 'bgm_match_climax',
-  celebration: 'bgm_celebration',
-};
+export interface RadioSnapshot {
+  mode: RadioMode;
+  activeStation: RadioStation;
+  currentTrack: RadioTrack | null;
+  isPlaying: boolean;
+  isPaused: boolean;
+  currentTime: number;
+  duration: number;
+  blockedTrackIds: ReadonlySet<string>;
+  nowPlayingSeq: number;
+  audioEnabled: boolean;
+}
+
+export interface RadioPersistConfig {
+  mode?: RadioMode;
+  blockedTrackIds?: string[];
+}
 
 interface RockProgression {
   roots: number[];       // 4 小节根音频率 (Hz)
@@ -91,13 +110,15 @@ const CELEBRATION_PROGRESSIONS: RockProgression[] = [
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private pinkNoiseBuffer: AudioBuffer | null = null;
   private crowdSrc: AudioBufferSourceNode | null = null;
   private crowdFilter: BiquadFilterNode | null = null;
   private crowdGain: GainNode | null = null;
   private crowdDecayTimer: ReturnType<typeof setTimeout> | null = null;
-  private weatherSrc: AudioBufferSourceNode | null = null;
-  private weatherGain: GainNode | null = null;
+  private weatherSources: AudioBufferSourceNode[] = [];
+  private weatherNodes: AudioNode[] = [];
   private weatherLfo: OscillatorNode | null = null;
+  private rainDropTimer: ReturnType<typeof setInterval> | null = null;
   private lastTackleAt = 0;
 
   // 摇滚引擎总线与音序器状态
@@ -108,21 +129,41 @@ class SoundEngineImpl {
   private voiceBus: GainNode | null = null;
   private decodedCache = new Map<string, AudioBuffer>();
   private loadingCache = new Map<string, Promise<AudioBuffer | null>>();
-  private extBgmSrc: AudioBufferSourceNode | null = null;
-  private extBgmGain: GainNode | null = null;
-  private extBgmId: ExternalBgmId | null = null;
-  private extBgmSeq = 0;
   private voiceSrc: AudioBufferSourceNode | null = null;
   private voiceCooldown = new Map<VoiceAssetId, number>();
+
+  // PITCH FM 双轨流式电台状态
+  private radioMode: RadioMode = 'auto';
+  private activeStationId: RadioStationId = 'glam';
+  private currentTrack: RadioTrack | null = null;
+  private stationCursor = new Map<RadioStationId, number>();
+  private blockedTrackIds = new Set<string>();
+  private radioPaused = false;
+  private radioPendingPlay = false;
+  private radioHiddenPaused = false;
+  private nowPlayingSeq = 0;
+  private radioDecks: Array<HTMLAudioElement | null> = [null, null];
+  private activeDeckIdx: 0 | 1 = 0;
+  private fadeTimer: ReturnType<typeof setInterval> | null = null;
+  private fadeAlpha = 1;
+
+  // Web 端电台音乐后台静默预加载状态（不阻塞进游戏）
+  private radioPreloadBlobUrls = new Map<string, string>();
+  private radioPreloadQueue: RadioTrack[] = [];
+  private radioPreloadLoading = new Set<string>();
+  private radioPreloadLoaded = new Set<string>();
+  private radioPreloadFailed = new Set<string>();
+  private radioPreloadTotal = 0;
+  private remoteFallbackBase = '';
 
   private rockDriveCurve: Float32Array | null = null;
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private nextStepTime = 0;
-  private stepIndex = 0; // 0..63 (4小节 * 16步)
+  private stepIndex = 0;
   private activeProg: RockProgression = HARD_ROCK_PROGRESSIONS[0];
-  private riffPattern: number[] = []; // 每步强度: 0=休止, 1=闷音, 2=重击扫弦
-  private leadMotif: Array<number | null> = []; // 16步主音旋律动机（音阶索引或 null）
-  private fillStyle = 0; // 0..2 随机过门风格
+  private riffPattern: number[] = [];
+  private leadMotif: Array<number | null> = [];
+  private fillStyle = 0;
 
   private currentScene: BgmScene = 'title';
   private currentWeather: WeatherAudioKind = 'sunny';
@@ -136,7 +177,7 @@ class SoundEngineImpl {
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-          this.stopBgm();
+          this.pauseRadioForHidden();
           this.stopVoice();
           this.stopCrowdAmbience();
           this.stopWeatherAmbience();
@@ -147,9 +188,7 @@ class SoundEngineImpl {
           if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().catch(() => {});
           }
-          if (this.audioMode === 'all' && !this.bgmTimer && !this.extBgmSrc) {
-            this.startBgmLoop();
-          }
+          this.resumeRadioFromHidden();
           if (this.currentScene === 'match' || this.currentScene === 'match_climax') {
             this.startCrowdAmbience();
             this.startWeatherAmbience(this.currentWeather);
@@ -253,6 +292,7 @@ class SoundEngineImpl {
 
   public setBgmVolume(vol: number): void {
     this.bgmVolume = Math.max(0, Math.min(1, vol));
+    this.syncRadioDeckVolumes();
     if (this.ctx && this.bgmBus) {
       const base = this.bgmDucked ? 0.24 : 0.68;
       try {
@@ -299,6 +339,7 @@ class SoundEngineImpl {
 
   private duckBgm(ctx: AudioContext, ducked: boolean): void {
     this.bgmDucked = ducked;
+    this.syncRadioDeckVolumes();
     const bus = this.getBgmBus(ctx);
     const target = (ducked ? 0.24 : 0.68) * this.bgmVolume;
     try {
@@ -380,10 +421,531 @@ class SoundEngineImpl {
     return curve;
   }
 
+  // ==================== PITCH FM 车载电台双轨流式引擎 ====================
+
+  private isWxMiniGame(): boolean {
+    try {
+      const g = globalThis as unknown as { wx?: { createImage?: unknown } };
+      return !!(g.wx && typeof g.wx.createImage === 'function');
+    } catch {
+      return false;
+    }
+  }
+
+  public setRemoteFallbackBase(url: string): void {
+    this.remoteFallbackBase = url.replace(/\/+$/, '');
+  }
+
+  private getResolvedTrackUrl(track: RadioTrack): string {
+    return this.radioPreloadBlobUrls.get(track.id) ?? track.url;
+  }
+
+  /**
+   * 仅预加载 2 首核心开场曲（约 4.5 MB）保证标题页/序章秒开，
+   * 其余 26 首电台曲目交由双轨 <audio> 按需流式播放，避免全量 fetch 成 Blob 长期驻留 65–84 MB 内存
+   */
+  private static readonly CORE_RADIO_TRACK_IDS = ['glam_rock_anthem', 'nostalgic_rock_ballad'] as const;
+
+  public preloadRadioTracks(): void {
+    if (this.isWxMiniGame() || typeof fetch !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      this.radioPreloadTotal = 0;
+      return;
+    }
+    const coreIds: readonly string[] = SoundEngineImpl.CORE_RADIO_TRACK_IDS;
+    const targets = RADIO_TRACKS.filter(tr => coreIds.includes(tr.id));
+    targets.sort((a, b) => coreIds.indexOf(a.id) - coreIds.indexOf(b.id));
+
+    this.radioPreloadTotal = targets.length;
+    this.radioPreloadQueue = [];
+    this.radioPreloadFailed.clear();
+    for (const tr of targets) {
+      if (this.radioPreloadBlobUrls.has(tr.id)) {
+        this.radioPreloadLoaded.add(tr.id);
+      } else if (!this.radioPreloadLoading.has(tr.id)) {
+        this.radioPreloadQueue.push(tr);
+      }
+    }
+    this.pumpRadioPreloadQueue();
+  }
+
+  public retryFailedRadioPreloads(): void {
+    if (this.radioPreloadFailed.size === 0) return;
+    const failedIds = new Set(this.radioPreloadFailed);
+    this.radioPreloadFailed.clear();
+    for (const tr of RADIO_TRACKS) {
+      if (failedIds.has(tr.id) && !this.radioPreloadBlobUrls.has(tr.id) && !this.radioPreloadLoading.has(tr.id)) {
+        this.radioPreloadQueue.push(tr);
+      }
+    }
+    this.pumpRadioPreloadQueue();
+  }
+
+  /** 最小启动包核心 BGM 进度（仅追踪 2 首核心开场曲，约 4.5 MB） */
+  public getCoreRadioPreloadProgress(): { loaded: number; failed: number; total: number; done: boolean } {
+    if (this.radioPreloadTotal === 0) {
+      return { loaded: 0, failed: 0, total: 0, done: true };
+    }
+    const coreIds = SoundEngineImpl.CORE_RADIO_TRACK_IDS;
+    let loaded = 0;
+    let failed = 0;
+    for (const id of coreIds) {
+      if (this.radioPreloadLoaded.has(id)) loaded++;
+      else if (this.radioPreloadFailed.has(id)) failed++;
+    }
+    const total = coreIds.length;
+    return { loaded, failed, total, done: loaded + failed >= total };
+  }
+
+  public getRadioPreloadProgress(): { loaded: number; failed: number; total: number; done: boolean } {
+    if (this.radioPreloadTotal === 0) {
+      return { loaded: 0, failed: 0, total: 0, done: true };
+    }
+    const loaded = this.radioPreloadLoaded.size;
+    const failed = this.radioPreloadFailed.size;
+    const total = this.radioPreloadTotal;
+    return {
+      loaded,
+      failed,
+      total,
+      done: loaded + failed >= total,
+    };
+  }
+
+  private pumpRadioPreloadQueue(): void {
+    const maxConc = IS_MOBILE ? 2 : 3;
+    while (this.radioPreloadLoading.size < maxConc && this.radioPreloadQueue.length > 0) {
+      const tr = this.radioPreloadQueue.shift()!;
+      if (!this.radioPreloadBlobUrls.has(tr.id) && !this.radioPreloadLoading.has(tr.id)) {
+        void this.fetchRadioTrack(tr, 0, false);
+      }
+    }
+  }
+
+  private async fetchRadioTrack(track: RadioTrack, attempt: number, useRemoteFallback = false): Promise<void> {
+    this.radioPreloadLoading.add(track.id);
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = typeof window !== 'undefined' && controller
+      ? window.setTimeout(() => controller.abort(), 30_000)
+      : undefined;
+    try {
+      const base = useRemoteFallback && this.remoteFallbackBase
+        ? `${this.remoteFallbackBase}/${track.url}`
+        : track.url;
+      const url = attempt > 0 ? `${base}${base.includes('?') ? '&' : '?'}retry=${attempt}` : base;
+      const resp = await fetch(url, controller ? { signal: controller.signal } : undefined);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const arr = await resp.arrayBuffer();
+      const blob = new Blob([arr], { type: 'audio/mp4' });
+      const blobUrl = URL.createObjectURL(blob);
+      this.radioPreloadBlobUrls.set(track.id, blobUrl);
+      this.radioPreloadLoaded.add(track.id);
+      this.radioPreloadFailed.delete(track.id);
+      this.radioPreloadLoading.delete(track.id);
+      this.pumpRadioPreloadQueue();
+    } catch {
+      this.radioPreloadLoading.delete(track.id);
+      if (!useRemoteFallback && this.remoteFallbackBase) {
+        void this.fetchRadioTrack(track, 0, true);
+        return;
+      }
+      if (attempt < 2 && typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          void this.fetchRadioTrack(track, attempt + 1, useRemoteFallback);
+        }, 400 * (attempt + 1));
+      } else {
+        this.radioPreloadFailed.add(track.id);
+        this.pumpRadioPreloadQueue();
+      }
+    } finally {
+      if (timer !== undefined && typeof window !== 'undefined') {
+        window.clearTimeout(timer);
+      }
+    }
+  }
+
+  private getEffectiveRadioGain(): number {
+    if (this.audioMode !== 'all') return 0;
+    const duckMul = this.bgmDucked ? 0.30 : 1.0;
+    return Math.max(0, Math.min(1, this.bgmVolume * 0.72 * duckMul));
+  }
+
+  private ensureRadioDeck(slot: 0 | 1): HTMLAudioElement | null {
+    if (this.radioDecks[slot]) return this.radioDecks[slot];
+    if (typeof Audio === 'undefined') return null;
+    try {
+      const el = new Audio();
+      el.preload = 'metadata';
+      el.loop = false;
+      el.volume = 0;
+      el.addEventListener('ended', () => {
+        if (this.activeDeckIdx === slot && this.audioMode === 'all' && !this.radioPaused) {
+          this.nextTrack(false);
+        }
+      });
+      el.addEventListener('error', () => {
+        // 最小包模式：本地音轨缺失时自动切换到远程基址流式播放
+        if (this.remoteFallbackBase && this.currentTrack && !el.src.startsWith(this.remoteFallbackBase)) {
+          el.src = `${this.remoteFallbackBase}/${this.currentTrack.url}`;
+          if (this.audioMode === 'all' && !this.radioPaused && this.activeDeckIdx === slot) {
+            el.play().catch(() => { this.radioPendingPlay = true; });
+          }
+          return;
+        }
+        if (this.activeDeckIdx === slot) {
+          this.radioPendingPlay = false;
+        }
+      });
+      this.radioDecks[slot] = el;
+      return el;
+    } catch {
+      return null;
+    }
+  }
+
+  private syncRadioDeckVolumes(): void {
+    const target = this.getEffectiveRadioGain();
+    const act = this.radioDecks[this.activeDeckIdx];
+    const prev = this.radioDecks[this.activeDeckIdx === 0 ? 1 : 0];
+    if (act) act.volume = Math.max(0, Math.min(1, target * this.fadeAlpha));
+    if (prev) prev.volume = Math.max(0, Math.min(1, target * (1 - this.fadeAlpha)));
+  }
+
+  private startCrossfade(prevDeck: HTMLAudioElement | null, durationMs = 550): void {
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    this.fadeAlpha = 0.04;
+    this.syncRadioDeckVolumes();
+    const steps = Math.max(6, Math.round(durationMs / 35));
+    let step = 0;
+    this.fadeTimer = setInterval(() => {
+      step++;
+      this.fadeAlpha = Math.min(1, step / steps);
+      this.syncRadioDeckVolumes();
+      if (step >= steps) {
+        if (this.fadeTimer) {
+          clearInterval(this.fadeTimer);
+          this.fadeTimer = null;
+        }
+        if (prevDeck && prevDeck !== this.radioDecks[this.activeDeckIdx]) {
+          try {
+            prevDeck.pause();
+            prevDeck.currentTime = 0;
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }, 35);
+  }
+
+  private pickTrackForStation(stationId: RadioStationId, stepDelta = 0, preferredTrackId?: string | null): RadioTrack | null {
+    const all = getTracksByStation(stationId);
+    if (all.length === 0) return null;
+    if (preferredTrackId) {
+      const prefIdx = all.findIndex(t => t.id === preferredTrackId && !this.blockedTrackIds.has(t.id));
+      if (prefIdx >= 0) {
+        this.stationCursor.set(stationId, prefIdx);
+        return all[prefIdx];
+      }
+    }
+    const unblocked = all.filter(t => !this.blockedTrackIds.has(t.id));
+    const pool = unblocked.length > 0 ? unblocked : all;
+    const curRaw = this.stationCursor.get(stationId);
+    let idx = curRaw !== undefined ? curRaw : 0;
+    if (stepDelta !== 0) {
+      if (this.currentTrack && this.currentTrack.stationId === stationId) {
+        const curInPool = pool.findIndex(t => t.id === this.currentTrack!.id);
+        if (curInPool >= 0) idx = curInPool + stepDelta;
+        else idx = idx + stepDelta;
+      } else {
+        idx = idx + stepDelta;
+      }
+    }
+    idx = ((idx % pool.length) + pool.length) % pool.length;
+    const chosen = pool[idx];
+    const fullIdx = all.findIndex(t => t.id === chosen.id);
+    this.stationCursor.set(stationId, fullIdx >= 0 ? fullIdx : 0);
+    return chosen;
+  }
+
+  private startRadioTrack(track: RadioTrack, crossfadeMs = 550): void {
+    this.currentTrack = track;
+    this.activeStationId = track.stationId;
+    this.nowPlayingSeq++;
+    if (this.audioMode !== 'all' || this.radioPaused) {
+      this.radioPendingPlay = false;
+      return;
+    }
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.radioHiddenPaused = true;
+      return;
+    }
+    const prevDeck = this.radioDecks[this.activeDeckIdx];
+    const nextSlot: 0 | 1 = this.activeDeckIdx === 0 ? 1 : 0;
+    const nextDeck = this.ensureRadioDeck(nextSlot);
+    if (!nextDeck) return;
+
+    this.activeDeckIdx = nextSlot;
+    try {
+      nextDeck.pause();
+      nextDeck.src = this.getResolvedTrackUrl(track);
+      nextDeck.currentTime = 0;
+      nextDeck.volume = 0;
+      const playPromise = nextDeck.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        this.radioPendingPlay = false;
+        playPromise.catch(() => {
+          this.radioPendingPlay = true;
+        });
+      }
+      this.startCrossfade(prevDeck, crossfadeMs);
+    } catch {
+      this.radioPendingPlay = true;
+    }
+  }
+
+  private pauseRadioForHidden(): void {
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    const act = this.radioDecks[this.activeDeckIdx];
+    if (act && !act.paused) {
+      this.radioHiddenPaused = true;
+      try { act.pause(); } catch { /* ignore */ }
+    }
+    const other = this.radioDecks[this.activeDeckIdx === 0 ? 1 : 0];
+    if (other && !other.paused) {
+      try { other.pause(); } catch { /* ignore */ }
+    }
+  }
+
+  private resumeRadioFromHidden(): void {
+    if (this.audioMode !== 'all' || this.radioPaused) return;
+    if (this.radioHiddenPaused) {
+      this.radioHiddenPaused = false;
+      const act = this.radioDecks[this.activeDeckIdx];
+      if (act && act.src) {
+        this.fadeAlpha = 1;
+        this.syncRadioDeckVolumes();
+        act.play().catch(() => { this.radioPendingPlay = true; });
+        return;
+      }
+    }
+    if (!this.currentTrack) {
+      const stId = this.radioMode === 'auto' ? resolveAutoStation(this.currentScene) : this.radioMode;
+      const tr = this.pickTrackForStation(stId, 0, this.radioMode === 'auto' ? resolvePreferredTrackForScene(this.currentScene) : null);
+      if (tr) this.startRadioTrack(tr, 450);
+    }
+  }
+
+  private stopRadioDecks(): void {
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    this.radioPendingPlay = false;
+    for (const deck of this.radioDecks) {
+      if (!deck) continue;
+      try {
+        deck.pause();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  /** FM 调频白噪滋啦声（120ms 车载旋钮切台质感） */
+  public playRadioStatic(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this.getNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(780, now);
+      bp.frequency.exponentialRampToValueAtTime(2650, now + 0.06);
+      bp.frequency.exponentialRampToValueAtTime(980, now + 0.12);
+      bp.Q.setValueAtTime(1.8, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.085, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.125);
+      src.connect(bp).connect(gain).connect(this.getSfxBus(ctx));
+      src.onended = () => {
+        src.disconnect();
+        bp.disconnect();
+        gain.disconnect();
+      };
+      src.start(now);
+      src.stop(now + 0.13);
+    } catch {
+      // ignore
+    }
+  }
+
+  public getRadioState(): RadioSnapshot {
+    const act = this.radioDecks[this.activeDeckIdx];
+    const isPlaying = Boolean(
+      this.audioMode === 'all' &&
+      !this.radioPaused &&
+      act &&
+      !act.paused &&
+      !act.ended &&
+      this.currentTrack
+    );
+    return {
+      mode: this.radioMode,
+      activeStation: RADIO_STATION_MAP[this.activeStationId],
+      currentTrack: this.currentTrack,
+      isPlaying,
+      isPaused: this.radioPaused,
+      currentTime: act && Number.isFinite(act.currentTime) ? act.currentTime : 0,
+      duration: act && Number.isFinite(act.duration) && act.duration > 0 ? act.duration : 0,
+      blockedTrackIds: this.blockedTrackIds,
+      nowPlayingSeq: this.nowPlayingSeq,
+      audioEnabled: this.audioMode === 'all',
+    };
+  }
+
+  public setRadioMode(mode: RadioMode, withStatic = true): void {
+    const prevMode = this.radioMode;
+    this.radioMode = mode;
+    this.radioPaused = false;
+    if (withStatic) this.playRadioStatic();
+    const targetStation: RadioStationId = mode === 'auto' ? resolveAutoStation(this.currentScene) : mode;
+    const needSwitch = !this.currentTrack || this.currentTrack.stationId !== targetStation || prevMode !== mode;
+    if (needSwitch) {
+      const pref = mode === 'auto' ? resolvePreferredTrackForScene(this.currentScene) : null;
+      const tr = this.pickTrackForStation(targetStation, 0, pref);
+      if (tr) {
+        if (this.audioMode !== 'all') {
+          this.currentTrack = tr;
+          this.activeStationId = tr.stationId;
+          this.nowPlayingSeq++;
+        } else {
+          this.startRadioTrack(tr, 480);
+        }
+      }
+    }
+  }
+
+  public cycleRadioStation(): RadioMode {
+    const order: RadioMode[] = ['auto', ...RADIO_STATIONS.map(s => s.id)];
+    const idx = order.indexOf(this.radioMode);
+    const next = order[(idx + 1) % order.length];
+    this.setRadioMode(next, true);
+    return next;
+  }
+
+  public nextTrack(withStatic = false): void {
+    this.radioPaused = false;
+    if (withStatic) this.playRadioStatic();
+    const stId: RadioStationId = this.radioMode === 'auto' ? resolveAutoStation(this.currentScene) : this.radioMode;
+    const tr = this.pickTrackForStation(stId, 1);
+    if (tr) this.startRadioTrack(tr, 420);
+  }
+
+  public prevTrack(withStatic = false): void {
+    this.radioPaused = false;
+    if (withStatic) this.playRadioStatic();
+    const stId: RadioStationId = this.radioMode === 'auto' ? resolveAutoStation(this.currentScene) : this.radioMode;
+    const tr = this.pickTrackForStation(stId, -1);
+    if (tr) this.startRadioTrack(tr, 420);
+  }
+
+  public playTrackById(trackId: string, withStatic = false): void {
+    const tr = getTrackById(trackId);
+    if (!tr) return;
+    this.radioPaused = false;
+    if (this.blockedTrackIds.has(trackId)) {
+      this.blockedTrackIds.delete(trackId);
+    }
+    if (this.radioMode !== 'auto' && this.radioMode !== tr.stationId) {
+      this.radioMode = tr.stationId;
+    } else if (this.radioMode === 'auto' && resolveAutoStation(this.currentScene) !== tr.stationId) {
+      this.radioMode = tr.stationId;
+    }
+    const stationTracks = getTracksByStation(tr.stationId);
+    const idx = stationTracks.findIndex(t => t.id === tr.id);
+    if (idx >= 0) this.stationCursor.set(tr.stationId, idx);
+    if (withStatic) this.playRadioStatic();
+    this.startRadioTrack(tr, 400);
+  }
+
+  public toggleRadioPause(): boolean {
+    if (this.audioMode !== 'all') {
+      this.setAudioMode('all');
+      this.radioPaused = false;
+      return false;
+    }
+    this.radioPaused = !this.radioPaused;
+    const act = this.radioDecks[this.activeDeckIdx];
+    if (this.radioPaused) {
+      try { act?.pause(); } catch { /* ignore */ }
+    } else if (act && act.src) {
+      this.fadeAlpha = 1;
+      this.syncRadioDeckVolumes();
+      act.play().catch(() => { this.radioPendingPlay = true; });
+    } else {
+      const stId = this.radioMode === 'auto' ? resolveAutoStation(this.currentScene) : this.radioMode;
+      const tr = this.pickTrackForStation(stId, 0);
+      if (tr) this.startRadioTrack(tr, 350);
+    }
+    return this.radioPaused;
+  }
+
+  public toggleTrackBlocked(trackId: string): boolean {
+    if (this.blockedTrackIds.has(trackId)) {
+      this.blockedTrackIds.delete(trackId);
+      return false;
+    }
+    this.blockedTrackIds.add(trackId);
+    if (this.currentTrack?.id === trackId && this.audioMode === 'all' && !this.radioPaused) {
+      this.nextTrack(false);
+    }
+    return true;
+  }
+
+  public getRadioPersistConfig(): RadioPersistConfig {
+    return {
+      mode: this.radioMode,
+      blockedTrackIds: Array.from(this.blockedTrackIds),
+    };
+  }
+
+  public applyRadioPersistConfig(cfg?: RadioPersistConfig): void {
+    if (!cfg) return;
+    if (cfg.mode === 'auto' || (cfg.mode && RADIO_STATION_MAP[cfg.mode])) {
+      this.radioMode = cfg.mode;
+      if (cfg.mode !== 'auto') this.activeStationId = cfg.mode;
+    }
+    if (Array.isArray(cfg.blockedTrackIds)) {
+      this.blockedTrackIds = new Set(cfg.blockedTrackIds.filter(id => typeof id === 'string'));
+    }
+  }
+
   public unlock(): void {
     const ctx = this.ensureContext();
-    if (ctx && this.audioMode === 'all' && !this.bgmTimer && !this.extBgmSrc) {
-      this.setScene(this.currentScene, this.currentWeather);
+    if (this.audioMode === 'all' && !this.radioPaused) {
+      const act = this.radioDecks[this.activeDeckIdx];
+      if (this.radioPendingPlay && act && act.src) {
+        this.radioPendingPlay = false;
+        this.fadeAlpha = 1;
+        this.syncRadioDeckVolumes();
+        act.play().catch(() => { this.radioPendingPlay = true; });
+      } else if (!this.currentTrack || !act || act.paused) {
+        this.setScene(this.currentScene, this.currentWeather);
+      }
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
     }
   }
 
@@ -397,7 +959,15 @@ class SoundEngineImpl {
     } else if (mode === 'sfx_only') {
       this.stopBgm();
     } else {
-      this.setScene(this.currentScene, this.currentWeather);
+      this.radioPaused = false;
+      const act = this.radioDecks[this.activeDeckIdx];
+      if (this.currentTrack && act && act.src) {
+        this.fadeAlpha = 1;
+        this.syncRadioDeckVolumes();
+        act.play().catch(() => { this.radioPendingPlay = true; });
+      } else {
+        this.setScene(this.currentScene, this.currentWeather);
+      }
     }
   }
 
@@ -425,7 +995,6 @@ class SoundEngineImpl {
 
   public setScene(scene: BgmScene, weather?: WeatherAudioKind): void {
     const nextWeather = weather ?? this.currentWeather;
-    const changed = this.currentScene !== scene || this.currentWeather !== nextWeather;
     this.currentScene = scene;
     this.currentWeather = nextWeather;
     const isMatchScene = scene === 'match' || scene === 'match_climax';
@@ -433,15 +1002,11 @@ class SoundEngineImpl {
     else if (scene === 'match_climax') this.highTension = true;
 
     if (this.muted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    this.ensureContext();
 
-    if (this.audioMode === 'all') {
-      if (changed || (!this.bgmTimer && !this.extBgmSrc)) {
-        this.rollPhraseVariation(true);
-        this.startBgmLoop();
-      }
-    } else {
+    if (this.audioMode === 'all' && !this.radioPaused) {
+      this.startBgmLoop();
+    } else if (this.audioMode !== 'all') {
       this.stopBgm();
     }
     if (isMatchScene) {
@@ -574,42 +1139,32 @@ class SoundEngineImpl {
 
   private startBgmLoop(): void {
     if (typeof document !== 'undefined' && document.hidden) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (this.audioMode !== 'all' || this.radioPaused) return;
+    this.stopProceduralBgm();
 
-    const extId = SCENE_TO_BGM_ID[this.currentScene];
-    const extUrl = EXTERNAL_BGM_FILES[extId];
-    if (extUrl) {
-      if (this.extBgmId === extId && this.extBgmSrc) return;
-      const seq = ++this.extBgmSeq;
-      if (!this.decodedCache.has(extUrl) && !this.bgmTimer && !this.extBgmSrc) {
-        this.startProceduralBgm(ctx);
-      }
-      void this.loadBuffer(ctx, extUrl).then((buf) => {
-        if (!buf || seq !== this.extBgmSeq || this.audioMode !== 'all') return;
-        if (typeof document !== 'undefined' && document.hidden) return;
-        this.stopProceduralBgm();
-        this.fadeOutExternalBgm(ctx, 0.55);
+    const targetStation: RadioStationId =
+      this.radioMode === 'auto' ? resolveAutoStation(this.currentScene) : this.radioMode;
+    const act = this.radioDecks[this.activeDeckIdx];
+    const alreadyPlayingSameStation =
+      this.currentTrack !== null &&
+      this.currentTrack.stationId === targetStation &&
+      act !== null &&
+      !act.paused &&
+      !act.ended;
+    if (alreadyPlayingSameStation) return;
 
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.loop = true;
-        const g = ctx.createGain();
-        const now = ctx.currentTime;
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(1.0, now + 0.65);
-        src.connect(g).connect(this.getBgmBus(ctx));
-        src.start(now);
-        this.extBgmSrc = src;
-        this.extBgmGain = g;
-        this.extBgmId = extId;
-      });
+    if (this.currentTrack && this.currentTrack.stationId === targetStation && act && act.src && act.paused) {
+      this.fadeAlpha = 1;
+      this.syncRadioDeckVolumes();
+      act.play().catch(() => { this.radioPendingPlay = true; });
       return;
     }
 
-    this.extBgmSeq++;
-    this.fadeOutExternalBgm(ctx, 0.35);
-    this.startProceduralBgm(ctx);
+    const pref = this.radioMode === 'auto' ? resolvePreferredTrackForScene(this.currentScene) : null;
+    const nextTrack = this.pickTrackForStation(targetStation, 0, pref);
+    if (nextTrack) {
+      this.startRadioTrack(nextTrack, 550);
+    }
   }
 
   private scheduleRockStep(
@@ -1091,34 +1646,9 @@ class SoundEngineImpl {
     }
   }
 
-  private fadeOutExternalBgm(ctx: AudioContext | null, fadeSec = 0.35): void {
-    const oldSrc = this.extBgmSrc;
-    const oldGain = this.extBgmGain;
-    this.extBgmSrc = null;
-    this.extBgmGain = null;
-    this.extBgmId = null;
-    if (!oldSrc) return;
-    try {
-      if (ctx && oldGain) {
-        const now = ctx.currentTime;
-        oldGain.gain.cancelScheduledValues(now);
-        oldGain.gain.setValueAtTime(oldGain.gain.value, now);
-        oldGain.gain.linearRampToValueAtTime(0.001, now + fadeSec);
-        oldSrc.stop(now + fadeSec + 0.03);
-      } else {
-        oldSrc.stop();
-        oldSrc.disconnect();
-        oldGain?.disconnect();
-      }
-    } catch {
-      // ignore
-    }
-  }
-
   private stopBgm(): void {
-    this.extBgmSeq++;
     this.stopProceduralBgm();
-    this.fadeOutExternalBgm(this.ctx, 0.15);
+    this.stopRadioDecks();
   }
 
   private startWeatherAmbience(weather: WeatherAudioKind): void {
@@ -1127,59 +1657,157 @@ class SoundEngineImpl {
     const ctx = this.ensureContext();
     if (!ctx) return;
     try {
-      const src = ctx.createBufferSource();
-      src.buffer = this.getNoiseBuffer(ctx);
-      src.loop = true;
-
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
+      const bus = this.getAmbienceBus(ctx);
+      const pink = this.getPinkNoiseBuffer(ctx);
+      const now = ctx.currentTime;
 
       if (weather === 'rain') {
-        filter.type = 'highpass';
-        filter.frequency.setValueAtTime(2400, ctx.currentTime);
-        gain.gain.setValueAtTime(0.016, ctx.currentTime);
-      } else if (weather === 'wind') {
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(420, ctx.currentTime);
-        filter.Q.setValueAtTime(3.2, ctx.currentTime);
-        gain.gain.setValueAtTime(0.022, ctx.currentTime);
+        // 1. 粉噪雨幕主体（320Hz - 3.1kHz 温润带通，去除白噪刺耳高频）
+        const bodySrc = ctx.createBufferSource();
+        bodySrc.buffer = pink;
+        bodySrc.loop = true;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(320, now);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(3100, now);
+        const bodyGain = ctx.createGain();
+        bodyGain.gain.setValueAtTime(0.042, now);
+        bodySrc.connect(hp).connect(lp).connect(bodyGain).connect(bus);
+        bodySrc.start(now);
+
+        // 2. 顶棚/草皮低频雨势呼吸层（420Hz 低通 + 0.14Hz 慢速 LFO 阵雨起伏）
+        const rumbleSrc = ctx.createBufferSource();
+        rumbleSrc.buffer = pink;
+        rumbleSrc.loop = true;
+        rumbleSrc.loopStart = 1.2;
+        const rumbleLp = ctx.createBiquadFilter();
+        rumbleLp.type = 'lowpass';
+        rumbleLp.frequency.setValueAtTime(420, now);
+        const rumbleGain = ctx.createGain();
+        rumbleGain.gain.setValueAtTime(0.028, now);
 
         const lfo = ctx.createOscillator();
         const lfoGain = ctx.createGain();
-        lfo.frequency.setValueAtTime(0.22, ctx.currentTime);
-        lfoGain.gain.setValueAtTime(220, ctx.currentTime);
-        lfo.connect(lfoGain).connect(filter.frequency);
-        lfo.start();
+        lfo.frequency.setValueAtTime(0.14, now);
+        lfoGain.gain.setValueAtTime(0.008, now);
+        lfo.connect(lfoGain).connect(rumbleGain.gain);
+        lfo.start(now);
         this.weatherLfo = lfo;
-      } else {
-        // heat: 低频闷热空气嗡鸣
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(260, ctx.currentTime);
-        gain.gain.setValueAtTime(0.014, ctx.currentTime);
-      }
 
-      src.connect(filter).connect(gain).connect(this.getAmbienceBus(ctx));
-      src.start();
-      this.weatherSrc = src;
-      this.weatherGain = gain;
+        rumbleSrc.connect(rumbleLp).connect(rumbleGain).connect(bus);
+        rumbleSrc.start(now);
+
+        this.weatherSources.push(bodySrc, rumbleSrc);
+        this.weatherNodes.push(hp, lp, bodyGain, rumbleLp, rumbleGain, lfoGain);
+
+        // 3. 随机雨滴敲击微粒（轻量定时调度，避免高消耗连续振荡）
+        this.rainDropTimer = setInterval(() => {
+          if (this.muted) return;
+          if (typeof document !== 'undefined' && document.hidden) return;
+          const c = this.ctx;
+          if (!c || c.state !== 'running') return;
+          const count = Math.random() < 0.45 ? 2 : 1;
+          for (let i = 0; i < count; i++) {
+            try {
+              const t = c.currentTime + Math.random() * 0.12;
+              const dropSrc = c.createBufferSource();
+              dropSrc.buffer = this.getNoiseBuffer(c);
+              const bp = c.createBiquadFilter();
+              bp.type = 'bandpass';
+              bp.frequency.setValueAtTime(1600 + Math.random() * 1800, t);
+              bp.Q.setValueAtTime(2.4, t);
+              const dg = c.createGain();
+              const peak = 0.011 + Math.random() * 0.008;
+              dg.gain.setValueAtTime(0.0005, t);
+              dg.gain.linearRampToValueAtTime(peak, t + 0.004);
+              dg.gain.exponentialRampToValueAtTime(0.0005, t + 0.032);
+              dropSrc.connect(bp).connect(dg).connect(this.getAmbienceBus(c));
+              dropSrc.onended = () => {
+                dropSrc.disconnect();
+                bp.disconnect();
+                dg.disconnect();
+              };
+              dropSrc.start(t, Math.random() * 1.1, 0.035);
+            } catch {
+              // ignore
+            }
+          }
+        }, 170);
+      } else if (weather === 'wind') {
+        // 粉噪宽带风声（降低 Q 值消除笛鸣啸叫，温和阵风扫频）
+        const src = ctx.createBufferSource();
+        src.buffer = pink;
+        src.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(360, now);
+        filter.Q.setValueAtTime(1.5, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.028, now);
+
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.setValueAtTime(0.16, now);
+        lfoGain.gain.setValueAtTime(150, now);
+        lfo.connect(lfoGain).connect(filter.frequency);
+        lfo.start(now);
+        this.weatherLfo = lfo;
+
+        src.connect(filter).connect(gain).connect(bus);
+        src.start(now);
+        this.weatherSources.push(src);
+        this.weatherNodes.push(filter, gain, lfoGain);
+      } else {
+        // heat: 粉噪超低频闷热空气嗡鸣
+        const src = ctx.createBufferSource();
+        src.buffer = pink;
+        src.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(220, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.018, now);
+        src.connect(filter).connect(gain).connect(bus);
+        src.start(now);
+        this.weatherSources.push(src);
+        this.weatherNodes.push(filter, gain);
+      }
     } catch {
       // ignore
     }
   }
 
   private stopWeatherAmbience(): void {
+    if (this.rainDropTimer) {
+      clearInterval(this.rainDropTimer);
+      this.rainDropTimer = null;
+    }
     try {
       this.weatherLfo?.stop();
       this.weatherLfo?.disconnect();
-      this.weatherSrc?.stop();
-      this.weatherSrc?.disconnect();
-      this.weatherGain?.disconnect();
     } catch {
       // ignore
     }
     this.weatherLfo = null;
-    this.weatherSrc = null;
-    this.weatherGain = null;
+    for (const src of this.weatherSources) {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.weatherSources = [];
+    for (const node of this.weatherNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.weatherNodes = [];
   }
 
   public startCrowdAmbience(): void {
@@ -1275,6 +1903,38 @@ class SoundEngineImpl {
       data[i] = Math.random() * 2 - 1;
     }
     this.noiseBuffer = buf;
+    return buf;
+  }
+
+  /** 4 秒无缝循环粉红噪声（Paul Kellet 7 阶滤波 + 首尾 40ms 交叉淡化，用于自然雨声/风声） */
+  private getPinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.pinkNoiseBuffer && this.pinkNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.pinkNoiseBuffer;
+    }
+    const len = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+      data[i] = Math.max(-1, Math.min(1, pink));
+    }
+    const fadeLen = Math.min(Math.floor(ctx.sampleRate * 0.04), Math.floor(len / 8));
+    for (let i = 0; i < fadeLen; i++) {
+      const t = i / fadeLen;
+      const head = data[i];
+      const tail = data[len - fadeLen + i];
+      data[i] = head * t + tail * (1 - t);
+    }
+    this.pinkNoiseBuffer = buf;
     return buf;
   }
 
@@ -1736,6 +2396,65 @@ class SoundEngineImpl {
     osc.connect(og).connect(this.getSfxBus(ctx));
     osc.start(now);
     osc.stop(now + 0.07);
+  }
+
+  /** 更衣室黑板：磁铁棋子吸附/翻牌清脆咔哒声 */
+  public playMagnetSnap(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.038);
+    g.gain.setValueAtTime(0.095, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.connect(g).connect(this.getSfxBus(ctx));
+    osc.start(now);
+    osc.stop(now + 0.06);
+
+    const ring = ctx.createOscillator();
+    const rg = ctx.createGain();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(1920, now + 0.008);
+    rg.gain.setValueAtTime(0.032, now + 0.008);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    ring.connect(rg).connect(this.getSfxBus(ctx));
+    ring.start(now + 0.008);
+    ring.stop(now + 0.095);
+  }
+
+  /** 更衣室黑板：粉笔划出对位箭头的干爽摩擦声 */
+  public playChalkStroke(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2100, now);
+    bp.frequency.exponentialRampToValueAtTime(3600, now + 0.14);
+    bp.Q.setValueAtTime(2.8, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.068, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    src.connect(bp).connect(g).connect(this.getSfxBus(ctx));
+    src.start(now);
+    src.stop(now + 0.17);
+
+    const pop = ctx.createOscillator();
+    const pg = ctx.createGain();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(520, now + 0.11);
+    pop.frequency.exponentialRampToValueAtTime(780, now + 0.16);
+    pg.gain.setValueAtTime(0.045, now + 0.11);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    pop.connect(pg).connect(this.getSfxBus(ctx));
+    pop.start(now + 0.11);
+    pop.stop(now + 0.20);
   }
 }
 

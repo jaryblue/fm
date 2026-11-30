@@ -14,6 +14,7 @@ export type IconName =
   | 'refresh'
   | 'bolt'
   | 'ball'
+  | 'infra'
   | 'home'
   | 'tactics'
   | 'craft'
@@ -491,6 +492,23 @@ export function drawIcon(
       ctx.moveTo(cx + r * 0.14, cy - r * 0.60);
       ctx.lineTo(cx + r * 0.62, cy - r * 0.58);
       ctx.lineTo(cx + r * 0.60, cy - r * 0.10);
+      ctx.stroke();
+      break;
+    }
+    case 'infra': {
+      // 球场看台与建筑立柱图标
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.85, cy + r * 0.65);
+      ctx.lineTo(cx + r * 0.85, cy + r * 0.65);
+      ctx.moveTo(cx - r * 0.72, cy + r * 0.65);
+      ctx.lineTo(cx - r * 0.72, cy - r * 0.15);
+      ctx.lineTo(cx, cy - r * 0.72);
+      ctx.lineTo(cx + r * 0.72, cy - r * 0.15);
+      ctx.lineTo(cx + r * 0.72, cy + r * 0.65);
+      ctx.moveTo(cx - r * 0.32, cy + r * 0.65);
+      ctx.lineTo(cx - r * 0.32, cy + r * 0.08);
+      ctx.lineTo(cx + r * 0.32, cy + r * 0.08);
+      ctx.lineTo(cx + r * 0.32, cy + r * 0.65);
       ctx.stroke();
       break;
     }

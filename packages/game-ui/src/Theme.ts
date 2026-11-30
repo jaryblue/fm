@@ -60,6 +60,16 @@ export const THEME = {
   BORDER: 'rgba(17,20,18,0.85)',
   BORDER_GOLD: 'rgba(216,168,66,0.55)',
 
+  // 半透明战术 HUD 玻璃层（零 ctx.filter / 零 shadowBlur，100% 全端兼容）
+  HUD_BAR: 'rgba(10, 24, 18, 0.64)',
+  HUD_PANEL: 'rgba(12, 28, 22, 0.62)',
+  HUD_PANEL_DEEP: 'rgba(8, 19, 15, 0.74)',
+  HUD_CARD: 'rgba(14, 32, 25, 0.66)',
+  HUD_CARD_HOVER: 'rgba(22, 48, 37, 0.78)',
+  HUD_BORDER: 'rgba(244, 239, 228, 0.20)',
+  HUD_BORDER_GOLD: 'rgba(216, 168, 66, 0.52)',
+  HUD_SHADOW: 'rgba(4, 10, 8, 0.34)',
+
   FONT_FAMILY: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif',
   NUM_FONT_FAMILY: '"DIN Alternate", "SF Pro Display", "Segoe UI", -apple-system, "PingFang SC", sans-serif',
   DISPLAY_FONT_CN: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Heiti SC", sans-serif',
@@ -81,6 +91,22 @@ export const VIEWPORT = {
   bleedX: 0,
   bleedY: 0,
 };
+
+/** 实时渲染像素密度（供全项目离屏 Canvas 缓存按真机 DPR 等比放大，彻底消除 2x/3x 屏离屏模糊） */
+export const RENDER_METRICS = {
+  /** 设计坐标 1px 对应的实际物理像素数 (= dpr * renderScale) */
+  pixelScale: 1,
+  /** 离屏缓存安全倍率（钳位在 [1, 2.5]，兼顾 3x 旗舰手机锐度与显存占用） */
+  cacheScale: 1,
+};
+
+export function updateRenderScale(effectivePixelScale: number): void {
+  const safe = Math.max(0.5, effectivePixelScale || 1);
+  RENDER_METRICS.pixelScale = safe;
+  // 向上取整到 0.25 档位，避免微调窗口大小频繁重建离屏缓存
+  const quantized = Math.ceil(safe * 4) / 4;
+  RENDER_METRICS.cacheScale = Math.max(1, Math.min(2.5, quantized));
+}
 
 export function updateViewport(cssW: number, cssH: number): void {
   const safeW = Math.max(1, cssW);

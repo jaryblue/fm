@@ -2,7 +2,8 @@
  * 多存档槽位管理弹窗（PITCH PRINT 档案馆文件夹槽位）
  */
 
-import { drawBadge, drawButton, drawPrintCard, drawText, HitRegistry } from './CanvasKit';
+import { CloudSyncState, formatSaveTimestamp } from './CloudSaveService';
+import { drawBadge, drawButton, drawPrintCard, drawRoundRect, drawText, HitRegistry } from './CanvasKit';
 import { PlatformAdapter } from './Platform';
 import { SoundEngine } from './SoundEngine';
 import { THEME, VIEWPORT } from './Theme';
@@ -16,6 +17,7 @@ interface ParsedSlotSummary {
   phaseText: string;
   metaPoints: number;
   squadCount: number;
+  savedAt?: number;
 }
 
 const PHASE_LABEL: Record<string, string> = {
@@ -50,6 +52,7 @@ function parseSlotSummary(slotId: string, idx: number, raw: string | null): Pars
       phase?: string;
       metaPointsTotal?: number;
       userClubId?: string;
+      savedAt?: number;
       clubs?: Array<{ id?: string; name?: string; squad?: unknown[] }>;
     };
     const uc = obj.clubs?.find(c => c.id === obj.userClubId);
@@ -64,6 +67,7 @@ function parseSlotSummary(slotId: string, idx: number, raw: string | null): Pars
       phaseText: `${phaseName}${roundTxt}`,
       metaPoints: obj.metaPointsTotal ?? 0,
       squadCount: uc?.squad?.length ?? 0,
+      savedAt: typeof obj.savedAt === 'number' && Number.isFinite(obj.savedAt) ? obj.savedAt : undefined,
     };
   } catch {
     return {
@@ -101,6 +105,11 @@ export class SaveSlotModal {
       platform: PlatformAdapter;
       onSelectSlot: (slotId: string) => void;
       onDeleteSlot: (slotId: string, label: string) => void;
+      cloudCode?: string | null;
+      cloudState?: CloudSyncState;
+      onCopyCloudCode?: () => void;
+      onSyncCloudNow?: () => void;
+      onEnterCloudCode?: () => void;
     }
   ): void {
     if (!this.visible) return;
@@ -110,7 +119,7 @@ export class SaveSlotModal {
     hits.clear();
 
     const mw = 660;
-    const mh = 436;
+    const mh = 548;
     const mx = (THEME.W - mw) / 2;
     const my = (THEME.H - mh) / 2;
 
@@ -135,10 +144,10 @@ export class SaveSlotModal {
     rawSlots.slice(0, 3).forEach((entry, i) => {
       const info = parseSlotSummary(entry.slotId, i, entry.raw);
       const isActive = info.slotId === activeSlot;
-      const cy = my + 74 + i * 112;
+      const cy = my + 72 + i * 110;
       const cx = mx + 24;
       const cw = mw - 48;
-      const ch = 98;
+      const ch = 96;
 
       drawPrintCard(ctx, cx, cy, cw, ch, {
         paper: true,
@@ -160,6 +169,13 @@ export class SaveSlotModal {
       );
       if (isActive) {
         drawBadge(ctx, cx + 102, cy + 14, 78, 24, '当前使用', '#166534', THEME.LIME);
+      }
+      if (!info.isEmpty) {
+        drawText(ctx, `保存于 ${formatSaveTimestamp(info.savedAt)}`, cx + (isActive ? 190 : 104), cy + 26, {
+          size: 12,
+          color: THEME.PAPER_MUTED,
+          mono: true,
+        });
       }
 
       if (info.isEmpty) {
@@ -190,5 +206,48 @@ export class SaveSlotModal {
         }, { variant: 'danger', fontSize: 12.5 });
       }
     });
+
+    // 云存档唯一码面板
+    const cloudY = my + 412;
+    const cloudX = mx + 24;
+    const cloudW = mw - 48;
+    const cloudH = 112;
+    drawRoundRect(ctx, cloudX, cloudY, cloudW, cloudH, 10, 'rgba(11, 24, 19, 0.94)', THEME.BORDER_GOLD, 1.5);
+
+    drawText(ctx, '云存档唯一码（跨设备互通最新存档）', cloudX + 16, cloudY + 24, {
+      size: 13.5,
+      bold: true,
+      color: THEME.GOLD_LIGHT,
+    });
+
+    const st = opts.cloudState ?? 'idle';
+    const stText =
+      st === 'synced' ? '已同步 ✓' : st === 'syncing' ? '同步中...' : st === 'offline' ? '离线' : st === 'error' ? '同步异常' : '待同步';
+    const stCol = st === 'synced' ? THEME.LIME : st === 'syncing' ? '#38BDF8' : st === 'offline' ? THEME.TX3 : '#FBBF24';
+    drawBadge(ctx, cloudX + cloudW - 96, cloudY + 11, 80, 24, stText, THEME.BG_DEEP, stCol);
+
+    const codeLabel = opts.cloudCode || '未分配（点击立即同步自动生成）';
+    drawRoundRect(ctx, cloudX + 16, cloudY + 46, 250, 44, 6, THEME.BG_DEEP, THEME.BORDER);
+    drawText(ctx, codeLabel, cloudX + 28, cloudY + 68, {
+      size: opts.cloudCode ? 16 : 12.5,
+      bold: true,
+      color: opts.cloudCode ? THEME.PAPER_CREAM : THEME.TX3,
+      mono: Boolean(opts.cloudCode),
+    });
+
+    drawButton(ctx, hits, cloudX + 276, cloudY + 46, 102, 44, '复制唯一码', () => {
+      SoundEngine.playClick();
+      opts.onCopyCloudCode?.();
+    }, { variant: 'ghost', fontSize: 12.5, disabled: !opts.cloudCode });
+
+    drawButton(ctx, hits, cloudX + 386, cloudY + 46, 102, 44, '立即同步', () => {
+      SoundEngine.playClick();
+      opts.onSyncCloudNow?.();
+    }, { variant: 'primary', fontSize: 12.5 });
+
+    drawButton(ctx, hits, cloudX + 496, cloudY + 46, 102, 44, '输入唯一码', () => {
+      SoundEngine.playClick();
+      opts.onEnterCloudCode?.();
+    }, { variant: 'gold', fontSize: 12.5 });
   }
 }

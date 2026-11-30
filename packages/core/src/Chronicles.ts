@@ -203,7 +203,7 @@ export function createInterMatchPrep(state: LeagueSaveState, userClub: LeagueClu
     round: state.currentRound,
     actionsLeft: 1,
     weather,
-    matchupIntel: buildOpponentMatchupIntel(state, userClub),
+    matchupIntel: buildOpponentMatchupIntel(state, userClub, weather),
     playerTalk,
   };
 }
@@ -244,7 +244,7 @@ export function triggerSeasonStartChronicle(
         ? `球队已经在第 ${tier} 级联赛徘徊了数个赛季。外界质疑球队的天花板也就到此为止，新赛季你打算如何重整旗鼓？`
         : `新赛季拉开帷幕，【${userClub.name}】将在第 ${tier} 级联赛迎接全新挑战。你的建队基调是？`,
       options: [
-        { id: 'pyr_s_a', label: '深耕班底与体能储备，稳步争胜', effectDesc: '全队体能 +4、防守 +2，Meta +20pt', effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 20 },
+        { id: 'pyr_s_a', label: '深耕班底与体能储备，稳步争胜', effectDesc: '全队体能 +4、防守 +2，Meta +3pt', effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 3 },
         { id: 'pyr_s_b', label: '重塑进攻火力，抢开局冲排名', effectDesc: '全队射门 +3、速度 +3', effect: { shootingBonus: 3, paceBonus: 3 } },
       ],
     };
@@ -267,7 +267,7 @@ export function triggerSeasonStartChronicle(
         title: '更衣室交接：新赛季由谁扛旗？',
         body: `新赛季集结，【${rookie.name}】的实力已逼近老队长【${veteran.name}】。更衣室都在看你如何安排新季核心秩序：`,
         options: [
-          { id: 'cap_s_a', label: `力挺新星 ${rookie.name} 挑大梁`, effectDesc: 'U23 传/射 +2，Meta +20pt', youngBoost: true, metaPointsDelta: 20 },
+          { id: 'cap_s_a', label: `力挺新星 ${rookie.name} 挑大梁`, effectDesc: 'U23 传/射 +2，Meta +3pt', youngBoost: true, metaPointsDelta: 3 },
           { id: 'cap_s_b', label: `信任老队长 ${veteran.name} 镇场`, effectDesc: '28+老将关键属性 +3', veteranBoost: true },
         ],
       };
@@ -368,7 +368,7 @@ export function evaluateChronicleTrigger(
         body: `赛季进入冲刺生死时刻，伤病与体能压力让主力阵容捉襟见肘。面对接下来的硬仗，你把筹码押在哪边？`,
         options: [
           { id: 'rel_3_a', label: '死磕防守反击偷三分', effectDesc: '全队防守 +4、体能 +4', effect: { defendingBonus: 4, staminaBonus: 4 } },
-          { id: 'rel_3_b', label: '启用替补奇兵搏命对攻', effectDesc: '全队速度 +3、Meta +25pt', effect: { paceBonus: 3 }, metaPointsDelta: 25 },
+          { id: 'rel_3_b', label: '启用替补奇兵搏命对攻', effectDesc: '全队速度 +3、Meta +4pt', effect: { paceBonus: 3 }, metaPointsDelta: 4 },
         ],
       };
     }
@@ -428,7 +428,7 @@ export function evaluateChronicleTrigger(
         body: `【${star.name}】本季打出统治级数据（${star.seasonStats.goals}球 ${star.seasonStats.assists}助 · CA ${star.ca}），已有上级联赛球探开出诱惑报价。你如何表态？`,
         options: [
           { id: 'poach_1_a', label: '公开声明非卖品，承诺带队冲级', effectDesc: '全队传球与射门 +2，确立留核冲级誓言', effect: { shootingBonus: 2, passingBonus: 2 } },
-          { id: 'poach_1_b', label: '开放谈判换取球探建设基金', effectDesc: '立即获得 +35 Meta 点数用于人才储备', metaPointsDelta: 35 },
+          { id: 'poach_1_b', label: '开放谈判换取球探建设基金', effectDesc: '立即获得 +5 Meta 点数用于人才储备', metaPointsDelta: 5 },
         ],
       };
     }
@@ -474,7 +474,7 @@ export function evaluateChronicleTrigger(
           title: '更衣室交接：关键战由谁扛旗？',
           body: `跨过赛季的磨合，【${rookie.name}】的实力已逼近老队长【${veteran.name}】。更衣室都在看你如何平衡这对核心！`,
           options: [
-            { id: 'cap_2_a', label: `力挺新星 ${rookie.name} 挑大梁`, effectDesc: 'U23 传/射 +2，Meta +20pt', youngBoost: true, metaPointsDelta: 20 },
+            { id: 'cap_2_a', label: `力挺新星 ${rookie.name} 挑大梁`, effectDesc: 'U23 传/射 +2，Meta +3pt', youngBoost: true, metaPointsDelta: 3 },
             { id: 'cap_2_b', label: `信任老队长 ${veteran.name} 镇场`, effectDesc: '28+老将关键属性 +3', veteranBoost: true },
           ],
         };
@@ -552,7 +552,7 @@ export function evaluateChronicleTrigger(
         ? `球队已经在第 ${tier} 级联赛徘徊了数个赛季。有人质疑球队的天花板也就到此为止，作为主帅，你的态度决定这支俱乐部的灵魂：`
         : `【${userClub.name}】在更高舞台站稳了脚跟，接下来的赛程强度将全面升级。你选择如何打造这支球队？`,
       options: [
-        { id: 'pyr_2_a', label: '深耕班底与体能储备，厚积薄发', effectDesc: '全队体能 +4、防守 +2，Meta +20pt', effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 20 },
+        { id: 'pyr_2_a', label: '深耕班底与体能储备，厚积薄发', effectDesc: '全队体能 +4、防守 +2，Meta +3pt', effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 3 },
         { id: 'pyr_2_b', label: '重塑进攻火力，不破不立', effectDesc: '全队射门 +3、速度 +3', effect: { shootingBonus: 3, paceBonus: 3 } },
       ],
     };

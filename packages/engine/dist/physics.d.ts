@@ -13,7 +13,15 @@ export declare function pointToSegment(p: Vec2, a: Vec2, b: Vec2): {
 /**
  * 发起传球物理轨迹（短传贴地，长传/传中带 Z 轴抛物线）
  */
-export declare function launchPassBall(ball: BallState, from: Vec2, to: Vec2, passer: PlayerState, target: PlayerState, passType: 'short' | 'through' | 'cross' | 'long'): void;
+export declare function launchPassBall(ball: BallState, from: Vec2, to: Vec2, passer: PlayerState, target: PlayerState, passType: 'short' | 'through' | 'cross' | 'long', opts?: {
+    speedBoost?: number;
+    accuracyMul?: number;
+    skillProtectedPass?: boolean;
+}): void;
+/**
+ * 边线手抛界外球物理轨迹：中速 12-15 m/s、低弧度抛物线、豁免越位
+ */
+export declare function launchThrowInBall(ball: BallState, from: Vec2, to: Vec2, passer: PlayerState, target: PlayerState): void;
 /**
  * 发起射门物理轨迹
  */

@@ -51,7 +51,12 @@ export declare class MatchEngine {
     private prologueClockTicks;
     private pendingTacticalCallouts;
     private userScoutCounterLabel;
+    private scoutCounterLabels;
+    private scoutExploits;
+    private backPassStreak;
+    private restartEventSeq;
     private lastScoutCalloutMin;
+    private lastBypassCalloutTick;
     private lastSkillPromptMinute;
     private teamSkillGcdMinute;
     private firstHalfSkillTriggers;
@@ -62,6 +67,8 @@ export declare class MatchEngine {
     private aiSegmentCards;
     private teamAttrCap;
     private baseTeamStyle;
+    private segmentTendencies;
+    private segmentBalanceComboTriggered;
     private v6ImmunityFlags;
     private v6PreventPenRedUsed;
     private v6TotalFootballMaster;
@@ -73,6 +80,10 @@ export declare class MatchEngine {
     private v6PassStreak;
     private hasActiveMechanic;
     private hasImmunity;
+    private getScoutExploit;
+    private getScoutLabel;
+    private hasScoutCounter;
+    private getPlayerLineWithGK;
     private getEffectiveMods;
     private getEffectiveChemDelta;
     private hasUserAspect;
@@ -110,6 +121,7 @@ export declare class MatchEngine {
     setPlayerPitchTarget(team: TeamSide, playerId: string, absX: number, absY: number): boolean;
     resetPlayerOffsets(team: TeamSide): void;
     private getPlayerLine;
+    private getSegmentKey;
     /**
      * 比赛日打出教练场外指挥卡牌（支持位置限定、负面反噬与高级连锁效果）
      */
@@ -140,6 +152,8 @@ export declare class MatchEngine {
      */
     step(): MatchState;
     private evaluateActiveSkillTriggers;
+    private launchSkillPass;
+    private pickSkillPassTarget;
     private executeInstantSkillAction;
     triggerActiveSkill(team: TeamSide, skillId: string): TriggerSkillResult & {
         ok: boolean;
@@ -156,6 +170,7 @@ export declare class MatchEngine {
     private giveBallTo;
     private setupKickoff;
     private startSecondHalf;
+    private launchDeadBallPass;
     private handleDeadBall;
     private handleHeldBall;
     private executePass;

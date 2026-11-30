@@ -4,7 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>再开一局 · 轻度 Rogue 足球经理</title>
-  <link rel="preload" as="image" href="./assets/art/game_logo.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0A1A14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="再开一局" />
+  <link rel="apple-touch-icon" href="./assets/art/app_icon.png" />
+  <link rel="preload" as="image" href="./assets/art/game_logo.webp" />
   <link rel="icon" type="image/png" href="./assets/art/app_icon.png" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -35,12 +41,46 @@
       opacity: 0;
       pointer-events: none;
     }
+    #bootSplash {
+      position: fixed;
+      inset: 0;
+      background: #0A1A14;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      color: #F4EFE4;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      z-index: 9999;
+      pointer-events: none;
+    }
+    #bootSplash .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid rgba(200, 242, 48, 0.2);
+      border-top-color: #C8F230;
+      border-radius: 50%;
+      animation: fm-spin 0.8s linear infinite;
+    }
+    #bootSplash .label {
+      font-size: 14px;
+      color: #9AB0A3;
+      letter-spacing: 0.5px;
+    }
+    @keyframes fm-spin {
+      to { transform: rotate(360deg); }
+    }
   </style>
 </head>
 <body>
+  <div id="bootSplash">
+    <div class="spinner"></div>
+    <div class="label">正在加载游戏脚本与引擎…</div>
+  </div>
   <canvas id="gameCanvas" width="1280" height="720"></canvas>
   <input id="imeBridge" type="text" autocomplete="off" spellcheck="false" />
   <script src="./ota-native.js"></script>
-  <script src="./steam.bundle.js?v=a78ab5eb05a7"></script>
+  <script src="./steam.bundle.js?v=93024a7a0f30"></script>
 </body>
 </html>

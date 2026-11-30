@@ -37,13 +37,21 @@ export type V6RelicId =
   | 'deadball_mage'
   | 'san_siro_gloves'
   | 'super_bench'
-  | 'clutch_clock';
+  | 'clutch_clock'
+  | 'home_crowd'
+  | 'allweather_boots'
+  | 'scout_wire'
+  | 'captain_armband';
+
+export type V6RelicLevel = 1 | 2 | 3;
 
 export interface V6SeasonRogueState {
   /** 单赛季手牌暗金词条附魔 */
   directiveEnchants: Record<string, V6DirectiveEnchantId>;
   /** 单赛季战术圣物（最多 5 件） */
   seasonRelics: V6RelicId[];
+  /** 单赛季圣物星级（1~3，兼容旧存档默认 Lv.1） */
+  seasonRelicLevels?: Partial<Record<V6RelicId, V6RelicLevel>>;
   /** 单赛季卫星超频（本季临时满激活 A+B+C） */
   overclockedDirectives: string[];
   /** 单赛季主动技过载（本季临时双质变 + 减冷却） */
@@ -230,6 +238,11 @@ export interface V6AstrolabeState {
   useUniversalPool: boolean;
   /** 已装备的主动技 ID（最多 4 个） */
   equippedSkills: string[];
+  /** 按流派记忆的出战配装快照（切战术时自动保存并恢复） */
+  styleLoadouts?: Partial<Record<TacticalStyle, {
+    checkpointPools: Record<V6CheckpointKey, string[]>;
+    equippedSkills: string[];
+  }>>;
   /** T7 新手迷雾是否已手动/升段全解开 */
   fogCleared: boolean;
   /** 本赛季是否还有 1 次休赛期免费全额洗点 */

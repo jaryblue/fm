@@ -1,0 +1,13 @@
+{
+  "name": "fm-cloud-save",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《再开一局》零依赖单唯一码云存档服务",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

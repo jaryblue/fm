@@ -13,6 +13,7 @@ export class TextInputModal {
   private title = '';
   private value = '';
   private maxLen = 12;
+  private hideRandomBtn = false;
   private onSubmit: ((val: string) => void) | null = null;
   private unbindIme: (() => void) | null = null;
   private blinkTimer = 0;
@@ -25,12 +26,13 @@ export class TextInputModal {
     title: string,
     defaultValue: string,
     onSubmit: (val: string) => void,
-    opts?: { maxLen?: number; platform?: PlatformAdapter }
+    opts?: { maxLen?: number; platform?: PlatformAdapter; hideRandomBtn?: boolean }
   ): void {
     this.close();
     this.visible = true;
     this.title = title;
     this.maxLen = opts?.maxLen ?? 12;
+    this.hideRandomBtn = Boolean(opts?.hideRandomBtn);
     this.value = defaultValue.slice(0, this.maxLen);
     this.onSubmit = onSubmit;
     this.blinkTimer = 0;
@@ -171,10 +173,12 @@ export class TextInputModal {
       });
     }
 
-    drawButton(ctx, hits, mx + 24, my + mh - 62, 132, 44, '随机队名', () => {
-      this.value = generateFictionalClubName().slice(0, this.maxLen);
-      SoundEngine.playClick();
-    }, { variant: 'primary', fontSize: 13, icon: 'dice' });
+    if (!this.hideRandomBtn) {
+      drawButton(ctx, hits, mx + 24, my + mh - 62, 132, 44, '随机队名', () => {
+        this.value = generateFictionalClubName().slice(0, this.maxLen);
+        SoundEngine.playClick();
+      }, { variant: 'primary', fontSize: 13, icon: 'dice' });
+    }
 
     drawButton(ctx, hits, mx + mw - 232, my + mh - 62, 96, 44, '取消', () => {
       this.close();

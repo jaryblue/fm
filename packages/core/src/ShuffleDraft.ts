@@ -46,19 +46,32 @@ export function createInitialDraftState(meta?: MetaLevels, tier = 7): DraftState
 }
 
 /**
- * 为 AI 俱乐部自动完成 26 人 Shuffle Draft 建队
+ * 为 AI 俱乐部自动完成精简 18 人（或 26 人）Shuffle Draft 建队
+ * 精简冗余文本与预估字段以控制全 7 级 106 队存档体积
  */
-export function generateAIDraftSquad(baseStrength = 44): DraftPlayer[] {
-  const requiredRoles: PlayerRole[] = [
+export function generateAIDraftSquad(baseStrength = 44, squadSize: 18 | 26 = 18): DraftPlayer[] {
+  const roles18: PlayerRole[] = [
+    'GK', 'GK',
+    'CB', 'CB', 'CB', 'LB', 'RB',
+    'CDM', 'CM', 'CM', 'CAM', 'LM', 'RM',
+    'LW', 'RW', 'ST', 'ST', 'ST',
+  ];
+  const roles26: PlayerRole[] = [
     'GK', 'GK', 'GK',
     'CB', 'CB', 'CB', 'CB', 'LB', 'LB', 'RB', 'RB',
     'CDM', 'CDM', 'CM', 'CM', 'CM', 'CAM', 'LM', 'RM',
     'LW', 'LW', 'RW', 'RW', 'ST', 'ST', 'ST',
   ];
+  const requiredRoles = squadSize === 26 ? roles26 : roles18;
   return requiredRoles.map((role) => {
     const variance = Math.floor(Math.random() * 5) - 2;
     const ca = Math.max(32, Math.min(92, baseStrength + variance * 2));
-    return generateDraftPlayer(role, ca);
+    const p = generateDraftPlayer(role, ca);
+    delete p.trait;
+    delete p.paEstMin;
+    delete p.paEstMax;
+    delete p.formationFamiliarity;
+    return p;
   });
 }
 

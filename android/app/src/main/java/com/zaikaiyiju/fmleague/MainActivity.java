@@ -62,6 +62,26 @@ public class MainActivity extends BridgeActivity {
         public void restartApp() {
             OtaUpdater.restartApp(ctx);
         }
+
+        @JavascriptInterface
+        public String getDeviceSyncKey() {
+            try {
+                String androidId = android.provider.Settings.Secure.getString(
+                    ctx.getContentResolver(),
+                    android.provider.Settings.Secure.ANDROID_ID
+                );
+                if (androidId == null || androidId.trim().isEmpty()) return "";
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] hash = md.digest((androidId + ":fm-league-sync-v1").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                StringBuilder sb = new StringBuilder();
+                for (byte b : hash) {
+                    sb.append(String.format("%02x", b));
+                }
+                return sb.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
     }
 
     @Override

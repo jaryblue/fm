@@ -9,6 +9,7 @@
 
 import { LeagueManager } from '../../../core/src/LeagueManager';
 import { CorePackLine, DraftPlayer } from '../../../core/src/types';
+import { AssetLoader } from '../AssetLoader';
 import { drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
@@ -239,10 +240,20 @@ export class DraftScreen {
       ctx.fill();
       ctx.stroke();
 
+      // 档案袋中央贴上 PITCH PRINT 招募卡包贴纸（与赛后三选一统一画风）
+      const recruitPackImg = AssetLoader.get('pack_recruit');
+      if (recruitPackImg && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.translate(cx, ey + 112);
+        ctx.rotate(-3 * Math.PI / 180);
+        ctx.drawImage(recruitPackImg, -56, -56, 112, 112);
+        ctx.restore();
+      }
+
       // 斜向朱红纸封条
       ctx.save();
-      ctx.translate(cx, cy + 28);
-      ctx.rotate(-0.14);
+      ctx.translate(cx, cy + 44);
+      ctx.rotate(-0.12);
       drawRoundRect(ctx, -envW * 0.56, -24, envW * 1.12, 48, 4, hovered ? '#F25C50' : THEME.VERMILION, THEME.INK_LINE, 2.5);
       drawText(ctx, `CONFIDENTIAL · 撕开${meta.badge.split('·')[1].trim()}封条`, 0, 0, {
         size: 15,
@@ -283,6 +294,14 @@ export class DraftScreen {
       ctx.save();
       ctx.fillStyle = 'rgba(10, 26, 20, 0.72)';
       ctx.fillRect(0, 126, THEME.W, THEME.H - 126);
+      const burstImg = AssetLoader.get('pack_burst_fx');
+      if (burstImg && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 0.75 * (1 - p));
+        const bs = 180 + easeOutCubic(p) * 140;
+        ctx.drawImage(burstImg, 640 - bs / 2, 360 - bs / 2, bs, bs);
+        ctx.restore();
+      }
 
       // 左右撕裂飞出的朱红封条
       const spread = easeOutCubic(p) * 320;

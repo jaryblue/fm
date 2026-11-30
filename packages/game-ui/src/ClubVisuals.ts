@@ -31,10 +31,11 @@ const PATTERNS: CrestPattern[] = ['split', 'stripe', 'diagonal', 'chevron'];
 const EMBLEMS: CrestEmblem[] = ['star', 'tower', 'wing', 'flame', 'crown', 'beacon', 'gem', 'bolt'];
 const J_PATTERNS: JerseyPattern[] = ['solid', 'vertical', 'hoops', 'sash'];
 
-function hashId(id: string): number {
+function hashId(id?: string): number {
+  const s = id || 'club_default';
   let h = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;

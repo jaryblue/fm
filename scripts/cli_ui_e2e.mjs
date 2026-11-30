@@ -185,10 +185,10 @@ await clickCanvas(815, 368, 600);
 await snap('00_after_continue.png');
 let afterStart = await getSave();
 if (!afterStart) {
-  await clickCanvas(640, 407, 800);
+  await clickCanvas(380, 464, 800);
   await clickCanvas(1177, 50, 800);
-  await clickCanvas(997, 614, 350);
-  await clickCanvas(962, 614, 800);
+  await clickCanvas(1116, 672, 600);
+  await clickCanvas(1116, 672, 800);
   afterStart = await getSave();
 }
 record(
@@ -222,7 +222,7 @@ if (afterDraft) {
 if (afterDraft?.phase === 'SUMMER_WINDOW') {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
-  await clickCanvas(579, 332, 750);
+  await clickCanvas(734, 466, 750); // 球场门户「补齐青训并开赛 ▶」
   const afterSummer = await getSave();
   const uc = afterSummer?.clubs?.find(c => c.id === afterSummer.userClubId);
   record(
@@ -234,6 +234,25 @@ if (afterDraft?.phase === 'SUMMER_WINDOW') {
 }
 
 await snap('01_portal.png');
+
+// 3b. 更衣室 11v11 攻守战术推演黑板：打开黑板 -> 抓对手弱点 -> 拆机密档案袋 -> 验证战术点消耗 -> 截屏
+await clickCanvas(266, 676, 950); // 打开更衣室战术推演黑板并完成走进放大运镜
+await clickCanvas(450, 156, 1300); // 点击对手门将试探弱点 (-1点，门将坐标恒定)
+await clickCanvas(1030, 236, 400); // 撕开第 1 份机密档案袋 (-1点)
+await snap('01b_scout_board.png');
+const afterScout = await getSave();
+const intelAfter = afterScout?.interMatchPrep?.matchupIntel;
+const envOpened = (intelAfter?.tacticalWeaknesses ?? []).filter(w => w.envelopeOpened).length;
+const scoutWorked = (intelAfter?.tacticalMoves?.length ?? 0) >= 1 && envOpened >= 1;
+record('PortalScreen 更衣室11v11战术推演与机密袋交互', scoutWorked, `moves=${intelAfter?.tacticalMoves?.length ?? 0}, env=${envOpened}`);
+await page.keyboard.press('Escape'); // 关闭战术黑板回到门户
+await page.waitForTimeout(250);
+
+// 3c. 切换至「基建」视角（位于「天赋」下方 y≈462）：截屏验证 LED 扩建大屏与集成扩建面板
+await clickCanvas(48, 462, 350);
+await snap('01d_infra_mode.png');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
 
 // 4. 导航至战术室：测试防误触换位 (iy = 92 + 2*70 = 232 -> y=262)
 await clickCanvas(48, 262, 350);
@@ -259,20 +278,69 @@ await snap('03_meta_astrolabe.png');
 await clickCanvas(48, 122, 700);
 record('MetaScreen & Portal 切换无报错', errors.length === 0);
 
-// 6. 进入比赛日并测试 V6 s1 (0') 手牌拍板出牌
-await clickCanvas(340, 332, 700); // 门户「吹响开场哨 · 亲自指挥本场对决」
-await clickCanvas(640, 360, 700); // 跳过开球入场动画
+// 6. 进入比赛日并测试 V6 s1 (0') 手牌拍板出牌（等待 1.32s 球场飞越动画落位后跳过开球入场遮罩）
+await clickCanvas(586, 466, 1550); // 球场门户「开始比赛」-> 电影级飞越入场
+await clickCanvas(640, 360, 700); // 跳过开球入场遮罩
 await page.waitForTimeout(500);
 await clickCanvas(668, 644, 400); // 点击第 1 张 s1 指令卡
 await snap('04_matchday_s1.png');
 
 // 7. 快速完赛并进入赛后战报 & 3选1奖励
-await clickCanvas(1152, 42, 700); // 快速完赛
-await clickCanvas(774, 573, 500); // 查看完整复盘与开箱领奖
+await clickCanvas(1195, 30, 1400); // 快速完赛
+await clickCanvas(774, 575, 650); // 查看完整复盘与开箱领奖
+await page.keyboard.press('Escape'); // 关闭可能残留的漫画特写或球员弹窗
+await page.waitForTimeout(200);
+await clickCanvas(774, 575, 500); // 若仍在终场弹窗则再次点击进入复盘
+await page.keyboard.press('Escape'); // 若误点了复盘页球员行则关闭球员档案
+await page.waitForTimeout(200);
 await snap('05_postmatch_recap.png');
-await clickCanvas(640, 668, 500); // 下一步：领取赛后肉鸽奖励
+await clickCanvas(1056, 668, 650); // 下一步：领取赛后肉鸽奖励
 await snap('06_postmatch_reward.png');
 record('MatchDay V6 出牌与赛后结算无报错', errors.length === 0);
+
+// 8. 领取赛后盲盒奖励回到门户，并校验复古电视联赛演播室（T7/T1 积分榜、赛程、射手榜、金童榜、球队阵容弹窗）
+await clickCanvas(1020, 530, 850); // 拆封第 3 个战术盲盒
+await clickCanvas(1152, 118, 450); // 一键全翻
+await clickCanvas(640, 520, 450); // 点击中间卡牌收入囊中
+await clickCanvas(640, 515, 600); // 继续下一轮 · 返回门户首页
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+await clickCanvas(48, 192, 950); // NavRail 切换至「联赛」演播室（等待 0.74s 开机+侧栏展开动画完成）
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+await snap('07_league_t7_after_r1.png');
+
+// 切换至 CH-1 T1 超级联赛
+await clickCanvas(168, 144, 350);
+await snap('08_league_t1_standings.png');
+
+// 切换至赛程视图
+await clickCanvas(1168, 207, 300);
+await snap('09_league_t1_fixtures.png');
+
+// 切换至射手榜
+await clickCanvas(1168, 273, 300);
+await snap('10_league_t1_scorers.png');
+
+// 切换至金童榜
+await clickCanvas(1168, 405, 300);
+await snap('11_league_t1_goldenboy.png');
+
+// 切回积分榜并点击榜首球队打开阵容弹窗
+await clickCanvas(1168, 141, 250);
+await clickCanvas(500, 200, 350);
+await snap('12_league_club_modal.png');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
+const afterR1Save = await getSave();
+const totalWorldClubs = Object.values(afterR1Save?.leaguePyramid ?? {}).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0);
+const t1Round = afterR1Save?.worldTierSeasons?.[1]?.currentRound ?? 0;
+record(
+  'LeagueScreen 演播室 7 级世界与多榜单切换',
+  totalWorldClubs === 106 && t1Round >= 2 && errors.length === 0,
+  `clubs=${totalWorldClubs}, t1Round=${t1Round}`
+);
 
 await browser.close();
 

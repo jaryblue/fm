@@ -8,16 +8,47 @@
 
 import { LeagueManager, MAX_CLUB_ROSTER, SEASON_SQUAD_SIZE } from '../../../core/src/LeagueManager';
 import { BrokerOutcomeTier, DraftPlayer } from '../../../core/src/types';
-import { AssetLoader } from '../AssetLoader';
+import { ArtAssetId, AssetLoader } from '../AssetLoader';
+
+function drawCoverPropArt(
+  ctx: CanvasRenderingContext2D,
+  assetId: ArtAssetId,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius = 6,
+  alpha = 1
+): boolean {
+  const img = AssetLoader.get(assetId);
+  if (!img || typeof ctx.drawImage !== 'function') return false;
+  const iw = img.naturalWidth || img.width || w;
+  const ih = img.naturalHeight || img.height || h;
+  const scale = Math.max(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.clip();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+  return true;
+}
 import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
   drawBroadcastHeader,
   drawButton,
+  drawFoilShimmer,
   drawMiniBar,
   drawNavRail,
   drawPrintCard,
   drawRoundRect,
+  drawStamp,
   drawStatBar,
   drawStatMicro,
   drawText,
@@ -30,8 +61,9 @@ import {
   NavRailTab,
   tierColor,
 } from '../CanvasKit';
+import { easeOutBack } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
-import { THEME } from '../Theme';
+import { THEME, VIEWPORT } from '../Theme';
 import { drawIcon, IconName } from '../VectorIcons';
 
 type PosFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'ATT';
@@ -55,17 +87,159 @@ const BROKER_TIER_META: Record<BrokerOutcomeTier, { label: string; bg: string; c
   bust: { label: '✕ 经纪人水货 ✕', bg: '#7F1D1D', color: '#FCA5A5' },
 };
 
+interface OfficeHotspotDef {
+  tab: RosterSubTab;
+  shortLabel: string;
+  propTitle: string;
+  u: number;
+  v: number;
+  uw: number;
+  vh: number;
+  beaconU: number;
+  beaconV: number;
+  tagU: number;
+  tagV: number;
+  accent: string;
+}
+
+const OFFICE_HOTSPOTS: OfficeHotspotDef[] = [
+  {
+    tab: 'roster',
+    shortLabel: '① 档案墙',
+    propTitle: '档案柜 · 一线队与特训',
+    u: 0.01,
+    v: 0.30,
+    uw: 0.27,
+    vh: 0.60,
+    beaconU: 0.155,
+    beaconV: 0.56,
+    tagU: 0.155,
+    tagV: 0.25,
+    accent: THEME.LIME,
+  },
+  {
+    tab: 'market',
+    shortLabel: '② 转会传真',
+    propTitle: '公告板 · 转会与传真',
+    u: 0.28,
+    v: 0.18,
+    uw: 0.21,
+    vh: 0.64,
+    beaconU: 0.385,
+    beaconV: 0.63,
+    tagU: 0.385,
+    tagV: 0.16,
+    accent: THEME.BRASS,
+  },
+  {
+    tab: 'academy',
+    shortLabel: '③ 青训录像',
+    propTitle: 'VHS 录像架 · 青训试训',
+    u: 0.49,
+    v: 0.42,
+    uw: 0.20,
+    vh: 0.44,
+    beaconU: 0.585,
+    beaconV: 0.59,
+    tagU: 0.595,
+    tagV: 0.36,
+    accent: '#38BDF8',
+  },
+  {
+    tab: 'sinks',
+    shortLabel: '④ 经纪人专线',
+    propTitle: '加密电话 · 经纪人专线',
+    u: 0.70,
+    v: 0.50,
+    uw: 0.28,
+    vh: 0.40,
+    beaconU: 0.825,
+    beaconV: 0.71,
+    tagU: 0.825,
+    tagV: 0.45,
+    accent: THEME.VERMILION,
+  },
+];
+
 export class ClubRosterScreen {
+  private viewMode: 'overview' | 'detail' = 'overview';
   private subTab: RosterSubTab = 'roster';
   private filter: PosFilter = 'ALL';
   private lbTab: LeaderboardTab = 'goals';
+  private rosterLeftMode: 'train' | 'leaderboard' = 'train';
   private sortMode: SortMode = 'ca';
   private page = 0;
   private academyPage = 0;
+  private marketBuyPage = 0;
   private marketSellPage = 0;
   private devilTargetId: string | null = null;
   private flippedCards = new Set<string>();
   private flipAnims = new Map<string, { startMs: number; toFlipped: boolean }>();
+  private scoutRevealAnims = new Map<string, number>();
+  private brokerRevealStartMs = 0;
+  private hereWeGoStamp: { playerName: string; until: number } | null = null;
+
+  // 经理人办公室镜头推拉与横摇状态
+  private cameraX = 0;
+  private cameraFromX = 0;
+  private cameraTargetX = 0;
+  private cameraAnim = 1;
+  private zoomProgress = 0; // 0 = 办公室全景, 1 = 推镜进入物件特写
+  private zoomAnchorU = 0.5;
+  private zoomAnchorV = 0.5;
+  private animClock = 0;
+
+  private getZoneIndex(tab: RosterSubTab): number {
+    if (tab === 'roster') return 0;
+    if (tab === 'market') return 1;
+    if (tab === 'academy') return 2;
+    return 3;
+  }
+
+  public openOverview(instant = false): void {
+    this.viewMode = 'overview';
+    if (instant) {
+      this.zoomProgress = 0;
+    }
+  }
+
+  public enterZone(tab: RosterSubTab): void {
+    const spot = OFFICE_HOTSPOTS.find(s => s.tab === tab);
+    if (spot) {
+      this.zoomAnchorU = spot.beaconU;
+      this.zoomAnchorV = spot.beaconV;
+    }
+    this.viewMode = 'detail';
+    this.setSubTab(tab);
+  }
+
+  public handleEscape(): boolean {
+    if (this.viewMode === 'detail') {
+      this.viewMode = 'overview';
+      SoundEngine.playClick();
+      return true;
+    }
+    return false;
+  }
+
+  public update(dtSec: number): void {
+    const dt = Math.min(0.05, Math.max(0.001, dtSec));
+    this.animClock += dt;
+    const targetZoom = this.viewMode === 'detail' ? 1 : 0;
+    if (this.zoomProgress !== targetZoom) {
+      const speed = dt / 0.26;
+      this.zoomProgress = targetZoom > this.zoomProgress
+        ? Math.min(1, this.zoomProgress + speed)
+        : Math.max(0, this.zoomProgress - speed);
+    }
+    if (this.cameraAnim < 1) {
+      this.cameraAnim = Math.min(1, this.cameraAnim + dt / 0.28);
+      const ease = 1 - Math.pow(1 - this.cameraAnim, 3);
+      this.cameraX = this.cameraFromX + (this.cameraTargetX - this.cameraFromX) * ease;
+    } else {
+      this.cameraX = this.cameraTargetX;
+    }
+  }
 
   private getFlipScaleX(id: string): { scaleX: number; showBack: boolean } {
     const anim = this.flipAnims.get(id);
@@ -88,11 +262,301 @@ export class ClubRosterScreen {
   }
 
   public setSubTab(tab: RosterSubTab): void {
+    const targetIdx = this.getZoneIndex(tab);
+    if (this.subTab !== tab) {
+      this.cameraFromX = this.cameraX;
+      this.cameraTargetX = targetIdx;
+      this.cameraAnim = 0;
+    } else {
+      this.cameraX = targetIdx;
+      this.cameraTargetX = targetIdx;
+      this.cameraAnim = 1;
+    }
     this.subTab = tab;
   }
 
   public getSubTab(): RosterSubTab {
     return this.subTab;
+  }
+
+  private getOverviewCoverRect(rect: { x: number; y: number; w: number; h: number }): { dx: number; dy: number; dw: number; dh: number; img: HTMLImageElement | null } {
+    const img = AssetLoader.get('office_room_overview');
+    const iw = img?.naturalWidth || img?.width || 1376;
+    const ih = img?.naturalHeight || img?.height || 768;
+    const scale = Math.max(rect.w / iw, rect.h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    return {
+      dx: rect.x + (rect.w - dw) / 2,
+      dy: rect.y + (rect.h - dh) / 2,
+      dw,
+      dh,
+      img,
+    };
+  }
+
+  private drawOfficeBackdrop(ctx: CanvasRenderingContext2D, stageRect: { x: number; y: number; w: number; h: number }): void {
+    const zp = this.zoomProgress;
+    const easeZ = 1 - Math.pow(1 - zp, 3);
+    const { dx, dy, dw, dh, img } = this.getOverviewCoverRect(stageRect);
+
+    ctx.save();
+    if (img && typeof ctx.drawImage === 'function') {
+      const zoomScale = 1 + 0.28 * easeZ;
+      const ax = dx + this.zoomAnchorU * dw;
+      const ay = dy + this.zoomAnchorV * dh;
+      ctx.translate(ax, ay);
+      ctx.scale(zoomScale, zoomScale);
+      ctx.translate(-ax, -ay);
+      ctx.drawImage(img, dx, dy, dw, dh);
+    }
+    ctx.restore();
+
+    ctx.save();
+    if (img) {
+      const dimAlpha = 0.08 + 0.72 * easeZ;
+      ctx.fillStyle = `rgba(8, 18, 14, ${dimAlpha.toFixed(3)})`;
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+    } else {
+      const parallaxX = -this.cameraX * 220;
+      ctx.strokeStyle = 'rgba(216, 168, 66, 0.08)';
+      ctx.lineWidth = 1.5;
+      for (let i = -2; i < 16; i++) {
+        const lx = VIEWPORT.left + ((i * 180 + parallaxX) % 2400);
+        ctx.beginPath();
+        ctx.moveTo(lx, 68);
+        ctx.lineTo(lx, VIEWPORT.top + VIEWPORT.h - 18);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private renderOfficeOverview(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    actions: {
+      onStartSeasonFromRoster: () => void;
+      onSeasonStarted?: () => void;
+      onWinterClosed?: () => void;
+      onSave: () => void;
+      onToast?: (msg: string, color?: string) => void;
+    },
+    stageRect: { x: number; y: number; w: number; h: number },
+    baseX: number,
+    totalW: number,
+    displayRoster: DraftPlayer[],
+    pendingFaxCount: number,
+    isSummer: boolean,
+    isWinter: boolean,
+    winState: { isOpen: boolean; label: string; roundsToNextWindow: number }
+  ): void {
+    const ya = league.getYouthAcademyState();
+    const tm = league.getTransferMarketState();
+    const needCount = Math.max(0, SEASON_SQUAD_SIZE - displayRoster.length);
+    const { dx, dy, dw, dh } = this.getOverviewCoverRect(stageRect);
+
+    const mapX = (u: number) => dx + u * dw;
+    const mapY = (v: number) => dy + v * dh;
+
+    // 4 个物理物件的常驻脉冲光环 + 免悬停便利贴浮签（完美兼顾移动端触控与桌面端）
+    for (let i = 0; i < OFFICE_HOTSPOTS.length; i++) {
+      const spot = OFFICE_HOTSPOTS[i];
+      const hx = Math.max(baseX, mapX(spot.u));
+      const hy = Math.max(72, mapY(spot.v));
+      const hw = Math.min(baseX + totalW - hx, spot.uw * dw);
+      const hh = Math.min(640 - hy, spot.vh * dh);
+      const bx = Math.max(baseX + 36, Math.min(baseX + totalW - 36, mapX(spot.beaconU)));
+      const by = Math.max(108, Math.min(620, mapY(spot.beaconV)));
+
+      let statusText = '';
+      let isUrgent = false;
+      if (spot.tab === 'roster') {
+        isUrgent = isSummer && needCount > 0;
+        statusText = isUrgent ? `还差 ${needCount} 人待注册!` : `一线队 ${displayRoster.length}/${SEASON_SQUAD_SIZE} · 特训`;
+      } else if (spot.tab === 'market') {
+        isUrgent = pendingFaxCount > 0;
+        statusText = isUrgent ? `${pendingFaxCount} 份新传真待签!` : `挂牌货架 ${tm.marketPool.length} 人`;
+      } else if (spot.tab === 'academy') {
+        const expiring = ya.candidates.some(p => p.age >= 19);
+        isUrgent = expiring;
+        statusText = expiring ? `有 19 岁超龄预警!` : `${ya.candidates.length} 盘试训录像带`;
+      } else {
+        isUrgent = !!tm.pendingBrokerResult;
+        statusText = isUrgent ? '加密来电待决!' : winState.isOpen ? '2 条专线待机中' : '休窗待机中';
+      }
+
+      const tagW = 198;
+      const tagH = 50;
+      const cardX = Math.max(baseX + 6, Math.min(baseX + totalW - tagW - 6, Math.round(mapX(spot.tagU) - tagW / 2)));
+      const cardY = Math.max(76, Math.min(580, Math.round(mapY(spot.tagV) - tagH / 2)));
+
+      const hovered = hits.isHovered(hx, hy, hw, hh) || hits.isHovered(cardX, cardY, tagW, tagH);
+      const haloCol = isUrgent ? THEME.VERMILION : spot.accent;
+      const pulseSpeed = isUrgent ? 1.15 : 0.68;
+
+      // 1. 桌面端悬停时的轻柔物件外框高亮提示
+      if (hovered) {
+        ctx.save();
+        drawRoundRect(ctx, hx, hy, hw, hh, 10, 'rgba(253, 224, 71, 0.08)', THEME.GOLD_LIGHT, 2);
+        ctx.restore();
+      }
+
+      // 2. 常驻双层脉冲引导光环（无需悬停即可直观看到 4 个可点击物件）
+      ctx.save();
+      for (let ring = 0; ring < 2; ring++) {
+        const p = (this.animClock * pulseSpeed + i * 0.23 + ring * 0.5) % 1;
+        const minR = hovered ? 18 : 14;
+        const maxR = hovered ? 56 : 44;
+        const r = minR + (maxR - minR) * p;
+        const alpha = (hovered ? 0.85 : 0.65) * (1 - p);
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.strokeStyle = haloCol;
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.lineWidth = hovered ? 3.2 : 2.4;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(bx, by, hovered ? 14 : 11, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 26, 20, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = haloCol;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(bx, by, hovered ? 5.5 : 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = haloCol;
+      ctx.fill();
+      ctx.restore();
+
+      // 3. 便利贴到光环的细虚线引导线
+      ctx.save();
+      ctx.strokeStyle = hovered ? THEME.GOLD_LIGHT : 'rgba(244, 239, 228, 0.58)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cardX + tagW / 2, cardY + tagH);
+      ctx.lineTo(bx, by - 12);
+      ctx.stroke();
+      ctx.restore();
+
+      // 4. 常驻 PITCH PRINT 手写便利贴浮签（移动端免悬停直接读取与点击）
+      drawPrintCard(ctx, cardX, cardY, tagW, tagH, {
+        paper: true,
+        topBandColor: haloCol,
+        topBandHeight: 5,
+        radius: 6,
+        shadowOffset: hovered ? 6 : 4,
+        strokeColor: hovered ? THEME.GOLD_LIGHT : THEME.INK_LINE,
+        lineWidth: hovered ? 2.4 : 2,
+      });
+      drawText(ctx, spot.propTitle, cardX + 10, cardY + 19, {
+        size: 13,
+        bold: true,
+        color: THEME.PAPER_INK,
+        rawSize: true,
+      });
+      drawText(ctx, statusText, cardX + 10, cardY + 37, {
+        size: 12,
+        bold: isUrgent,
+        color: isUrgent ? THEME.VERMILION : '#15803D',
+        rawSize: true,
+      });
+      drawText(ctx, '点击 ›', cardX + tagW - 10, cardY + 37, {
+        size: 12,
+        bold: true,
+        color: THEME.PAPER_MUTED,
+        align: 'right',
+        rawSize: true,
+      });
+
+      const openThisZone = () => {
+        SoundEngine.playClick();
+        this.enterZone(spot.tab);
+      };
+      hits.addTouchTarget(hx, hy, hw, hh, openThisZone);
+      hits.addTouchTarget(cardX, cardY, tagW, tagH, openThisZone);
+    }
+
+    // 5. 底部胡桃木桌面状态栏：转会窗状态 + 快捷开赛/关窗按钮
+    const barY = 652;
+    const barH = 48;
+    drawRoundRect(ctx, baseX + 4, barY + 4, totalW, barH, 8, THEME.HARD_SHADOW);
+    drawRoundRect(ctx, baseX, barY, totalW, barH, 8, 'rgba(24, 17, 12, 0.94)', THEME.BRASS, 2);
+    if (isSummer) {
+      const ready = needCount === 0;
+      drawText(
+        ctx,
+        ready
+          ? `夏季转会窗开放 · 已凑齐 ${displayRoster.length}/${SEASON_SQUAD_SIZE} 人，点房间物件继续微调或立即开赛`
+          : `夏季转会窗开放 · 当前 ${displayRoster.length}/${SEASON_SQUAD_SIZE} 人（还差 ${needCount} 人）· 点击光环物件引援`,
+        baseX + 16,
+        barY + 24,
+        { size: 13, bold: true, color: ready ? THEME.LIME : THEME.GOLD_LIGHT }
+      );
+      if (!ready) {
+        drawButton(ctx, hits, baseX + totalW - 404, barY + 7, 214, 34, `免签青年队补齐 (${needCount}人)`, () => {
+          const res = league.signFreeAcademyFill(true);
+          if (res.ok) {
+            SoundEngine.playClick();
+            actions.onSave();
+            actions.onToast?.(`已免签 ${res.added} 名青年队球员补齐至 26 人大名单！`, THEME.LIME);
+          } else {
+            actions.onToast?.(res.reason || '补齐失败', THEME.RED_LIGHT);
+          }
+        }, { variant: 'primary', fontSize: 12.5, icon: 'sparkle' });
+      }
+      drawButton(
+        ctx,
+        hits,
+        baseX + totalW - 182,
+        barY + 7,
+        172,
+        34,
+        ready ? '完成注册 · 开赛 ▶' : `差 ${needCount} 人开赛`,
+        () => {
+          const res = league.finishSummerWindowAndStartSeason();
+          if (res.ok) {
+            SoundEngine.playFanfare();
+            actions.onSave();
+            if (actions.onSeasonStarted) actions.onSeasonStarted();
+            else actions.onStartSeasonFromRoster();
+          } else {
+            actions.onToast?.(res.reason || '无法开赛', THEME.RED_LIGHT);
+          }
+        },
+        { variant: ready ? 'gold' : 'ghost', disabled: !ready, fontSize: 12.5, icon: 'play' }
+      );
+    } else if (isWinter) {
+      drawText(ctx, '冬季转会窗开放 · 点击房间内光环物件进行买卖、提拔或拨通经纪人专线', baseX + 16, barY + 24, {
+        size: 13,
+        bold: true,
+        color: '#7DD3FC',
+      });
+      drawButton(ctx, hits, baseX + totalW - 198, barY + 7, 188, 34, '关闭冬窗 · 下半程 ▶', () => {
+        const res = league.closeWinterWindow();
+        if (res.ok) {
+          SoundEngine.playClick();
+          actions.onSave();
+          actions.onWinterClosed?.();
+        } else {
+          actions.onToast?.(res.reason || '无法关闭冬窗', THEME.RED_LIGHT);
+        }
+      }, { variant: 'gold', fontSize: 12.5, icon: 'play' });
+    } else {
+      const nextHint = winState.roundsToNextWindow > 0 ? `距冬季转会窗还有 ${winState.roundsToNextWindow} 轮` : '冬窗已过，下个窗口为赛季末夏窗';
+      drawIcon(ctx, 'lock', baseX + 22, barY + 24, 14, '#FCA5A5');
+      drawText(
+        ctx,
+        `转会窗已关闭（${nextHint}）· 点击光环物件仍可进行一线队特训与球探揭雾`,
+        baseX + 40,
+        barY + 24,
+        { size: 13, color: '#FECACA' }
+      );
+    }
   }
 
   private matchFilter(p: DraftPlayer): boolean {
@@ -169,22 +633,25 @@ export class ClubRosterScreen {
     const hasRail = !!actions.onNavigate;
     const baseX = hasRail ? 96 : 16;
     const totalW = hasRail ? 1168 : 1248;
+    const fullBleedRect = { x: VIEWPORT.left, y: VIEWPORT.top, w: VIEWPORT.w, h: VIEWPORT.h };
+    this.drawOfficeBackdrop(ctx, fullBleedRect);
 
     const kickerMap: Record<RosterSubTab, string> = {
-      roster: 'SQUAD & STATS · 一线队大名单与数据榜单',
-      academy: 'YOUTH ACADEMY · U19 青训营（随季成长 · 超19岁自动解约）',
-      market: 'TRANSFER MARKET · 转会市场（迷雾球探与 AI 竞拍）',
-      sinks: 'BROKER & TRAINING · 经纪人密荐与私教魔鬼特训',
+      roster: 'MANAGER OFFICE · ZONE 1 · 一线队档案墙与训练计划夹板',
+      market: 'MANAGER OFFICE · ZONE 2 · 软木球探公告板与截止日传真机',
+      academy: 'MANAGER OFFICE · ZONE 3 · U19 青训试训录像带架',
+      sinks: 'MANAGER OFFICE · ZONE 4 · 经理人绿绒桌与加密专线电话',
     };
 
     drawBroadcastHeader(ctx, hits, {
-      kicker: kickerMap[this.subTab],
-      title: `${club.name} · 俱乐部引援中心`,
+      kicker: this.viewMode === 'overview' ? 'MANAGER OFFICE · 点击房间内光环物件进入对应操作台' : kickerMap[this.subTab],
+      title: `${club.name} · 经理人办公室`,
       club,
       badge: `${winState.label} · ${displayRoster.length}/${SEASON_SQUAD_SIZE}人`,
       metaPoints: st.metaPointsTotal,
       clubFunds: league.getClubFunds(),
       showSoundToggle: true,
+      transparentBg: true,
       rightAction: hasRail || isSummer || isWinter ? undefined : { label: '返回', variant: 'ghost', onClick: actions.onBack },
     });
 
@@ -192,27 +659,60 @@ export class ClubRosterScreen {
       drawNavRail(ctx, hits, actions.activeRailTab ?? 'transfer_hub', actions.onNavigate);
     }
 
-    // ==================== 4 项页签导航栏 (y: 74..106) ====================
+    const pendingFaxCount = league.getPendingPoachOffers().length + tm.listings.reduce((s, l) => s + l.offers.length, 0);
+
+    // ==================== 全景拟物总览模式：4 物件脉冲光环 + 常驻浮签（移动端免悬停友好） ====================
+    if (this.viewMode === 'overview') {
+      this.renderOfficeOverview(
+        ctx,
+        hits,
+        league,
+        actions,
+        fullBleedRect,
+        baseX,
+        totalW,
+        displayRoster,
+        pendingFaxCount,
+        isSummer,
+        isWinter,
+        winState
+      );
+      return;
+    }
+
+    // ==================== 物件特写操作台顶部栏：退回全景 + 4 区域快捷直切 (y: 74..106) ====================
+    const backOverviewW = 132;
+    drawButton(ctx, hits, baseX, 74, backOverviewW, 32, '◀ 办公室全景', () => {
+      this.openOverview(false);
+    }, { variant: 'gold', fontSize: 12.5, icon: 'home' });
+    hits.addTouchTarget(baseX, 70, backOverviewW, 44, () => {
+      SoundEngine.playClick();
+      this.openOverview(false);
+    });
+
     const subTabs: Array<[RosterSubTab, string]> = [
-      ['roster', `一线队名单 (${displayRoster.length}人)`],
-      ['academy', `青训学院 (${ya.candidates.length})`],
-      ['market', `转会市场 (${tm.marketPool.length})`],
-      ['sinks', tm.pendingBrokerResult ? '经纪人密荐 (待决策!)' : '经纪人密荐与特训'],
+      ['roster', `① 档案墙 (${displayRoster.length})`],
+      ['market', pendingFaxCount > 0 ? `② 转会传真 (${pendingFaxCount}函!)` : `② 转会市场 (${tm.marketPool.length})`],
+      ['academy', `③ 青训录像 (${ya.candidates.length})`],
+      ['sinks', tm.pendingBrokerResult ? '④ 加密专线 (来电!)' : '④ 经纪人专线'],
     ];
-    const tabW = Math.floor((totalW - 24) / 4);
+    const tabsStartX = baseX + backOverviewW + 10;
+    const tabsAvailW = totalW - backOverviewW - 10;
+    const tabW = Math.floor((tabsAvailW - 24) / 4);
     subTabs.forEach(([tk, tl], ti) => {
-      const tx = baseX + ti * (tabW + 8);
+      const tx = tabsStartX + ti * (tabW + 8);
+      const isHighlight = (tk === 'sinks' && !!tm.pendingBrokerResult && this.subTab !== 'sinks') || (tk === 'market' && pendingFaxCount > 0 && this.subTab !== 'market');
       drawButton(ctx, hits, tx, 74, tabW, 32, tl, () => {
         SoundEngine.playClick();
-        this.subTab = tk;
+        this.enterZone(tk);
       }, {
         active: this.subTab === tk,
-        variant: tk === 'sinks' && tm.pendingBrokerResult && this.subTab !== 'sinks' ? 'gold' : 'ghost',
-        fontSize: 13,
+        variant: isHighlight ? 'gold' : 'ghost',
+        fontSize: 12.5,
       });
       hits.addTouchTarget(tx, 70, tabW, 44, () => {
         SoundEngine.playClick();
-        this.subTab = tk;
+        this.enterZone(tk);
       });
     });
 
@@ -320,20 +820,35 @@ export class ClubRosterScreen {
     const panelY = 162;
     const panelH = 542;
 
-    if (this.subTab === 'academy') {
-      this.renderYouthAcademyTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, isWindowOpen);
-      return;
-    }
-    if (this.subTab === 'market') {
-      this.renderTransferMarketTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, isWindowOpen);
-      return;
-    }
-    if (this.subTab === 'sinks') {
-      this.renderBrokerAndTrainingTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, isWindowOpen);
-      return;
+    // 推拉摇移镜头感转场：切区时微拉远(0.96) + 水平摇移 + 推进定焦(1.0)
+    const camT = this.cameraAnim;
+    const zoom = camT < 1 ? 1 - 0.04 * Math.sin(Math.PI * camT) : 1;
+    const targetIdx = this.getZoneIndex(this.subTab);
+    const panOffset = (targetIdx - this.cameraX) * (totalW * 0.45);
+    const cxView = baseX + totalW / 2;
+    const cyView = panelY + panelH / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(baseX - 8, panelY - 6, totalW + 16, panelH + 14);
+    ctx.clip();
+    if (camT < 1) {
+      ctx.translate(cxView + panOffset, cyView);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-cxView, -cyView);
+      ctx.globalAlpha = 0.72 + 0.28 * camT;
     }
 
-    this.renderRosterWallTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, displayRoster, isLocked);
+    if (this.subTab === 'academy') {
+      this.renderYouthAcademyTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, isWindowOpen);
+    } else if (this.subTab === 'market') {
+      this.renderTransferMarketTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, isWindowOpen);
+    } else if (this.subTab === 'sinks') {
+      this.renderBrokerAndTrainingTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, isWindowOpen);
+    } else {
+      this.renderRosterWallTab(ctx, hits, league, actions, baseX, totalW, panelY, panelH, displayRoster, isLocked, isWindowOpen);
+    }
+    ctx.restore();
   }
 
   private renderRosterWallTab(
@@ -350,74 +865,167 @@ export class ClubRosterScreen {
     panelY: number,
     panelH: number,
     displayRoster: DraftPlayer[],
-    isLocked: boolean
+    isLocked: boolean,
+    isWindowOpen = false
   ): void {
     const club = league.getUserClub();
+    const funds = league.getClubFunds();
+    const tm = league.getTransferMarketState();
     const selectedSet = new Set(club.squad.map(p => p.id));
     const lbW = 344;
     const wallX = baseX + lbW + 12;
     const wallW = totalW - lbW - 12;
 
-    // 左栏：队内榜单 (8 行/页, 行高 48px)
+    // 左栏：金属夹「训练计划夹板」⇄「队内数据榜」
     drawPrintCard(ctx, baseX, panelY, lbW, panelH, { paper: false, topBandColor: THEME.BRASS, radius: 10 });
-    drawText(ctx, '队内数据榜单 · LEADERBOARD', baseX + 16, panelY + 22, { size: 15, bold: true, color: THEME.BRASS });
-    drawText(ctx, '一线队实绩排行（点击查看档案）', baseX + 16, panelY + 40, { size: 12, color: THEME.TX2 });
+    // 顶部金属板夹装饰
+    drawRoundRect(ctx, baseX + lbW / 2 - 42, panelY - 4, 84, 14, 4, '#64748B', THEME.INK_LINE, 1.5);
+    drawRoundRect(ctx, baseX + lbW / 2 - 18, panelY - 1, 36, 6, 3, '#CBD5E1');
 
-    const lbTabW = Math.floor((lbW - 32) / 3);
-    LB_TABS.forEach((tab, ti) => {
-      const col = ti % 3;
-      const row = Math.floor(ti / 3);
-      const bx = baseX + 12 + col * (lbTabW + 4);
-      const by = panelY + 52 + row * 30;
-      drawButton(ctx, hits, bx, by, lbTabW, 26, tab.label, () => {
-        this.lbTab = tab.key;
-      }, { active: this.lbTab === tab.key, fontSize: 12 });
-      hits.addTouchTarget(bx, by, lbTabW, 30, () => {
-        this.lbTab = tab.key;
+    const switchW = Math.floor((lbW - 32) / 2);
+    drawButton(ctx, hits, baseX + 12, panelY + 18, switchW, 30, '训练计划夹板', () => {
+      SoundEngine.playClick();
+      this.rosterLeftMode = 'train';
+    }, { active: this.rosterLeftMode === 'train', variant: this.rosterLeftMode === 'train' ? 'primary' : 'ghost', fontSize: 12.5 });
+    drawButton(ctx, hits, baseX + 20 + switchW, panelY + 18, switchW, 30, '队内数据榜单', () => {
+      SoundEngine.playClick();
+      this.rosterLeftMode = 'leaderboard';
+    }, { active: this.rosterLeftMode === 'leaderboard', variant: this.rosterLeftMode === 'leaderboard' ? 'gold' : 'ghost', fontSize: 12.5 });
+
+    if (this.rosterLeftMode === 'train') {
+      const quota = league.getClubTrainQuota();
+      const devilCost = league.getDevilTrainCost();
+      drawText(ctx, `常规赛专项特训 · ${quota.used}/${quota.max} 次`, baseX + 16, panelY + 66, { size: 13.5, bold: true, color: THEME.LIME });
+      drawText(ctx, `每次 ¥${quota.cost}万（不耗 PT，可触发 75/85 词条觉醒）`, baseX + 16, panelY + 86, { size: 11.5, color: THEME.TX2 });
+
+      const trainPool = [...displayRoster].sort((a, b) => (b.pa ?? b.ca) - (a.pa ?? a.ca) || b.ca - a.ca).slice(0, 6);
+      if (!this.devilTargetId || !trainPool.some(p => p.id === this.devilTargetId)) {
+        this.devilTargetId = trainPool[0]?.id ?? null;
+      }
+      trainPool.forEach((p, ti) => {
+        const ty = panelY + 102 + ti * 46;
+        const isSel = this.devilTargetId === p.id;
+        drawRoundRect(ctx, baseX + 12, ty, lbW - 24, 40, 6, isSel ? THEME.BG_PITCH_ALT : THEME.BG_CARD_DARK, isSel ? THEME.LIME : THEME.INK_LINE, isSel ? 2 : 1.3);
+        drawBadge(ctx, baseX + 20, ty + 10, 34, 20, p.role, tierColor(p.tier));
+        drawText(ctx, fitText(ctx, `${p.name} (${p.age}岁)`, lbW - 150, 12.5, true), baseX + 60, ty + 20, { size: 12.5, bold: true, color: THEME.TX1 });
+        drawText(ctx, `${p.ca}/${p.pa ?? p.ca}`, baseX + lbW - 22, ty + 20, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right', mono: true });
+        hits.addTouchTarget(baseX + 12, ty, lbW - 24, 40, () => {
+          SoundEngine.playClick();
+          this.devilTargetId = p.id;
+        });
       });
-    });
 
-    const lbPool = (this.lbTab === 'gk' ? displayRoster.filter(p => p.role === 'GK') : displayRoster)
-      .map(p => ({ p, val: this.getLbValue(p, this.lbTab) }))
-      .sort((a, b) => (b.val.score !== a.val.score ? b.val.score - a.val.score : b.p.ca - a.p.ca));
+      const targetP = displayRoster.find(r => r.id === this.devilTargetId);
+      const canClubTrain = !!targetP && quota.used < quota.max && funds >= quota.cost;
+      const focuses: Array<['attack' | 'playmake' | 'defense' | 'fitness', string]> = [
+        ['attack', '射术'],
+        ['playmake', '组织'],
+        ['defense', '防线'],
+        ['fitness', '体能'],
+      ];
+      const fbW = Math.floor((lbW - 36) / 4);
+      focuses.forEach(([fk, fl], fi) => {
+        drawButton(ctx, hits, baseX + 12 + fi * (fbW + 4), panelY + 388, fbW, 38, `${fl}+2`, () => {
+          if (!targetP) return;
+          const res = league.trainPlayer(targetP.id, fk);
+          if (res.ok) {
+            SoundEngine.playBreakthrough();
+            actions.onSave();
+            const extra = res.promotedTrait ? ` · 晋升金标【${res.promotedTrait}+】!` : res.awakenedTrait ? ` · 觉醒银标【${res.awakenedTrait}】!` : '';
+            actions.onToast?.(`${targetP.name} ${res.gainedText} (CA ${res.oldCA}→${res.newCA})${extra}`, THEME.LIME);
+          } else {
+            actions.onToast?.(res.reason || '特训失败', THEME.RED_LIGHT);
+          }
+        }, { variant: canClubTrain ? 'primary' : 'ghost', disabled: !canClubTrain, fontSize: 12 });
+      });
 
-    const listStartY = panelY + 116;
-    const maxLbRows = 8;
-    const lbRowStep = 52;
-    const lbRowH = 48;
-    lbPool.slice(0, maxLbRows).forEach((entry, idx) => {
-      const { p, val } = entry;
-      const ry = listStartY + idx * lbRowStep;
-      if (ry + lbRowH - 2 > panelY + panelH - 6) return;
-      const rankCol = idx === 0 ? THEME.BRASS : idx === 1 ? '#CBD5E1' : idx === 2 ? '#D97706' : THEME.TX3;
-
-      drawRoundRect(
+      drawRoundRect(ctx, baseX + 12, panelY + 438, lbW - 24, 92, 6, THEME.BG_DEEP, THEME.VERMILION, 1.5);
+      drawText(ctx, `魔鬼特训 · 破 PA 上限 (${tm.privateTrainCount}/2)`, baseX + 22, panelY + 458, { size: 12.5, bold: true, color: '#FCA5A5' });
+      const trainDisabled = !isWindowOpen || !targetP || funds < devilCost || tm.privateTrainCount >= 2;
+      drawButton(
         ctx,
-        baseX + 12,
-        ry,
-        lbW - 24,
-        lbRowH,
-        6,
-        idx === 0 ? 'rgba(216, 168, 66, 0.14)' : THEME.BG_CARD_DARK,
-        idx === 0 ? THEME.BRASS : THEME.INK_LINE,
-        idx === 0 ? 1.8 : 1.5
+        hits,
+        baseX + 20,
+        panelY + 476,
+        lbW - 40,
+        42,
+        !isWindowOpen
+          ? `冬/夏窗开放 (¥${devilCost}万)`
+          : tm.privateTrainCount >= 2
+          ? '本季魔鬼特训已满 (2/2)'
+          : targetP
+          ? `突破【${targetP.name}】PA (¥${devilCost}万)`
+          : '请先点选上方球员',
+        () => {
+          if (!targetP) return;
+          const res = league.privateDevilTraining(targetP.id);
+          if (res.ok) {
+            SoundEngine.playBreakthrough();
+            actions.onSave();
+            actions.onToast?.(res.note || `魔鬼特训完成：${targetP.name} 实力提升！`, res.paBreak ? THEME.GOLD_LIGHT : THEME.GREEN);
+          } else {
+            actions.onToast?.(res.reason || '特训失败', THEME.RED_LIGHT);
+          }
+        },
+        { variant: !trainDisabled ? 'gold' : 'ghost', disabled: trainDisabled, fontSize: 12 }
       );
-      drawText(ctx, `${idx + 1}`, baseX + 24, ry + lbRowH / 2, { size: 15, bold: true, color: rankCol, align: 'center', mono: true });
-      drawBadge(ctx, baseX + 38, ry + (lbRowH - 20) / 2, 36, 20, p.role, tierColor(p.tier));
-      drawText(ctx, fitText(ctx, p.name, lbW - 172, 14.5, true, true), baseX + 80, ry + 15, { size: 14.5, bold: true, color: THEME.TX1 });
-      drawText(ctx, `${p.age}岁 · ${p.ca}/${p.pa ?? p.ca}`, baseX + 80, ry + 35, { size: 12.5, color: THEME.TX2, mono: true });
-      drawText(ctx, val.text, baseX + lbW - 18, ry + lbRowH / 2, {
-        size: 14,
-        bold: true,
-        color: idx < 3 ? rankCol : THEME.LIME,
-        align: 'right',
-        mono: true,
+    } else {
+      const lbTabW = Math.floor((lbW - 32) / 3);
+      LB_TABS.forEach((tab, ti) => {
+        const col = ti % 3;
+        const row = Math.floor(ti / 3);
+        const bx = baseX + 12 + col * (lbTabW + 4);
+        const by = panelY + 58 + row * 30;
+        drawButton(ctx, hits, bx, by, lbTabW, 26, tab.label, () => {
+          this.lbTab = tab.key;
+        }, { active: this.lbTab === tab.key, fontSize: 12 });
+        hits.addTouchTarget(bx, by, lbTabW, 30, () => {
+          this.lbTab = tab.key;
+        });
       });
-      hits.addTouchTarget(baseX + 12, ry, lbW - 24, lbRowH, () => {
-        SoundEngine.playClick();
-        actions.onInspectPlayer(p);
+
+      const lbPool = (this.lbTab === 'gk' ? displayRoster.filter(p => p.role === 'GK') : displayRoster)
+        .map(p => ({ p, val: this.getLbValue(p, this.lbTab) }))
+        .sort((a, b) => (b.val.score !== a.val.score ? b.val.score - a.val.score : b.p.ca - a.p.ca));
+
+      const listStartY = panelY + 122;
+      const maxLbRows = 8;
+      const lbRowStep = 50;
+      const lbRowH = 46;
+      lbPool.slice(0, maxLbRows).forEach((entry, idx) => {
+        const { p, val } = entry;
+        const ry = listStartY + idx * lbRowStep;
+        if (ry + lbRowH - 2 > panelY + panelH - 6) return;
+        const rankCol = idx === 0 ? THEME.BRASS : idx === 1 ? '#CBD5E1' : idx === 2 ? '#D97706' : THEME.TX3;
+
+        drawRoundRect(
+          ctx,
+          baseX + 12,
+          ry,
+          lbW - 24,
+          lbRowH,
+          6,
+          idx === 0 ? 'rgba(216, 168, 66, 0.14)' : THEME.BG_CARD_DARK,
+          idx === 0 ? THEME.BRASS : THEME.INK_LINE,
+          idx === 0 ? 1.8 : 1.5
+        );
+        drawText(ctx, `${idx + 1}`, baseX + 24, ry + lbRowH / 2, { size: 15, bold: true, color: rankCol, align: 'center', mono: true });
+        drawBadge(ctx, baseX + 38, ry + (lbRowH - 20) / 2, 36, 20, p.role, tierColor(p.tier));
+        drawText(ctx, fitText(ctx, p.name, lbW - 172, 14.5, true, true), baseX + 80, ry + 15, { size: 14.5, bold: true, color: THEME.TX1 });
+        drawText(ctx, `${p.age}岁 · ${p.ca}/${p.pa ?? p.ca}`, baseX + 80, ry + 34, { size: 12, color: THEME.TX2, mono: true });
+        drawText(ctx, val.text, baseX + lbW - 18, ry + lbRowH / 2, {
+          size: 14,
+          bold: true,
+          color: idx < 3 ? rankCol : THEME.LIME,
+          align: 'right',
+          mono: true,
+        });
+        hits.addTouchTarget(baseX + 12, ry, lbW - 24, lbRowH, () => {
+          SoundEngine.playClick();
+          actions.onInspectPlayer(p);
+        });
       });
-    });
+    }
 
     // 右栏：2×3 暖纸舒展大卡墙 (6 张/页)
     drawPrintCard(ctx, wallX, panelY, wallW, panelH, { paper: false, radius: 10 });
@@ -572,30 +1180,55 @@ export class ClubRosterScreen {
       ctx.stroke();
       ctx.restore();
 
+      const listedEntry = tm.listings.find(l => l.playerId === p.id);
+      const isWindowListed = (tm.windowListedIds ?? []).includes(p.id) || !!listedEntry;
       if (showBack) {
         drawBadge(ctx, px + 10, py + 12, 42, 18, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
-        drawText(ctx, `${p.name} · 球探背面档案`, px + 58, py + 21, { size: 13.5, bold: true, color: THEME.PAPER_INK });
+        drawText(ctx, `${p.name} · 档案背面/挂牌单`, px + 58, py + 21, { size: 13, bold: true, color: THEME.PAPER_INK });
         const secText = p.secondaryRoles && p.secondaryRoles.length > 0 ? p.secondaryRoles.join(' / ') : '无兼职位置';
-        drawText(ctx, `兼职: ${secText}   身价: ${formatFunds(p.marketValue ?? p.cost)}`, px + 10, py + 46, {
-          size: 12.5,
+        drawText(ctx, `兼职: ${secText} · 估值 ${formatFunds(p.marketValue ?? p.cost)}`, px + 10, py + 44, {
+          size: 12,
           bold: true,
           color: THEME.PAPER_MUTED,
         });
         const traitsTxt = p.traits && p.traits.length > 0 ? p.traits.join(' · ') : '均衡型球员';
-        drawWrappedText(ctx, `特质: ${traitsTxt}`, px + 10, py + 64, cw - 20, 17, {
-          size: 12.5,
+        drawWrappedText(ctx, `特质: ${traitsTxt}`, px + 10, py + 62, cw - 20, 16, {
+          size: 12,
           color: THEME.PAPER_INK,
           maxLines: 2,
         });
-        drawButton(ctx, hits, px + 10, py + ch - 38, 86, 30, p.isStarred ? '★ 已收藏' : '☆ 收藏', () => {
+        const listBtnText = listedEntry
+          ? (listedEntry.offers.length > 0 ? `已挂牌(${listedEntry.offers.length}函)` : '本窗流拍')
+          : isWindowListed
+          ? '本窗已挂'
+          : isWindowOpen
+          ? '挂牌出售'
+          : '锁窗';
+        drawButton(ctx, hits, px + 10, py + ch - 38, 72, 30, p.isStarred ? '★收藏' : '☆收藏', () => {
           const next = league.toggleStarPlayer(p.id);
           actions.onSave();
           actions.onToast?.(next ? `已收藏【${p.name}】，换人时将优先置顶` : `已取消收藏【${p.name}】`, next ? THEME.BRASS : THEME.TX2);
-        }, { variant: p.isStarred ? 'gold' : 'ghost', fontSize: 12 });
-        drawButton(ctx, hits, px + 104, py + ch - 38, cw - 114, 30, '打开完整档案', () => {
+        }, { variant: p.isStarred ? 'gold' : 'ghost', fontSize: 11.5 });
+        drawButton(ctx, hits, px + 88, py + ch - 38, 86, 30, listBtnText, () => {
+          const res = league.listPlayerForAuction(p.id);
+          if (res.ok) {
+            const cnt = res.listing?.offers.length ?? 0;
+            SoundEngine.playClick();
+            actions.onSave();
+            actions.onToast?.(
+              cnt > 0
+                ? `已挂牌 ${p.name}，传真室收到 ${cnt} 份报价函！`
+                : `${p.name} 挂牌流拍：本窗口暂无下家问津`,
+              cnt > 0 ? '#38BDF8' : THEME.TX2
+            );
+          } else {
+            actions.onToast?.(res.reason || '挂牌失败', THEME.RED_LIGHT);
+          }
+        }, { variant: isWindowListed ? 'ghost' : 'gold', disabled: !isWindowOpen || isWindowListed, fontSize: 11.5 });
+        drawButton(ctx, hits, px + 180, py + ch - 38, cw - 190, 30, '详情', () => {
           SoundEngine.playClick();
           actions.onInspectPlayer(p);
-        }, { variant: 'primary', fontSize: 12 });
+        }, { variant: 'primary', fontSize: 11.5 });
       } else {
         drawPlayerAvatar(ctx, px + 10, py + 10, 50, 62, p, club, { radius: 6 });
         drawBadge(ctx, px + 68, py + 10, 22, 18, p.tier, tierColor(p.tier));
@@ -603,8 +1236,18 @@ export class ClubRosterScreen {
         drawBadge(ctx, px + 132, py + 10, 38, 18, `${p.age}岁`, THEME.PAPER_WARM, THEME.PAPER_INK);
         if (isSuspended) drawBadge(ctx, px + 174, py + 10, 34, 18, '停赛', THEME.VERMILION, THEME.PAPER_CREAM);
 
+        if (isWindowListed) {
+          const isUnsold = listedEntry && listedEntry.offers.length === 0;
+          drawStamp(ctx, isUnsold ? '本窗流拍' : '已挂牌', px + cw - 52, py + ch - 24, isUnsold ? THEME.PAPER_MUTED : THEME.VERMILION, -10, 0.68);
+        }
+
         drawText(ctx, fitText(ctx, p.name, cw - 156, 15.5, true, true), px + 68, py + 41, { size: 15.5, bold: true, color: THEME.PAPER_INK });
-        drawText(ctx, fitText(ctx, `${formatFunds(p.marketValue ?? p.cost)}${isSel ? ' · 首发' : ''}`, cw - 156, 12.5, false, true), px + 68, py + 60, {
+        const snap = p.initialSnapshot;
+        const caDelta = snap ? p.ca - snap.ca : 0;
+        const snapStr = snap && caDelta > 0
+          ? `CA ${snap.ca}→${p.ca}(+${caDelta})`
+          : `${formatFunds(p.marketValue ?? p.cost)}${isSel ? ' · 首发' : ''}`;
+        drawText(ctx, fitText(ctx, snapStr, cw - 156, 12.5, false, true), px + 68, py + 60, {
           size: 12.5,
           bold: true,
           color: isSel ? '#15803D' : THEME.PAPER_MUTED,
@@ -778,54 +1421,56 @@ export class ClubRosterScreen {
     const roster = league.getClubRoster();
     const acaLv = meta.academy ?? 0;
 
-    drawPrintCard(ctx, baseX, panelY, totalW, panelH, { paper: false, topBandColor: THEME.BRASS, radius: 10 });
-    drawText(ctx, `U19 青训学院 (青训 Lv.${acaLv} · 球探 Lv.${meta.scout || 0} · 在训 ${ya.candidates.length}/6 人)`, baseX + 20, panelY + 24, {
+    drawPrintCard(ctx, baseX, panelY, totalW, panelH, { paper: false, topBandColor: '#475569', radius: 10 });
+    const hasVhsHeaderArt = drawCoverPropArt(ctx, 'office_vhs_tape', baseX + 18, panelY + 12, 64, 44, 6, 0.96);
+    if (hasVhsHeaderArt) {
+      drawRoundRect(ctx, baseX + 18, panelY + 12, 64, 44, 6, undefined, THEME.BRASS, 1.6);
+    }
+    const yaTitleX = hasVhsHeaderArt ? baseX + 92 : baseX + 20;
+    drawText(ctx, `VHS 试训录像带架 · U19 青训营 (青训 Lv.${acaLv} · 在训 ${ya.candidates.length}/6 盘)`, yaTitleX, panelY + 24, {
       size: 16,
       bold: true,
       color: THEME.GOLD_LIGHT,
     });
     drawText(
       ctx,
-      '小妖每半季自然涨球且迷雾渐清；赛季末超过 19 岁自动解约并补录 16~18 岁新生（锁窗期仍可球探考察）',
-      baseX + 20,
+      'Lv.0 封条原带 → Lv.1 粗剪集锦 → Lv.2 精剪母带；超 19 岁自动解约补录新生（锁窗期仍可放带初探）',
+      yaTitleX,
       panelY + 46,
-      { size: 12, color: '#7DD3FC' }
+      { size: 12, color: '#94A3B8' }
     );
 
     const nextRerollCost = 60 + (ya.paidRefreshesUsed ?? 0) * 30;
     const isFreeReroll = ya.freeRefreshesLeft > 0;
     const rerollLabel = !isWindowOpen
-      ? '锁窗不可刷新'
+      ? '锁窗不可换带'
       : isFreeReroll
-      ? `免费刷新试训 (${ya.freeRefreshesLeft}次)`
-      : `刷新试训 (${formatFunds(nextRerollCost)})`;
+      ? `免费更换试训带 (${ya.freeRefreshesLeft})`
+      : `更换试训带 (${formatFunds(nextRerollCost)})`;
     drawButton(ctx, hits, baseX + totalW - 428, panelY + 14, 194, 34, rerollLabel, () => {
       const res = league.rerollYouthProspects(!isFreeReroll);
       if (res.ok) {
         SoundEngine.playClick();
         actions.onSave();
-        actions.onToast?.(
-          isFreeReroll ? '已免费刷新 U19 青训名单！' : `已花费 ${formatFunds(res.cost ?? nextRerollCost)} 刷新名单`,
-          '#38BDF8'
-        );
+        actions.onToast?.(isFreeReroll ? '已免费更新 U19 试训录像带！' : `已花费 ${formatFunds(res.cost ?? nextRerollCost)} 更新录像带`, '#38BDF8');
       } else {
         actions.onToast?.(res.reason || '刷新失败', THEME.RED_LIGHT);
       }
     }, { variant: 'primary', disabled: !isWindowOpen || (!isFreeReroll && funds < nextRerollCost), fontSize: 12, icon: 'refresh' });
 
-    drawButton(ctx, hits, baseX + totalW - 224, panelY + 14, 204, 34, '海外U18盲包 (¥380万)', () => {
+    drawButton(ctx, hits, baseX + totalW - 224, panelY + 14, 204, 34, '海外 U18 母带包 (¥380万)', () => {
       const res = league.buyOverseasYouthPack();
       if (res.ok) {
         SoundEngine.playFanfare();
         actions.onSave();
-        actions.onToast?.('海外球探带回 3 名全新 U18 小妖进入青训学院！', THEME.GOLD_LIGHT);
+        actions.onToast?.('海外球探寄回 3 盘全新 U18 试训录像带！', THEME.GOLD_LIGHT);
       } else {
         actions.onToast?.(res.reason || '购买失败', THEME.RED_LIGHT);
       }
     }, { variant: isWindowOpen && funds >= 380 ? 'gold' : 'ghost', disabled: !isWindowOpen || funds < 380, fontSize: 12, icon: 'sparkle' });
 
     if (ya.candidates.length === 0) {
-      drawText(ctx, '本窗青训学员已全部提拔，新学员将在下个转会窗/季末自动补录', baseX + totalW / 2, panelY + 260, {
+      drawText(ctx, '录像架已清空，新一批 U19 试训录像将在下个转会窗/季末寄达', baseX + totalW / 2, panelY + 260, {
         size: 14,
         color: THEME.TX2,
         align: 'center',
@@ -852,68 +1497,93 @@ export class ClubRosterScreen {
       const disc = acaLv >= 5 ? 0.75 : acaLv >= 3 ? 0.85 : 1.0;
       const signCost = Math.round(Math.max(40, (p.ca - 35) * 3.5) * disc);
 
-      drawPrintCard(ctx, cx, cy, cw, ch, {
-        paper: true,
-        topBandColor: fog >= 2 ? THEME.BRASS : fog === 1 ? THEME.COBALT : THEME.INK_LINE,
-        radius: 10,
+      // 复古 VHS 炭黑磁带外壳 + 手绘录像带质感底纹
+      drawRoundRect(ctx, cx, cy, cw, ch, 8, '#1E242B', fog >= 2 ? THEME.BRASS : '#475569', 2);
+      drawCoverPropArt(ctx, 'office_vhs_tape', cx + 2, cy + 2, cw - 4, ch - 4, 6, 0.20);
+      // 磁带顶部防滑纹 + 双卷轴透明视窗
+      drawRoundRect(ctx, cx + 10, cy + 8, cw - 20, 26, 4, '#0F172A', '#334155', 1);
+      const drawReel = (rx: number, ry: number) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(rx, ry, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#334155';
+        ctx.fill();
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fill();
+        ctx.restore();
+      };
+      drawReel(cx + 34, cy + 21);
+      drawReel(cx + cw - 34, cy + 21);
+      drawText(ctx, fog === 0 ? 'VHS-RAW · 未拆封试训原带' : fog === 1 ? 'VHS-EDIT · 粗剪集锦带' : 'VHS-MASTER · 精剪球探母带', cx + cw / 2, cy + 21, {
+        size: 11,
+        bold: true,
+        color: fog >= 2 ? THEME.GOLD_LIGHT : '#94A3B8',
+        align: 'center',
+        mono: true,
       });
-      drawPlayerAvatar(ctx, cx + 14, cy + 12, 50, 62, p, club, { radius: 6 });
 
-      drawBadge(ctx, cx + 74, cy + 12, 26, 18, fog >= 2 ? p.tier : '?', fog >= 2 ? tierColor(p.tier) : THEME.BG_DEEP, THEME.GOLD_LIGHT);
-      drawBadge(ctx, cx + 104, cy + 12, 38, 18, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
-      drawBadge(ctx, cx + 146, cy + 12, 42, 18, `${p.age}岁`, p.age >= 19 ? THEME.VERMILION : THEME.PAPER_WARM, p.age >= 19 ? THEME.PAPER_CREAM : THEME.PAPER_INK);
-      if (p.age >= 19) {
-        drawBadge(ctx, cx + 192, cy + 12, 64, 18, '季末解约', THEME.VERMILION, THEME.PAPER_CREAM);
+      // 中央暖白手写贴纸标签区
+      drawRoundRect(ctx, cx + 12, cy + 40, cw - 24, 84, 5, THEME.PAPER_CREAM, THEME.INK_LINE, 1.5);
+      // Lv.0 红色封口贴条
+      if (fog === 0) {
+        drawRoundRect(ctx, cx + 6, cy + 46, 12, 56, 2, THEME.VERMILION);
       }
-      drawText(ctx, p.name, cx + 74, cy + 44, { size: 16, bold: true, color: THEME.PAPER_INK });
+      drawPlayerAvatar(ctx, cx + 22, cy + 48, 48, 60, p, club, { radius: 5 });
+      drawBadge(ctx, cx + 78, cy + 48, 24, 18, fog >= 2 ? p.tier : '?', fog >= 2 ? tierColor(p.tier) : THEME.BG_DEEP, THEME.GOLD_LIGHT);
+      drawBadge(ctx, cx + 106, cy + 48, 36, 18, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
+      drawBadge(ctx, cx + 146, cy + 48, 40, 18, `${p.age}岁`, p.age >= 19 ? THEME.VERMILION : THEME.PAPER_WARM, p.age >= 19 ? THEME.PAPER_CREAM : THEME.PAPER_INK);
+      drawText(ctx, p.name, cx + 78, cy + 80, { size: 16, bold: true, color: THEME.PAPER_INK });
+      drawText(ctx, `特质：${p.traits?.slice(0, 2).join(' · ') || '待放带发掘'}`, cx + 78, cy + 104, { size: 11.5, color: THEME.PAPER_MUTED });
 
       const caStr = fog === 0 ? 'CA ??' : fog === 1 ? `CA ~${Math.round(p.ca / 5) * 5}` : `CA ${p.ca}`;
       const paStr = fog === 0 ? 'PA ???' : fog === 1 ? `PA ${Math.max(45, pa - 7)}~${Math.min(99, pa + 7)}` : `PA ${pa}`;
-      drawText(ctx, caStr, cx + cw - 14, cy + 26, { size: 15, bold: true, italic: true, color: THEME.PAPER_INK, align: 'right', mono: true });
-      drawText(ctx, paStr, cx + cw - 14, cy + 46, { size: 12, bold: true, color: fog >= 2 && pa >= 85 ? THEME.VERMILION : THEME.COBALT, align: 'right', mono: true });
+      drawText(ctx, caStr, cx + cw - 22, cy + 62, { size: 15, bold: true, italic: true, color: THEME.PAPER_INK, align: 'right', mono: true });
+      drawText(ctx, paStr, cx + cw - 22, cy + 82, { size: 12, bold: true, color: fog >= 2 && pa >= 85 ? THEME.VERMILION : THEME.COBALT, align: 'right', mono: true });
 
-      if (fog < 2) {
-        drawRoundRect(ctx, cx + 14, cy + 82, cw - 28, 40, 6, THEME.PAPER_WARM, THEME.INK_LINE, 1.2);
+      if (fog >= 2) {
+        const stampTxt = pa >= 84 ? 'S级妖人!' : pa >= 76 ? '高潜新星' : '母带透明';
+        const stampCol = pa >= 84 ? THEME.VERMILION : pa >= 76 ? '#9A6B12' : '#15803D';
+        drawStamp(ctx, stampTxt, cx + cw - 66, cy + 106, stampCol, -8, 0.72);
       }
-      drawText(ctx, `特质：${p.traits?.slice(0, 2).join(' · ') || '待发掘'}`, cx + 22, cy + 93, { size: 12, bold: true, color: THEME.PAPER_INK });
-      drawText(
-        ctx,
-        fog === 0 ? '迷雾 Lv.0 · 点卡看初探档案' : fog === 1 ? '迷雾 Lv.1 · 点卡看潜力区间' : '迷雾 Lv.2 · 真实 CA/PA 已揭晓',
-        cx + 22,
-        cy + 112,
-        { size: 12, color: fog >= 2 ? '#15803D' : THEME.PAPER_MUTED }
-      );
 
       hits.add(cx, cy, cw, 126, () => {
         SoundEngine.playClick();
         actions.onInspectPlayer(p, { scoutFog: fog < 2, revealCount: fog === 2 ? 10 : fog === 1 ? 6 : 3 });
       });
 
+      const btnW = Math.floor((cw - 32) / 2);
       if (fog < 2) {
         const scoutCost = fog === 0 ? 40 : 90;
-        const scoutLbl = fog === 0 ? '初探揭雾 (¥40万)' : '深探揭秘 (¥90万)';
-        drawButton(ctx, hits, cx + 14, cy + 128, cw - 28, 32, scoutLbl, () => {
+        const scoutLbl = fog === 0 ? '拆封放带 (¥40万)' : '精剪解密 (¥90万)';
+        drawButton(ctx, hits, cx + 12, cy + 136, btnW, 54, scoutLbl, () => {
           const res = league.scoutYouthProspect(p.id);
           if (res.ok) {
+            this.scoutRevealAnims.set(p.id, performance.now());
             SoundEngine.playGoalCheer();
             actions.onSave();
             actions.onToast?.(
               res.newLevel === 1
-                ? `初探 ${p.name} 完成，显露大致潜力区间！`
-                : `深度球探报告揭晓：${p.name} CA ${p.ca} / PA ${pa}！`,
+                ? `已播放粗剪带：${p.name} 显露大致潜力区间！`
+                : `精剪母带揭晓：${p.name} CA ${p.ca} / PA ${pa}！`,
               res.newLevel === 1 ? '#38BDF8' : THEME.GOLD_LIGHT
             );
           } else {
             actions.onToast?.(res.reason || '探查失败', THEME.RED_LIGHT);
           }
-        }, { variant: fog === 0 ? 'primary' : 'gold', disabled: funds < scoutCost, fontSize: 12, icon: 'sparkle' });
+        }, { variant: fog === 0 ? 'primary' : 'gold', disabled: funds < scoutCost, fontSize: 12 });
       } else {
-        drawBadge(ctx, cx + 14, cy + 132, cw - 28, 24, '✓ 球探报告已 100% 透明', '#14532D', THEME.LIME);
+        drawRoundRect(ctx, cx + 12, cy + 136, btnW, 54, 6, '#14532D', THEME.LIME, 1.4);
+        drawText(ctx, '✓ 母带已完全透明', cx + 12 + btnW / 2, cy + 163, { size: 12, bold: true, color: THEME.LIME, align: 'center' });
       }
 
       const canSign = isWindowOpen && funds >= signCost && roster.length < MAX_CLUB_ROSTER;
-      const signLbl = !isWindowOpen ? `锁窗期暂不可提拔 (${formatFunds(signCost)})` : `提拔签入一线队 (${formatFunds(signCost)})`;
-      drawButton(ctx, hits, cx + 14, cy + 166, cw - 28, 32, signLbl, () => {
+      const signLbl = !isWindowOpen ? `锁窗期 (${formatFunds(signCost)})` : `提拔入队 (${formatFunds(signCost)})`;
+      drawButton(ctx, hits, cx + 20 + btnW, cy + 136, btnW, 54, signLbl, () => {
         const res = league.signYouthProspect(p.id);
         if (res.ok && res.player) {
           SoundEngine.playGoalCheer();
@@ -922,16 +1592,7 @@ export class ClubRosterScreen {
         } else {
           actions.onToast?.(res.reason || '提拔失败', THEME.RED_LIGHT);
         }
-      }, { variant: canSign ? 'green' : 'ghost', disabled: !canSign, fontSize: 12.5 });
-      hits.addTouchTarget(cx + 14, cy + 160, cw - 28, 44, () => {
-        if (!canSign) return;
-        const res = league.signYouthProspect(p.id);
-        if (res.ok && res.player) {
-          SoundEngine.playGoalCheer();
-          actions.onSave();
-          actions.onToast?.(`提拔【${res.player.tier}级】${res.player.name} (CA ${res.player.ca} / PA ${res.player.pa ?? res.player.ca})！`, tierColor(res.player.tier));
-        }
-      });
+      }, { variant: canSign ? 'green' : 'ghost', disabled: !canSign, fontSize: 12 });
     });
 
     if (yaTotalPages > 1) {
@@ -966,13 +1627,15 @@ export class ClubRosterScreen {
     const tm = league.getTransferMarketState();
     const roster = league.getClubRoster();
 
-    const leftW = Math.floor((totalW - 12) / 2);
-    const rightX = baseX + leftW + 12;
-    const rightW = totalW - leftW - 12;
+    const leftW = Math.floor((totalW - 14) * 0.56);
+    const rightX = baseX + leftW + 14;
+    const rightW = totalW - leftW - 14;
 
-    // 左半区：买人货架（带 Lv.1 球探迷雾）
-    drawPrintCard(ctx, baseX, panelY, leftW, panelH, { paper: false, topBandColor: THEME.BRASS, radius: 10 });
-    drawText(ctx, `转会挂牌货架 (${tm.marketPool.length}人 · 点行看报告)`, baseX + 18, panelY + 24, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
+    // 左半区：软木球探公告板（Corkboard + 图钉剪报）
+    drawPrintCard(ctx, baseX, panelY, leftW, panelH, { paper: false, topBandColor: '#8B5E3C', radius: 10 });
+    drawRoundRect(ctx, baseX + 10, panelY + 10, leftW - 20, panelH - 20, 8, '#4E3524', '#8B5E3C', 2);
+    drawText(ctx, `软木球探公告板 (${tm.marketPool.length}份转会剪报)`, baseX + 22, panelY + 28, { size: 15.5, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, `可用资金 ${formatFunds(funds)} · 点剪报看简报`, baseX + 22, panelY + 48, { size: 12, bold: true, color: '#FDE68A', mono: true });
 
     const isFreeRef = tm.freeRefreshesLeft > 0;
     const refreshCost = isFreeRef ? 0 : 80 + (tm.paidRefreshesUsed ?? 0) * 40;
@@ -980,79 +1643,115 @@ export class ClubRosterScreen {
       ? '锁窗不可刷新'
       : isFreeRef
       ? `免费刷新 (${tm.freeRefreshesLeft})`
-      : `刷新货架 (${formatFunds(refreshCost)})`;
-    drawButton(ctx, hits, baseX + leftW - 186, panelY + 12, 168, 32, refreshLabel, () => {
+      : `刷新 (${formatFunds(refreshCost)})`;
+    drawButton(ctx, hits, baseX + leftW - 172, panelY + 18, 150, 34, refreshLabel, () => {
       const res = league.refreshTransferShelf(!isFreeRef);
       if (res.ok) {
+        this.marketBuyPage = 0;
         SoundEngine.playClick();
         actions.onSave();
-        actions.onToast?.(isFreeRef ? '已免费刷新转会货架！' : `已花费 ${formatFunds(res.cost ?? refreshCost)} 刷新货架！`, '#38BDF8');
+        actions.onToast?.(isFreeRef ? '已免费刷新软木公告板！' : `已花费 ${formatFunds(res.cost ?? refreshCost)} 刷新公告板！`, '#38BDF8');
       } else {
         actions.onToast?.(res.reason || '刷新失败', THEME.RED_LIGHT);
       }
     }, { variant: 'primary', disabled: !isWindowOpen || (!isFreeRef && funds < refreshCost), fontSize: 12, icon: 'refresh' });
 
     const discountRate = league.getBuyDiscountRate();
+    const buyPageSize = 4;
+    const buyPages = Math.max(1, Math.ceil(tm.marketPool.length / buyPageSize));
+    if (this.marketBuyPage >= buyPages) this.marketBuyPage = buyPages - 1;
+    const visibleBuy = tm.marketPool.slice(this.marketBuyPage * buyPageSize, (this.marketBuyPage + 1) * buyPageSize);
+
     if (tm.marketPool.length === 0) {
-      drawText(ctx, '货架球员已全部签完，请点击右上角刷新货架！', baseX + leftW / 2, panelY + 260, {
-        size: 13.5,
-        color: THEME.TX2,
+      drawText(ctx, '公告板剪报已全部签空，点击右上角刷新！', baseX + leftW / 2, panelY + 260, {
+        size: 14,
+        color: '#FDE68A',
         align: 'center',
       });
     } else {
-      const mLimit = 5;
-      const mStep = 94;
-      const mRowH = 84;
-      tm.marketPool.slice(0, mLimit).forEach((p, idx) => {
-        const py = panelY + 54 + idx * mStep;
+      const cardGap = 12;
+      const cardW = Math.floor((leftW - 44 - cardGap) / 2);
+      const cardH = 202;
+      visibleBuy.forEach((p, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const cx = baseX + 22 + col * (cardW + cardGap);
+        const cy = panelY + 68 + row * (cardH + 12);
         const fog = p.scoutFogLevel ?? 1;
         const isClear = fog >= 2;
         const price = Math.round((p.marketValue ?? p.cost) * discountRate);
         const canBuy = isWindowOpen && funds >= price && roster.length < MAX_CLUB_ROSTER;
-        const rowHover = hits.isHovered(baseX + 14, py, leftW - 28, mRowH);
+        const rowHover = hits.isHovered(cx, cy, cardW, cardH);
 
-        drawPrintCard(ctx, baseX + 14, py, leftW - 28, mRowH, {
+        drawPrintCard(ctx, cx, cy, cardW, cardH, {
           paper: true,
           topBandColor: isClear ? THEME.BRASS : THEME.INK_LINE,
-          radius: 8,
-          shadowOffset: rowHover ? 5 : 3,
+          halftone: true,
+          radius: 6,
+          shadowOffset: rowHover ? 6 : 4,
         });
-        drawPlayerAvatar(ctx, baseX + 22, py + 12, 46, 58, p, club, { radius: 6, showFrame: false });
-        drawBadge(ctx, baseX + 76, py + 12, 24, 18, isClear ? p.tier : '?', isClear ? tierColor(p.tier) : THEME.BG_DEEP, THEME.GOLD_LIGHT);
-        drawBadge(ctx, baseX + 104, py + 12, 36, 18, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
-        drawText(ctx, `${p.name} (${p.age}岁)`, baseX + 146, py + 21, { size: 14, bold: true, color: THEME.PAPER_INK });
+        // 顶部黄铜图钉装饰
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx + cardW / 2, cy + 5, 5, 0, Math.PI * 2);
+        ctx.fillStyle = isClear ? THEME.GOLD_LIGHT : THEME.VERMILION;
+        ctx.fill();
+        ctx.strokeStyle = THEME.INK_LINE;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
 
-        const infoLine = isClear
-          ? `CA ${p.ca} / PA ${p.pa ?? p.ca} · ${p.traits?.slice(0, 2).join('·') || '即战力'}`
-          : `CA ~${Math.round(p.ca / 5) * 5} / PA ??? · 迷雾中（点行看简报）`;
-        drawText(ctx, fitText(ctx, infoLine, leftW - 294, 12), baseX + 76, py + 54, { size: 12, bold: true, color: isClear ? THEME.COBALT : THEME.PAPER_MUTED });
+        drawPlayerAvatar(ctx, cx + 12, cy + 18, 56, 68, p, club, { radius: 6, showFrame: true });
+        drawBadge(ctx, cx + 76, cy + 18, 24, 18, isClear ? p.tier : '?', isClear ? tierColor(p.tier) : THEME.BG_DEEP, THEME.GOLD_LIGHT);
+        drawBadge(ctx, cx + 104, cy + 18, 36, 18, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
+        drawBadge(ctx, cx + 144, cy + 18, 40, 18, `${p.age}岁`, THEME.PAPER_WARM, THEME.PAPER_INK);
 
-        hits.add(baseX + 14, py, leftW - 28, mRowH, () => {
+        drawText(ctx, fitText(ctx, p.name, cardW - 92, 16, true, true), cx + 76, cy + 52, { size: 16, bold: true, color: THEME.PAPER_INK });
+        const capStr = isClear ? `CA ${p.ca} / PA ${p.pa ?? p.ca}` : `CA ~${Math.round(p.ca / 5) * 5} / PA ???`;
+        drawText(ctx, capStr, cx + 76, cy + 74, { size: 12.5, bold: true, color: isClear ? THEME.COBALT : THEME.PAPER_MUTED, mono: true });
+
+        const traitLine = isClear ? (p.traits?.slice(0, 2).join(' · ') || '即战力拼图') : '球探保密贴封存 · 点卡看初探';
+        drawRoundRect(ctx, cx + 12, cy + 98, cardW - 24, 42, 5, 'rgba(30, 41, 59, 0.06)');
+        drawWrappedText(ctx, traitLine, cx + 20, cy + 114, cardW - 40, 17, {
+          size: 12,
+          color: THEME.PAPER_INK,
+          maxLines: 2,
+        });
+
+        hits.add(cx, cy, cardW, cardH - 50, () => {
           SoundEngine.playClick();
           actions.onInspectPlayer(p, { scoutFog: !isClear, revealCount: isClear ? 10 : 5 });
         });
 
+        const tmRevStart = this.scoutRevealAnims.get(p.id) ?? 0;
+        if (tmRevStart > 0 && performance.now() - tmRevStart < 450) {
+          drawFoilShimmer(ctx, cx, cy, cardW, cardH, performance.now() / 300, 'rgba(253, 224, 71, 0.35)');
+        }
+
+        const btnW = Math.floor((cardW - 30) / 2);
         if (!isClear) {
-          drawButton(ctx, hits, baseX + leftW - 220, py + 23, 98, 38, '揭雾 ¥35万', () => {
+          drawButton(ctx, hits, cx + 12, cy + cardH - 44, btnW, 34, '揭雾 ¥35万', () => {
             const res = league.scoutTransferPlayer(p.id);
             if (res.ok) {
+              this.scoutRevealAnims.set(p.id, performance.now());
               SoundEngine.playGoalCheer();
               actions.onSave();
               actions.onToast?.(`考察揭秘：${p.name} CA ${p.ca} / PA ${p.pa ?? p.ca}！`, THEME.GOLD_LIGHT);
             } else {
               actions.onToast?.(res.reason || '考察失败', THEME.RED_LIGHT);
             }
-          }, { variant: 'primary', disabled: funds < 35, fontSize: 12, icon: 'sparkle' });
+          }, { variant: 'primary', disabled: funds < 35, fontSize: 12 });
         } else {
-          drawBadge(ctx, baseX + leftW - 216, py + 29, 90, 24, '✓ 已揭秘', '#14532D', THEME.LIME);
+          drawStamp(ctx, '已解密 ✓', cx + 12 + btnW / 2, cy + cardH - 27, '#15803D', -6, 0.72);
         }
 
-        drawButton(ctx, hits, baseX + leftW - 114, py + 23, 92, 38, isWindowOpen ? `签 ${formatFunds(price)}` : '锁窗', () => {
+        drawButton(ctx, hits, cx + 18 + btnW, cy + cardH - 44, btnW, 34, isWindowOpen ? `签 ${formatFunds(price)}` : '锁窗', () => {
           const res = league.buyTransferPlayer(p.id);
           if (res.ok) {
+            this.hereWeGoStamp = { playerName: p.name, until: performance.now() + 1800 };
             SoundEngine.playGoalCheer();
             actions.onSave();
-            actions.onToast?.(`成功签下 ${p.name}（真实 CA ${p.ca}）！`, THEME.GREEN);
+            actions.onToast?.(`HERE WE GO! 成功签下 ${p.name}（真实 CA ${p.ca}）！`, THEME.GREEN);
           } else {
             actions.onToast?.(res.reason || '签约失败', THEME.RED_LIGHT);
           }
@@ -1060,34 +1759,91 @@ export class ClubRosterScreen {
       });
     }
 
-    // 右半区：出售球员 & AI 竞拍报价
-    drawPrintCard(ctx, rightX, panelY, rightW, panelH, { paper: false, radius: 10 });
-    drawText(ctx, `出售与 AI 竞拍 (当前 ${roster.length} 人)`, rightX + 18, panelY + 24, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
+    if (buyPages > 1) {
+      const bcX = baseX + leftW / 2;
+      drawButton(ctx, hits, bcX - 150, panelY + panelH - 44, 92, 30, '上一页', () => {
+        this.marketBuyPage = Math.max(0, this.marketBuyPage - 1);
+      }, { disabled: this.marketBuyPage === 0, fontSize: 12 });
+      drawText(ctx, `${this.marketBuyPage + 1} / ${buyPages}`, bcX, panelY + panelH - 29, { size: 12, color: '#FDE68A', align: 'center' });
+      drawButton(ctx, hits, bcX + 58, panelY + panelH - 44, 92, 30, '下一页', () => {
+        this.marketBuyPage = Math.min(buyPages - 1, this.marketBuyPage + 1);
+      }, { disabled: this.marketBuyPage >= buyPages - 1, fontSize: 12 });
+    }
 
+    if (this.hereWeGoStamp && performance.now() < this.hereWeGoStamp.until) {
+      drawStamp(ctx, `HERE WE GO! ${this.hereWeGoStamp.playerName}`, baseX + leftW / 2, panelY + 34, THEME.VERMILION, -5, 0.96);
+    }
+
+    // 右半区：实体截止日传真机（承接全部报价函、豪门邀约与流拍回执；卖人统一在①一线队翻卡挂牌）
+    drawPrintCard(ctx, rightX, panelY, rightW, panelH, { paper: false, topBandColor: THEME.COBALT, radius: 10 });
+    // 传真机顶部实体机身 + 指示灯 + 出纸槽
+    drawRoundRect(ctx, rightX + 14, panelY + 14, rightW - 28, 66, 8, '#1E293B', '#475569', 2);
+    const faxLedOn = Math.sin(this.animClock * 3.8) > -0.3;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(rightX + 34, panelY + 34, 5, 0, Math.PI * 2);
+    ctx.fillStyle = isWindowOpen ? (faxLedOn ? '#22C55E' : '#14532D') : '#EF4444';
+    ctx.fill();
+    ctx.restore();
+    drawText(ctx, 'DEADLINE-DAY FAX · 截止日传真机', rightX + 48, panelY + 34, { size: 14.5, bold: true, color: THEME.GOLD_LIGHT, mono: true });
+    drawText(ctx, isWindowOpen ? 'ONLINE · 实时接收挂牌报价与豪门邀约' : 'STANDBY · 转会窗关闭待机中', rightX + 48, panelY + 54, { size: 11.5, color: '#94A3B8' });
+    if (drawCoverPropArt(ctx, 'office_fax_machine', rightX + rightW - 76, panelY + 18, 54, 46, 5, 0.95)) {
+      drawRoundRect(ctx, rightX + rightW - 76, panelY + 18, 54, 46, 5, undefined, THEME.BRASS, 1.5);
+    }
+    // 黑漆出纸缝
+    drawRoundRect(ctx, rightX + 24, panelY + 72, rightW - 48, 8, 3, '#020617');
+
+    const poachOffers = league.getPendingPoachOffers();
     const flatOffers = tm.listings.flatMap(l => l.offers.map(of => ({ listing: l, offer: of })));
-    drawText(ctx, `AI 竞拍报价 (${flatOffers.length})`, rightX + 18, panelY + 50, { size: 12.5, bold: true, color: '#38BDF8' });
-    if (flatOffers.length === 0) {
-      drawRoundRect(ctx, rightX + 18, panelY + 66, rightW - 36, 44, 6, THEME.BG_DEEP, THEME.INK_LINE, 1.5);
-      drawText(
+    const failedListings = tm.listings.filter(l => l.offers.length === 0);
+    const totalFaxItems = poachOffers.length + flatOffers.length + failedListings.length;
+
+    if (totalFaxItems === 0) {
+      drawRoundRect(ctx, rightX + 20, panelY + 94, rightW - 40, 360, 8, 'rgba(15, 23, 42, 0.55)', THEME.INK_LINE, 1.5);
+      const faxHeroDrawn = drawCoverPropArt(ctx, 'office_fax_machine', rightX + 34, panelY + 108, rightW - 68, 204, 8, 0.94);
+      if (faxHeroDrawn) {
+        drawRoundRect(ctx, rightX + 34, panelY + 108, rightW - 68, 204, 8, undefined, THEME.INK_LINE, 2);
+      }
+      drawText(ctx, '传真出纸口暂无新报价函', rightX + rightW / 2, faxHeroDrawn ? panelY + 336 : panelY + 236, { size: 15, bold: true, color: THEME.TX1, align: 'center' });
+      drawWrappedText(
         ctx,
-        isWindowOpen
-          ? '暂无待处理报价 — 可在下方将冗余球员挂牌竞拍或直接变现'
-          : '转会窗关闭中 — 仅夏窗/冬窗开放球员出售与挂牌',
-        rightX + rightW / 2,
-        panelY + 88,
-        { size: 12, color: THEME.TX2, align: 'center' }
+        '在「① 档案墙 · 一线队」翻转球员卡片背面点击「挂牌出售」，市场将立即反馈 0~3 家报价或流拍回执，所有传真均在此签收。',
+        rightX + 44,
+        faxHeroDrawn ? panelY + 362 : panelY + 266,
+        rightW - 88,
+        20,
+        { size: 12.5, color: THEME.TX2, maxLines: 3 }
       );
     } else {
-      flatOffers.slice(0, 2).forEach(({ listing, offer }, oi) => {
-        const oy = panelY + 64 + oi * 44;
-        drawRoundRect(ctx, rightX + 18, oy, rightW - 36, 40, 6, 'rgba(20, 83, 45, 0.25)', offer.isGiant ? THEME.GOLD_LIGHT : THEME.LIME, 1.5);
-        const tag = offer.isGiant ? '【豪门】' : '';
-        drawText(ctx, `${tag}${offer.clubName} 报价【${listing.playerName}】${formatFunds(offer.offerPrice)}`, rightX + 28, oy + 20, {
-          size: 12,
-          bold: true,
-          color: THEME.TX1,
-        });
-        drawButton(ctx, hits, rightX + rightW - 134, oy + 4, 108, 32, `成交 +${formatFunds(offer.offerPrice)}`, () => {
+      let faxIdx = 0;
+      const drawSlipY = (idx: number) => panelY + 90 + idx * 74;
+
+      for (const po of poachOffers) {
+        if (faxIdx >= 5) break;
+        const fy = drawSlipY(faxIdx++);
+        drawPrintCard(ctx, rightX + 20, fy, rightW - 40, 66, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 5, radius: 5, shadowOffset: 3 });
+        drawText(ctx, fitText(ctx, `【豪门邀约】${po.clubName} (T${po.clubTier}) → ${po.playerName}`, rightW - 196, 13, true), rightX + 30, fy + 22, { size: 13, bold: true, color: THEME.VERMILION });
+        drawText(ctx, `报价 ¥${po.offerPrice}万 · 估值 ¥${po.marketValue}万 · CA ${po.ca}/PA ${po.pa}`, rightX + 30, fy + 44, { size: 11.5, color: THEME.PAPER_MUTED, mono: true });
+        drawButton(ctx, hits, rightX + rightW - 186, fy + 16, 74, 34, '拒绝', () => {
+          const res = league.respondToPoachOffer(po.id, 'reject');
+          actions.onSave();
+          actions.onToast?.(res.note, THEME.LIME);
+        }, { variant: 'ghost', fontSize: 12 });
+        drawButton(ctx, hits, rightX + rightW - 106, fy + 16, 76, 34, '成交', () => {
+          const res = league.respondToPoachOffer(po.id, 'accept');
+          actions.onSave();
+          actions.onToast?.(res.note, res.ok ? THEME.GOLD_LIGHT : THEME.RED_LIGHT);
+        }, { variant: 'gold', fontSize: 12 });
+      }
+
+      for (const { listing, offer } of flatOffers) {
+        if (faxIdx >= 5) break;
+        const fy = drawSlipY(faxIdx++);
+        drawPrintCard(ctx, rightX + 20, fy, rightW - 40, 66, { paper: true, topBandColor: offer.isGiant ? THEME.BRASS : THEME.COBALT, topBandHeight: 5, radius: 5, shadowOffset: 3 });
+        const tag = offer.isGiant ? '【豪门加急】' : '【正式报价】';
+        drawText(ctx, fitText(ctx, `${tag}${offer.clubName} → ${listing.playerName}`, rightW - 170, 13, true), rightX + 30, fy + 22, { size: 13, bold: true, color: offer.isGiant ? THEME.VERMILION : THEME.PAPER_INK });
+        drawText(ctx, `报价 ${formatFunds(offer.offerPrice)} (估值 ${formatFunds(listing.baseValue)}) · CA ${listing.ca}`, rightX + 30, fy + 44, { size: 11.5, color: THEME.PAPER_MUTED, mono: true });
+        drawButton(ctx, hits, rightX + rightW - 140, fy + 16, 110, 34, `成交 +${formatFunds(offer.offerPrice)}`, () => {
           const res = league.acceptTransferOffer(listing.playerId, offer.id);
           if (res.ok) {
             SoundEngine.playGoalCheer();
@@ -1096,60 +1852,22 @@ export class ClubRosterScreen {
           } else {
             actions.onToast?.(res.reason || '成交失败', THEME.RED_LIGHT);
           }
-        }, { variant: 'gold', disabled: !isWindowOpen, fontSize: 12 });
-      });
+        }, { variant: 'gold', disabled: !isWindowOpen, fontSize: 11.5 });
+      }
+
+      for (const fl of failedListings) {
+        if (faxIdx >= 5) break;
+        const fy = drawSlipY(faxIdx++);
+        drawRoundRect(ctx, rightX + 20, fy, rightW - 40, 62, 6, THEME.BG_DEEP, THEME.INK_LINE, 1.5);
+        drawText(ctx, `【流拍回执】${fl.playerName} (${fl.age}岁 · CA ${fl.ca}) 暂无人问津`, rightX + 30, fy + 22, { size: 13, bold: true, color: THEME.TX2 });
+        drawText(ctx, '本转会窗已流拍且无法强卖，下个窗口期可重新挂牌', rightX + 30, fy + 44, { size: 11.5, color: THEME.TX3 });
+      }
     }
 
-    drawText(ctx, '我方大名单球员（快卖即时到账 / 挂牌竞拍溢价更高）', rightX + 18, panelY + 162, { size: 12.5, bold: true, color: THEME.TX2 });
-    const sellList = [...roster].sort((a, b) => a.ca - b.ca);
-    const sPageSize = 5;
-    const sStep = 60;
-    const sRowH = 52;
-    const sPages = Math.max(1, Math.ceil(sellList.length / sPageSize));
-    if (this.marketSellPage >= sPages) this.marketSellPage = sPages - 1;
-    const visibleSell = sellList.slice(this.marketSellPage * sPageSize, (this.marketSellPage + 1) * sPageSize);
-
-    visibleSell.forEach((p, si) => {
-      const sy = panelY + 180 + si * sStep;
-      const val = p.marketValue ?? p.cost;
-      const isListed = tm.listings.some(l => l.playerId === p.id);
-      drawRoundRect(ctx, rightX + 18, sy, rightW - 36, sRowH, 6, THEME.BG_CARD_DARK, isListed ? THEME.BRASS : THEME.INK_LINE, 1.5);
-      drawBadge(ctx, rightX + 26, sy + 16, 34, 20, p.role, tierColor(p.tier));
-      drawText(ctx, fitText(ctx, `${p.name} (${p.age}岁) · CA ${p.ca}/PA ${p.pa ?? p.ca}`, rightW - 320, 12.5, true), rightX + 66, sy + 26, { size: 12.5, bold: true, color: THEME.TX1 });
-
-      drawButton(ctx, hits, rightX + rightW - 254, sy + 9, 112, 34, `快卖 +${formatFunds(Math.round(val * 0.72))}`, () => {
-        const res = league.quickSellRosterPlayer(p.id);
-        if (res.ok) {
-          SoundEngine.playClick();
-          actions.onSave();
-          actions.onToast?.(`已出售 ${p.name}，入账 ${formatFunds(res.revenue ?? 0)}！`, THEME.GOLD_LIGHT);
-        } else {
-          actions.onToast?.(res.reason || '无法出售', THEME.RED_LIGHT);
-        }
-      }, { variant: 'ghost', disabled: !isWindowOpen, fontSize: 12 });
-
-      drawButton(ctx, hits, rightX + rightW - 134, sy + 9, 108, 34, isListed ? '已挂牌' : '挂牌竞拍', () => {
-        const res = league.listPlayerForAuction(p.id);
-        if (res.ok) {
-          SoundEngine.playClick();
-          actions.onSave();
-          actions.onToast?.(`已将 ${p.name} 挂牌竞拍，收到 ${res.listing?.offers.length ?? 0} 份报价！`, '#38BDF8');
-        } else {
-          actions.onToast?.(res.reason || '挂牌失败', THEME.RED_LIGHT);
-        }
-      }, { variant: isListed ? 'ghost' : 'primary', disabled: !isWindowOpen || isListed, fontSize: 12 });
-    });
-
-    if (sPages > 1) {
-      const rcX = rightX + rightW / 2;
-      drawButton(ctx, hits, rcX - 150, panelY + panelH - 38, 92, 30, '上一页', () => {
-        this.marketSellPage = Math.max(0, this.marketSellPage - 1);
-      }, { disabled: this.marketSellPage === 0, fontSize: 12 });
-      drawText(ctx, `${this.marketSellPage + 1} / ${sPages}`, rcX, panelY + panelH - 23, { size: 12, color: THEME.TX2, align: 'center' });
-      drawButton(ctx, hits, rcX + 58, panelY + panelH - 38, 92, 30, '下一页', () => {
-        this.marketSellPage = Math.min(sPages - 1, this.marketSellPage + 1);
-      }, { disabled: this.marketSellPage >= sPages - 1, fontSize: 12 });
-    }
+    drawButton(ctx, hits, rightX + 20, panelY + panelH - 54, rightW - 40, 38, '前往 ① 档案墙翻转球员卡挂牌出售 ↗', () => {
+      SoundEngine.playClick();
+      this.setSubTab('roster');
+    }, { variant: 'primary', fontSize: 12.5 });
   }
 
   private renderBrokerAndTrainingTab(
@@ -1172,19 +1890,12 @@ export class ClubRosterScreen {
     const roster = league.getClubRoster();
     const tm = league.getTransferMarketState();
 
+    // 绿绒经理人行政办公桌底板
     drawPrintCard(ctx, baseX, panelY, totalW, panelH, { paper: false, topBandColor: THEME.BRASS, radius: 10 });
-
-    const colGap = 16;
-    const leftW = Math.floor((totalW - 40 - colGap) * 0.60);
-    const rightW = totalW - 40 - colGap - leftW;
-    const x1 = baseX + 20;
-    const x2 = x1 + leftW + colGap;
-
-    // 左栏：经纪人密荐
-    drawPrintCard(ctx, x1, panelY + 18, leftW, panelH - 36, { paper: false, topBandColor: THEME.VIOLET, radius: 10 });
-    drawBadge(ctx, x1 + 18, panelY + 34, 156, 24, '经纪人密荐 · 风险博弈', '#3B0764', '#E9D5FF');
-    drawText(ctx, `可用资金 ${formatFunds(funds)}`, x1 + leftW - 18, panelY + 46, {
-      size: 13.5,
+    drawRoundRect(ctx, baseX + 14, panelY + 14, totalW - 28, panelH - 28, 8, '#133829', 'rgba(216, 168, 66, 0.45)', 2);
+    drawBadge(ctx, baseX + 28, panelY + 26, 210, 24, 'EXECUTIVE HOTLINE · 经纪人加密专线', '#0D261C', THEME.GOLD_LIGHT);
+    drawText(ctx, `可用资金 ${formatFunds(funds)}`, baseX + totalW - 28, panelY + 38, {
+      size: 14,
       bold: true,
       color: THEME.LIME,
       align: 'right',
@@ -1195,30 +1906,52 @@ export class ClubRosterScreen {
     if (pending) {
       const p = pending.player;
       const meta = BROKER_TIER_META[pending.outcome];
-      const cardX = x1 + 20;
-      const cardY = panelY + 72;
-      const cardW = leftW - 40;
+      const cardW = Math.min(760, totalW - 96);
+      const cardX = baseX + Math.floor((totalW - cardW) / 2);
+      const cardY = panelY + 76;
+      const elapsedMs = this.brokerRevealStartMs > 0 ? performance.now() - this.brokerRevealStartMs : 9999;
+      const revealScale = elapsedMs < 360 ? 0.86 + 0.14 * easeOutBack(Math.min(1, elapsedMs / 360)) : 1;
 
-      drawPrintCard(ctx, cardX, cardY, cardW, 316, { paper: true, topBandColor: meta.color, radius: 10 });
-      drawBadge(ctx, cardX + cardW / 2 - 96, cardY + 16, 192, 26, meta.label, meta.bg, meta.color);
+      ctx.save();
+      if (revealScale < 0.999) {
+        ctx.translate(cardX + cardW / 2, cardY + 178);
+        ctx.scale(revealScale, revealScale);
+        ctx.translate(-(cardX + cardW / 2), -(cardY + 178));
+      }
+      drawPrintCard(ctx, cardX, cardY, cardW, 386, { paper: true, topBandColor: meta.color, radius: 10, shadowOffset: 8 });
+      if (pending.outcome === 'superstar' || pending.outcome === 'gem') {
+        drawFoilShimmer(ctx, cardX, cardY, cardW, 386, performance.now() / 460, 'rgba(253, 224, 71, 0.28)');
+      }
+      drawBadge(ctx, cardX + 24, cardY + 18, 196, 26, meta.label, meta.bg, meta.color);
+      const stampMap: Record<BrokerOutcomeTier, { text: string; col: string }> = {
+        superstar: { text: '绝世巨星!', col: THEME.VERMILION },
+        gem: { text: '慧眼捡漏!', col: THEME.VIOLET },
+        solid: { text: '合格即战力', col: THEME.COBALT },
+        bust: { text: '经纪人失联', col: THEME.PAPER_MUTED },
+      };
+      const stp = stampMap[pending.outcome];
+      drawStamp(ctx, stp.text, cardX + cardW - 76, cardY + 40, stp.col, -10, 0.86);
+      ctx.restore();
 
-      drawPlayerAvatar(ctx, cardX + 26, cardY + 60, 82, 104, p, club, { radius: 8 });
-      drawBadge(ctx, cardX + 124, cardY + 64, 30, 22, p.tier, tierColor(p.tier));
-      drawBadge(ctx, cardX + 160, cardY + 64, 46, 22, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
-      drawBadge(ctx, cardX + 212, cardY + 64, 48, 22, `${p.age}岁`, THEME.PAPER_WARM, THEME.PAPER_INK);
-      drawText(ctx, p.name, cardX + 124, cardY + 106, { size: 22, bold: true, color: THEME.PAPER_INK });
-      drawText(ctx, `CA ${p.ca}  /  PA ${p.pa ?? p.ca}  ·  估值 ${formatFunds(p.marketValue ?? p.cost)}`, cardX + 124, cardY + 136, {
-        size: 14,
+      drawPlayerAvatar(ctx, cardX + 28, cardY + 64, 90, 114, p, club, { radius: 8 });
+      drawBadge(ctx, cardX + 134, cardY + 68, 30, 22, p.tier, tierColor(p.tier));
+      drawBadge(ctx, cardX + 170, cardY + 68, 46, 22, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
+      drawBadge(ctx, cardX + 222, cardY + 68, 48, 22, `${p.age}岁`, THEME.PAPER_WARM, THEME.PAPER_INK);
+      drawText(ctx, p.name, cardX + 134, cardY + 114, { size: 24, bold: true, color: THEME.PAPER_INK });
+      drawText(ctx, `CA ${p.ca}  /  PA ${p.pa ?? p.ca}  ·  估值 ${formatFunds(p.marketValue ?? p.cost)}`, cardX + 134, cardY + 146, {
+        size: 14.5,
         bold: true,
         color: THEME.VERMILION,
         mono: true,
       });
-      drawText(ctx, `特质：${p.traits?.join(' · ') || '标准型'}`, cardX + 124, cardY + 160, { size: 12.5, color: THEME.PAPER_MUTED });
+      drawText(ctx, `特质：${p.traits?.join(' · ') || '标准型'}`, cardX + 134, cardY + 172, { size: 13, color: THEME.PAPER_MUTED });
 
-      drawRoundRect(ctx, cardX + 22, cardY + 184, cardW - 44, 54, 8, THEME.PAPER_WARM, THEME.INK_LINE, 1.4);
-      drawWrappedText(ctx, pending.note, cardX + 36, cardY + 196, cardW - 72, 18, { size: 12.5, color: THEME.PAPER_INK, maxLines: 2 });
+      drawRoundRect(ctx, cardX + 24, cardY + 204, cardW - 48, 72, 8, THEME.PAPER_WARM, THEME.INK_LINE, 1.4);
+      drawText(ctx, '【加密来电录音摘要】', cardX + 38, cardY + 222, { size: 12, bold: true, color: '#9A6B12' });
+      drawWrappedText(ctx, pending.note, cardX + 38, cardY + 242, cardW - 76, 18, { size: 13, color: THEME.PAPER_INK, maxLines: 2 });
 
-      drawButton(ctx, hits, cardX + 22, cardY + 252, Math.floor((cardW - 56) / 2), 46, '签入球队大名单 ✓', () => {
+      const actW = Math.floor((cardW - 60) / 2);
+      drawButton(ctx, hits, cardX + 24, cardY + 300, actW, 50, '挂断并签入一线队 ✓', () => {
         const res = league.resolveBrokerResult('sign');
         if (res.ok && res.player) {
           SoundEngine.playGoalCheer();
@@ -1227,164 +1960,187 @@ export class ClubRosterScreen {
         } else {
           actions.onToast?.(res.reason || '入队失败', THEME.RED_LIGHT);
         }
-      }, { variant: 'green', disabled: roster.length >= MAX_CLUB_ROSTER, fontSize: 13 });
+      }, { variant: 'green', disabled: roster.length >= MAX_CLUB_ROSTER, fontSize: 13.5 });
 
-      drawButton(
-        ctx,
-        hits,
-        cardX + 34 + Math.floor((cardW - 56) / 2),
-        cardY + 252,
-        Math.floor((cardW - 56) / 2),
-        46,
-        `立即转手出售 (+${formatFunds(pending.sellPrice)})`,
-        () => {
-          const res = league.resolveBrokerResult('sell');
-          if (res.ok) {
-            SoundEngine.playClick();
-            actions.onSave();
-            actions.onToast?.(`已当场转手，回血 ${formatFunds(res.revenue ?? pending.sellPrice)}！`, THEME.GOLD_LIGHT);
-          } else {
-            actions.onToast?.(res.reason || '出售失败', THEME.RED_LIGHT);
-          }
-        },
-        { variant: 'gold', fontSize: 13 }
-      );
+      drawButton(ctx, hits, cardX + 36 + actW, cardY + 300, actW, 50, `原地转手变现 (+${formatFunds(pending.sellPrice)})`, () => {
+        const res = league.resolveBrokerResult('sell');
+        if (res.ok) {
+          SoundEngine.playClick();
+          actions.onSave();
+          actions.onToast?.(`已当场转手，回血 ${formatFunds(res.revenue ?? pending.sellPrice)}！`, THEME.GOLD_LIGHT);
+        } else {
+          actions.onToast?.(res.reason || '出售失败', THEME.RED_LIGHT);
+        }
+      }, { variant: 'gold', fontSize: 13.5 });
 
-      drawButton(ctx, hits, cardX + cardW - 126, cardY + 62, 104, 30, '查看详细属性', () => {
+      drawButton(ctx, hits, cardX + cardW - 134, cardY + 66, 110, 32, '查看详细属性', () => {
         SoundEngine.playClick();
         actions.onInspectPlayer(p);
       }, { variant: 'ghost', fontSize: 12 });
-    } else {
-      drawText(ctx, fitText(ctx, '顶级经纪人地下通道 · 按当前联赛标准百分比浮动', leftW - 36, 16.5, true), x1 + 18, panelY + 74, { size: 16.5, bold: true, color: THEME.TX1 });
-      drawText(ctx, fitText(ctx, '高风险博弈：输多赢少，但有概率抽中超级巨星！开出后可选择【入队】或【立即出售】', leftW - 36, 12), x1 + 18, panelY + 98, {
-        size: 12,
-        color: THEME.TX2,
-      });
-
-      // 常规密荐 ¥220万
-      drawPrintCard(ctx, x1 + 18, panelY + 120, leftW - 36, 174, { paper: true, topBandColor: THEME.COBALT, radius: 10, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-      drawText(ctx, '常规经纪人密荐 · ¥220万', x1 + 34, panelY + 144, { size: 15.5, bold: true, color: THEME.PAPER_INK });
-      drawText(ctx, '每赛季限 1 次 · 仅转会窗开放', x1 + leftW - 34, panelY + 144, { size: 12, color: THEME.PAPER_MUTED, align: 'right' });
-      drawText(ctx, '• 55% 水货 (-20%~-8% 标准 CA) · 30% 合格 (-5%~+4%)', x1 + 34, panelY + 174, { size: 12.5, color: THEME.VERMILION });
-      drawText(ctx, '• 12% 捡漏精品 (+6%~+14% CA) · 3% 超级巨星 (+18%~+28%)', x1 + 34, panelY + 198, { size: 12.5, bold: true, color: '#9A6B12' });
-      drawText(ctx, '• 若不满意可当场转手变现，及时止损回血', x1 + 34, panelY + 222, { size: 12, color: THEME.PAPER_MUTED });
-      const smallDisabled = !isWindowOpen || tm.mysteryBoxSmallUsed || funds < 220;
-      drawButton(
-        ctx,
-        hits,
-        x1 + 34,
-        panelY + 242,
-        leftW - 68,
-        40,
-        tm.mysteryBoxSmallUsed ? '本季已开启常规密荐' : !isWindowOpen ? '转会窗关闭中' : '开启常规经纪人密荐 (¥220万)',
-        () => {
-          const res = league.openBrokerPackage('small');
-          if (res.ok && res.result) {
-            SoundEngine.playFanfare();
-            actions.onSave();
-            actions.onToast?.(`密荐揭晓：${res.result.player.name} (CA ${res.result.player.ca})！请选择入队或出售`, BROKER_TIER_META[res.result.outcome].color);
-          } else {
-            actions.onToast?.(res.reason || '开启失败', THEME.RED_LIGHT);
-          }
-        },
-        { variant: 'primary', disabled: smallDisabled, fontSize: 12.5 }
-      );
-
-      // 金牌密荐 ¥450万
-      drawPrintCard(ctx, x1 + 18, panelY + 310, leftW - 36, 184, { paper: true, topBandColor: THEME.BRASS, radius: 10, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-      drawText(ctx, '金牌经纪人密荐 · ¥450万', x1 + 34, panelY + 334, { size: 15.5, bold: true, color: THEME.PAPER_INK });
-      drawText(ctx, '巨星概率翻倍 · 每赛季限 1 次', x1 + leftW - 34, panelY + 334, { size: 12, bold: true, color: THEME.VERMILION, align: 'right' });
-      drawText(ctx, '• 48% 水货 (-16%~-6% 标准 CA) · 32% 合格 (-3%~+6%)', x1 + 34, panelY + 364, { size: 12.5, color: THEME.VERMILION });
-      drawText(ctx, '• 14% 捡漏精品 (+8%~+16% CA) · 6% 超级巨星 (+20%~+30%)', x1 + 34, panelY + 388, { size: 12.5, bold: true, color: '#9A6B12' });
-      drawText(ctx, '• 高赌注豪赌：开出超级巨星可直接改变争冠格局！', x1 + 34, panelY + 412, { size: 12, color: THEME.PAPER_INK });
-      const largeDisabled = !isWindowOpen || tm.mysteryBoxLargeUsed || funds < 450;
-      drawButton(
-        ctx,
-        hits,
-        x1 + 34,
-        panelY + 436,
-        leftW - 68,
-        42,
-        tm.mysteryBoxLargeUsed ? '本季已开启金牌密荐' : !isWindowOpen ? '转会窗关闭中' : '开启金牌经纪人密荐 (¥450万)',
-        () => {
-          const res = league.openBrokerPackage('large');
-          if (res.ok && res.result) {
-            SoundEngine.playFanfare();
-            actions.onSave();
-            actions.onToast?.(`金牌密荐揭晓：${res.result.player.name} (CA ${res.result.player.ca})！请选择入队或出售`, BROKER_TIER_META[res.result.outcome].color);
-          } else {
-            actions.onToast?.(res.reason || '开启失败', THEME.RED_LIGHT);
-          }
-        },
-        { variant: 'gold', disabled: largeDisabled, fontSize: 13 }
-      );
+      return;
     }
 
-    // 右栏：私教魔鬼特训 (¥350万)
-    drawPrintCard(ctx, x2, panelY + 18, rightW, panelH - 36, { paper: false, topBandColor: THEME.VERMILION, radius: 10 });
-    drawBadge(ctx, x2 + 18, panelY + 34, 156, 24, '私教特训 · 突破上限', '#7F1D1D', '#FCA5A5');
-    drawText(ctx, `魔鬼特训 (¥350万 · ${tm.privateTrainCount}/2)`, x2 + 18, panelY + 72, { size: 15.5, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(ctx, '直接 +1~3 CA 并有机会突破 PA 天花板（仅转会窗开放）', x2 + 18, panelY + 96, { size: 12, color: '#FCA5A5' });
-
-    const trainPool = [...roster].sort((a, b) => b.ca - a.ca).slice(0, 6);
-    if (!this.devilTargetId || !trainPool.some(p => p.id === this.devilTargetId)) {
-      this.devilTargetId = trainPool[0]?.id ?? null;
-    }
-    const canTrainNow = isWindowOpen && funds >= 350 && tm.privateTrainCount < 2;
-    const tStep = 52;
-    const tRowH = 46;
-    trainPool.forEach((p, ti) => {
-      const ty = panelY + 116 + ti * tStep;
-      const isSel = this.devilTargetId === p.id;
-      drawRoundRect(ctx, x2 + 16, ty, rightW - 32, tRowH, 6, isSel ? THEME.BG_PITCH_ALT : THEME.BG_DEEP, isSel ? THEME.LIME : THEME.INK_LINE, isSel ? 2 : 1.5);
-      drawBadge(ctx, x2 + 24, ty + 13, 34, 20, p.role, tierColor(p.tier));
-      drawText(ctx, fitText(ctx, `${p.name} (${p.age}岁)`, rightW - 220, 12.5, true), x2 + 64, ty + 23, { size: 12.5, bold: true, color: THEME.TX1 });
-      drawText(ctx, `CA ${p.ca}/${p.pa ?? p.ca}`, x2 + rightW - 96, ty + 23, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right', mono: true });
-      hits.addTouchTarget(x2 + 16, ty, rightW - 102, tRowH, () => {
-        SoundEngine.playClick();
-        this.devilTargetId = p.id;
-      });
-      drawButton(ctx, hits, x2 + rightW - 88, ty + 7, 64, 32, '特训', () => {
-        this.devilTargetId = p.id;
-        const res = league.privateDevilTraining(p.id);
-        if (res.ok) {
-          SoundEngine.playBreakthrough();
-          actions.onSave();
-          actions.onToast?.(res.note || `魔鬼特训完成：${p.name} 实力提升！`, res.paBreak ? THEME.GOLD_LIGHT : THEME.GREEN);
-        } else {
-          actions.onToast?.(res.reason || '特训失败', THEME.RED_LIGHT);
-        }
-      }, { variant: canTrainNow ? 'gold' : 'ghost', disabled: !canTrainNow, fontSize: 12 });
+    drawText(ctx, '两台复古专线电话正在桌面待机 · 拿起听筒接通地下经纪人交易（仅冬/夏转会窗开放）', baseX + 28, panelY + 66, {
+      size: 13,
+      color: '#A7F3D0',
     });
 
-    const targetP = roster.find(r => r.id === this.devilTargetId);
-    const trainDisabled = !isWindowOpen || !targetP || funds < 350 || tm.privateTrainCount >= 2;
-    drawButton(
-      ctx,
-      hits,
-      x2 + 16,
-      panelY + panelH - 72,
-      rightW - 32,
-      44,
-      !isWindowOpen
-        ? '转会窗关闭中'
-        : tm.privateTrainCount >= 2
-        ? '本季特训次数已达上限 (2/2)'
-        : targetP
-        ? `对【${targetP.name}】开启特训 (¥350万)`
-        : '请先点选上方一名球员',
-      () => {
-        if (!targetP) return;
-        const res = league.privateDevilTraining(targetP.id);
-        if (res.ok) {
-          SoundEngine.playBreakthrough();
+    const phoneGap = 24;
+    const phoneW = Math.floor((totalW - 80 - phoneGap) / 2);
+    const phoneH = 410;
+    const drawDeskPhone = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      opts: {
+        title: string;
+        priceLabel: string;
+        subTag: string;
+        bodyColor: string;
+        accentColor: string;
+        ledColor: string;
+        blinkPhase: number;
+        lines: string[];
+        btnText: string;
+        disabled: boolean;
+        variant: 'primary' | 'gold';
+        onDial: () => void;
+      }
+    ) => {
+      drawPrintCard(ctx, x, y, w, h, { paper: false, topBandColor: opts.accentColor, radius: 12, shadowOffset: 6 });
+      const ledOn = Math.sin(this.animClock * 4.5 + opts.blinkPhase) > -0.2;
+      const artX = x + 22;
+      const artY = y + 18;
+      const artW = w - 44;
+      const artH = 142;
+      const phoneArtDrawn = drawCoverPropArt(ctx, 'office_broker_phone', artX, artY, artW, artH, 8, 0.96);
+      if (phoneArtDrawn) {
+        if (opts.variant === 'gold') {
+          drawFoilShimmer(ctx, artX, artY, artW, artH, this.animClock * 0.7, 'rgba(253, 224, 71, 0.22)');
+        }
+        drawRoundRect(ctx, artX, artY, artW, artH, 8, undefined, opts.accentColor, 2.2);
+        // 左上角呼吸信号灯状态条
+        drawRoundRect(ctx, artX + 10, artY + 10, 128, 24, 4, 'rgba(10, 26, 20, 0.88)', opts.accentColor, 1.4);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(artX + 24, artY + 22, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = ledOn ? opts.ledColor : 'rgba(255,255,255,0.22)';
+        ctx.fill();
+        ctx.restore();
+        drawText(ctx, opts.variant === 'gold' ? 'VIP-02 · 加密' : 'LINE-01 · 待机', artX + 35, artY + 22, {
+          size: 12,
+          bold: true,
+          color: opts.accentColor,
+          mono: true,
+          rawSize: true,
+        });
+      } else {
+        // 资源加载前的复古电话矢量兜底
+        const px0 = x + w / 2;
+        const py0 = y + 96;
+        drawRoundRect(ctx, px0 - 78, py0 - 44, 156, 26, 12, opts.bodyColor, THEME.INK_LINE, 2);
+        drawRoundRect(ctx, px0 - 82, py0 - 48, 32, 34, 8, opts.bodyColor, opts.accentColor, 2);
+        drawRoundRect(ctx, px0 + 50, py0 - 48, 32, 34, 8, opts.bodyColor, opts.accentColor, 2);
+        drawRoundRect(ctx, px0 - 66, py0 - 16, 132, 74, 10, opts.bodyColor, opts.accentColor, 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px0, py0 + 26, 22, 0, Math.PI * 2);
+        ctx.fillStyle = '#0F172A';
+        ctx.fill();
+        ctx.strokeStyle = opts.accentColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(px0, py0 + 26, 9, 0, Math.PI * 2);
+        ctx.fillStyle = opts.accentColor;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(px0 - 44, py0 - 2, 5, 0, Math.PI * 2);
+        ctx.fillStyle = ledOn ? opts.ledColor : 'rgba(255,255,255,0.18)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      drawText(ctx, opts.title, x + w / 2, y + 180, { size: 18, bold: true, color: THEME.PAPER_CREAM, align: 'center' });
+      drawBadge(ctx, x + w / 2 - 84, y + 198, 168, 22, opts.subTag, THEME.BG_DEEP, opts.accentColor);
+
+      drawRoundRect(ctx, x + 22, y + 232, w - 44, 102, 8, 'rgba(10, 26, 20, 0.55)', 'rgba(216, 168, 66, 0.25)', 1.2);
+      opts.lines.forEach((ln, li) => {
+        drawText(ctx, ln, x + 34, y + 252 + li * 26, {
+          size: 12.5,
+          bold: li === 1,
+          color: li === 1 ? THEME.GOLD_LIGHT : THEME.TX1,
+        });
+      });
+
+      drawButton(ctx, hits, x + 22, y + h - 58, w - 44, 44, opts.btnText, opts.onDial, {
+        variant: opts.variant,
+        disabled: opts.disabled,
+        fontSize: 13.5,
+      });
+    };
+
+    const smallDisabled = !isWindowOpen || tm.mysteryBoxSmallUsed || funds < 220;
+    drawDeskPhone(baseX + 28, panelY + 86, phoneW, phoneH, {
+      title: '常规经纪人专线 · ¥220万',
+      priceLabel: '¥220万',
+      subTag: 'LINE-01 · 每季限拨 1 次',
+      bodyColor: '#334155',
+      accentColor: '#38BDF8',
+      ledColor: '#F59E0B',
+      blinkPhase: 0,
+      lines: [
+        '• 55% 水货 (-20%~-8% CA) · 30% 合格即战力',
+        '• 12% 捡漏精品 (+6%~+14%) · 3% 超级巨星 (+18%~+28%)',
+        '• 接通揭晓后可自由选择【签入一线队】或【当场转手】',
+      ],
+      btnText: tm.mysteryBoxSmallUsed ? '本季已拨通 LINE-01' : !isWindowOpen ? '转会窗关闭 · 线路锁止' : '拿起听筒接通专线 (¥220万)',
+      disabled: smallDisabled,
+      variant: 'primary',
+      onDial: () => {
+        const res = league.openBrokerPackage('small');
+        if (res.ok && res.result) {
+          this.brokerRevealStartMs = performance.now();
+          SoundEngine.playPackRip();
+          SoundEngine.playFanfare();
           actions.onSave();
-          actions.onToast?.(res.note || `魔鬼特训完成：${targetP.name} 实力提升！`, res.paBreak ? THEME.GOLD_LIGHT : THEME.GREEN);
+          actions.onToast?.(`专线揭晓：${res.result.player.name} (CA ${res.result.player.ca})！`, BROKER_TIER_META[res.result.outcome].color);
         } else {
-          actions.onToast?.(res.reason || '特训失败', THEME.RED_LIGHT);
+          actions.onToast?.(res.reason || '接通失败', THEME.RED_LIGHT);
         }
       },
-      { variant: !trainDisabled ? 'gold' : 'ghost', disabled: trainDisabled, fontSize: 12.5 }
-    );
+    });
+
+    const largeDisabled = !isWindowOpen || tm.mysteryBoxLargeUsed || funds < 450;
+    drawDeskPhone(baseX + 28 + phoneW + phoneGap, panelY + 86, phoneW, phoneH, {
+      title: '金牌大鳄加密热线 · ¥450万',
+      priceLabel: '¥450万',
+      subTag: 'VIP-02 · 巨星概率翻倍',
+      bodyColor: '#5C4418',
+      accentColor: THEME.GOLD_LIGHT,
+      ledColor: '#EF4444',
+      blinkPhase: 1.8,
+      lines: [
+        '• 48% 水货 (-16%~-6% CA) · 32% 合格即战力',
+        '• 14% 捡漏精品 (+8%~+16%) · 6% 超级巨星 (+20%~+30%)',
+        '• 高风险豪门专线：一通电话可能直接改变争冠格局！',
+      ],
+      btnText: tm.mysteryBoxLargeUsed ? '本季已拨通 VIP-02' : !isWindowOpen ? '转会窗关闭 · 线路锁止' : '接通金牌加密热线 (¥450万)',
+      disabled: largeDisabled,
+      variant: 'gold',
+      onDial: () => {
+        const res = league.openBrokerPackage('large');
+        if (res.ok && res.result) {
+          this.brokerRevealStartMs = performance.now();
+          SoundEngine.playPackRip();
+          SoundEngine.playFanfare();
+          actions.onSave();
+          actions.onToast?.(`金牌热线揭晓：${res.result.player.name} (CA ${res.result.player.ca})！`, BROKER_TIER_META[res.result.outcome].color);
+        } else {
+          actions.onToast?.(res.reason || '接通失败', THEME.RED_LIGHT);
+        }
+      },
+    });
   }
 }

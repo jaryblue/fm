@@ -34,6 +34,12 @@ export interface PlatformAdapter {
   quitApp?(): void;
   loadSettings?(): string | null;
   saveSettings?(data: string): void;
+  setQualityMode?(mode: 'eco' | 'hd' | 'ultra'): void;
+
+  // 云存档设备标识与服务地址
+  getDeviceSyncKey?(): string | null;
+  getCloudSaveBaseUrl?(): string | null;
+
   bindImeInput?(
     initialValue: string,
     maxLen: number,

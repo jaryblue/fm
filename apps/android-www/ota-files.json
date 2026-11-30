@@ -1,0 +1,1229 @@
+{
+  "version": "0.1.0+93024a7a0f30",
+  "hash": "93024a7a0f30",
+  "packMode": "full",
+  "totalFiles": 305,
+  "totalBytes": 86553033,
+  "files": {
+    "assets/art/ach/ach_blank.webp": {
+      "sha256": "0e88a21d36a13cddd41a8ee504f3761c2ad9b9ab839359b5474840f2c0ab0e14",
+      "size": 38948
+    },
+    "assets/art/ach/ach_champion.webp": {
+      "sha256": "08280bfb1363af256e05005c8c397dfe514492129433bef4621dc7778df5ec2b",
+      "size": 9430
+    },
+    "assets/art/ach/ach_clean_sheet.webp": {
+      "sha256": "65585ebfedf78b21fde6ef7ff2c3b83a7a861fead873ed709b31bc76bf55b11d",
+      "size": 11640
+    },
+    "assets/art/ach/ach_craft_card.webp": {
+      "sha256": "2db0805788813a9b77d2465b64d00241cc62d1c33ddbe7c8909c0485a98a9833",
+      "size": 9694
+    },
+    "assets/art/ach/ach_dynasty.webp": {
+      "sha256": "6f294b84efc38e809d89867fa5201124339f40e16a4ac2281b25762392c952cc",
+      "size": 11216
+    },
+    "assets/art/ach/ach_first_draft.webp": {
+      "sha256": "e1e0578caab6dc9b82e7740be46e6a6d7c835364483b3c919faeedeabe6c3849",
+      "size": 12248
+    },
+    "assets/art/ach/ach_first_win.webp": {
+      "sha256": "07bbdeab76c5af22d7ee4cff5eb08e5bab0df5a407c31428f44f212a788b8e51",
+      "size": 9702
+    },
+    "assets/art/ach/ach_hattrick.webp": {
+      "sha256": "2a02ec700549ea4fd650d240a5619daabb5925ed4f7f377e4c5718a1df43bf25",
+      "size": 8404
+    },
+    "assets/art/ach/ach_hidden_trait.webp": {
+      "sha256": "78c75f358fccd04210866d035cf724909187b4cadf63e8b79a42694a43e2da62",
+      "size": 9280
+    },
+    "assets/art/ach/ach_meta_lv3.webp": {
+      "sha256": "819c8ee1f64501f7b8bb6e5f4b7eeb4d2b23d56777d1cc10402ba7ac20adacb5",
+      "size": 10010
+    },
+    "assets/art/ach/ach_playoffs.webp": {
+      "sha256": "7ecafe47a6272889925386f0d62a9cf6f65357c0eb873611b169fddacbf9147e",
+      "size": 11428
+    },
+    "assets/art/ach/ach_recipe_5.webp": {
+      "sha256": "a9c5b57efbda487f065b51fa581a5e45aa17e2f0f7bad3c42671931883238830",
+      "size": 8166
+    },
+    "assets/art/ach/ach_synergy.webp": {
+      "sha256": "a083572c5b58f3620b764b057ea2efc8d208ec2e9418322cc1f48872b5d11a57",
+      "size": 12996
+    },
+    "assets/art/app_icon.png": {
+      "sha256": "c272234c05c4144101d6c047f85e27d1b74057aefbcc27d6e8fde1d62f966846",
+      "size": 335054
+    },
+    "assets/art/bg_astrolabe_movement.webp": {
+      "sha256": "d38bc266e850f6c7d228b91894793c19e4a581caea5b1aca1b589e91d033c772",
+      "size": 110304
+    },
+    "assets/art/bg_champion.webp": {
+      "sha256": "e34eb2cf8b8ee8839b5f57fe861e2265d77fd9ec9d0c9f31a7ef44c526d6d9f7",
+      "size": 27460
+    },
+    "assets/art/bg_draft.webp": {
+      "sha256": "2affdaa51ce805bd12a987407ae3a311cf24b0f891b333c3e00f373eff06a07f",
+      "size": 89980
+    },
+    "assets/art/bg_league_studio.webp": {
+      "sha256": "3f2ee842e5969f27bf138b8e826a02a60790cb6d0837f30ec6d5644b04017605",
+      "size": 64226
+    },
+    "assets/art/bg_portal_sky_clear.webp": {
+      "sha256": "17da76eb13fd66b799571aab16bb9c556f2a3211d7360d8f2f061e47bd4ba53d",
+      "size": 85612
+    },
+    "assets/art/bg_portal_stadium_t1.webp": {
+      "sha256": "65351ceb03f5acb978c5c6bfd205a09185be984058a83071e2e923acfdd4636b",
+      "size": 129852
+    },
+    "assets/art/bg_portal_stadium_t2.webp": {
+      "sha256": "31493546516a155e2f4418ea2beb3652072e741fcb784d00decc0a2208a30be7",
+      "size": 129236
+    },
+    "assets/art/bg_portal_stadium_t3.webp": {
+      "sha256": "f2a6e419c028d648c51361d9d1813956281192f067b68c47ddf8eb201dfaec83",
+      "size": 80606
+    },
+    "assets/art/bg_portal_stadium_t4.webp": {
+      "sha256": "d75069cd4ad70b8d2be05aede3ef31e2ce37068c8b46e1a32a0f8b5de2fcaf96",
+      "size": 133034
+    },
+    "assets/art/bg_portal_stadium_t5.webp": {
+      "sha256": "cc3bcddbd19d360ebe78297d7fe513c3756ebec0f39415b265ec4fd9c0480ccd",
+      "size": 133504
+    },
+    "assets/art/bg_portal_stadium_t6.webp": {
+      "sha256": "0bb958ed664f4cfb2928726abc475f06b3d2cb7a808eec0b28a9b6f6f30227b8",
+      "size": 107268
+    },
+    "assets/art/bg_portal_stadium_t7.webp": {
+      "sha256": "3cc1b8e4c238cdab72b7ee828f0d778b1befb6051a5f2673fe753c25718a4113",
+      "size": 98686
+    },
+    "assets/art/bg_portal.webp": {
+      "sha256": "2f18f35163967705eb3be219db7fc685f166d93c43e8ad2b48b2273b781892e7",
+      "size": 39416
+    },
+    "assets/art/bg_prologue_coronation.webp": {
+      "sha256": "b7a9c52ffe96bc701fded1c718822412884795cf0061d4f0160b7378054ab1bf",
+      "size": 347782
+    },
+    "assets/art/bg_season_ceremony.webp": {
+      "sha256": "1089ababa76dbabc5753d7aa816d9f7c548627b14db961fd4f5e4238274b5b50",
+      "size": 33802
+    },
+    "assets/art/bg_skill_constellation.webp": {
+      "sha256": "484e32be74b73dea189227664fc1cff8411f4981f7a572202f78db772dadc160",
+      "size": 40660
+    },
+    "assets/art/bg_tactics_room.webp": {
+      "sha256": "64726a3e76688e100a43dd047a762e4d537f844fc2541f572b61977883ab277b",
+      "size": 83190
+    },
+    "assets/art/bg_tactics.webp": {
+      "sha256": "870fbad229acfc8da59232194a00d7a5cccb874069ee327345158de9d85ece96",
+      "size": 78668
+    },
+    "assets/art/bg_title_00_veteran.webp": {
+      "sha256": "9436ffce632fd9cc32fdcef261eccd62eef12a54370dc6f22c693b9af922d55e",
+      "size": 66080
+    },
+    "assets/art/bg_title_01_amateur.webp": {
+      "sha256": "9132bd9b8627d5299e758614d121a30144e72e3472ca8c126b4374156e57c63f",
+      "size": 82066
+    },
+    "assets/art/bg_title_02_district.webp": {
+      "sha256": "886ea08ba4d1c98623eef99e0a0da67773c7eeaa4afcc953cd4b38e12eb2ab00",
+      "size": 61880
+    },
+    "assets/art/bg_title_03_tier5.webp": {
+      "sha256": "dae257c6a1468e18ee909c1723ca14d63ce13dee6e5127ba5dd24860952dc522",
+      "size": 148916
+    },
+    "assets/art/bg_title_04_tier4.webp": {
+      "sha256": "d0005760789aa5aae4b90d3686d59d0ef571c3e316c2d2af8e3fd47c4a68a072",
+      "size": 151476
+    },
+    "assets/art/bg_title_05_tier3.webp": {
+      "sha256": "cc36be4c91f5cedc29eb54d0860b166322481efce910ff8275b1ea0b7fec5389",
+      "size": 133186
+    },
+    "assets/art/bg_title_06_championship.webp": {
+      "sha256": "169257888e921ce624e0af807e9c8f43707f70f5d61979b47ecc0be4c6449229",
+      "size": 164352
+    },
+    "assets/art/bg_title_07_super.webp": {
+      "sha256": "acaf1b616c13ec23d7c432abeda078fb1651500108ad9ea96fa435aac3606fdf",
+      "size": 70042
+    },
+    "assets/art/bg_title_08_dynasty.webp": {
+      "sha256": "247daad1c7d0fdf6d2be19522183613ccbf1e637f44e0ab240caf22faaa9f265",
+      "size": 121554
+    },
+    "assets/art/bg_title.webp": {
+      "sha256": "9436ffce632fd9cc32fdcef261eccd62eef12a54370dc6f22c693b9af922d55e",
+      "size": 66080
+    },
+    "assets/art/card_bg_blue.webp": {
+      "sha256": "e26854a886c0fac95f77ca9976e1c6d0d5e44a03d815834760e1f17321b6cb59",
+      "size": 63522
+    },
+    "assets/art/card_bg_gold.webp": {
+      "sha256": "30a06d4364d6d1b707fec42d7853aada4f97763192c2a2a61d630ba0eacc3323",
+      "size": 68130
+    },
+    "assets/art/card_bg_purple.webp": {
+      "sha256": "6bf40c422bb663b783f7427f1c772cc28a63356b6a0b5771505307e6097a3036",
+      "size": 61808
+    },
+    "assets/art/card_frame_a.webp": {
+      "sha256": "25d64aa854311a09fdc8a3018468099a26bd9bd2018e699bef02ea05c954a1ab",
+      "size": 50426
+    },
+    "assets/art/card_frame_mythic.webp": {
+      "sha256": "8a51303630339dd4fc3f931bd166a55cd37d7fc4e2c51826950981dfef3f2703",
+      "size": 55572
+    },
+    "assets/art/card_frame_s.webp": {
+      "sha256": "2925c633643b6c912fc2617dff0c1343ed42cd460afcad8384b604bab3bd4a92",
+      "size": 43906
+    },
+    "assets/art/cmd_blitz.webp": {
+      "sha256": "132db35e7c4d92c20260c93b1de1970c5a2a188ba8408506a700e73d305f76bb",
+      "size": 115980
+    },
+    "assets/art/cmd_blood_frenzy.webp": {
+      "sha256": "bd3e7a11e490ab4590ddc511d5aa5785e0c7e65e41831b61d7d7272b7f16e1f8",
+      "size": 186526
+    },
+    "assets/art/cmd_captain_roar.webp": {
+      "sha256": "a00faf4679e0e3c7c4f7cb253405ec45152729e88cec7a1b2c954e85a37f11aa",
+      "size": 91458
+    },
+    "assets/art/cmd_gegenpress.webp": {
+      "sha256": "116198aa221e5c840cbf4dba31f69d2bd1fbe6e5366849bc66c4377a0ebeb628",
+      "size": 137542
+    },
+    "assets/art/cmd_gk_launch.webp": {
+      "sha256": "97d60ce2b747c1760f2d9a5126cffa5b375d70f2e99abe0d446d8d079cb234ee",
+      "size": 130028
+    },
+    "assets/art/cmd_iron_wall.webp": {
+      "sha256": "6271676bbd6a24a8c5cf55f9b5786434de12e94bc36194f731e0f1bacb9b69bb",
+      "size": 172660
+    },
+    "assets/art/cmd_long_shot.webp": {
+      "sha256": "d45f6833f187d6ef041f88a5a1d1e271975c8ca19aa05da4a50c2423d23a583f",
+      "size": 160272
+    },
+    "assets/art/cmd_offside_trap.webp": {
+      "sha256": "2da65b48b42016d8df197766e25f8ec7060d30629425fecf3717ef2c4d5a3649",
+      "size": 130400
+    },
+    "assets/art/cmd_set_piece.webp": {
+      "sha256": "498d86a23adfec99fba1e04fcdf7c94fb5c2c675861be3684034692e40ce3d00",
+      "size": 169458
+    },
+    "assets/art/cmd_super_sub.webp": {
+      "sha256": "4a42069d1dfa0252bba8d97d3b04d1d37958850d30450f689ca4c0f7eb9e516c",
+      "size": 136718
+    },
+    "assets/art/cmd_tiki_taka.webp": {
+      "sha256": "486585bd5df848f67e7b871d640d2a2dc8d5a9e88c52b213ed8e5f31928e96b8",
+      "size": 164444
+    },
+    "assets/art/cmd_wing_play.webp": {
+      "sha256": "1c4e002ae894ebd9c4adb128218824849dd03ba08a140a6c89533eab5a82ad67",
+      "size": 148670
+    },
+    "assets/art/command_card_back.webp": {
+      "sha256": "5732f5dc3c77535887e5635f6960c59d583943a4dfab9d03d5ad46513b4bc4ba",
+      "size": 110860
+    },
+    "assets/art/directives/dir_bl_atk.webp": {
+      "sha256": "54a653cddab6612eb9187d26a7605f2bca87de4ab2807919cb10a8b67eb590e5",
+      "size": 26906
+    },
+    "assets/art/directives/dir_bl_def.webp": {
+      "sha256": "02df535056863bf2d281738fee49f3be8e8b775823c6700a658b78819da10ca8",
+      "size": 12224
+    },
+    "assets/art/directives/dir_ct_atk.webp": {
+      "sha256": "d92e74d8233328e28788dc723670092bddf772d6ae17a44d2dfaa456801d3cd3",
+      "size": 19330
+    },
+    "assets/art/directives/dir_ct_def.webp": {
+      "sha256": "f02bf37018726278475948dc40ec27cbf198e815d77721f390929231c2c47522",
+      "size": 18744
+    },
+    "assets/art/directives/dir_fu_3back_blitz.webp": {
+      "sha256": "78e9c32d28a92cf1d76a055f7bda1707e89d3be488958b1ebd124bcd7395a944",
+      "size": 20008
+    },
+    "assets/art/directives/dir_fu_4back_control.webp": {
+      "sha256": "03e83d51e21d4f48ef2f38ed2375d63e6012da359f8d71709d1c0686fe035ded",
+      "size": 15106
+    },
+    "assets/art/directives/dir_fu_5back_fortress.webp": {
+      "sha256": "9b58f8a75e3a26ea73dd9733519993eb152661ba60ec724aaceddd5aaef5f91e",
+      "size": 15618
+    },
+    "assets/art/directives/dir_fu_setpiece_clutch.webp": {
+      "sha256": "aebd9bd92db97c180e8a98d8840720b92c558fb9fe23048c64847b2742eeead8",
+      "size": 17970
+    },
+    "assets/art/directives/dir_gp_atk.webp": {
+      "sha256": "2fde9de83f6d143ef86cb5d72e99275ed5413d78203c0a775dd1361b6faa6fe6",
+      "size": 20184
+    },
+    "assets/art/directives/dir_gp_def.webp": {
+      "sha256": "e25e661a4d2dc3c75d3f860b8a2088209a4e9259378c48d1c998f640823a2146",
+      "size": 17600
+    },
+    "assets/art/directives/dir_pb_atk.webp": {
+      "sha256": "25f72e6104ddec56bc0397a36fa5e8d9050f17d296bad65642293bfcf138e2bb",
+      "size": 26352
+    },
+    "assets/art/directives/dir_pb_def.webp": {
+      "sha256": "2c0017160236b9ff3e2c13d43e44a9151c9e276f9cf93fe62897bccb543d0ac3",
+      "size": 26230
+    },
+    "assets/art/directives/dir_tt_atk.webp": {
+      "sha256": "765f255a25b966f76ed948a9459f97303ebc43439fe8eb241bb42ab1a2fbe229",
+      "size": 17962
+    },
+    "assets/art/directives/dir_tt_def.webp": {
+      "sha256": "dda1884fca932d1865618c15da93491ab8b5bc5562064e056ba99196c90bf9ef",
+      "size": 17974
+    },
+    "assets/art/directives/dir_wp_atk.webp": {
+      "sha256": "afb936df3d197ac087943bdc40e00f5dd8afafceabf1a325b4fa2a861cb849ab",
+      "size": 18196
+    },
+    "assets/art/directives/dir_wp_def.webp": {
+      "sha256": "6c8ad88caa304cf57632c46387dbebe0ea4ea99ce5f4c462280623eb04ebdc74",
+      "size": 14880
+    },
+    "assets/art/elem_blitz.webp": {
+      "sha256": "fe7bab9edc64cd3825ab4afb7e99575bb2a72447a606f0c541b5f9d9de1495d6",
+      "size": 23434
+    },
+    "assets/art/elem_iron.webp": {
+      "sha256": "5caf3c9396be9d28f5581edd147202710b6081979602f21bf962254276bddd2e",
+      "size": 18840
+    },
+    "assets/art/elem_pass.webp": {
+      "sha256": "09209459137706a83496b21644987529eb66c587377773d6502f0d93ce7dc222",
+      "size": 24042
+    },
+    "assets/art/elem_press.webp": {
+      "sha256": "29cd8ed431461e852eeaccf266b7c5f56f7d0b69fb0b109a8105c6db09af156a",
+      "size": 22710
+    },
+    "assets/art/elem_wing.webp": {
+      "sha256": "cfa57dee9dbe9249eba38479a214f81d20c30f0e270022bce418271c0e9c4e95",
+      "size": 24548
+    },
+    "assets/art/fixture_vs_bg.webp": {
+      "sha256": "5b2d97be751fa8b7d655f1b1cfd2f6aeec674abc1a111f62451224bffad2d615",
+      "size": 14056
+    },
+    "assets/art/fx_prologue_last_dance.webp": {
+      "sha256": "3b82a9922e69ab15d4a8225adfe8a9020b4c93c80a5a26ea4de044df0d1ebf4f",
+      "size": 218064
+    },
+    "assets/art/fx_skill_cutin_att.webp": {
+      "sha256": "88a688e6847dafaffc34dea28d6d8f6bb685932b152c7d569b0e063f205e792d",
+      "size": 54234
+    },
+    "assets/art/fx_skill_cutin_def.webp": {
+      "sha256": "28034275aa8ad864e062e2138bc302d01cc7bda377d91c7b8fd425d2a37d0ed7",
+      "size": 105574
+    },
+    "assets/art/fx_skill_cutin_ult.webp": {
+      "sha256": "cde631eb74760353c1873d7e6b3962565e2a296060b0d7674cb356ac0b627265",
+      "size": 68148
+    },
+    "assets/art/game_logo_emblem.webp": {
+      "sha256": "8a47c9f64be71bd2cb5a025289e9c027ecbaeb13c2f9a06efb2bb576b73ef787",
+      "size": 40046
+    },
+    "assets/art/game_logo.webp": {
+      "sha256": "819e0fd4ee884a1c4ff6c02763b64bdfd001da71e918254e89fa29176aadc6d9",
+      "size": 65534
+    },
+    "assets/art/gear_watch_brass.webp": {
+      "sha256": "636020e536e7e42beffaea96a112a340b290df2ed2c2f7315df39fff47d2d6eb",
+      "size": 95428
+    },
+    "assets/art/gear_watch_steel.webp": {
+      "sha256": "277e77d72ffff7ad0a48e1d6c10983ecda91ab1fcad6b1a31df5a3a626835b00",
+      "size": 66802
+    },
+    "assets/art/goal_banner.webp": {
+      "sha256": "b5fb9d0bb0c82e083360ccafe65d6ece3f450eb61282492c89e89d2fa74dc753",
+      "size": 41088
+    },
+    "assets/art/icon_node_fusion.webp": {
+      "sha256": "380901ceefaf7bf22869df64b4c6cf57d73305860977ef0aea6e22dd91ce0f7e",
+      "size": 27788
+    },
+    "assets/art/icon_node_keystone.webp": {
+      "sha256": "d4980317c3858b64a73dfffa60637e214e2b37f727627947903416f10d6737c3",
+      "size": 26116
+    },
+    "assets/art/icon_skill_master.webp": {
+      "sha256": "a091d460d2a6656dc2b017038c5468a598ad99be171638069ed9ce25eb9ec9cb",
+      "size": 25986
+    },
+    "assets/art/icon_style_balanced.webp": {
+      "sha256": "f5c0d362992aa7ce6734b337010cfe2ef80d3329d0459daec9583afa92a55f3f",
+      "size": 24458
+    },
+    "assets/art/icon_style_bus.webp": {
+      "sha256": "9ba16fa026eb566b1d4718ff843f0e2f7935c0eb61fdfc10577b4992c6f49555",
+      "size": 28062
+    },
+    "assets/art/icon_style_counter.webp": {
+      "sha256": "27d745606a574c2bb587b41d8be3e303ff6e9900a966a1d45e0550d0c2486851",
+      "size": 26728
+    },
+    "assets/art/icon_style_press.webp": {
+      "sha256": "d0004630436f25c1cb9330b9cd0e3eda7cc8e4ad10f98a6c9d4dc74b77abcf20",
+      "size": 31974
+    },
+    "assets/art/icon_style_tiki.webp": {
+      "sha256": "74bae926300de9904288fef19767aff10121548013be2b5a9d247170e8cdcaf5",
+      "size": 26102
+    },
+    "assets/art/icon_style_wing.webp": {
+      "sha256": "b1b8b7b2ec91a06695f6179f5315b3125e9b40482ada27a0f8789c7f3962c00e",
+      "size": 29548
+    },
+    "assets/art/icon_sys_3back.webp": {
+      "sha256": "7b89728432e555d0545c0bba6adc7ed51ef92b54aac4f85b98fde71fed4418ad",
+      "size": 19140
+    },
+    "assets/art/icon_sys_4back.webp": {
+      "sha256": "7ddeb5933906e0802c632da6c390d727e35f8107a357331fe16a4e0b245b1467",
+      "size": 25144
+    },
+    "assets/art/icon_sys_5back.webp": {
+      "sha256": "24d21ecf40279b3f521f681021483274eaf18168b91129b0a808e792dfa3083f",
+      "size": 33544
+    },
+    "assets/art/news/news_bg_01.webp": {
+      "sha256": "dd44c5d4157451b7986426613ebf043c5086c97f4c46191139f78c8a2067dcd6",
+      "size": 48352
+    },
+    "assets/art/news/news_bg_02.webp": {
+      "sha256": "6f6a90a21865909a3863ca9b4cbbdf0d23371378509f7f1f6297831015dc185c",
+      "size": 43138
+    },
+    "assets/art/news/news_bg_03.webp": {
+      "sha256": "9fa23b7c91696c16356848346468cb1190481caa4b8f2fb67f6e876e767aad84",
+      "size": 45500
+    },
+    "assets/art/news/news_bg_04.webp": {
+      "sha256": "33cd844dfad87a83b7e9d51c79cce006a22cbe8b69da88d603c61ee7e78de9d6",
+      "size": 63126
+    },
+    "assets/art/news/news_bg_05.webp": {
+      "sha256": "da5000aa690562ad62aeedb98b7fed2bf8c01e5b0d0e34842b381f66b5240e17",
+      "size": 42744
+    },
+    "assets/art/news/news_bg_06.webp": {
+      "sha256": "8947cc16d0baff69474d7621ab8ae8f3eb3a1f6e8573280679c8b6dca80fbb9e",
+      "size": 52222
+    },
+    "assets/art/news/news_bg_07.webp": {
+      "sha256": "ed74960dbf69946f3b7c76b8a25ee1608833aee6065b271a7b4e65bb93b48953",
+      "size": 48436
+    },
+    "assets/art/news/news_bg_08.webp": {
+      "sha256": "8da30f57aaaef2066914c307d3730ba8b169417ddbde4d3bb8e6bad2f268aa3e",
+      "size": 52800
+    },
+    "assets/art/news/news_bg_09.webp": {
+      "sha256": "b02fc88205561fe5a47e8d30e36840074ca61d568efe5da402069d8332da0804",
+      "size": 53686
+    },
+    "assets/art/news/news_bg_10.webp": {
+      "sha256": "408e1ae96e71c179dd0b096cc7b19d4ac71fa503e0804a625dbc50fb6b26575a",
+      "size": 46660
+    },
+    "assets/art/news/news_bw_alumni_01.webp": {
+      "sha256": "b736f195537c1afa120490c982becade41ad1506cb23de55eb8920544145b8d5",
+      "size": 28844
+    },
+    "assets/art/news/news_bw_growth_01.webp": {
+      "sha256": "853eb54bb5c18f3ff11a01417f65a9a71a3506a458b47f8883f4e3601505da6e",
+      "size": 52582
+    },
+    "assets/art/news/news_bw_growth_02.webp": {
+      "sha256": "77033d7c053ae76b90aa42dfa1dd9aca4243d1a5235102361f32d4448e33a613",
+      "size": 37556
+    },
+    "assets/art/news/news_bw_match_01.webp": {
+      "sha256": "7b260daeb23f04a4f4b1e3b0c6a555fef0d2385f37bffe3a71df0d512cdd37df",
+      "size": 64326
+    },
+    "assets/art/news/news_bw_match_02.webp": {
+      "sha256": "f42ac7e8d7499d97881963a511e38ed790bd0ac26cbbd5824124df5e0d71e837",
+      "size": 65374
+    },
+    "assets/art/news/news_bw_match_03.webp": {
+      "sha256": "2d918fb9e0cc8802868ff101d8b5f6402e9b83f52e3fc6aeeaa5818850572560",
+      "size": 42670
+    },
+    "assets/art/news/news_bw_match_04.webp": {
+      "sha256": "197296c33d6c478840bbdb2c5d5a4348feb940644c1dd3b04a28ddd4ba030b9e",
+      "size": 36486
+    },
+    "assets/art/news/news_bw_poach_01.webp": {
+      "sha256": "9298fcff905ec8f33edeecc9018d7d32e5e2516502c742f9d11e2207565e721c",
+      "size": 38754
+    },
+    "assets/art/news/news_bw_poach_02.webp": {
+      "sha256": "d136c3135ad4f8cdc2ce1e34eeb218626b9c8db7bc9161f7e64c76a803c42622",
+      "size": 74494
+    },
+    "assets/art/news/news_bw_rivalry_01.webp": {
+      "sha256": "de6db0063d7123d71ca933416ff40151dced0b5b1b5b3d2cbd49c5f8ec976c28",
+      "size": 50424
+    },
+    "assets/art/news/news_bw_rivalry_02.webp": {
+      "sha256": "1775bca53ca2cd3666fc3f58297c3d364554c9ecb3c9f4ac0f86332690a21c08",
+      "size": 23516
+    },
+    "assets/art/news/news_bw_scout_01.webp": {
+      "sha256": "17d74fe35ddedd0ed1553779cf4895d8d393eeee35820d8165898c07791d4717",
+      "size": 24544
+    },
+    "assets/art/news/news_bw_world_01.webp": {
+      "sha256": "dbed5d2dfebfeb6f36ac5ef5acf82bf76e3d5d7604ec90749cf05ad1f6460c5a",
+      "size": 20458
+    },
+    "assets/art/news/news_bw_world_02.webp": {
+      "sha256": "76fcd39328237dcb3e7b900eab2b20343e86f044af0dee5f3e030994d68fc36a",
+      "size": 64802
+    },
+    "assets/art/news/news_fg_01.webp": {
+      "sha256": "785c2f8754c27e031bd9d6d1efc74c1625bafffa14f180f45ef5d88443b26cc4",
+      "size": 3808
+    },
+    "assets/art/news/news_fg_02.webp": {
+      "sha256": "639410d8b6c44d43369a68b869c7c3f2a8d8766cb74a9a904ea2b6950dcb41f1",
+      "size": 8950
+    },
+    "assets/art/news/news_fg_03.webp": {
+      "sha256": "3120e9f2a54015e855927915bba27abda8a8e68883ed06be0e07b7e7c042c24a",
+      "size": 4296
+    },
+    "assets/art/news/news_fg_04.webp": {
+      "sha256": "c7ad65fb0bab1b34af4ecc01b0bcdd46f5910d847b8a0403fdfcf17b95f1bb6b",
+      "size": 17558
+    },
+    "assets/art/news/news_fg_05.webp": {
+      "sha256": "c8fecc67ac40a28511ed639dde7d6fb36d5d5ad98ff49b82e3f930e8e121d53b",
+      "size": 5002
+    },
+    "assets/art/news/news_fg_06.webp": {
+      "sha256": "fb8d88212a270cdcc20894705d351c719de09124ffb1f798c748a14361cbee34",
+      "size": 6548
+    },
+    "assets/art/news/news_fg_07.webp": {
+      "sha256": "8477fea127738838da031f4f03dee7cbd90f6758e41c0ed16ea5cdfb14e1de75",
+      "size": 4910
+    },
+    "assets/art/news/news_fg_08.webp": {
+      "sha256": "b395a7a5b53a7cd88319997aaac44b6bafb4e2a5980165eabc0ac61296adb66c",
+      "size": 4938
+    },
+    "assets/art/news/news_fg_09.webp": {
+      "sha256": "4f0c0ac69e29740cac81b0154878ecdc1c22d096bddcf27fc9aa0af770ee6200",
+      "size": 21770
+    },
+    "assets/art/news/news_fg_10.webp": {
+      "sha256": "5961ff3f765b94be154ebf3c4821d4d0b9011a68cf5a89f1aba84aa97865ee30",
+      "size": 7752
+    },
+    "assets/art/news/news_mid_01.webp": {
+      "sha256": "0231d66e58dd97536a7d22f4a653c9f62e1dd3ff3c490dc45c687114aaa6f0a4",
+      "size": 7014
+    },
+    "assets/art/news/news_mid_02.webp": {
+      "sha256": "9303ac93c457ac998c8602b90808aae93e12974b2fa9be3790fe493e50129c90",
+      "size": 11580
+    },
+    "assets/art/news/news_mid_03.webp": {
+      "sha256": "82f0496e57daefa09ed0a47a18667681ab2685cc8e06aa35ad220322c9e7a9a9",
+      "size": 7828
+    },
+    "assets/art/news/news_mid_04.webp": {
+      "sha256": "cbcd5524870a59622d9bfe41342c6d353b8854be5d64971e5ef56cc5b637c783",
+      "size": 10486
+    },
+    "assets/art/news/news_mid_05.webp": {
+      "sha256": "0287c0910e3b79fc4cc8b3b933c17c1f57b15e87875aa549bddc82261b9add43",
+      "size": 6048
+    },
+    "assets/art/news/news_mid_06.webp": {
+      "sha256": "ceed981bc322efb9a5b38758ebeefa6a68e7f3f9b5ebfa35077e23b245bda167",
+      "size": 10636
+    },
+    "assets/art/news/news_mid_07.webp": {
+      "sha256": "9c040162656325a7c09207cbefd7035cd998c95007dfcb4571172dd7cff1c9e5",
+      "size": 11626
+    },
+    "assets/art/news/news_mid_08.webp": {
+      "sha256": "b7a84aa6269c49c66af6ed02161de9f1f495866abc4d21ba2212ca5e388ce641",
+      "size": 9912
+    },
+    "assets/art/news/news_mid_09.webp": {
+      "sha256": "913059f34b145aef09d7c3bfcb5a603f20e4ca733ef560113a8e2d610c957ad6",
+      "size": 15650
+    },
+    "assets/art/news/news_mid_10.webp": {
+      "sha256": "7ce9609ce6a5fb3db63948f14a5b7ba3949bdd3fad510ff81f4be167e2a817fd",
+      "size": 11940
+    },
+    "assets/art/office_broker_phone.webp": {
+      "sha256": "f65937d213b75f03148570f66f04311e4c1fec0a6038d93b8d60264ed23182e1",
+      "size": 252642
+    },
+    "assets/art/office_fax_machine.webp": {
+      "sha256": "cdc7aac1620a96ef33eac7ece6ed1073d6245f3324f18da89e22e6bbbc311b29",
+      "size": 319602
+    },
+    "assets/art/office_room_overview.webp": {
+      "sha256": "94c01995d0b30315532afbec5cf929bc7adf0e1dce0e262ad7896f9b82fed53b",
+      "size": 206084
+    },
+    "assets/art/office_vhs_tape.webp": {
+      "sha256": "229951cef9f226ba4516dadfaf5c275ef28f5ac915ee8fbdcad65ebaa5ca5b3b",
+      "size": 225584
+    },
+    "assets/art/pack_burst_fx.webp": {
+      "sha256": "7db921711bb576662386943f4a0715439b9eebc80ce7d1d7460a360821bc91c1",
+      "size": 221454
+    },
+    "assets/art/pack_chemistry.webp": {
+      "sha256": "09336b11a61c12c41b7bb89c05bf694fe563870abdd443da2930bcf9fad642a3",
+      "size": 11316
+    },
+    "assets/art/pack_event.webp": {
+      "sha256": "35aca7ef7dfcaf218679d9e5ceea16ed8cdaa4986260878320382c0b33e9d13d",
+      "size": 6350
+    },
+    "assets/art/pack_gamble.webp": {
+      "sha256": "7811705778886aa0ed81d2dc52712ada5d97468c78e60fb1af5bcb40f0addcb9",
+      "size": 13102
+    },
+    "assets/art/pack_line.webp": {
+      "sha256": "e71b224c4211c223109d4f29c2ebfb25725f703b338f802af89c0e461a625a76",
+      "size": 12760
+    },
+    "assets/art/pack_pact.webp": {
+      "sha256": "5969dbc386858f67012f2fbd0a955beeccde55efb61422079126d291edf3c039",
+      "size": 10988
+    },
+    "assets/art/pack_perk.webp": {
+      "sha256": "638770df9453a38d7aff1b9c8a474d74d32e1caa408aaf80a346431d597cf84b",
+      "size": 11918
+    },
+    "assets/art/pack_recruit.webp": {
+      "sha256": "941568c3043ed8fe2410af81490f575952cc5fed9c392e27b90a623c6cd97695",
+      "size": 12010
+    },
+    "assets/art/pack_relic.webp": {
+      "sha256": "9ec0334b464fd19574d0c4ca376b8eedc667a3af565297a6cea5a1194369f988",
+      "size": 14646
+    },
+    "assets/art/pack_tactics.webp": {
+      "sha256": "d491b0feb33f82c4af768a3c051f28f134c2d48322c409232a504b4ab3baab8a",
+      "size": 12356
+    },
+    "assets/art/pack_trait.webp": {
+      "sha256": "8186b74922e8de14b17295c1eac37efa61ba15c72e5777fc360b07ca4d0a55a1",
+      "size": 15282
+    },
+    "assets/art/panel_carbon_bg.webp": {
+      "sha256": "7d3b2451030beebfea358e06c4ce1f037aa97787c51e970c8ea02ccba6533a11",
+      "size": 49208
+    },
+    "assets/art/perk_event.webp": {
+      "sha256": "138200248294bcaab554b858a5b540c008876cf7ee638a765cd353fbd60b6169",
+      "size": 61980
+    },
+    "assets/art/pitch_grass_top.webp": {
+      "sha256": "83dda5db47aaaafb3d79f568318bb7e9a10690a9f87b65f3fb1673d9eb2b05d6",
+      "size": 161128
+    },
+    "assets/art/portrait_linfeng.webp": {
+      "sha256": "b8eb6574e6667ac4dbb9324a9d477ae717e079487e45d6b7283bcfb9b12786f0",
+      "size": 145174
+    },
+    "assets/art/portrait_mentor.webp": {
+      "sha256": "87e5de074c39c4d95852292441283236b6f684eb3acd64cff627e2803550adc4",
+      "size": 178210
+    },
+    "assets/art/portrait_xiaoyu.webp": {
+      "sha256": "e867b17aec3c9d942db4ab43f75f26ab3a0380d40cad6050211448308e5133c7",
+      "size": 164790
+    },
+    "assets/art/poster_merina_debut.webp": {
+      "sha256": "6a2e80f55b2462a8e088e51372ae7912bdb05da463c41850b98e957cbd91de4e",
+      "size": 268634
+    },
+    "assets/art/prologue_01_tunnel.webp": {
+      "sha256": "dcc623c3a912535b6cbdc316c3901b3993fa5a22c7f96b07c6b0f6e81107af3b",
+      "size": 50662
+    },
+    "assets/art/prologue_02_last_kick.webp": {
+      "sha256": "d701ac296711a086ddb19c04f41c2818e723ae502fe5fe8d12f4dff9fd773441",
+      "size": 148830
+    },
+    "assets/art/prologue_03_farewell_phone.webp": {
+      "sha256": "a439b0cf864ba040d5dc5b25bc89321b92fdc175e9b02702ceb204eeb84e7fca",
+      "size": 233404
+    },
+    "assets/art/prologue_04_hometown_club.webp": {
+      "sha256": "bdcb46aa51feecedc6e4c46f1926d1f36581455d32eaf2ca3c0767692561d119",
+      "size": 90838
+    },
+    "assets/art/prologue_05_retired_ending.webp": {
+      "sha256": "a950f6523b1ba97fc367edcb57c7aebbd7e898fd8f8bb036a94b4af39e85cf94",
+      "size": 108876
+    },
+    "assets/art/relics/relic_allweather_boots.webp": {
+      "sha256": "7cf8fdf61acb38bc7e98f82542936686792eac47346822a4514e05198f83b7a7",
+      "size": 6488
+    },
+    "assets/art/relics/relic_board_expand.webp": {
+      "sha256": "4bf6f0a7b6c74dc22ff930fe8aa0ba730f51e7acfdb5f6a65c6c61373724ecf3",
+      "size": 6292
+    },
+    "assets/art/relics/relic_captain_armband.webp": {
+      "sha256": "acf03468306d69481fd948c684ed1ddafb2d465f2032138f7b9f181bd12e83a2",
+      "size": 5434
+    },
+    "assets/art/relics/relic_clutch_clock.webp": {
+      "sha256": "9977fed2067a2f4b5602f14bc9b449c206f117918494b228cd151bedb38e8d31",
+      "size": 7892
+    },
+    "assets/art/relics/relic_comeback_gene.webp": {
+      "sha256": "59dcd815928121e32b852ce871b72ca98f53387db44c7582acdae7d30cfaf3d9",
+      "size": 7776
+    },
+    "assets/art/relics/relic_deadball_mage.webp": {
+      "sha256": "f410c4c2f658c44cc1a4bf0451ea927ce3a9f45df831ef73998b5c6395a98f35",
+      "size": 7226
+    },
+    "assets/art/relics/relic_hairdryer.webp": {
+      "sha256": "0b8eb390cf1a64673ca370f0725db05eb1877fdd3153cfc7444b589cae8c8b5b",
+      "size": 6648
+    },
+    "assets/art/relics/relic_home_crowd.webp": {
+      "sha256": "64f1a757d66b692979ec0dadfb310705475faee4c5eb7a3499a7798b99164f1e",
+      "size": 7078
+    },
+    "assets/art/relics/relic_rich_budget.webp": {
+      "sha256": "042b79587cb0faf0cb533cc96a11f35626023067b39cc3f24a167d1dfc214339",
+      "size": 7702
+    },
+    "assets/art/relics/relic_san_siro_gloves.webp": {
+      "sha256": "daf2eb1409c774be4f9d8f8a23bdc3fb2cf2240a6dd9b76a94e652d4ab4c70e2",
+      "size": 8818
+    },
+    "assets/art/relics/relic_scout_wire.webp": {
+      "sha256": "44cea73426b6f5b0118a7b1389c0e48d61b9812ceb05cf856db7c35670de716b",
+      "size": 6148
+    },
+    "assets/art/relics/relic_super_bench.webp": {
+      "sha256": "96027e95f684ccead7f96df40cec7b777bb5bf21b28050f2957166eee25f6aa2",
+      "size": 9286
+    },
+    "assets/art/reward_draw.webp": {
+      "sha256": "26c6bb1aebe3096e5a6f1c582046888d8d077910875699bba10d3083fd4b86fa",
+      "size": 109272
+    },
+    "assets/art/reward_win.webp": {
+      "sha256": "d9d68bd46f736788a79639cc13cc935537fbb4e689dc99d1b3e8f8890cf47efc",
+      "size": 134034
+    },
+    "assets/art/rewards/perk_attack.webp": {
+      "sha256": "b5ddd565392aa83e92d766ac7cc9cfd0134cd83723203e86446f5b3b4fdc13fc",
+      "size": 16866
+    },
+    "assets/art/rewards/perk_control.webp": {
+      "sha256": "a91280033cd03b36e7ba1ac01aa496fe4de422a4b5061d63d71b346bac880072",
+      "size": 15742
+    },
+    "assets/art/rewards/perk_defense.webp": {
+      "sha256": "67bfcd4d2e0ee39ac0cea48a217a465a06a4fa487ca65acd59eaa8f1f52c11bd",
+      "size": 14806
+    },
+    "assets/art/rewards/reward_chemistry_forge.webp": {
+      "sha256": "29b62b82f6b967d1613bb097b1be13a81e254846995b7f606621b15dc4dbb7fb",
+      "size": 13298
+    },
+    "assets/art/rewards/reward_event_morale.webp": {
+      "sha256": "a2d20e6afd455e917e6eef6f565740986816583ef5e2fc3e59b0e2e3439bc376",
+      "size": 13350
+    },
+    "assets/art/rewards/reward_line_boost.webp": {
+      "sha256": "161086fbd610e673a4c4c0bdb4a8ecfe59f957d1d5e8d744cea651d849b29d3f",
+      "size": 11374
+    },
+    "assets/art/rewards/reward_stat_boost.webp": {
+      "sha256": "b4dceb7ad586d851f99607cc25a42c05576ead3cf313dd9d3b0ee6c4579a5da4",
+      "size": 17308
+    },
+    "assets/art/rewards/reward_tactical_pact.webp": {
+      "sha256": "32f42fc25ab0de9d5960c29e33d18b8c79e31bb146418c6aacf688f558d12690",
+      "size": 11552
+    },
+    "assets/art/rewards/reward_trait_forge.webp": {
+      "sha256": "c407549541d44168060c04c2973916741b8790f06c2478fb162a57d5b5386911",
+      "size": 12690
+    },
+    "assets/art/rewards/v6_borrow_fusion.webp": {
+      "sha256": "fd12d67b365292c6b9dc72e8c62420c22a145bf784154dce828462f16b7980e0",
+      "size": 17278
+    },
+    "assets/art/role_att.webp": {
+      "sha256": "559765da6407dbe1d19fea003de883cbfff1b4bbd5076d99eb7d54c73804339e",
+      "size": 45618
+    },
+    "assets/art/role_def.webp": {
+      "sha256": "0ff421440643e8ecd9546cf19db6a4ab859bbb35af3efcbba97fd9693f2762f2",
+      "size": 62486
+    },
+    "assets/art/role_gk.webp": {
+      "sha256": "6148c22a08af73ffacd3ed49c0880b02d16da6dd22641492683ce609ce38bb5c",
+      "size": 45532
+    },
+    "assets/art/role_mid.webp": {
+      "sha256": "e03019a92e4a1cf0b4a829b353366b7bfc9eb0fd4697073ae06327bbbebc0b49",
+      "size": 59604
+    },
+    "assets/art/scout/bg_scout_locker_elite.webp": {
+      "sha256": "6ca1612898b230ac8642c55667bb37462923229ee3fc0bb44ca81c9dad57cc85",
+      "size": 103908
+    },
+    "assets/art/scout/bg_scout_locker_grassroots.webp": {
+      "sha256": "899e68ca414af4c329f8a456c96e0d4cf36db5d8a7be64ffc980813c2b53c0ad",
+      "size": 206178
+    },
+    "assets/art/scout/bg_scout_locker_pro.webp": {
+      "sha256": "c4a4d9c4ffcd509299337b8d72430fdec2160dd048d8498b38f77918badea77e",
+      "size": 110044
+    },
+    "assets/art/scout/bg_scout_slate_board.webp": {
+      "sha256": "6f7ef519688952a18ae4253b45e2f7ea5b88030a5fa1b3760d6d886c1898368a",
+      "size": 38418
+    },
+    "assets/art/scout/scout_dossier_paper.webp": {
+      "sha256": "5fea73ab51c891e651abd2a648198b31c987a20de119bc62b08ebd9f09671e02",
+      "size": 26804
+    },
+    "assets/art/scout/scout_flap_kraft.webp": {
+      "sha256": "8c3d058d6b7a6e0356dadde4be52161af5ef7a3719dc8c8378c466562b64ae21",
+      "size": 8334
+    },
+    "assets/art/scout/scout_magnet_opp_blue.webp": {
+      "sha256": "1198cca51dc107e26c99e3bee906a37ff841b6aa4beb181fb396ced772f26676",
+      "size": 13546
+    },
+    "assets/art/scout/scout_magnet_opp_gold.webp": {
+      "sha256": "6947d9dca272465dccb7cfe58f5f079489f681c6f52582d58095dcbdcf010d45",
+      "size": 17774
+    },
+    "assets/art/scout/scout_magnet_opp_smoke.webp": {
+      "sha256": "c41712c801fef81e1aa643f2009e6d8892cfe4e4bafa3a47e1edf9fe4692c90d",
+      "size": 15778
+    },
+    "assets/art/scout/scout_magnet_user_red.webp": {
+      "sha256": "c60323c8ae7f3026fc267e78113068e45d72d444f1c08a06f37660aa7e43ad43",
+      "size": 13030
+    },
+    "assets/art/skills/skill_aerial_header.webp": {
+      "sha256": "2eabbbafb3eafb1eedcd5d1724a39ab8bbb01f8244e0acb218d64fda84461088",
+      "size": 9152
+    },
+    "assets/art/skills/skill_blitz_counter.webp": {
+      "sha256": "dcbb95b31ff5ee2018513aad8cb0ec315ad7d82ceb7d272d425a35c241035649",
+      "size": 7230
+    },
+    "assets/art/skills/skill_captain_roar.webp": {
+      "sha256": "ff4e4068650c5c8e4f37920bd174ee2f02ddb658fc2e2c813043c6066f0ffaba",
+      "size": 7460
+    },
+    "assets/art/skills/skill_dribble_foul.webp": {
+      "sha256": "5e21ee0d3d5533cb78de5215a0b21b726e40211c8046d69db99bdda50f397781",
+      "size": 8800
+    },
+    "assets/art/skills/skill_gegenpress_swarm.webp": {
+      "sha256": "e24d338e2567efaf01cd55b933bcac5176527fbddd51e2d707f135a5b68e2ed1",
+      "size": 7512
+    },
+    "assets/art/skills/skill_gk_launch.webp": {
+      "sha256": "bbed46280ec5f0c3e4134764b7ed53704019e34ea57705b83120e86e0ff2d544",
+      "size": 7860
+    },
+    "assets/art/skills/skill_gk_save.webp": {
+      "sha256": "b5cd1f20b7a2954aa841eee6d079503a9a74a1589d409f9805988c44555034f4",
+      "size": 7724
+    },
+    "assets/art/skills/skill_iron_fortress.webp": {
+      "sha256": "a6763c6a6a92e99c7f72cc3a5da7be63ed14d12cee9fdd9ab89fe52cd39f22c3",
+      "size": 6364
+    },
+    "assets/art/skills/skill_long_ball.webp": {
+      "sha256": "0b2821b9cc9eafe5c6161e6d72739105b573bae4b0e31ae27e5ad76fbe7eb5fc",
+      "size": 7262
+    },
+    "assets/art/skills/skill_power_volley.webp": {
+      "sha256": "727094cb3c1c7f2d321eb7d5eefe8b1eb45108e24c7a6e28746c5289525a18f6",
+      "size": 8792
+    },
+    "assets/art/skills/skill_scalpel_pass.webp": {
+      "sha256": "bf718c174e8b5d7dfc39749ad39e4e7a55f30ca3c52e2e67c72404213d4ebfa6",
+      "size": 9034
+    },
+    "assets/art/skills/skill_slide_tackle.webp": {
+      "sha256": "a68be975b414f95062eb8762f176e0098f9c114d7d96c08507a7cd88dd338cad",
+      "size": 7358
+    },
+    "assets/art/skills/skill_solo_finish.webp": {
+      "sha256": "8fde7d6432ebcab557faa67cb6e6a1a347c8d8752d0e7acbeaf6357e87f6ac4d",
+      "size": 8518
+    },
+    "assets/art/skills/skill_tiki_flow.webp": {
+      "sha256": "74c7ecef3973744708637ae2e6d6aa0fe9f74e145c520d3e49e3e90321b64867",
+      "size": 7438
+    },
+    "assets/art/skills/skill_total_football_ult.webp": {
+      "sha256": "168c78b48ab9e2bea432096cf19fd9c07af06ea11dab7fa429e6a774b8cd3995",
+      "size": 8266
+    },
+    "assets/art/skills/skill_wing_switch.webp": {
+      "sha256": "8aece50c0f632c188d16ea03dab0daa142454c269fe182c3b05cbe5ed7a33ef9",
+      "size": 6576
+    },
+    "assets/art/stadium_bg.webp": {
+      "sha256": "9fc212b3230946420b521d9e4e270ea23c12a417481356101f29ad278e51ee08",
+      "size": 172616
+    },
+    "assets/art/stadium_bowl_t1.webp": {
+      "sha256": "508f0b51a04132cfcffbdcf5c9bad2ddd0b56f6151b67e8d8e8a562621fa1800",
+      "size": 177264
+    },
+    "assets/art/stadium_bowl_t2.webp": {
+      "sha256": "235fd66ae7672c44410071273b4d75af12efc758b8fcf951b9b40bbc8ffd0d75",
+      "size": 204212
+    },
+    "assets/art/stadium_bowl_t3.webp": {
+      "sha256": "c5db1fa94c7a4772bc6614f1c62143ee7883375ade64de74b75606f40cec926c",
+      "size": 121576
+    },
+    "assets/art/stadium_bowl_t4.webp": {
+      "sha256": "610b768a9af2a6ae2010d021e976b8199b0b3b0d24e96f803351e651020eb141",
+      "size": 143796
+    },
+    "assets/art/stadium_bowl_t5.webp": {
+      "sha256": "345ba71a3ac92e8c31b88b8d72750e7237f1a733c211a7cf3d0b149add2a1878",
+      "size": 140148
+    },
+    "assets/art/stadium_bowl_t6.webp": {
+      "sha256": "58bcf18a754b45e760be40cb5d5c8b4b95db98fba855ae364e5a4b5d86c87848",
+      "size": 121750
+    },
+    "assets/art/stadium_bowl_t7.webp": {
+      "sha256": "0d84655408a709e1ad7b41cd02a8b16af8a8b9b5e5bc1cefda5b8b23518ca669",
+      "size": 117976
+    },
+    "assets/art/story_academy.webp": {
+      "sha256": "a66bfad5a73a9326c560a1a238e90590e2f837c42e3ca6d77feec7e3e192049a",
+      "size": 74484
+    },
+    "assets/art/story_poach.webp": {
+      "sha256": "7a62b95808c1a03c33d69a273ba73ad722c659552db27ecf12757bf05b6e1549",
+      "size": 98238
+    },
+    "assets/art/story_relegation.webp": {
+      "sha256": "b7ee7d6c02e529d4425f543e7c242589cc232b257848aee52f59298090fa4f82",
+      "size": 124908
+    },
+    "assets/art/story_revenge.webp": {
+      "sha256": "c0b2666226e73c3162ee9ef999b88541e7096903b97124aa6dfddbeabaf47333",
+      "size": 106454
+    },
+    "assets/art/story_tactician.webp": {
+      "sha256": "efbc256cb0cdc0f9c1fb47a475e23eed33881a23d5e9a3d88fbc5d4457fe7071",
+      "size": 56942
+    },
+    "assets/art/story_underdog.webp": {
+      "sha256": "c06c4784e71ee9d482528cdd8564f4014f88c3ebc5cf03af2807f744cf4423f6",
+      "size": 100712
+    },
+    "assets/art/story_veteran.webp": {
+      "sha256": "4d0c7b4bb26f60bdebb3d00fb6c96bc4b6f555906ccb099ec0e067dff6419925",
+      "size": 74768
+    },
+    "assets/art/story_wonderkid.webp": {
+      "sha256": "104a00af0e26a79f071d9e1f9751b54a37deda4fbb0397ed8c4d0600471848f6",
+      "size": 117284
+    },
+    "assets/art/tex_astrolabe_enamel.webp": {
+      "sha256": "a42525fafaa02ed6910a453b26e1205fe9079027701cc2a373e1686c98b94849",
+      "size": 145370
+    },
+    "assets/art/trophy_bronze_wood.webp": {
+      "sha256": "408d35436e48c4f904f3e8d0e7e01803826cfb8ccb6a94aa01f026b3d926ec27",
+      "size": 8226
+    },
+    "assets/art/trophy_cup_continental.webp": {
+      "sha256": "5c8461b48437a1303231b3054736586b145a8df2b16f605ba21670dd9b3851a9",
+      "size": 11224
+    },
+    "assets/art/trophy_cup_fa.webp": {
+      "sha256": "376eb86f7c9f96dfd08ce91b332254e2d0bb11f59f21602a212da587d2e1c0bd",
+      "size": 14398
+    },
+    "assets/art/trophy_cup_league.webp": {
+      "sha256": "09eb99cd1246a432d130e9bdcf6c2583bc04e008e3d637c4d666963c2f58fcfa",
+      "size": 8956
+    },
+    "assets/art/trophy_cup_super.webp": {
+      "sha256": "6153e310b51886c4e487267d407dc8503217424cf4afb47b8aa65a7ae349583d",
+      "size": 10798
+    },
+    "assets/art/trophy_dynasty_crown.webp": {
+      "sha256": "5a3b405110787fde6f55aaac83d3abeba2b17ba167f8ce754c12c59540f38791",
+      "size": 11068
+    },
+    "assets/art/trophy_golden_ball.webp": {
+      "sha256": "32e4f25c12bd4403a0eab0670777a89f0628cc054c6dce3692a815b71fe963f9",
+      "size": 9656
+    },
+    "assets/art/trophy_golden_boot.webp": {
+      "sha256": "73e1ff2af80dce772d943ac47ac7dc6cfd23c20c4833298b11f244bf8a410661",
+      "size": 9314
+    },
+    "assets/art/trophy_golden_glove.webp": {
+      "sha256": "4fe670b46ae782a783379181a0d63313024af9fcf8713aa500a14c97ddd054d8",
+      "size": 9060
+    },
+    "assets/art/trophy_grand_cup.webp": {
+      "sha256": "af589176d7e7639f17de9ac3568f5142de76ff3fca692b3558eec9a39dd5baf0",
+      "size": 11912
+    },
+    "assets/art/trophy_league_t1_super.webp": {
+      "sha256": "ecd40ca321c9178b9d682d6619d50e734b7a9b54fe3e23f98217bfee82d87f46",
+      "size": 13544
+    },
+    "assets/art/trophy_league_t2_championship.webp": {
+      "sha256": "06c501456e0640d5e388a560b157e2483fc211d3438a8d1b5175b00bc2787a1d",
+      "size": 13288
+    },
+    "assets/art/trophy_league_t3_tier3.webp": {
+      "sha256": "611952db90a935b8460d652de418a595d7375235e310f117d083d40d607bad3f",
+      "size": 11608
+    },
+    "assets/art/trophy_league_t4_tier4.webp": {
+      "sha256": "4dd85bf7cea5b41da6fdc8b484112f92e3794bb46b9e12a815682d72fcb160e6",
+      "size": 14372
+    },
+    "assets/art/trophy_league_t5_tier5.webp": {
+      "sha256": "cc8a41c135ff0d039a588663dbab2d549d758c15086d8a0150aefac4b534cce9",
+      "size": 7890
+    },
+    "assets/art/trophy_league_t6_district.webp": {
+      "sha256": "4e683f8f1f6016718d180868abf3bbae65fff24f36b2fadc46430457248a2ea0",
+      "size": 8280
+    },
+    "assets/art/trophy_league_t7_amateur.webp": {
+      "sha256": "992a6086be6f0f5a81d1f36885a77db1d2ed21c80a7dacad95094b014d59097c",
+      "size": 8484
+    },
+    "assets/art/trophy_modern_spiral.webp": {
+      "sha256": "c6156e0e3474f3842f81bcb8e0f73fb500690dcc211bca7c98a5165b16156843",
+      "size": 7864
+    },
+    "assets/art/trophy_salver_plate.webp": {
+      "sha256": "80a4ba5acaea5e3e21ab94c2f9d6c8b072d2e7d77424369181d231f8d3b47b8a",
+      "size": 17600
+    },
+    "assets/art/trophy_silver_urn.webp": {
+      "sha256": "189b54cbd175c98585d460616d622dc05c775e8598e3346e7f9e4eeabf3cd487",
+      "size": 12514
+    },
+    "assets/art/trophy_tactical_master.webp": {
+      "sha256": "4f8f3e348512cb8f870a1604df9a6d167ea5c8aa86498344477a08553d7664ce",
+      "size": 7484
+    },
+    "assets/art/trophy_tier1.webp": {
+      "sha256": "c9e5a99268ec8273a78b8fe043d77bbcd79fff26b4eadaa0667eb6024172a161",
+      "size": 10928
+    },
+    "assets/art/trophy_tier2_4.webp": {
+      "sha256": "5fb590b4ff20c2fc7679528cb864628304f9dd7378e7ba916a3c1898d6b8ca54",
+      "size": 12550
+    },
+    "assets/art/trophy_twin_pillar.webp": {
+      "sha256": "a4318bd372ff70be408b7479ed058c33c11673dd3911593153f577e5b2bac794",
+      "size": 11056
+    },
+    "assets/audio/bgm/70s_british_glam_stomp.m4a": {
+      "sha256": "01f436cbfef894035170d42cb0bf43f7355a3990dc0ab6740a789dd5768585dc",
+      "size": 2565981
+    },
+    "assets/audio/bgm/80s_glam_metal_shred.m4a": {
+      "sha256": "9365fbe5976a4fa4958f1e71d1d6fb1d566a7488df071ded0561a9418f174eea",
+      "size": 2176131
+    },
+    "assets/audio/bgm/championship_triumph.m4a": {
+      "sha256": "600ea9e1169e6b644decf517268cbb6d45398e813ba76ae89a8dc5ac326f3222",
+      "size": 2501295
+    },
+    "assets/audio/bgm/cheeky_roguelike_riff.m4a": {
+      "sha256": "60f75b9d28586ee3e4a6745a44cffe7a6fc884ab487288997a77fd55a5c1ebf7",
+      "size": 2191441
+    },
+    "assets/audio/bgm/club_atmosphere.m4a": {
+      "sha256": "783c0ccefb48201d86a1d35a85cb0e1406896dee177ceaabd2c4fc22d693460b",
+      "size": 2320249
+    },
+    "assets/audio/bgm/counterattack_rush.m4a": {
+      "sha256": "255285611d8fc4c142a9e01f9260a33ef94be77918286c52376df0ec440e128d",
+      "size": 2593962
+    },
+    "assets/audio/bgm/deadline_negotiation_groove.m4a": {
+      "sha256": "16eecc973157b245123cf16128864eb2fae5a3b725edd77de0285f7ccf215cb2",
+      "size": 2876825
+    },
+    "assets/audio/bgm/deckbuilders_swagger.m4a": {
+      "sha256": "8024643424238c1b2d1ba2a9ebe4336887dea7ed001282d8c70592d10d5c769b",
+      "size": 2176791
+    },
+    "assets/audio/bgm/flamboyant_pitch.m4a": {
+      "sha256": "834477b226f0a93762ce13d839034d3e8a505dfd0c84f093ba8118ac2d07ee9e",
+      "size": 2073432
+    },
+    "assets/audio/bgm/glam_rock_anthem.m4a": {
+      "sha256": "644cdf4ff96f053f5e4842973fdee3d603e1ffb3d23dd2f249c16e0d90cda69c",
+      "size": 2192444
+    },
+    "assets/audio/bgm/glam_rock_grandeur.m4a": {
+      "sha256": "eca54c0b7a97ef7089d16f259c34e1e8d9e88e984f6a8f3c615b27a7528ee336",
+      "size": 2219841
+    },
+    "assets/audio/bgm/hypnotic_retro_rock.m4a": {
+      "sha256": "3e9ea7dd0c24b8135e820d029297b2bd6cf2cbc2bfb12845b3f9207a796001fe",
+      "size": 2809285
+    },
+    "assets/audio/bgm/last_minute_comeback.m4a": {
+      "sha256": "f3e1df6972c13f235fdee2839b1ce255229ab94ac5b78e5428d5c6d3c0c5bf74",
+      "size": 2318937
+    },
+    "assets/audio/bgm/matchday_climax.m4a": {
+      "sha256": "4cb6a6de1977da7f58e59a0a8e031a818df3bd9fd793c0f8f272d54fc5ce15d8",
+      "size": 2318970
+    },
+    "assets/audio/bgm/matchday_heroics.m4a": {
+      "sha256": "b38031a664c585cc8a77fa7f0036adc2cb35b547ec9c6e5c52335b2a69ad5774",
+      "size": 2529312
+    },
+    "assets/audio/bgm/nostalgic_rock_ballad.m4a": {
+      "sha256": "8177f21dd1d8dc2142cd0cd45b54352e843118571f7382e86f3769d9c6bd6aa4",
+      "size": 2259847
+    },
+    "assets/audio/bgm/rainy_floodlights.m4a": {
+      "sha256": "4b8fc8e4f7753cec8ef82cbd2f24b6ad1eaa1c9a4633f1845bfbfae54f57db51",
+      "size": 2436841
+    },
+    "assets/audio/bgm/relentless_drop_d_hard_rock.m4a": {
+      "sha256": "e7528df3bb0ea2b4bec69d2f3ed22d4050bc92b702864233a0074c2b6f13e863",
+      "size": 2848717
+    },
+    "assets/audio/bgm/relentless_pressure.m4a": {
+      "sha256": "66863d01188b7757722f5c1d5fac33acab3fc7d77618f4297d60235ff90b8377",
+      "size": 2619077
+    },
+    "assets/audio/bgm/scrappy_garage_hard_rock.m4a": {
+      "sha256": "c97f3f3a70a4a7156f549c765248cbd07c5e745a561bc82b010c7c56dbae67aa",
+      "size": 2490209
+    },
+    "assets/audio/bgm/stoppage_time_comeback.m4a": {
+      "sha256": "c76eaf7558e854a6e621d431ce599015d848eaf85ed2a21d022fa11388d85bd6",
+      "size": 2342587
+    },
+    "assets/audio/bgm/stormy_away_match_rock.m4a": {
+      "sha256": "4821c52406416a05a70d8061ff6763d123c557c33112ca91c8867dfd88bf3d8f",
+      "size": 2589469
+    },
+    "assets/audio/bgm/tactical_mastermind.m4a": {
+      "sha256": "677c764de3107d62ec33e17bbccb69c3cb58a2c27389e74838f3348e531328ba",
+      "size": 2315931
+    },
+    "assets/audio/bgm/training_ground_grit.m4a": {
+      "sha256": "9f90077d300416e214a37b319e681364d9cf34317f51cfc12cdde002ecce8ade",
+      "size": 2707127
+    },
+    "assets/audio/bgm/trophy_lift_anthem.m4a": {
+      "sha256": "a820c38d619addb339e3753865c2f88d397597e4c9b4db544ff101ac0a7e4536",
+      "size": 2503211
+    },
+    "assets/audio/bgm/veteran_strategy.m4a": {
+      "sha256": "d791532fe15963f780a28b6a13f01d12b7ff9a806ba1efef902b4cf5ec1aee1b",
+      "size": 2463776
+    },
+    "assets/audio/bgm/victorious_anime_rock.m4a": {
+      "sha256": "e69ad5644db53847b0e2f1ba65afb0c0ec1ca54ffd569e11f5731ce0a0d6771b",
+      "size": 2135458
+    },
+    "assets/audio/bgm/victory_parade_euphoria.m4a": {
+      "sha256": "19c42e55ee42e98dbb1ce7681fba967ed06dc0ae7b3658b4a8e6dd74ec5b644a",
+      "size": 2372782
+    },
+    "engine.iife.js": {
+      "sha256": "e68b3bd17898e5077426c692e39c0ce6da4f50d66e7ca285357a12c0e402bb78",
+      "size": 165212
+    },
+    "index.html": {
+      "sha256": "892107f8c9be50dc5656d96483fd468fb81f88069c2f3175c844df9401f30b52",
+      "size": 2618
+    },
+    "manifest.webmanifest": {
+      "sha256": "ee29358db7faa00cf8f7206374ac288a28a45dc14f1398b5e61f5ce915d9296f",
+      "size": 396
+    },
+    "ota-config.json": {
+      "sha256": "34be9713dd9a2d7c3dd8567d5fdca67e0763a6e7ef0b733d03af0e74b9384643",
+      "size": 47
+    },
+    "ota-manifest.json": {
+      "sha256": "cd9a604eef805320828952201e368affb018dc411e0966b31ae0e6471e0e1ba3",
+      "size": 187
+    },
+    "ota-native.js": {
+      "sha256": "6131151cf5e33f3ac5ba49477fb837a73c57565c3b49db02b46f23e036cca48a",
+      "size": 97
+    },
+    "steam.bundle.js": {
+      "sha256": "93024a7a0f3057ac2be1d23fe4c127a33703b4efd7f5459ce65897dbe4fbf16e",
+      "size": 3301708
+    }
+  }
+}

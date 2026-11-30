@@ -6,7 +6,8 @@
  */
 
 import { GameApp, PlatformAdapter, SAVE_KEY, SaveSlotSnapshot, THEME } from '../../../packages/game-ui/src/index';
-import { IS_MOBILE, updateViewport } from '../../../packages/game-ui/src/Theme';
+import { IS_MOBILE, updateRenderScale, updateViewport } from '../../../packages/game-ui/src/Theme';
+import { mountClientDownloadOverlay } from './clientDownloadOverlay';
 
 interface ElectronBridge {
   isDesktop: boolean;
@@ -24,18 +25,20 @@ const gWin = globalThis as unknown as { electronBridge?: ElectronBridge };
 const bridge = gWin.electronBridge;
 
 const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d')!;
+const ctx = canvas.getContext('2d', { alpha: false })!;
 
 let currentDpr = 1;
 let renderScale = 1;
 let offsetX = 0;
 let offsetY = 0;
+let qualityMode: 'eco' | 'hd' | 'ultra' = IS_MOBILE ? 'eco' : 'hd';
 
 function applyHiDPI(): void {
-  // 放开移动端 DPR 上限至 3.0x，使 2.75x/3x 高分手机按原生 1:1 物理像素渲染，彻底消除发糊
-  const dpr = Math.min(3.0, Math.max(1, window.devicePixelRatio || 1));
-  const cw = Math.max(1, window.innerWidth || THEME.W);
-  const ch = Math.max(1, window.innerHeight || THEME.H);
+  const maxDpr = qualityMode === 'eco' ? 1.5 : qualityMode === 'hd' ? 2.0 : 3.5;
+  const dpr = Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1));
+  const rect = canvas.getBoundingClientRect();
+  const cw = Math.max(1, rect.width || window.innerWidth || THEME.W);
+  const ch = Math.max(1, rect.height || window.innerHeight || THEME.H);
   const targetW = Math.round(cw * dpr);
   const targetH = Math.round(ch * dpr);
   currentDpr = dpr;
@@ -43,16 +46,18 @@ function applyHiDPI(): void {
   offsetX = (cw - THEME.W * renderScale) * 0.5;
   offsetY = (ch - THEME.H * renderScale) * 0.5;
   updateViewport(cw, ch);
+  updateRenderScale(currentDpr * renderScale);
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
   }
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = qualityMode === 'eco' ? 'medium' : 'high';
 }
 
 applyHiDPI();
 window.addEventListener('resize', applyHiDPI);
+window.visualViewport?.addEventListener('resize', applyHiDPI);
 window.addEventListener('orientationchange', () => window.setTimeout(applyHiDPI, 120));
 
 const SLOT_IDS = ['slot_1', 'slot_2', 'slot_3'] as const;
@@ -212,6 +217,32 @@ const steamPlatform: PlatformAdapter = {
       // ignore
     }
   },
+  setQualityMode(mode: 'eco' | 'hd' | 'ultra'): void {
+    if (qualityMode !== mode) {
+      qualityMode = mode;
+      applyHiDPI();
+    }
+  },
+  getDeviceSyncKey(): string | null {
+    try {
+      const nativeBridge = (globalThis as unknown as { AndroidOtaBridge?: { getDeviceSyncKey?: () => string } }).AndroidOtaBridge;
+      const nativeKey = nativeBridge?.getDeviceSyncKey?.();
+      if (nativeKey && nativeKey.trim().length > 0) return nativeKey.trim();
+    } catch {
+      // ignore
+    }
+    try {
+      const keyName = 'fm_league_device_sync_key_v1';
+      let localKey = window.localStorage.getItem(keyName);
+      if (!localKey && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        localKey = crypto.randomUUID();
+        window.localStorage.setItem(keyName, localKey);
+      }
+      return localKey;
+    } catch {
+      return null;
+    }
+  },
   bindImeInput(initialValue, maxLen, onChange, onSubmit, onCancel) {
     const el = document.getElementById('imeBridge') as HTMLInputElement | null;
     if (!el) return () => {};
@@ -270,6 +301,8 @@ function toDesignCoord(clientX: number, clientY: number): { x: number; y: number
 }
 
 function boot(): void {
+  document.getElementById('bootSplash')?.remove();
+  mountClientDownloadOverlay();
   const app = new GameApp(steamPlatform);
 
   // 真机自动化测试桥接：默认不挂载。
@@ -442,10 +475,20 @@ function boot(): void {
     app.onKeyDown(e.code, e.key);
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      (app as unknown as { onForegroundResume?: () => void }).onForegroundResume?.();
+    }
+  });
+
   let lastRenderTs = performance.now();
   function loop(now: number) {
     const highFps = app.needsHighFps() || (now - lastInteractionMs) < 750;
-    const minFrameMs = highFps ? (IS_MOBILE ? 16 : 0) : (IS_MOBILE ? 80 : 33);
+    const minFrameMs = qualityMode === 'ultra'
+      ? (highFps ? 0 : 24)
+      : highFps
+      ? (IS_MOBILE ? 16 : 0)
+      : (IS_MOBILE ? 160 : 40);
     const elapsedMs = now - lastRenderTs;
     if (elapsedMs < minFrameMs) {
       requestAnimationFrame(loop);
@@ -460,7 +503,7 @@ function boot(): void {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(currentDpr * renderScale, 0, 0, currentDpr * renderScale, currentDpr * offsetX, currentDpr * offsetY);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = qualityMode === 'eco' ? 'medium' : 'high';
     app.render(ctx);
     ctx.restore();
     requestAnimationFrame(loop);

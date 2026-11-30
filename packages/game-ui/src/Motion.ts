@@ -4,12 +4,23 @@
  */
 
 import { AssetLoader } from './AssetLoader';
-import { drawPrintCard, drawRoundRect, drawText, getHalftonePattern } from './CanvasKit';
+import { drawButton, drawPrintCard, drawRoundRect, drawText, getHalftonePattern, HitRegistry } from './CanvasKit';
+import { SoundEngine } from './SoundEngine';
 import { THEME, VIEWPORT } from './Theme';
 
 export function easeOutCubic(t: number): number {
   const x = Math.max(0, Math.min(1, t));
   return 1 - Math.pow(1 - x, 3);
+}
+
+export function easeInCubic(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * x;
+}
+
+export function easeOutQuart(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - x, 4);
 }
 
 export function easeInOutCubic(t: number): number {
@@ -22,6 +33,133 @@ export function easeOutBack(t: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+export interface StadiumFlyoverState {
+  active: boolean;
+  progress: number;
+  hudExit: number;
+  skyScale: number;
+  skyY: number;
+  cameraScale: number;
+  cameraY: number;
+  exteriorAlpha: number;
+  bowlAlpha: number;
+  bowlScale: number;
+  bowlY: number;
+  veilAlpha: number;
+}
+
+/**
+ * 电影级门户 → 比赛日无人机越顶俯冲转场（1.32s，零 ctx.filter / 零 shadowBlur，锁满帧率）
+ * - 0.00s ~ 0.44s：四向 HUD 丝滑收起 + 天空/球场分层视差起飞
+ * - 0.36s ~ 0.88s：加速掠过球场屋顶与 LED 巨幕 + 轻柔泛光气流过门
+ * - 0.46s ~ 1.32s：正俯视球场内场从高空 (0.76x) 以 easeOutQuart 丝滑俯冲锁定 1.00x
+ */
+export class StadiumFlyover {
+  private active = false;
+  private elapsed = 0;
+  private readonly duration = 1.32;
+  private onComplete: (() => void) | null = null;
+
+  public isActive(): boolean {
+    return this.active;
+  }
+
+  public trigger(onComplete: () => void): void {
+    this.active = true;
+    this.elapsed = 0;
+    this.onComplete = onComplete;
+  }
+
+  public skip(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.elapsed = this.duration;
+    const cb = this.onComplete;
+    this.onComplete = null;
+    cb?.();
+  }
+
+  public update(dtSec: number): void {
+    if (!this.active) return;
+    this.elapsed += Math.min(0.05, Math.max(0.001, dtSec));
+    if (this.elapsed >= this.duration) {
+      this.active = false;
+      this.elapsed = this.duration;
+      const cb = this.onComplete;
+      this.onComplete = null;
+      cb?.();
+    }
+  }
+
+  public getState(): StadiumFlyoverState {
+    const e = this.elapsed;
+    const progress = Math.max(0, Math.min(1, e / this.duration));
+    const hudExit = easeInOutCubic(Math.min(1, e / 0.44));
+
+    const flyT = Math.max(0, Math.min(1, (e - 0.05) / 0.78));
+    const flyAccel = easeInCubic(flyT);
+    const skyScale = 1 + 0.16 * easeOutCubic(flyT);
+    const skyY = -42 * easeOutCubic(flyT);
+    const cameraScale = 1 + 1.65 * flyAccel;
+    const cameraY = -26 * Math.sin(flyT * Math.PI * 0.48) + 460 * Math.pow(flyT, 2.05);
+    const exteriorAlpha = 1 - easeInCubic(Math.max(0, Math.min(1, (e - 0.56) / 0.28)));
+
+    const diveT = Math.max(0, Math.min(1, (e - 0.46) / 0.86));
+    const diveEase = easeOutQuart(diveT);
+    const bowlAlpha = easeOutCubic(Math.max(0, Math.min(1, (e - 0.46) / 0.28)));
+    const bowlScale = 0.76 + 0.24 * diveEase;
+    const bowlY = -48 * (1 - diveEase);
+
+    const veilT = Math.max(0, Math.min(1, (e - 0.34) / 0.56));
+    const veilAlpha = veilT > 0 && veilT < 1 ? Math.sin(veilT * Math.PI) * 0.40 : 0;
+
+    return {
+      active: this.active,
+      progress,
+      hudExit,
+      skyScale,
+      skyY,
+      cameraScale,
+      cameraY,
+      exteriorAlpha,
+      bowlAlpha,
+      bowlScale,
+      bowlY,
+      veilAlpha,
+    };
+  }
+
+  public renderAtmosphereVeil(ctx: CanvasRenderingContext2D, st: StadiumFlyoverState): void {
+    if (st.veilAlpha <= 0.005) return;
+    ctx.save();
+    // 过顶云雾/高空泛光过渡幕（纯渐变，零滤镜）
+    const cx = THEME.W * 0.52;
+    const cy = THEME.H * 0.46;
+    const glow = ctx.createRadialGradient(cx, cy, 40, cx, cy, THEME.W * 0.72);
+    glow.addColorStop(0, `rgba(244, 248, 244, ${(st.veilAlpha * 0.92).toFixed(3)})`);
+    glow.addColorStop(0.45, `rgba(214, 236, 250, ${(st.veilAlpha * 0.56).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(10, 26, 20, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+
+    // 轻量俯冲风速线（增强飞越屋顶的纵深速度感）
+    ctx.strokeStyle = `rgba(244, 239, 228, ${(st.veilAlpha * 0.65).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    const travel = st.progress * 680;
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const band = Math.floor(i / 2);
+      const sx = cx + side * (140 + band * 96);
+      const sy = ((band * 130 + travel * (1 + (i % 3) * 0.25)) % (THEME.H + 220)) - 110;
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + side * 26, sy + 96);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export class ScreenShake {
@@ -502,66 +640,194 @@ export function drawGameLogoEmblem(
     return;
   }
 
-  // showcase 模式：透明抠图正式 Logo 直接悬浮渲染（无外框遮挡，按原图自然宽高比铺开）
+  // showcase 模式：纯矢量高清牌匾 + 100% 矢量「再开一局」& FOOTBALL ROGUELITE + 左侧红金麦穗盾牌
+  const lw = Math.round(size * 3.05);
+  const lh = Math.round(lw * 0.336);
+  const py = -lh * 0.44;
+  const ph = lh * 0.76;
+  const sk = ph * 0.15;
+  const px0 = -lw * 0.415;
+  const px1 = lw * 0.465;
+
+  const traceParallelogram = (x0: number, y0: number, x1: number, h: number, skewX: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x0 + skewX, y0);
+    ctx.lineTo(x1 + skewX, y0);
+    ctx.lineTo(x1 - skewX * 0.4, y0 + h);
+    ctx.lineTo(x0 - skewX * 0.4, y0 + h);
+    ctx.closePath();
+  };
+
+  // 1. 牌匾硬偏移黑影
+  ctx.save();
+  ctx.fillStyle = THEME.HARD_SHADOW;
+  traceParallelogram(px0 + 9, py + 9, px1 + 9, ph, sk);
+  ctx.fill();
+
+  // 2. 牌匾主体深墨绿底 + 暗网点纹理 + 外层奶白双框
+  traceParallelogram(px0, py, px1, ph, sk);
+  const bgG = ctx.createLinearGradient(px0, py, px1, py + ph);
+  bgG.addColorStop(0, '#102019');
+  bgG.addColorStop(0.55, '#13241D');
+  bgG.addColorStop(1, '#0B1712');
+  ctx.fillStyle = bgG;
+  ctx.fill();
+
+  const htDark = getHalftonePattern(ctx, true);
+  if (htDark) {
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = 0.48;
+    ctx.fillStyle = htDark;
+    ctx.fillRect(px0 - sk, py, px1 - px0 + sk * 2, ph);
+    ctx.restore();
+  }
+
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 7;
+  ctx.lineJoin = 'miter';
+  ctx.stroke();
+
+  ctx.strokeStyle = THEME.PAPER_CREAM;
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  // 3. 内层黄铜金线细框
+  const inset = 7;
+  traceParallelogram(px0 + inset, py + inset, px1 - inset, ph - inset * 2, sk * 0.85);
+  ctx.strokeStyle = THEME.BRASS;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. 「再开一局」100% 纯矢量高清大字（漫画斜切 + 朱红硬投影 + 粗黑外描边 + 暖象牙填充）
+  const titleFontSize = Math.round(ph * 0.68);
+  const titleX = lw * 0.085;
+  const titleY = py + ph * 0.50;
+  ctx.save();
+  ctx.translate(titleX, titleY);
+  ctx.transform(1, 0, -0.15, 1, 0, 0);
+  ctx.font = `900 ${titleFontSize}px ${THEME.DISPLAY_FONT_CN}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+
+  // 4a. 底层朱红立体投影（外黑边 + 朱红实体）
+  const shDx = Math.max(3.5, titleFontSize * 0.055);
+  const shDy = Math.max(4.5, titleFontSize * 0.072);
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = Math.max(8, titleFontSize * 0.13);
+  ctx.strokeText('再开一局', shDx, shDy);
+  ctx.fillStyle = '#C9332B';
+  ctx.strokeStyle = '#C9332B';
+  ctx.lineWidth = Math.max(3, titleFontSize * 0.05);
+  ctx.strokeText('再开一局', shDx, shDy);
+  ctx.fillText('再开一局', shDx, shDy);
+
+  // 4b. 主字粗黑描边 + 暖象牙白填充
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = Math.max(7.5, titleFontSize * 0.115);
+  ctx.strokeText('再开一局', 0, 0);
+  ctx.fillStyle = '#F6ECC9';
+  ctx.fillText('再开一局', 0, 0);
+  ctx.restore();
+
+  // 5. 右下角「FOOTBALL ROGUELITE」纯矢量斜切丝带
+  const rx0 = lw * 0.005;
+  const rx1 = lw * 0.465;
+  const ry0 = py + ph - lh * 0.12;
+  const rh = lh * 0.24;
+  const rsk = rh * 0.42;
+
+  ctx.save();
+  // 丝带黑影
+  ctx.fillStyle = THEME.HARD_SHADOW;
+  traceParallelogram(rx0 + 4, ry0 + 11, rx1 + 10, rh, rsk);
+  ctx.fill();
+
+  // 丝带底层朱红装饰条
+  traceParallelogram(rx0 + 3, ry0 + 6, rx1 + 6, rh, rsk);
+  ctx.fillStyle = '#C9332B';
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // 丝带主层深松柏绿条
+  traceParallelogram(rx0, ry0, rx1, rh, rsk);
+  ctx.fillStyle = '#113B29';
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  // 丝带文字（纯矢量高清斜体）
+  const subSize = Math.max(13, Math.round(rh * 0.56));
+  ctx.save();
+  ctx.translate((rx0 + rx1) / 2 + rsk * 0.28, ry0 + rh * 0.53);
+  ctx.transform(1, 0, -0.18, 1, 0, 0);
+  ctx.font = `900 ${subSize}px ${THEME.NUM_FONT_FAMILY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = THEME.HARD_SHADOW;
+  ctx.fillText('FOOTBALL ROGUELITE', 1.5, 1.5);
+  ctx.fillStyle = '#F6ECC9';
+  ctx.fillText('FOOTBALL ROGUELITE', 0, 0);
+  ctx.restore();
+  ctx.restore();
+
+  // 6. 左侧红金麦穗足球盾牌（按盾牌轮廓精准裁切原图，彻底去除边缘残留线条；未加载时回退矢量盾牌）
   const logoImg = AssetLoader.get('game_logo');
   if (logoImg && typeof ctx.drawImage === 'function') {
-    const iw = logoImg.naturalWidth || logoImg.width || 835;
-    const ih = logoImg.naturalHeight || logoImg.height || 281;
-    const lw = Math.round(size * 3.05);
-    const lh = Math.round(lw * (ih / iw));
+    const iw = logoImg.naturalWidth || logoImg.width || 1670;
+    const ih = logoImg.naturalHeight || logoImg.height || 562;
+    const swRatio = 0.156;
+    const shRatio = 0.67;
+    const syRatio = 0.11;
+    const drawW = lw * swRatio;
+    const drawH = lh * shRatio;
+    const dx = -lw * 0.492;
+    const dy = -lh * 0.39;
     ctx.save();
+    // 用精准盾牌外轮廓做 clip，消除原图盾牌外侧残留的旧牌匾线条
+    const sxC = dx + drawW * 0.50;
+    const syTop = dy + drawH * 0.03;
+    const syMid = dy + drawH * 0.55;
+    const syBot = dy + drawH * 0.96;
+    const halfW = drawW * 0.47;
+    ctx.beginPath();
+    ctx.moveTo(sxC, syTop);
+    ctx.lineTo(sxC + halfW, dy + drawH * 0.14);
+    ctx.lineTo(sxC + halfW * 0.96, syMid);
+    ctx.quadraticCurveTo(sxC + halfW * 0.78, dy + drawH * 0.84, sxC, syBot);
+    ctx.quadraticCurveTo(sxC - halfW * 0.78, dy + drawH * 0.84, sxC - halfW * 0.96, syMid);
+    ctx.lineTo(sxC - halfW, dy + drawH * 0.14);
+    ctx.closePath();
+    ctx.clip();
     ctx.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
-    ctx.drawImage(logoImg, -lw / 2, -lh / 2, lw, lh);
+    ctx.drawImage(
+      logoImg,
+      Math.round(iw * 0.004),
+      Math.round(ih * syRatio),
+      Math.round(iw * swRatio),
+      Math.round(ih * shRatio),
+      dx,
+      dy,
+      drawW,
+      drawH
+    );
     ctx.restore();
     ctx.restore();
     return;
   }
 
-  const bw = Math.max(360, size * 2.30);
-  const bh = Math.max(104, size * 0.60);
-  const skew = 18;
-
-  // 7px 硬偏移黑影 (#07100C)
-  ctx.fillStyle = THEME.HARD_SHADOW;
-  ctx.beginPath();
-  ctx.moveTo(-bw / 2 + skew + 7, -bh / 2 + 7);
-  ctx.lineTo(bw / 2 + skew + 7, -bh / 2 + 7);
-  ctx.lineTo(bw / 2 - skew + 7, bh / 2 + 7);
-  ctx.lineTo(-bw / 2 - skew + 7, bh / 2 + 7);
-  ctx.closePath();
-  ctx.fill();
-
-  // 暖象牙底板 (#F4EFE4, 3.5px #111412 描边 + 右半侧网点)
-  ctx.beginPath();
-  ctx.moveTo(-bw / 2 + skew, -bh / 2);
-  ctx.lineTo(bw / 2 + skew, -bh / 2);
-  ctx.lineTo(bw / 2 - skew, bh / 2);
-  ctx.lineTo(-bw / 2 - skew, bh / 2);
-  ctx.closePath();
-  ctx.fillStyle = THEME.PAPER_CREAM;
-  ctx.fill();
-
-  const ht = getHalftonePattern(ctx, false);
-  if (ht) {
-    ctx.save();
-    ctx.clip();
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle = ht;
-    ctx.fillRect(0, -bh / 2, bw / 2 + skew, bh);
-    ctx.restore();
-  }
-
-  ctx.strokeStyle = THEME.INK_LINE;
-  ctx.lineWidth = 3.5;
-  ctx.stroke();
-
-  // 左侧经典红绿双拼盾牌 + 几何五边形足球
-  const sx = -bw / 2 + 54;
-  const sw = 56;
-  const sh = 64;
+  // 兜底：原图尚未加载完时的纯矢量左侧盾牌
   ctx.save();
-  ctx.translate(sx, -2);
+  ctx.translate(-lw * 0.415, py + ph * 0.48);
+  const sw = lh * 0.46;
+  const sh = lh * 0.54;
   ctx.beginPath();
   ctx.moveTo(-sw / 2, -sh / 2);
   ctx.lineTo(sw / 2, -sh / 2);
@@ -569,106 +835,35 @@ export function drawGameLogoEmblem(
   ctx.quadraticCurveTo(sw / 2, sh * 0.45, 0, sh * 0.55);
   ctx.quadraticCurveTo(-sw / 2, sh * 0.45, -sw / 2, 0);
   ctx.closePath();
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = THEME.VERMILION;
-  ctx.fillRect(-sw / 2, -sh / 2, sw / 2, sh + 8);
-  ctx.fillStyle = THEME.BG_PANEL;
-  ctx.fillRect(0, -sh / 2, sw / 2, sh + 8);
-  ctx.restore();
-  ctx.strokeStyle = THEME.INK_LINE;
-  ctx.lineWidth = 3;
+  ctx.fillStyle = '#C9332B';
+  ctx.fill();
+  ctx.strokeStyle = THEME.BRASS;
+  ctx.lineWidth = 3.5;
   ctx.stroke();
-
-  // 足球
   ctx.fillStyle = THEME.PAPER_CREAM;
   ctx.beginPath();
-  ctx.arc(0, -2, 15, 0, Math.PI * 2);
+  ctx.arc(0, -2, sw * 0.28, 0, Math.PI * 2);
   ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = THEME.INK_LINE;
-  ctx.beginPath();
-  for (let i = 0; i < 5; i++) {
-    const a = (Math.PI * 2 * i) / 5 - Math.PI / 2;
-    const px = Math.cos(a) * 6.8;
-    const py = -2 + Math.sin(a) * 6.8;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // 右侧粗黑斜体「再开一局」（双层厚重字标）
-  const textX = sx + 50;
-  const titleSize = Math.round(bh * 0.54);
-  ctx.save();
-  ctx.font = `italic 900 ${titleSize}px ${THEME.DISPLAY_FONT_CN}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(17, 20, 18, 0.16)';
-  ctx.fillText('再开一局', textX + 2.5, -6 + 2.5);
-  ctx.fillStyle = THEME.PAPER_INK;
-  ctx.fillText('再开一局', textX, -6);
-  ctx.restore();
-
-  // 底部横穿朱砂红填充战术大箭头 (#E03A2E + 2.5px #111412 描边)
-  const arrowY = bh * 0.30;
-  const arrowLeft = textX - 4;
-  const arrowRight = bw / 2 - 4;
-  ctx.save();
-  ctx.fillStyle = THEME.VERMILION;
   ctx.strokeStyle = THEME.INK_LINE;
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(arrowLeft, arrowY - 4);
-  ctx.lineTo(arrowRight - 22, arrowY - 6);
-  ctx.lineTo(arrowRight - 26, arrowY - 13);
-  ctx.lineTo(arrowRight + 6, arrowY - 1);
-  ctx.lineTo(arrowRight - 26, arrowY + 11);
-  ctx.lineTo(arrowRight - 22, arrowY + 4);
-  ctx.lineTo(arrowLeft, arrowY + 2);
-  ctx.closePath();
-  ctx.fill();
+  ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
-
-  // 右上角微倾黄铜色「2026」实体铭牌
-  ctx.save();
-  ctx.translate(bw / 2 - 22, -bh / 2 + 2);
-  ctx.rotate(-0.10);
-  ctx.fillStyle = THEME.HARD_SHADOW;
-  ctx.fillRect(-34 + 3, -15 + 3, 68, 30);
-  ctx.fillStyle = THEME.BRASS;
-  ctx.strokeStyle = THEME.INK_LINE;
-  ctx.lineWidth = 2.5;
-  ctx.fillRect(-34, -15, 68, 30);
-  ctx.strokeRect(-34, -15, 68, 30);
-  drawText(ctx, '2026', 0, 1, {
-    size: 15,
-    bold: true,
-    italic: true,
-    color: THEME.PAPER_INK,
-    align: 'center',
-    mono: true,
-    rawSize: true,
-  });
-  ctx.restore();
-
   ctx.restore();
 }
 
 /**
  * 进入游戏的启动加载动画（深松柏绿底 + 矢量新 Logo + 硬墨线进度条）
+ * 等待最小启动包（核心美术 + 核心 BGM）加载完成后进入游戏，完整资源在后台静默补全
  */
 export class BootIntro {
   private state: 'loading' | 'opening' | 'done' = 'loading';
   private elapsed = 0;
   private smoothProgress = 0;
   private openTimer = 0;
-  private readonly minLoadSec = 1.1;
-  private readonly openDuration = 0.42;
+  private hasLoadErrors = false;
+  private readonly minLoadSec = 0.55;
+  private readonly allowSkipAfterSec = 6.0;
+  private readonly openDuration = 0.36;
   private onEnteredTitle?: () => void;
 
   public constructor(onEnteredTitle?: () => void) {
@@ -683,13 +878,34 @@ export class BootIntro {
     return this.state === 'done';
   }
 
+  private getCoreProgress() {
+    const img = AssetLoader.getCoreProgress();
+    const aud = SoundEngine.getCoreRadioPreloadProgress();
+    return {
+      img,
+      aud,
+      loaded: img.loaded + aud.loaded,
+      failed: img.failed + aud.failed,
+      total: img.total + aud.total,
+      done: img.done && aud.done,
+    };
+  }
+
   public skip(): void {
-    if (this.state === 'loading' && this.elapsed >= 0.35) {
-      this.smoothProgress = 1;
-      this.state = 'opening';
-      this.openTimer = 0;
-      this.onEnteredTitle?.();
-    }
+    if (this.state !== 'loading') return;
+    const core = this.getCoreProgress();
+    // 最小包未加载完且未超时/未出错时，不允许误触跳过，避免进游戏后页面空图
+    if (!core.done && !this.hasLoadErrors && this.elapsed < this.allowSkipAfterSec) return;
+    if (this.elapsed < 0.35) return;
+    this.enterTitle();
+  }
+
+  private enterTitle(): void {
+    this.smoothProgress = 1;
+    this.hasLoadErrors = false;
+    this.state = 'opening';
+    this.openTimer = 0;
+    this.onEnteredTitle?.();
   }
 
   public update(dtSec: number): void {
@@ -697,17 +913,21 @@ export class BootIntro {
     this.elapsed += dtSec;
 
     if (this.state === 'loading') {
-      const prog = AssetLoader.getProgress();
-      const target = prog.total > 0 ? Math.min(1, prog.loaded / prog.total) : 1;
+      const core = this.getCoreProgress();
+      const total = Math.max(1, core.total);
+      const settled = core.loaded + core.failed;
+      const target = Math.min(1, settled / total);
       const timeGate = Math.min(1, this.elapsed / this.minLoadSec);
       const effectiveTarget = Math.min(target, timeGate);
-      this.smoothProgress += (effectiveTarget - this.smoothProgress) * Math.min(1, dtSec * 8);
+      this.smoothProgress += (effectiveTarget - this.smoothProgress) * Math.min(1, dtSec * 12);
 
-      if (this.elapsed >= this.minLoadSec && (target >= 0.85 || this.elapsed >= 2.2)) {
-        this.smoothProgress = 1;
-        this.state = 'opening';
-        this.openTimer = 0;
-        this.onEnteredTitle?.();
+      if (core.done && this.elapsed >= this.minLoadSec) {
+        if (core.failed === 0) {
+          this.enterTitle();
+        } else {
+          this.smoothProgress = 1;
+          this.hasLoadErrors = true;
+        }
       }
     } else if (this.state === 'opening') {
       this.openTimer += dtSec;
@@ -717,7 +937,7 @@ export class BootIntro {
     }
   }
 
-  public render(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  public render(ctx: CanvasRenderingContext2D, w: number, h: number, hits?: HitRegistry): void {
     if (this.state === 'done') return;
     ctx.save();
 
@@ -786,24 +1006,59 @@ export class BootIntro {
     drawRoundRect(ctx, barX + 3, barY + 3, barW, 12, 4, THEME.HARD_SHADOW);
     drawRoundRect(ctx, barX, barY, barW, 12, 4, THEME.BG_CARD_DARK, THEME.INK_LINE, 2);
     const fillW = Math.max(14, Math.round(barW * this.smoothProgress));
-    drawRoundRect(ctx, barX + 2, barY + 2, Math.max(10, fillW - 4), 8, 3, THEME.LIME);
-
-    const prog = AssetLoader.getProgress();
-    const pct = Math.round(this.smoothProgress * 100);
-    drawText(
+    drawRoundRect(
       ctx,
-      `正在整备战术资产 (${prog.loaded}/${prog.total}) · ${pct}%`,
-      cx,
-      barY + 32,
-      { size: 13.5, color: THEME.TX2, align: 'center', rawSize: true }
+      barX + 2,
+      barY + 2,
+      Math.max(10, fillW - 4),
+      8,
+      3,
+      this.hasLoadErrors ? THEME.GOLD : THEME.LIME
     );
-    if (this.elapsed >= 0.4) {
-      drawText(ctx, '点击画面任意位置跳过开场', cx, h - 42, {
-        size: 12.5,
-        color: THEME.TX3,
-        align: 'center',
-        rawSize: true,
-      });
+
+    const core = this.getCoreProgress();
+    const pct = Math.round(this.smoothProgress * 100);
+    if (this.hasLoadErrors) {
+      drawText(
+        ctx,
+        `部分核心资源未就绪 (${core.loaded}/${core.total})，可直接进入并由后台继续补全`,
+        cx,
+        barY + 32,
+        { size: 13.5, color: THEME.GOLD_LIGHT, align: 'center', rawSize: true }
+      );
+      if (hits) {
+        drawButton(ctx, hits, cx - 156, barY + 56, 144, 42, '重试加载', () => {
+          this.hasLoadErrors = false;
+          AssetLoader.retryFailedPreloads();
+          SoundEngine.retryFailedRadioPreloads();
+        }, { variant: 'ghost', fontSize: 14, icon: 'refresh' });
+        drawButton(ctx, hits, cx + 12, barY + 56, 144, 42, '直接进入', () => {
+          this.enterTitle();
+        }, { variant: 'primary', fontSize: 14 });
+      }
+    } else {
+      const label = core.aud.total > 0
+        ? `正在加载核心美术 (${core.img.loaded}/${core.img.total}) 与音乐 (${core.aud.loaded}/${core.aud.total}) · ${pct}%`
+        : `正在加载核心启动包 (${core.loaded}/${core.total}) · ${pct}%`;
+      drawText(
+        ctx,
+        label,
+        cx,
+        barY + 32,
+        { size: 13.5, color: THEME.TX2, align: 'center', rawSize: true }
+      );
+      if (this.elapsed >= this.allowSkipAfterSec && hits) {
+        drawButton(ctx, hits, cx - 84, barY + 54, 168, 38, '先行进入（后台继续加载）', () => {
+          this.enterTitle();
+        }, { variant: 'ghost', fontSize: 12.5 });
+      } else {
+        drawText(ctx, '最小启动包加载完成后自动进入 · 完整资源将在后台静默补全', cx, h - 42, {
+          size: 12.5,
+          color: THEME.TX3,
+          align: 'center',
+          rawSize: true,
+        });
+      }
     }
     ctx.restore();
   }

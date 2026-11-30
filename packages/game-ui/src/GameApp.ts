@@ -7,21 +7,22 @@ import { ACHIEVEMENTS } from '../../core/src/Achievements';
 import { LeagueManager, NewSeasonOptions } from '../../core/src/LeagueManager';
 import { ArtAssetId, AssetLoader } from './AssetLoader';
 import { drawBackdrop, drawRoundRect, drawText, HitRegistry, NavRailTab, ParticleSystem } from './CanvasKit';
+import { CloudConflictInfo, CloudSaveService, formatSaveTimestamp, normalizeCloudCode, stampSaveRaw } from './CloudSaveService';
 import { ConfirmModal } from './ConfirmModal';
-import { BootIntro, RouteTransition, ScreenShake } from './Motion';
+import { BootIntro, RouteTransition, ScreenShake, StadiumFlyover } from './Motion';
 import { PlatformAdapter } from './Platform';
 import { PlayerModal } from './PlayerModal';
-import { getOtaStatus, getRunningVersion, restartAppForUpdate } from './RuntimeInfo';
+import { RadioOverlay } from './RadioOverlay';
+import { getOtaStatus, getRunningVersion, restartAppForUpdate, subscribeOtaReady } from './RuntimeInfo';
 import { SaveSlotModal } from './SaveSlotModal';
-import { SettingsModal } from './SettingsModal';
-import { AudioMode, SoundEngine } from './SoundEngine';
+import { PortalLayoutMode, QualityMode, SettingsModal } from './SettingsModal';
+import { AudioMode, RadioPersistConfig, SoundEngine } from './SoundEngine';
 import { StoryModal } from './StoryModal';
 import { TextInputModal } from './TextInputModal';
 import { IS_MOBILE, THEME } from './Theme';
 import { TutorialOverlay } from './TutorialOverlay';
 import { ClubRosterScreen } from './screens/ClubRosterScreen';
 import { DraftScreen } from './screens/DraftScreen';
-import { HallOfFameScreen } from './screens/HallOfFameScreen';
 import { LeagueScreen } from './screens/LeagueScreen';
 import { MatchDayScreen } from './screens/MatchDayScreen';
 import { MetaScreen } from './screens/MetaScreen';
@@ -31,6 +32,7 @@ import { PrologueScreen } from './screens/PrologueScreen';
 import { SeasonEndScreen } from './screens/SeasonEndScreen';
 import { TacticsScreen } from './screens/TacticsScreen';
 import { TitleScreen } from './screens/TitleScreen';
+import { TrophyRoomScreen } from './screens/TrophyRoomScreen';
 
 export type ActiveRoute =
   | 'title'
@@ -66,8 +68,15 @@ export class GameApp {
   private storyModal = new StoryModal();
   private textInputModal = new TextInputModal();
   private settingsModal = new SettingsModal();
+  private radioOverlay = new RadioOverlay();
+  private portalLayout: PortalLayoutMode = 'stadium';
+  private qualityMode: QualityMode = IS_MOBILE ? 'eco' : 'hd';
   private saveSlotModal = new SaveSlotModal();
+  private cloudSave: CloudSaveService;
+  private lastCloudResumeCheckMs = 0;
   private otaPromptShown = false;
+  private otaToastShown = false;
+  private pendingOtaVersion: string | null = null;
   private otaCheckTimers: number[] = [];
   private tutorialOverlay = new TutorialOverlay();
 
@@ -76,13 +85,14 @@ export class GameApp {
   private particles = new ParticleSystem();
   private shake = new ScreenShake();
   private transition = new RouteTransition();
+  private stadiumFlyover = new StadiumFlyover();
   private bootIntro: BootIntro;
 
   private titleScreen = new TitleScreen();
   private prologueScreen = new PrologueScreen();
   private clubRosterScreen = new ClubRosterScreen();
   private metaScreen = new MetaScreen();
-  private hofScreen = new HallOfFameScreen();
+  private trophyRoomScreen = new TrophyRoomScreen();
   private draftScreen = new DraftScreen();
   private portalScreen = new PortalScreen();
   private leagueScreen = new LeagueScreen();
@@ -93,7 +103,11 @@ export class GameApp {
 
   constructor(platform: PlatformAdapter) {
     this.platform = platform;
-    AssetLoader.preloadAll();
+    this.cloudSave = new CloudSaveService(platform);
+    void this.initRemoteAssetFallback().finally(() => {
+      AssetLoader.preloadAll();
+      SoundEngine.preloadRadioTracks();
+    });
     this.loadPersistedSettings();
     const saved = this.platform.loadSave(SAVE_KEY);
     if (saved) {
@@ -111,32 +125,66 @@ export class GameApp {
       this.titleScreen.resetEnterAnim();
     });
     this.scheduleOtaChecks();
+    window.setTimeout(() => void this.syncCloudQuietly(), 1500);
   }
 
   /**
-   * OTA 检查：原生层下载是异步的，启动瞬间可能还没完成。
-   * 分几次轮询，只要任一时刻发现待生效版本就提示一次；用户点「稍后」后本局不再打扰。
+   * 最小包模式远程资源兜底：读取 ota-config.json 的 baseUrl（若存在），
+   * 当本地未打入全量美术或电台音乐时，自动从远程按需/后台补全，不阻塞进入游戏
+   */
+  private async initRemoteAssetFallback(): Promise<void> {
+    try {
+      if (typeof fetch !== 'function') return;
+      const resp = await fetch('ota-config.json');
+      if (!resp.ok) return;
+      const cfg = (await resp.json()) as { baseUrl?: string; assetBaseUrl?: string };
+      const base = (cfg.assetBaseUrl || cfg.baseUrl || '').trim();
+      if (base) {
+        AssetLoader.setRemoteFallbackBase(base);
+        SoundEngine.setRemoteFallbackBase(base);
+      }
+    } catch {
+      // 无远程配置或离线时静默忽略
+    }
+  }
+
+  /**
+   * OTA 检查：同时支持桌面端主进程主动推送（fm:ota-ready）与兜底轮询，
+   * 下载完成即提示；若玩家已在局内则先发轻量 Toast，返回标题页后弹出重启确认。
    */
   private scheduleOtaChecks(): void {
-    for (const delay of [1200, 5000, 12000]) {
+    subscribeOtaReady((status) => {
+      if (status?.pendingVersion) {
+        this.pendingOtaVersion = status.pendingVersion;
+        this.tryPromptPendingOta();
+      }
+    });
+    for (const delay of [1200, 5000, 15000, 30000]) {
       const t = window.setTimeout(() => void this.checkOtaOnce(), delay);
       this.otaCheckTimers.push(t);
     }
   }
 
-  private async checkOtaOnce(): Promise<void> {
-    if (this.otaPromptShown || this.confirmModal.isOpen()) return;
-    // 只在标题页提示，避免打断比赛/选秀流程
-    if (this.route !== 'title') return;
-    const status = await getOtaStatus();
-    if (!status?.pendingVersion || this.otaPromptShown) return;
-    if (status.pendingVersion === getRunningVersion()) return;
+  private tryPromptPendingOta(): void {
+    if (!this.pendingOtaVersion || this.otaPromptShown) return;
+    if (this.pendingOtaVersion === getRunningVersion()) {
+      this.pendingOtaVersion = null;
+      return;
+    }
+    if (this.route !== 'title') {
+      if (!this.otaToastShown) {
+        this.otaToastShown = true;
+        this.showToast(`新版本 ${this.pendingOtaVersion} 已就绪，返回主界面即可重启更新`, THEME.LIME);
+      }
+      return;
+    }
+    if (this.confirmModal.isOpen()) return;
     this.otaPromptShown = true;
     for (const t of this.otaCheckTimers) window.clearTimeout(t);
     this.otaCheckTimers = [];
     this.confirmModal.open(
       '发现新版本',
-      `新版本 ${status.pendingVersion} 已下载完成，重启后立即生效。当前进度已自动保存，是否现在重启？`,
+      `新版本 ${this.pendingOtaVersion} 已下载完成，重启后立即生效。当前进度已自动保存，是否现在重启？`,
       () => {
         this.save();
         restartAppForUpdate();
@@ -146,19 +194,49 @@ export class GameApp {
     );
   }
 
+  private async checkOtaOnce(): Promise<void> {
+    if (this.otaPromptShown) return;
+    if (this.pendingOtaVersion) {
+      this.tryPromptPendingOta();
+      return;
+    }
+    const status = await getOtaStatus();
+    if (!status?.pendingVersion || this.otaPromptShown) return;
+    this.pendingOtaVersion = status.pendingVersion;
+    this.tryPromptPendingOta();
+  }
+
   private loadPersistedSettings(): void {
     const raw = this.platform.loadSettings?.();
-    if (!raw) return;
+    if (!raw) {
+      this.platform.setQualityMode?.(this.qualityMode);
+      return;
+    }
     try {
-      const parsed = JSON.parse(raw) as { audioMode?: AudioMode; bgmVolume?: number; sfxVolume?: number };
+      const parsed = JSON.parse(raw) as {
+        audioMode?: AudioMode;
+        bgmVolume?: number;
+        sfxVolume?: number;
+        portalLayout?: PortalLayoutMode;
+        qualityMode?: QualityMode;
+        radio?: RadioPersistConfig;
+      };
+      if (parsed.radio) SoundEngine.applyRadioPersistConfig(parsed.radio);
       if (typeof parsed.bgmVolume === 'number') SoundEngine.setBgmVolume(parsed.bgmVolume);
       if (typeof parsed.sfxVolume === 'number') SoundEngine.setSfxVolume(parsed.sfxVolume);
       if (parsed.audioMode === 'all' || parsed.audioMode === 'sfx_only' || parsed.audioMode === 'muted') {
         SoundEngine.setAudioMode(parsed.audioMode);
       }
+      if (parsed.portalLayout === 'stadium' || parsed.portalLayout === 'classic') {
+        this.portalLayout = parsed.portalLayout;
+      }
+      if (parsed.qualityMode === 'eco' || parsed.qualityMode === 'hd' || parsed.qualityMode === 'ultra') {
+        this.qualityMode = parsed.qualityMode;
+      }
     } catch {
       // ignore invalid settings
     }
+    this.platform.setQualityMode?.(this.qualityMode);
   }
 
   private persistSettings(): void {
@@ -167,6 +245,9 @@ export class GameApp {
         audioMode: SoundEngine.audioMode,
         bgmVolume: SoundEngine.getBgmVolume(),
         sfxVolume: SoundEngine.getSfxVolume(),
+        portalLayout: this.portalLayout,
+        qualityMode: this.qualityMode,
+        radio: SoundEngine.getRadioPersistConfig(),
       })
     );
   }
@@ -199,6 +280,7 @@ export class GameApp {
         if (next === 'title') {
           this.titleScreen.resetEnterAnim();
           SoundEngine.setScene('title');
+          window.setTimeout(() => void this.checkOtaOnce(), 350);
         } else if (next === 'prologue') {
           if (this.prologueResumeFromMatch) {
             this.prologueResumeFromMatch = false;
@@ -210,6 +292,12 @@ export class GameApp {
         } else if (next === 'season_end') {
           this.seasonEndScreen.resetIntro();
           SoundEngine.setScene('celebration');
+        } else if (next === 'tactics') {
+          this.tacticsScreen.resetEnterAnim();
+          SoundEngine.setScene('portal');
+        } else if (next === 'league') {
+          this.leagueScreen.resetEnterAnim();
+          SoundEngine.setScene('portal');
         } else if (next !== 'match') {
           SoundEngine.setScene('portal');
         }
@@ -231,10 +319,17 @@ export class GameApp {
     }
   }
 
-  private navigateFromRail(tab: NavRailTab): void {
+  private navigateFromRail(tab: NavRailTab, opts?: { tier?: number }): void {
     const isSeasonTab = this.route === 'portal' || this.route === 'league' || this.route === 'tactics' || this.route === 'cards' || this.route === 'roster';
     if (tab === 'title') {
+      this.portalScreen.setInfraMode(false);
       this.setRoute('title');
+    } else if (tab === 'infra') {
+      this.portalScreen.setInfraMode(true);
+      this.setRoute('portal', 'STADIUM INFRASTRUCTURE · 主场基建');
+    } else if (tab === 'portal') {
+      this.portalScreen.setInfraMode(false);
+      this.setRoute('portal');
     } else if (tab === 'cards') {
       this.tacticsScreen.setMainTab('loadout');
       this.setRoute('tactics', 'TACTICAL LOADOUT · 临场指令配装');
@@ -243,14 +338,14 @@ export class GameApp {
       this.setRoute('meta');
     } else if (tab === 'hof') {
       this.metaReturnRoute = isSeasonTab ? this.route : 'portal';
-      this.setRoute('hof');
+      this.setRoute('hof', 'CLUB MUSEUM · 球队荣誉陈列馆');
     } else if (tab === 'transfer_hub') {
       const tutNow = this.league.getTutorialProgress();
       if (this.route === 'portal' && !tutNow.portal_summer) {
         this.league.markTutorialStep('portal_summer');
       }
       if (this.route !== 'roster') {
-        this.clubRosterScreen.setSubTab('roster');
+        this.clubRosterScreen.openOverview(true);
       }
       this.rosterReturnRoute = this.route === 'roster' ? this.rosterReturnRoute : (isSeasonTab ? this.route : 'portal');
       if (this.route !== 'roster') {
@@ -259,6 +354,8 @@ export class GameApp {
     } else {
       if (tab === 'tactics') {
         this.tacticsScreen.setMainTab('pitch');
+      } else if (tab === 'league' && opts?.tier) {
+        this.leagueScreen.setSelectedTier(opts.tier);
       }
       this.setRoute(tab);
     }
@@ -271,7 +368,7 @@ export class GameApp {
     else if (phase === 'SUMMER_WINDOW') {
       this.setRoute('portal', 'SUMMER WINDOW · 季前备战门户');
     } else if (phase === 'WINTER_WINDOW') {
-      this.clubRosterScreen.setSubTab('roster');
+      this.clubRosterScreen.openOverview(true);
       this.rosterReturnRoute = 'portal';
       this.setRoute('roster', 'WINTER WINDOW · 冬季转会窗');
     } else if (phase === 'RE_DRAFT' || (st.pendingPostMatchReward && !st.pendingPostMatchReward.completed)) {
@@ -280,9 +377,159 @@ export class GameApp {
     else this.setRoute('portal', 'CLUB PORTAL · 赛季门户');
   }
 
+  private getLocalSlotRaw(slotId: string): string | null {
+    const slots = this.platform.listSaveSlots?.();
+    if (slots) {
+      return slots.find(s => s.slotId === slotId)?.raw ?? null;
+    }
+    return slotId === 'slot_1' ? this.platform.loadSave(SAVE_KEY) : null;
+  }
+
+  private applyCloudSlotRaw(slotId: string, raw: string): void {
+    const prevActive = this.platform.getActiveSlotId?.() ?? 'slot_1';
+    this.platform.setActiveSlotId?.(slotId);
+    this.platform.writeSave(SAVE_KEY, raw);
+    this.platform.setActiveSlotId?.(prevActive);
+    if (slotId === prevActive) {
+      this.reloadFromActiveSlot();
+    }
+  }
+
+  private handleCloudConflict(conflict: CloudConflictInfo): void {
+    if (this.confirmModal.isOpen()) return;
+    const slotNum = conflict.slotId.replace('slot_', '');
+    const cloudTime = formatSaveTimestamp(conflict.cloudSavedAt ?? conflict.serverMeta.updatedAt);
+    const localTime = formatSaveTimestamp(conflict.localSavedAt);
+    this.confirmModal.open(
+      `存档位 ${slotNum} 跨设备冲突`,
+      `云端：${conflict.serverMeta.summary || '未知'} (保存于 ${cloudTime})\n本地：${conflict.localSummary} (保存于 ${localTime})\n确认要使用云端最新存档覆盖本地吗？（点取消保留本地，可在存档管理中手动同步）`,
+      () => {
+        if (conflict.serverRaw) {
+          this.cloudSave.adoptSlotMeta(conflict.slotId, conflict.serverMeta.revision, conflict.serverRaw);
+          this.applyCloudSlotRaw(conflict.slotId, conflict.serverRaw);
+          this.showToast(`存档位 ${slotNum} 已更新为云端最新存档`, THEME.LIME);
+          return;
+        }
+        const code = this.cloudSave.getCloudCode();
+        if (!code) return;
+        void this.cloudSave.pullSlot(code, conflict.slotId).then(dl => {
+          if (dl.ok && dl.raw) {
+            this.applyCloudSlotRaw(conflict.slotId, dl.raw);
+            this.showToast(`存档位 ${slotNum} 已更新为云端最新存档`, THEME.LIME);
+          }
+        });
+      },
+      '使用云端存档',
+      'primary'
+    );
+  }
+
+  public onForegroundResume(): void {
+    const now = Date.now();
+    if (now - this.lastCloudResumeCheckMs < 30_000) return;
+    this.lastCloudResumeCheckMs = now;
+    void this.syncCloudQuietly();
+  }
+
+  private async syncCloudQuietly(): Promise<void> {
+    const res = await this.cloudSave.syncAllSlots(
+      slotId => this.getLocalSlotRaw(slotId),
+      (slotId, raw) => this.applyCloudSlotRaw(slotId, raw),
+      conflict => this.handleCloudConflict(conflict)
+    );
+    if (res.pulled > 0 && this.route === 'title') {
+      this.showToast(`已从云端自动同步 ${res.pulled} 个最新存档`, '#38BDF8');
+    }
+  }
+
+  private async handleSyncCloudNow(): Promise<void> {
+    this.showToast('正在同步云存档...', '#38BDF8');
+    const res = await this.cloudSave.syncAllSlots(
+      slotId => this.getLocalSlotRaw(slotId),
+      (slotId, raw) => this.applyCloudSlotRaw(slotId, raw),
+      conflict => this.handleCloudConflict(conflict)
+    );
+    if (res.error) {
+      this.showToast(res.error, '#FBBF24');
+      return;
+    }
+    const code = this.cloudSave.getCloudCode();
+    if (res.pulled > 0 || res.pushed > 0) {
+      this.showToast(`云同步完成：拉取 ${res.pulled} 档 · 上传 ${res.pushed} 档`, THEME.LIME);
+    } else {
+      this.showToast(`云端已是最新 (${code ?? ''})`, THEME.LIME);
+    }
+  }
+
+  private handleCopyCloudCode(): void {
+    const code = this.cloudSave.getCloudCode();
+    if (!code) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).then(
+        () => this.showToast(`已复制唯一码：${code}`, THEME.LIME),
+        () => this.showToast(`你的唯一码：${code}`, THEME.GOLD_LIGHT)
+      );
+    } else {
+      this.showToast(`你的唯一码：${code}`, THEME.GOLD_LIGHT);
+    }
+  }
+
+  private handleEnterCloudCode(): void {
+    this.saveSlotModal.close();
+    this.textInputModal.open(
+      '输入其他设备的云存档唯一码',
+      '',
+      rawInput => {
+        const norm = normalizeCloudCode(rawInput);
+        if (!norm) {
+          this.showToast('唯一码格式无效，请检查后重试', THEME.RED_LIGHT);
+          return;
+        }
+        void this.cloudSave.fetchMeta(norm).then(metaRes => {
+          if (!metaRes.ok || !metaRes.code || !metaRes.slots) {
+            this.showToast(metaRes.error || '未找到该唯一码的云存档', THEME.RED_LIGHT);
+            return;
+          }
+          const lines = ['slot_1', 'slot_2', 'slot_3']
+            .map((id, idx) => {
+              const m = metaRes.slots?.[id];
+              return m ? `存档位${idx + 1}：${m.summary || '有存档'}` : `存档位${idx + 1}：空`;
+            })
+            .join('\n');
+          this.confirmModal.open(
+            `绑定唯一码 ${metaRes.code}`,
+            `检测到云端存档：\n${lines}\n\n确认绑定此唯一码并拉取最新存档覆盖本机吗？`,
+            () => {
+              void this.cloudSave
+                .bindAndPullCode(metaRes.code!, (slotId, raw) => this.applyCloudSlotRaw(slotId, raw))
+                .then(res => {
+                  if (res.ok) {
+                    this.showToast(`已绑定 ${res.code} 并拉取 ${res.pulledCount} 个最新存档！`, THEME.LIME);
+                  } else {
+                    this.showToast(res.error || '拉取失败', THEME.RED_LIGHT);
+                  }
+                });
+            },
+            '确认拉取并绑定',
+            'gold'
+          );
+        });
+      },
+      { maxLen: 16, platform: this.platform, hideRandomBtn: true }
+    );
+  }
+
   private save(): void {
     this.checkNewAchievements();
-    this.platform.writeSave(SAVE_KEY, this.league.serialize());
+    const serialized = stampSaveRaw(this.league.serialize(), this.cloudSave.getDeviceKey());
+    this.platform.writeSave(SAVE_KEY, serialized);
+    const activeSlot = this.platform.getActiveSlotId?.() ?? 'slot_1';
+    this.cloudSave.schedulePush(
+      activeSlot,
+      serialized,
+      conflict => this.handleCloudConflict(conflict),
+      (slotId, raw) => this.applyCloudSlotRaw(slotId, raw)
+    );
   }
 
   public onPointerMove(x: number, y: number): void {
@@ -294,6 +541,12 @@ export class GameApp {
     }
     if (this.route === 'meta') {
       this.metaScreen.onPointerMove(x, y);
+    } else if (this.route === 'hof') {
+      this.trophyRoomScreen.onPointerMove(x, y);
+    } else if (this.route === 'tactics') {
+      this.tacticsScreen.onPointerMove(x, y);
+    } else if (this.route === 'league') {
+      this.leagueScreen.onPointerMove(x, y);
     }
   }
 
@@ -301,34 +554,56 @@ export class GameApp {
     SoundEngine.unlock();
     this.hits.pointerDown = true;
     if (this.bootIntro.isBlocking()) {
-      this.bootIntro.skip();
+      this.hits.hoverX = x;
+      this.hits.hoverY = y;
+      if (!this.hits.handleClick(x, y)) {
+        this.bootIntro.skip();
+      }
+      return;
+    }
+    if (this.stadiumFlyover.isActive()) {
+      this.stadiumFlyover.skip();
       return;
     }
     if (this.transition.isActive() || this.routeCooldownMs > 0) return;
     const prevRoute = this.route;
     this.hits.hoverX = x;
     this.hits.hoverY = y;
-    if (this.route === 'meta' && !this.settingsModal.isOpen() && !this.saveSlotModal.isOpen() && !this.textInputModal.isOpen()) {
+    const modalOpen = this.radioOverlay.isOpen() || this.settingsModal.isOpen() || this.saveSlotModal.isOpen() || this.textInputModal.isOpen() || this.confirmModal.isOpen() || this.playerModal.isOpen();
+    if (this.route === 'meta' && !modalOpen) {
       this.metaScreen.onPointerDown(x, y);
+    } else if (this.route === 'tactics' && !modalOpen) {
+      this.tacticsScreen.onPointerDown(x, y);
+    } else if (this.route === 'league' && !modalOpen) {
+      this.leagueScreen.onPointerDown(x, y);
     }
-    this.hits.handleClick(x, y);
+    const hitHandled = this.hits.handleClick(x, y);
+    if (!hitHandled && this.route === 'hof' && !modalOpen) {
+      this.trophyRoomScreen.onPointerDown(x, y);
+    }
     if (this.route !== prevRoute) {
       this.routeCooldownMs = 150;
     }
   }
 
-  public onPointerUp(_x: number, _y: number): void {
+  public onPointerUp(x: number, y: number): void {
     this.hits.pointerDown = false;
     if (this.settingsModal.isOpen()) {
       this.settingsModal.onPointerUp();
     }
     if (this.route === 'meta') {
       this.metaScreen.onPointerUp();
+    } else if (this.route === 'hof') {
+      this.trophyRoomScreen.onPointerUp(x, y, () => this.save());
+    } else if (this.route === 'tactics') {
+      this.tacticsScreen.onPointerUp(x, y);
+    } else if (this.route === 'league') {
+      this.leagueScreen.onPointerUp();
     }
   }
 
   public onWheel(deltaY: number, x: number, y: number): boolean {
-    if (this.settingsModal.isOpen() || this.saveSlotModal.isOpen() || this.textInputModal.isOpen()) {
+    if (this.radioOverlay.isOpen() || this.settingsModal.isOpen() || this.saveSlotModal.isOpen() || this.textInputModal.isOpen()) {
       return true;
     }
     if (this.route === 'meta') {
@@ -341,13 +616,13 @@ export class GameApp {
       return this.tacticsScreen.onWheel(deltaY);
     }
     if (this.route === 'hof') {
-      return this.hofScreen.onWheel(deltaY);
+      return this.trophyRoomScreen.onWheel(deltaY);
     }
     return false;
   }
 
   public onPinchZoom(factor: number, x: number, y: number): void {
-    if (this.settingsModal.isOpen() || this.saveSlotModal.isOpen() || this.textInputModal.isOpen()) {
+    if (this.radioOverlay.isOpen() || this.settingsModal.isOpen() || this.saveSlotModal.isOpen() || this.textInputModal.isOpen()) {
       return;
     }
     if (this.route === 'meta') {
@@ -362,6 +637,12 @@ export class GameApp {
       }
       return;
     }
+    if (this.stadiumFlyover.isActive()) {
+      if (code === 'Space' || code === 'Enter' || code === 'Escape') {
+        this.stadiumFlyover.skip();
+      }
+      return;
+    }
     if (this.textInputModal.isOpen()) {
       this.textInputModal.onKeyDown(code, key);
       return;
@@ -373,6 +654,10 @@ export class GameApp {
     if (code === 'Escape') {
       if (this.confirmModal.isOpen()) {
         this.confirmModal.close();
+        return;
+      }
+      if (this.radioOverlay.isOpen()) {
+        this.radioOverlay.close();
         return;
       }
       if (this.settingsModal.isOpen()) {
@@ -396,7 +681,45 @@ export class GameApp {
       if (this.route === 'meta' && this.metaScreen.handleEscape()) {
         return;
       }
+      if (this.route === 'hof' && this.trophyRoomScreen.handleEscape()) {
+        return;
+      }
+      if (this.route === 'roster' && this.clubRosterScreen.handleEscape()) {
+        return;
+      }
+      if (this.route === 'league' && this.leagueScreen.handleEscape()) {
+        return;
+      }
     }
+    if (!this.confirmModal.isOpen() && this.route !== 'prologue') {
+      if (code === 'KeyM') {
+        SoundEngine.unlock();
+        this.radioOverlay.toggle();
+        return;
+      }
+      if (code === 'KeyR') {
+        SoundEngine.unlock();
+        if (SoundEngine.audioMode !== 'all') SoundEngine.setAudioMode('all');
+        SoundEngine.cycleRadioStation();
+        this.persistSettings();
+        return;
+      }
+      if (code === 'BracketRight') {
+        SoundEngine.unlock();
+        if (SoundEngine.audioMode !== 'all') SoundEngine.setAudioMode('all');
+        SoundEngine.nextTrack(false);
+        this.persistSettings();
+        return;
+      }
+      if (code === 'BracketLeft') {
+        SoundEngine.unlock();
+        if (SoundEngine.audioMode !== 'all') SoundEngine.setAudioMode('all');
+        SoundEngine.prevTrack(false);
+        this.persistSettings();
+        return;
+      }
+    }
+    if (this.radioOverlay.isOpen()) return;
     if (this.route === 'match') {
       this.matchScreen.onKeyDown(code);
     } else if (this.route === 'prologue') {
@@ -405,7 +728,7 @@ export class GameApp {
   }
 
   public needsHighFps(): boolean {
-    if (!this.bootIntro.isDone() || this.transition.isActive() || this.toast !== null || this.textInputModal.isOpen()) {
+    if (this.hits.pointerDown || !this.bootIntro.isDone() || this.transition.isActive() || this.stadiumFlyover.isActive() || this.toast !== null || this.textInputModal.isOpen() || this.radioOverlay.isAnimating()) {
       return true;
     }
     if (this.route === 'title' && this.titleScreen.isAnimating()) {
@@ -414,13 +737,23 @@ export class GameApp {
     if (this.route === 'meta' && this.metaScreen.isAnimating()) {
       return true;
     }
-    return this.route === 'match' || this.route === 'prologue' || this.route === 'post_match';
+    if (this.route === 'hof' && this.trophyRoomScreen.isAnimating()) {
+      return true;
+    }
+    if (this.route === 'tactics' && this.tacticsScreen.isAnimating()) {
+      return true;
+    }
+    if (this.route === 'portal' && this.portalScreen.isAnimating()) {
+      return true;
+    }
+    return this.route === 'match' || this.route === 'prologue' || this.route === 'league';
   }
 
   public update(dtSec: number): void {
     this.elapsedTime += dtSec;
     this.bootIntro.update(dtSec);
     this.textInputModal.update(dtSec);
+    this.radioOverlay.update(dtSec);
 
     if (this.routeCooldownMs > 0) {
       this.routeCooldownMs = Math.max(0, this.routeCooldownMs - dtSec * 1000);
@@ -432,6 +765,10 @@ export class GameApp {
     this.particles.update(dtSec);
     this.shake.update(dtSec);
     this.transition.update(dtSec);
+    if (this.stadiumFlyover.isActive()) {
+      this.stadiumFlyover.update(dtSec);
+      return;
+    }
     if (this.route === 'title') {
       this.titleScreen.update(dtSec);
     } else if (this.route === 'portal') {
@@ -440,6 +777,8 @@ export class GameApp {
       this.prologueScreen.update(dtSec);
     } else if (this.route === 'meta') {
       this.metaScreen.update(dtSec);
+    } else if (this.route === 'hof') {
+      this.trophyRoomScreen.update(dtSec);
     } else if (this.route === 'draft') {
       this.draftScreen.update(dtSec);
     } else if (this.route === 'match') {
@@ -448,6 +787,12 @@ export class GameApp {
       this.postMatchScreen.update(dtSec);
     } else if (this.route === 'season_end') {
       this.seasonEndScreen.update(dtSec);
+    } else if (this.route === 'roster') {
+      this.clubRosterScreen.update(dtSec);
+    } else if (this.route === 'tactics') {
+      this.tacticsScreen.update(dtSec);
+    } else if (this.route === 'league') {
+      this.leagueScreen.update(dtSec);
     }
   }
 
@@ -455,7 +800,21 @@ export class GameApp {
     this.hits.clear();
 
     if (this.bootIntro.isBlocking()) {
-      this.bootIntro.render(ctx, THEME.W, THEME.H);
+      this.bootIntro.render(ctx, THEME.W, THEME.H, this.hits);
+      return;
+    }
+
+    if (this.stadiumFlyover.isActive()) {
+      const flyState = this.stadiumFlyover.getState();
+      this.portalScreen.render(ctx, this.hits, this.league, {
+        portalLayout: this.portalLayout,
+        flyover: flyState,
+        onNavigate: () => {},
+        onStartMatch: () => {},
+      });
+      this.matchScreen.renderFlyoverBowl(ctx, flyState.bowlScale, flyState.bowlY, flyState.bowlAlpha);
+      this.stadiumFlyover.renderAtmosphereVeil(ctx, flyState);
+      this.hits.clear();
       return;
     }
 
@@ -466,27 +825,35 @@ export class GameApp {
       ctx.translate(shakeOff.x, shakeOff.y);
     }
 
-    const bgId: ArtAssetId =
-      this.route === 'season_end'
-        ? 'bg_season_ceremony'
-        : this.route === 'title' ||
-          this.route === 'portal' ||
-          this.route === 'league' ||
-          this.route === 'match' ||
-          this.route === 'hof'
-        ? 'stadium_bg'
-        : this.route === 'tactics'
-        ? 'bg_tactics'
-        : this.route === 'draft' || this.route === 'post_match'
-        ? 'bg_draft'
-        : 'bg_portal';
-    const brightenBg =
-      this.route === 'title' ||
-      this.route === 'portal' ||
+    const skipGlobalBackdrop =
       this.route === 'league' ||
-      this.route === 'hof' ||
-      this.route === 'season_end';
-    drawBackdrop(ctx, bgId, this.elapsedTime, brightenBg);
+      (this.route === 'tactics' && this.tacticsScreen.hasActiveCameraIntro());
+
+    if (!skipGlobalBackdrop) {
+      const bgId: ArtAssetId =
+        this.route === 'season_end'
+          ? 'bg_season_ceremony'
+          : this.route === 'meta'
+          ? 'bg_astrolabe_movement'
+          : this.route === 'title' ||
+            this.route === 'portal' ||
+            this.route === 'match' ||
+            this.route === 'hof'
+          ? 'stadium_bg'
+          : this.route === 'tactics'
+          ? 'bg_tactics'
+          : this.route === 'draft' || this.route === 'post_match'
+          ? 'bg_draft'
+          : 'bg_portal';
+      const brightenBg =
+        this.route === 'title' ||
+        this.route === 'portal' ||
+        this.route === 'tactics' ||
+        this.route === 'hof' ||
+        this.route === 'meta' ||
+        this.route === 'season_end';
+      drawBackdrop(ctx, bgId, this.elapsedTime, brightenBg);
+    }
 
     ctx.save();
     if (reveal.offsetY !== 0) {
@@ -531,7 +898,7 @@ export class GameApp {
         },
         onOpenHallOfFame: () => {
           this.metaReturnRoute = 'title';
-          this.setRoute('hof');
+          this.setRoute('hof', 'CLUB MUSEUM · 球队荣誉陈列馆');
         },
         onResetSave: () => {
           this.confirmModal.open(
@@ -663,14 +1030,14 @@ export class GameApp {
         },
       });
     } else if (this.route === 'hof') {
-      const fromSeason = this.metaReturnRoute !== 'title';
-      this.hofScreen.render(
-        ctx,
-        this.hits,
-        this.league,
-        () => this.setRoute(this.metaReturnRoute),
-        fromSeason ? (tab) => this.navigateFromRail(tab) : undefined
-      );
+      const fromSeason = this.metaReturnRoute !== 'title' && this.metaReturnRoute !== 'season_end';
+      this.trophyRoomScreen.render(ctx, this.hits, this.league, {
+        onBack: () => this.setRoute(this.metaReturnRoute),
+        onNavigate: fromSeason ? (tab) => this.navigateFromRail(tab) : undefined,
+        onSave: () => this.save(),
+        onToast: (msg, col) => this.showToast(msg, col),
+        onBurst: (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 20),
+      });
     } else if (this.route === 'cards') {
       this.tacticsScreen.setMainTab('loadout');
       this.route = 'tactics';
@@ -704,7 +1071,9 @@ export class GameApp {
       }
     } else if (this.route === 'portal') {
       this.portalScreen.render(ctx, this.hits, this.league, {
-        onNavigate: (tab) => this.navigateFromRail(tab),
+        portalLayout: this.portalLayout,
+        onOpenSettings: () => this.settingsModal.open(),
+        onNavigate: (tab, opts) => this.navigateFromRail(tab, opts),
         onSave: () => this.save(),
         onToast: (msg, col) => this.showToast(msg, col),
         onSeasonStarted: () => {
@@ -744,7 +1113,16 @@ export class GameApp {
             (intensity, dur) => this.shake.trigger(intensity, dur),
             (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 26)
           );
-          this.setRoute('match', 'MATCH DAY · KICKOFF');
+          if (this.portalLayout !== 'classic') {
+            SoundEngine.stopVoice();
+            this.matchScreen.prewarmStadiumBowl();
+            SoundEngine.pulseCrowd(0.75, 1.8);
+            this.stadiumFlyover.trigger(() => {
+              this.route = 'match';
+            });
+          } else {
+            this.setRoute('match', 'MATCH DAY · KICKOFF');
+          }
         },
       });
       if (!this.playerModal.isOpen() && !this.confirmModal.isOpen() && !this.league.getState().pendingStoryEvent) {
@@ -763,8 +1141,9 @@ export class GameApp {
       }
     } else if (this.route === 'league') {
       this.leagueScreen.render(ctx, this.hits, this.league, {
-        onNavigate: (tab) => this.navigateFromRail(tab),
+        onNavigate: (tab, opts) => this.navigateFromRail(tab, opts),
         onSave: () => this.save(),
+        onInspectPlayer: (p) => this.playerModal.open(p),
         onStartMatch: () => {
           this.matchScreen.start(
             this.league,
@@ -878,12 +1257,22 @@ export class GameApp {
           this.metaReturnRoute = 'season_end';
           this.setRoute('meta');
         },
+        onOpenTrophyRoom: () => {
+          this.metaReturnRoute = 'season_end';
+          this.trophyRoomScreen.setMainHall('trophies');
+          this.setRoute('hof', 'CLUB MUSEUM · 球队荣誉陈列馆');
+        },
         onGoTitle: () => this.setRoute('title'),
         onSave: () => this.save(),
         onToast: (msg, col) => this.showToast(msg, col),
         onBurst: (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 30),
       });
     }
+
+    if (!(this.route === 'portal' && this.portalScreen.hasModalOpen())) {
+      this.radioOverlay.renderMiniCapsule(ctx, this.hits, this.route, () => this.persistSettings());
+    }
+    this.radioOverlay.renderNowPlayingBanner(ctx, this.route);
 
     if (this.route === 'portal' && !this.playerModal.isOpen() && !this.confirmModal.isOpen()) {
       this.storyModal.render(ctx, this.hits, this.league, () => this.save());
@@ -896,6 +1285,11 @@ export class GameApp {
     });
     this.saveSlotModal.render(ctx, this.hits, {
       platform: this.platform,
+      cloudCode: this.cloudSave.getCloudCode(),
+      cloudState: this.cloudSave.getSyncState(),
+      onCopyCloudCode: () => this.handleCopyCloudCode(),
+      onSyncCloudNow: () => void this.handleSyncCloudNow(),
+      onEnterCloudCode: () => this.handleEnterCloudCode(),
       onSelectSlot: (slotId) => {
         this.platform.setActiveSlotId?.(slotId);
         this.reloadFromActiveSlot();
@@ -921,6 +1315,23 @@ export class GameApp {
     });
     this.settingsModal.render(ctx, this.hits, {
       platform: this.platform,
+      portalLayout: this.portalLayout,
+      onChangePortalLayout: (mode) => {
+        this.portalLayout = mode;
+        this.showToast(mode === 'stadium' ? '已切换为「球场门户 · 全景主场」' : '已切换为「经典门户 · 票根高效版」', THEME.LIME);
+      },
+      qualityMode: this.qualityMode,
+      onChangeQualityMode: (mode) => {
+        this.qualityMode = mode;
+        this.platform.setQualityMode?.(mode);
+        const qMsg =
+          mode === 'eco'
+            ? '已切换为「省电流畅 (1.5x)」'
+            : mode === 'hd'
+            ? '已切换为「高清锐利 (2.0x)」'
+            : '已开启「高性能超清 (原生全 DPR + 满帧)」';
+        this.showToast(qMsg, mode === 'ultra' ? THEME.GOLD_LIGHT : THEME.LIME);
+      },
       onPersistSettings: () => this.persistSettings(),
       onRequestQuit: this.platform.quitApp
         ? () => {
@@ -934,6 +1345,7 @@ export class GameApp {
           }
         : undefined,
     });
+    this.radioOverlay.renderDrawer(ctx, this.hits, () => this.persistSettings());
     this.textInputModal.render(ctx, this.hits);
     this.confirmModal.render(ctx, this.hits);
     ctx.restore();

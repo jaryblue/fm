@@ -16,6 +16,7 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.system.Os;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -35,8 +36,12 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -183,8 +188,8 @@ public final class OtaUpdater {
 
     /**
      * 先校验远端 ota-manifest.json；
-     * 若远端版本 hash 与当前运行版本不同，则弹出更新对话框，
-     * 用户点击「立即更新」后展示实时下载进度条、校验完整性、解压并自动重启生效。
+     * 若远端版本 hash 与当前运行版本不同，则拉取 ota-files.json 计算差量更新计划并弹出更新对话框，
+     * 用户点击「立即更新」后优先走文件级差量下载（复用本地未改动资源），异常时自动回退完整 zip。
      */
     public static void checkForUpdateWithPrompt(final Activity activity) {
         if (activity == null || activity.isFinishing()) return;
@@ -238,6 +243,11 @@ public final class OtaUpdater {
                     ? bundleZip
                     : baseUrl + "/" + bundleZip.replaceAll("^/+", "");
 
+                DiffPlan diffPlan = null;
+                if (!alreadyReady) {
+                    diffPlan = tryBuildDiffPlan(appContext, baseUrl, manifest, manifestJson, expectedZipSize);
+                }
+
                 final ReleaseInfo info = new ReleaseInfo(
                     runningVersion,
                     remoteVersion,
@@ -245,7 +255,8 @@ public final class OtaUpdater {
                     zipUrl,
                     expectedSha256,
                     expectedZipSize,
-                    alreadyReady
+                    alreadyReady,
+                    diffPlan
                 );
 
                 MAIN.post(() -> {
@@ -262,6 +273,52 @@ public final class OtaUpdater {
         });
     }
 
+    private static final class FileEntry {
+        final String relPath;
+        final String sha256;
+        final long size;
+
+        FileEntry(String relPath, String sha256, long size) {
+            this.relPath = relPath;
+            this.sha256 = sha256;
+            this.size = size;
+        }
+    }
+
+    private static final class DiffPlan {
+        final String filesBaseUrl;
+        final String remoteFilesJsonRaw;
+        final String remoteManifestJsonRaw;
+        final File activeDir; // null 表示当前运行在 APK assets/public/
+        final List<FileEntry> toReuseFromFile;
+        final List<FileEntry> toReuseFromAsset;
+        final List<FileEntry> toDownload;
+        final long downloadBytes;
+        final long savedBytes;
+
+        DiffPlan(
+            String filesBaseUrl,
+            String remoteFilesJsonRaw,
+            String remoteManifestJsonRaw,
+            File activeDir,
+            List<FileEntry> toReuseFromFile,
+            List<FileEntry> toReuseFromAsset,
+            List<FileEntry> toDownload,
+            long downloadBytes,
+            long savedBytes
+        ) {
+            this.filesBaseUrl = filesBaseUrl;
+            this.remoteFilesJsonRaw = remoteFilesJsonRaw;
+            this.remoteManifestJsonRaw = remoteManifestJsonRaw;
+            this.activeDir = activeDir;
+            this.toReuseFromFile = toReuseFromFile;
+            this.toReuseFromAsset = toReuseFromAsset;
+            this.toDownload = toDownload;
+            this.downloadBytes = downloadBytes;
+            this.savedBytes = savedBytes;
+        }
+    }
+
     private static final class ReleaseInfo {
         final String currentVersion;
         final String remoteVersion;
@@ -270,9 +327,11 @@ public final class OtaUpdater {
         final String expectedSha256;
         final long expectedZipSize;
         final boolean alreadyReady;
+        final DiffPlan diffPlan;
 
         ReleaseInfo(String currentVersion, String remoteVersion, String remoteHash,
-                    String zipUrl, String expectedSha256, long expectedZipSize, boolean alreadyReady) {
+                    String zipUrl, String expectedSha256, long expectedZipSize,
+                    boolean alreadyReady, DiffPlan diffPlan) {
             this.currentVersion = currentVersion;
             this.remoteVersion = remoteVersion;
             this.remoteHash = remoteHash;
@@ -280,6 +339,118 @@ public final class OtaUpdater {
             this.expectedSha256 = expectedSha256;
             this.expectedZipSize = expectedZipSize;
             this.alreadyReady = alreadyReady;
+            this.diffPlan = diffPlan;
+        }
+    }
+
+    private static DiffPlan tryBuildDiffPlan(
+        Context appContext,
+        String baseUrl,
+        JSONObject remoteManifest,
+        String remoteManifestJsonRaw,
+        long expectedZipSize
+    ) {
+        try {
+            String filesManifestRel = remoteManifest.optString("filesManifest", "").trim();
+            if (filesManifestRel.isEmpty()) return null;
+
+            String filesManifestUrl = (filesManifestRel.startsWith("http://") || filesManifestRel.startsWith("https://"))
+                ? filesManifestRel + "?t=" + System.currentTimeMillis()
+                : baseUrl + "/" + filesManifestRel.replaceAll("^/+", "") + "?t=" + System.currentTimeMillis();
+
+            String remoteFilesRaw = fetchTextWithRetry(filesManifestUrl, 2);
+            if (remoteFilesRaw == null || remoteFilesRaw.isEmpty()) return null;
+
+            String expectedFilesSha = remoteManifest.optString("filesSha256", "").trim();
+            if (!expectedFilesSha.isEmpty()) {
+                String actualFilesSha = sha256HexBytes(remoteFilesRaw.getBytes(StandardCharsets.UTF_8));
+                if (!expectedFilesSha.equalsIgnoreCase(actualFilesSha)) {
+                    Log.w(TAG, "ota-files.json sha256 mismatch, falling back to full zip");
+                    return null;
+                }
+            }
+
+            JSONObject remoteFilesObj = new JSONObject(remoteFilesRaw);
+            JSONObject remoteFiles = remoteFilesObj.optJSONObject("files");
+            if (remoteFiles == null || !remoteFiles.has("index.html")) return null;
+
+            String rawFilesBase = remoteManifest.optString("filesBaseUrl", "files").trim();
+            String filesBaseUrl = (rawFilesBase.startsWith("http://") || rawFilesBase.startsWith("https://"))
+                ? rawFilesBase.replaceAll("/+$", "")
+                : baseUrl + "/" + rawFilesBase.replaceAll("^/+|/+$", "");
+
+            File activeDir = getActiveOtaDir(appContext);
+            JSONObject localFilesObj = readActiveFilesManifest(appContext, activeDir);
+            JSONObject localFiles = localFilesObj != null ? localFilesObj.optJSONObject("files") : null;
+
+            List<FileEntry> toReuseFromFile = new ArrayList<>();
+            List<FileEntry> toReuseFromAsset = new ArrayList<>();
+            List<FileEntry> toDownload = new ArrayList<>();
+            long downloadBytes = 0L;
+            long savedBytes = 0L;
+
+            Iterator<String> keys = remoteFiles.keys();
+            while (keys.hasNext()) {
+                String relPath = keys.next();
+                if (!isSafeRelPath(relPath)) {
+                    Log.w(TAG, "Unsafe relPath in ota-files.json: " + relPath);
+                    return null;
+                }
+                JSONObject entryObj = remoteFiles.optJSONObject(relPath);
+                if (entryObj == null) return null;
+                String sha = entryObj.optString("sha256", "").trim().toLowerCase(Locale.US);
+                long size = Math.max(0L, entryObj.optLong("size", 0L));
+                if (sha.isEmpty()) return null;
+
+                FileEntry entry = new FileEntry(relPath, sha, size);
+                boolean hashMatches = false;
+                if (localFiles != null && localFiles.has(relPath)) {
+                    JSONObject localEntry = localFiles.optJSONObject(relPath);
+                    if (localEntry != null) {
+                        String localSha = localEntry.optString("sha256", "").trim().toLowerCase(Locale.US);
+                        if (sha.equals(localSha)) {
+                            hashMatches = true;
+                        }
+                    }
+                }
+
+                if (hashMatches) {
+                    if (activeDir != null) {
+                        File localFile = new File(activeDir, relPath);
+                        if (localFile.isFile() && (size == 0L || localFile.length() == size)) {
+                            toReuseFromFile.add(entry);
+                            savedBytes += size;
+                            continue;
+                        }
+                    } else {
+                        toReuseFromAsset.add(entry);
+                        savedBytes += size;
+                        continue;
+                    }
+                }
+
+                toDownload.add(entry);
+                downloadBytes += size;
+            }
+
+            // 仅当确实有本地可复用文件且差量下载小于完整包时启用差量更新（否则走整包 zip 更省请求数）
+            if (savedBytes <= 0L) return null;
+            if (expectedZipSize > 0L && downloadBytes >= expectedZipSize) return null;
+
+            return new DiffPlan(
+                filesBaseUrl,
+                remoteFilesRaw,
+                remoteManifestJsonRaw,
+                activeDir,
+                toReuseFromFile,
+                toReuseFromAsset,
+                toDownload,
+                downloadBytes,
+                savedBytes
+            );
+        } catch (Exception e) {
+            Log.w(TAG, "tryBuildDiffPlan skipped: " + e.getMessage());
+            return null;
         }
     }
 
@@ -308,7 +479,7 @@ public final class OtaUpdater {
 
         // 顶部标签
         TextView badge = new TextView(activity);
-        badge.setText("PITCH PRINT · 线上热更新");
+        badge.setText(info.diffPlan != null ? "PITCH PRINT · 差量热更新" : "PITCH PRINT · 线上热更新");
         badge.setTextColor(Color.parseColor("#A3E635"));
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -355,6 +526,15 @@ public final class OtaUpdater {
         TextView sizeLine = new TextView(activity);
         if (info.alreadyReady) {
             sizeLine.setText("更新状态：新版本已缓存就绪，点击即可直接应用");
+            sizeLine.setTextColor(Color.parseColor("#A3E635"));
+        } else if (info.diffPlan != null) {
+            sizeLine.setText(String.format(
+                Locale.US,
+                "差量更新：%s（仅更新 %d 个文件，省去 %s）",
+                formatSizeSmart(info.diffPlan.downloadBytes),
+                info.diffPlan.toDownload.size(),
+                formatSizeMb(info.diffPlan.savedBytes)
+            ));
             sizeLine.setTextColor(Color.parseColor("#A3E635"));
         } else if (info.expectedZipSize > 0) {
             sizeLine.setText("更新包大小：" + formatSizeMb(info.expectedZipSize));
@@ -534,49 +714,79 @@ public final class OtaUpdater {
                 if (!(new File(targetDir, "index.html").exists()
                         && new File(targetDir, "ota-manifest.json").exists())) {
 
-                    tmpZip = new File(appContext.getCacheDir(), "ota_" + info.remoteHash + ".zip");
-                    if (tmpZip.exists()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        tmpZip.delete();
-                    }
-
-                    // 1. 下载更新包（带实时进度）
-                    downloadFileWithProgress(info.zipUrl, tmpZip, info.expectedZipSize, cancelled, cb);
-                    if (cancelled.get()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        tmpZip.delete();
-                        return;
-                    }
-
-                    // 2. 校验 SHA-256
-                    cb.onProgress(100, "正在校验更新包完整性...", true);
-                    if (!info.expectedSha256.isEmpty()) {
-                        String actualSha256 = sha256Hex(tmpZip);
-                        if (!info.expectedSha256.equalsIgnoreCase(actualSha256)) {
-                            Log.w(TAG, "OTA zip sha256 mismatch: expected=" + info.expectedSha256 + " actual=" + actualSha256);
-                            throw new IllegalStateException("更新包校验不匹配，可能下载不完整，请重试");
+                    boolean diffSucceeded = false;
+                    if (info.diffPlan != null) {
+                        stagingDir = new File(releasesDir, info.remoteHash + "_diff_tmp");
+                        deleteRecursive(stagingDir);
+                        try {
+                            applyDifferentialUpdate(appContext, info.diffPlan, stagingDir, cancelled, cb);
+                            if (cancelled.get()) {
+                                deleteRecursive(stagingDir);
+                                return;
+                            }
+                            if (!new File(stagingDir, "index.html").exists()) {
+                                throw new IllegalStateException("差量更新后缺少入口文件 index.html");
+                            }
+                            deleteRecursive(targetDir);
+                            if (!stagingDir.renameTo(targetDir)) {
+                                throw new IllegalStateException("安装目录替换失败，请检查存储空间后重试");
+                            }
+                            stagingDir = null;
+                            diffSucceeded = true;
+                        } catch (Exception diffErr) {
+                            Log.w(TAG, "Differential OTA failed, falling back to full zip: " + diffErr.getMessage());
+                            deleteRecursive(stagingDir);
+                            stagingDir = null;
+                            if (cancelled.get()) return;
+                            cb.onProgress(0, "差量更新异常，自动切换完整包下载...", false);
                         }
                     }
 
-                    // 3. 安全解压（带进度）
-                    stagingDir = new File(releasesDir, info.remoteHash + "_tmp");
-                    deleteRecursive(stagingDir);
-                    cb.onProgress(0, "正在解压安装更新...", false);
-                    unzipSafelyWithProgress(tmpZip, stagingDir, cb);
+                    if (!diffSucceeded) {
+                        tmpZip = new File(appContext.getCacheDir(), "ota_" + info.remoteHash + ".zip");
+                        if (tmpZip.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            tmpZip.delete();
+                        }
 
-                    //noinspection ResultOfMethodCallIgnored
-                    tmpZip.delete();
-                    tmpZip = null;
+                        // 1. 下载完整更新包（带实时进度）
+                        downloadFileWithProgress(info.zipUrl, tmpZip, info.expectedZipSize, cancelled, cb);
+                        if (cancelled.get()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            tmpZip.delete();
+                            return;
+                        }
 
-                    if (!new File(stagingDir, "index.html").exists()) {
-                        throw new IllegalStateException("更新包缺少入口文件 index.html");
+                        // 2. 校验 SHA-256
+                        cb.onProgress(100, "正在校验更新包完整性...", true);
+                        if (!info.expectedSha256.isEmpty()) {
+                            String actualSha256 = sha256Hex(tmpZip);
+                            if (!info.expectedSha256.equalsIgnoreCase(actualSha256)) {
+                                Log.w(TAG, "OTA zip sha256 mismatch: expected=" + info.expectedSha256 + " actual=" + actualSha256);
+                                throw new IllegalStateException("更新包校验不匹配，可能下载不完整，请重试");
+                            }
+                        }
+
+                        // 3. 安全解压（带进度）
+                        stagingDir = new File(releasesDir, info.remoteHash + "_tmp");
+                        deleteRecursive(stagingDir);
+                        cb.onProgress(0, "正在解压安装更新...", false);
+                        unzipSafelyWithProgress(tmpZip, stagingDir, cb);
+
+                        //noinspection ResultOfMethodCallIgnored
+                        tmpZip.delete();
+                        tmpZip = null;
+
+                        if (!new File(stagingDir, "index.html").exists()) {
+                            throw new IllegalStateException("更新包缺少入口文件 index.html");
+                        }
+
+                        deleteRecursive(targetDir);
+                        if (!stagingDir.renameTo(targetDir)) {
+                            throw new IllegalStateException("安装目录替换失败，请检查存储空间后重试");
+                        }
+                        stagingDir = null;
                     }
-
-                    deleteRecursive(targetDir);
-                    if (!stagingDir.renameTo(targetDir)) {
-                        throw new IllegalStateException("安装目录替换失败，请检查存储空间后重试");
-                    }
-                    stagingDir = null;
                 }
 
                 // 4. 激活新版本并清理旧目录
@@ -601,6 +811,282 @@ public final class OtaUpdater {
                 cb.onError("更新失败：" + friendlyError(e));
             }
         });
+    }
+
+    private static void applyDifferentialUpdate(
+        Context appContext,
+        DiffPlan plan,
+        File stagingDir,
+        AtomicBoolean cancelled,
+        UpdateUiCallback cb
+    ) throws Exception {
+        if (!stagingDir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            stagingDir.mkdirs();
+        }
+        String stagingCanonical = stagingDir.getCanonicalPath() + File.separator;
+
+        // 1. 复用本地未改动资源（占 0%~20% 进度）
+        int totalReuse = plan.toReuseFromFile.size() + plan.toReuseFromAsset.size();
+        int reused = 0;
+        if (totalReuse > 0) {
+            cb.onProgress(2, "正在复用本地未改动资源...", false);
+        }
+        for (FileEntry entry : plan.toReuseFromFile) {
+            if (cancelled.get()) return;
+            File src = new File(plan.activeDir, entry.relPath);
+            File dst = safeFileInside(stagingDir, stagingCanonical, entry.relPath);
+            linkOrCopyFile(src, dst);
+            reused++;
+            if (reused % 16 == 0 || reused == totalReuse) {
+                int pct = Math.min(20, (reused * 20) / Math.max(1, totalReuse));
+                cb.onProgress(pct, String.format(Locale.US, "正在复用本地资源... (%d/%d)", reused, totalReuse), false);
+            }
+        }
+        for (FileEntry entry : plan.toReuseFromAsset) {
+            if (cancelled.get()) return;
+            File dst = safeFileInside(stagingDir, stagingCanonical, entry.relPath);
+            copyAssetToFile(appContext, "public/" + entry.relPath, dst);
+            reused++;
+            if (reused % 16 == 0 || reused == totalReuse) {
+                int pct = Math.min(20, (reused * 20) / Math.max(1, totalReuse));
+                cb.onProgress(pct, String.format(Locale.US, "正在复用内置资源... (%d/%d)", reused, totalReuse), false);
+            }
+        }
+
+        // 2. 逐文件下载变动文件并边下边算 SHA-256（占 20%~98% 进度）
+        long totalDownloadBytes = Math.max(1L, plan.downloadBytes);
+        long downloadedBytes = 0L;
+        int totalFiles = plan.toDownload.size();
+        for (int i = 0; i < totalFiles; i++) {
+            if (cancelled.get()) return;
+            FileEntry entry = plan.toDownload.get(i);
+            File dst = safeFileInside(stagingDir, stagingCanonical, entry.relPath);
+            String shortHash = entry.sha256.length() >= 12 ? entry.sha256.substring(0, 12) : entry.sha256;
+            String fileUrl = encodeRelUrl(plan.filesBaseUrl, entry.relPath) + "?h=" + shortHash;
+
+            long fileBytes = downloadVerifiedFileWithRetry(
+                fileUrl,
+                dst,
+                entry.sha256,
+                downloadedBytes,
+                totalDownloadBytes,
+                i + 1,
+                totalFiles,
+                cancelled,
+                cb
+            );
+            downloadedBytes += fileBytes;
+        }
+
+        if (cancelled.get()) return;
+
+        // 3. 写入新版基线清单
+        cb.onProgress(99, "正在校验并应用差量更新...", false);
+        writeUtf8File(new File(stagingDir, "ota-files.json"), plan.remoteFilesJsonRaw);
+        File stagedManifest = new File(stagingDir, "ota-manifest.json");
+        if (!stagedManifest.exists()) {
+            writeUtf8File(stagedManifest, plan.remoteManifestJsonRaw);
+        }
+    }
+
+    private static long downloadVerifiedFileWithRetry(
+        String fileUrl,
+        File destFile,
+        String expectedSha256,
+        long baseDownloadedBytes,
+        long totalDownloadBytes,
+        int fileIndex,
+        int totalFiles,
+        AtomicBoolean cancelled,
+        UpdateUiCallback cb
+    ) throws Exception {
+        Exception lastErr = null;
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = openConnectionWithRedirects(fileUrl, 15000, 45000);
+                int code = conn.getResponseCode();
+                if (code != HttpURLConnection.HTTP_OK) {
+                    throw new IllegalStateException("HTTP " + code);
+                }
+                File parent = destFile.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
+
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long fileBytes = 0L;
+                long lastNotifyMs = 0L;
+                try (InputStream in = new BufferedInputStream(conn.getInputStream(), 32768);
+                     FileOutputStream out = new FileOutputStream(destFile)) {
+                    byte[] buf = new byte[32768];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        if (cancelled.get()) return fileBytes;
+                        out.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                        fileBytes += n;
+
+                        long now = System.currentTimeMillis();
+                        if (now - lastNotifyMs >= 80) {
+                            lastNotifyMs = now;
+                            long currentTotal = Math.min(totalDownloadBytes, baseDownloadedBytes + fileBytes);
+                            int pct = 20 + (int) Math.min(78L, (currentTotal * 78L) / totalDownloadBytes);
+                            cb.onProgress(
+                                pct,
+                                String.format(
+                                    Locale.US,
+                                    "差量下载中 (%d/%d)... %s / %s",
+                                    fileIndex,
+                                    totalFiles,
+                                    formatSizeSmart(currentTotal),
+                                    formatSizeSmart(totalDownloadBytes)
+                                ),
+                                false
+                            );
+                        }
+                    }
+                    out.flush();
+                }
+
+                String actualSha = bytesToHex(md.digest());
+                if (!expectedSha256.equalsIgnoreCase(actualSha)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    destFile.delete();
+                    throw new IllegalStateException("文件校验不匹配");
+                }
+                return fileBytes;
+            } catch (Exception e) {
+                lastErr = e;
+                if (cancelled.get()) return 0L;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        throw lastErr != null ? lastErr : new IllegalStateException("文件下载失败");
+    }
+
+    private static File getActiveOtaDir(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+            com.getcapacitor.plugin.WebView.WEBVIEW_PREFS_NAME,
+            Activity.MODE_PRIVATE
+        );
+        String serverPath = prefs.getString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, null);
+        if (serverPath != null && !serverPath.isEmpty()) {
+            File dir = new File(serverPath);
+            if (dir.isDirectory() && new File(dir, "index.html").exists()) {
+                return dir;
+            }
+        }
+        return null;
+    }
+
+    private static JSONObject readActiveFilesManifest(Context context, File activeDir) {
+        try {
+            if (activeDir != null) {
+                File f = new File(activeDir, "ota-files.json");
+                if (f.isFile()) {
+                    try (FileInputStream fis = new FileInputStream(f)) {
+                        return new JSONObject(readStreamText(fis));
+                    }
+                }
+                return null;
+            }
+            try (InputStream is = context.getAssets().open("public/ota-files.json")) {
+                return new JSONObject(readStreamText(is));
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isSafeRelPath(String relPath) {
+        if (relPath == null || relPath.isEmpty() || relPath.startsWith("/") || relPath.contains("\\")) {
+            return false;
+        }
+        String[] segs = relPath.split("/");
+        for (String s : segs) {
+            if (s.isEmpty() || ".".equals(s) || "..".equals(s)) return false;
+        }
+        return true;
+    }
+
+    private static File safeFileInside(File baseDir, String baseCanonicalWithSep, String relPath) throws Exception {
+        if (!isSafeRelPath(relPath)) {
+            throw new SecurityException("Blocked unsafe path: " + relPath);
+        }
+        File outFile = new File(baseDir, relPath);
+        String outCanonical = outFile.getCanonicalPath();
+        if (!outCanonical.startsWith(baseCanonicalWithSep)) {
+            throw new SecurityException("Blocked path traversal: " + relPath);
+        }
+        return outFile;
+    }
+
+    private static String encodeRelUrl(String baseUrl, String relPath) throws Exception {
+        StringBuilder sb = new StringBuilder(baseUrl.replaceAll("/+$", ""));
+        String[] segs = relPath.split("/");
+        for (String seg : segs) {
+            sb.append('/').append(URLEncoder.encode(seg, "UTF-8").replace("+", "%20"));
+        }
+        return sb.toString();
+    }
+
+    private static void linkOrCopyFile(File src, File dst) throws Exception {
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        if (dst.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dst.delete();
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                Os.link(src.getAbsolutePath(), dst.getAbsolutePath());
+                return;
+            } catch (Throwable ignored) {
+                // fallback to stream copy
+            }
+        }
+        try (InputStream in = new BufferedInputStream(new FileInputStream(src), 32768);
+             BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(dst), 32768)) {
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private static void copyAssetToFile(Context ctx, String assetPath, File dst) throws Exception {
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        try (InputStream in = new BufferedInputStream(ctx.getAssets().open(assetPath), 32768);
+             BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(dst), 32768)) {
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private static void writeUtf8File(File file, String content) throws Exception {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            fos.write(content.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     private static void activateRelease(Context context, File releaseDir) {
@@ -777,7 +1263,15 @@ public final class OtaUpdater {
                 md.update(buf, 0, n);
             }
         }
-        byte[] digest = md.digest();
+        return bytesToHex(md.digest());
+    }
+
+    private static String sha256HexBytes(byte[] data) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        return bytesToHex(md.digest(data));
+    }
+
+    private static String bytesToHex(byte[] digest) {
         StringBuilder sb = new StringBuilder(digest.length * 2);
         for (byte b : digest) {
             sb.append(String.format("%02x", b));
@@ -901,6 +1395,13 @@ public final class OtaUpdater {
     private static String formatSizeMb(long bytes) {
         double mb = bytes / (1024.0 * 1024.0);
         return String.format(Locale.US, "%.1f MB", mb);
+    }
+
+    private static String formatSizeSmart(long bytes) {
+        if (bytes < 1024L * 1024L) {
+            return String.format(Locale.US, "%.0f KB", Math.max(1.0, bytes / 1024.0));
+        }
+        return formatSizeMb(bytes);
     }
 
     private static String friendlyError(Exception e) {

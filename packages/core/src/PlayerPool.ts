@@ -3,7 +3,7 @@
  * 包含 Perk 协同与反噬计算、单赛季故事线生成
  */
 
-import { PlayerAttributes, PlayerRole } from '../../engine/src/types';
+import { FormationName, PlayerAttributes, PlayerRole, TacticalStyle } from '../../engine/src/types';
 import { getLeagueTierInfo, getTierTeamCount, TOTAL_TIERS } from './LeagueScheduler';
 import { ClubDirectoryEntry, DraftPlayer, PerkCategory, PlayerTier, SeasonStoryline, TacticalPerk } from './types';
 import { generateChinesePlayerName, generateFictionalClubName } from './namePool';
@@ -36,17 +36,133 @@ const PYRAMID_COLORS: Array<[string, string, string, string]> = [
   ['#0F766E', '#E2E8F0', '#FEF3C7', '#115E59'], ['#B45309', '#FEF3C7', '#0F172A', '#F59E0B'], ['#4338CA', '#E0E7FF', '#F8FAFC', '#312E81'],
 ];
 
+export const DAWN_CLUB_ID = 'club_dawn';
+export const CHEN_XIAOYU_ID = 'prologue_st_19';
+
+const WORLD_AI_FORMATIONS: FormationName[] = ['4-3-3', '4-2-3-1', '4-4-2', '4-1-2-1-2', '3-5-2', '3-4-2-1', '5-4-1', '5-3-2'];
+const WORLD_AI_STYLES: TacticalStyle[] = ['balanced', 'tiki_taka', 'gegenpress', 'counter', 'wing_play'];
+
+export function stripRedundantAIPlayerFields(p: DraftPlayer): DraftPlayer {
+  const rec = p as unknown as Record<string, unknown>;
+  delete rec.trait;
+  delete rec.paEstMin;
+  delete rec.paEstMax;
+  delete rec.formationFamiliarity;
+  delete rec.hiddenTrait;
+  delete rec.scoutFogLevel;
+  delete rec.cost;
+  if (!rec.seasonYellowsSinceBan) delete rec.seasonYellowsSinceBan;
+  if (!rec.suspendedRounds) delete rec.suspendedRounds;
+  if (rec.fitness === 100) delete rec.fitness;
+  if (p.id !== CHEN_XIAOYU_ID && !p.formerUserClub) {
+    delete rec.secondaryRoles;
+  }
+  if (Array.isArray(p.goldTraits) && p.goldTraits.length === 0) delete rec.goldTraits;
+  if (Array.isArray(p.silverTraits) && p.silverTraits.length === 0) delete rec.silverTraits;
+  if ((p.goldTraits?.length ?? 0) + (p.silverTraits?.length ?? 0) > 0) {
+    delete rec.traits;
+  }
+  delete rec.marketValue;
+  if (rec.agingArchetype === 'standard') delete rec.agingArchetype;
+  if (p.seasonStats) {
+    const st = p.seasonStats as unknown as Record<string, number>;
+    if (!st.cleanSheets) delete st.cleanSheets;
+    if (!st.yellowCards) delete st.yellowCards;
+    if (!st.redCards) delete st.redCards;
+    if (!st.ratingSum) delete st.ratingSum;
+    if (!st.ratingMatches) delete st.ratingMatches;
+  }
+  return p;
+}
+
+export function createChenXiaoyuPlayer(): DraftPlayer {
+  const attributes: PlayerAttributes = {
+    passing: 72,
+    shooting: 77,
+    dribbling: 75,
+    pace: 79,
+    strength: 71,
+    defending: 40,
+    positioning: 76,
+    composure: 75,
+    stamina: 78,
+    goalkeeping: 20,
+  };
+  const ca = computeWeightedCA('ST', attributes);
+  return {
+    id: CHEN_XIAOYU_ID,
+    name: '陈小宇',
+    role: 'ST',
+    secondaryRoles: ['LW', 'RW', 'CAM'],
+    shirtNumber: 19,
+    attributes,
+    traits: ['节拍器', '禁区狐狸'],
+    goldTraits: [],
+    silverTraits: ['节拍器', '禁区狐狸'],
+    seasonYellowsSinceBan: 0,
+    suspendedRounds: 0,
+    fitness: 100,
+    ca,
+    pa: 93,
+    scoutFogLevel: 2,
+    marketValue: calcTransferValue({ ca, pa: 93, age: 21, tier: 'A' }),
+    cost: 80,
+    tier: 'A',
+    age: 21,
+    agingArchetype: 'standard',
+    seasonStats: {
+      appearances: 0,
+      goals: 0,
+      assists: 0,
+      cleanSheets: 0,
+      yellowCards: 0,
+      redCards: 0,
+      ratingSum: 0,
+      ratingMatches: 0,
+    },
+  };
+}
+
+export function generateCompactAISquad(baseStrength = 44): DraftPlayer[] {
+  const roles18: PlayerRole[] = [
+    'GK', 'GK',
+    'CB', 'CB', 'CB', 'LB', 'RB',
+    'CDM', 'CM', 'CM', 'CAM', 'LM', 'RM',
+    'LW', 'RW', 'ST', 'ST', 'ST',
+  ];
+  return roles18.map((role) => {
+    const variance = Math.floor(Math.random() * 5) - 2;
+    const ca = Math.max(32, Math.min(92, baseStrength + variance * 2));
+    return stripRedundantAIPlayerFields(generateDraftPlayer(role, ca));
+  });
+}
+
+export function computeClubEcoTag(squad: DraftPlayer[], style: TacticalStyle): string {
+  const avgAge = squad.length > 0 ? squad.reduce((s, p) => s + (p.age ?? 25), 0) / squad.length : 25;
+  if (avgAge <= 23.2) return '青春风暴';
+  if (avgAge >= 27.0) return '铁血老兵';
+  if (style === 'gegenpress') return '高位绞肉机';
+  if (style === 'tiki_taka') return '传控大师';
+  if (style === 'counter' || style === 'park_bus') return '防反黑马';
+  return '均衡劲旅';
+}
+
 export function generateTierPyramid(
   userClubId: string,
   userClubTemplate?: ClubTemplate
 ): Record<number, ClubDirectoryEntry[]> {
   const pyramid: Record<number, ClubDirectoryEntry[]> = {};
   const usedNames = new Set<string>(FICTIONAL_CLUBS.map(c => c.name));
+  usedNames.add('曙光竞技');
+  if (userClubTemplate?.name) usedNames.add(userClubTemplate.name);
+  const dawnName = userClubTemplate?.name === '曙光竞技' ? '新曙光竞技' : '曙光竞技';
   let seq = 1;
   for (let t = 1; t <= TOTAL_TIERS; t++) {
     const tierInfo = getLeagueTierInfo(t);
     const tierTeams = getTierTeamCount(t);
     const list: ClubDirectoryEntry[] = [];
+    const t1FictionalPool = t === 1 ? FICTIONAL_CLUBS.filter(c => c.id !== userClubId) : [];
+    let fictionalIdx = 0;
     for (let i = 0; i < tierTeams; i++) {
       if (t === 7 && i === 0) {
         const base = userClubTemplate ?? FICTIONAL_CLUBS.find(c => c.id === userClubId) ?? FICTIONAL_CLUBS[0];
@@ -59,11 +175,45 @@ export function generateTierPyramid(
           awayPrimaryColor: base.awayPrimaryColor ?? '#F8FAFC',
           awaySecondaryColor: base.awaySecondaryColor ?? base.primaryColor,
           baseStrength: tierInfo.baseCA,
+          tier: t,
+          squad: [],
+          lastSeasonTier: t,
+          clubHistory: [],
         });
         continue;
       }
-      if (t === 1 && i < FICTIONAL_CLUBS.length && FICTIONAL_CLUBS[i].id !== userClubId) {
-        const fc = FICTIONAL_CLUBS[i];
+      const aiForm = WORLD_AI_FORMATIONS[(i + t) % WORLD_AI_FORMATIONS.length];
+      const aiStyle = WORLD_AI_STYLES[(i + t) % WORLD_AI_STYLES.length];
+      if (t === 1 && i === 0 && userClubId !== DAWN_CLUB_ID) {
+        const baseStr = tierInfo.baseCA + 3;
+        const squad = generateCompactAISquad(baseStr);
+        const stIdx = squad.findIndex(p => p.role === 'ST');
+        const xiaoyu = createChenXiaoyuPlayer();
+        if (stIdx >= 0) squad[stIdx] = xiaoyu;
+        else squad[squad.length - 1] = xiaoyu;
+        list.push({
+          id: DAWN_CLUB_ID,
+          name: dawnName,
+          shortName: '曙光',
+          primaryColor: '#B91C1C',
+          secondaryColor: '#F59E0B',
+          awayPrimaryColor: '#F8FAFC',
+          awaySecondaryColor: '#B91C1C',
+          baseStrength: baseStr,
+          tier: 1,
+          squad,
+          formation: '4-2-3-1',
+          style: 'tiki_taka',
+          ecoTag: computeClubEcoTag(squad, 'tiki_taka'),
+          lastSeasonTier: 1,
+          clubHistory: [],
+        });
+        continue;
+      }
+      if (t === 1 && fictionalIdx < t1FictionalPool.length) {
+        const fc = t1FictionalPool[fictionalIdx++];
+        const baseStr = tierInfo.baseCA + ((i % 5) - 2);
+        const squad = generateCompactAISquad(baseStr);
         list.push({
           id: fc.id,
           name: fc.name,
@@ -72,12 +222,21 @@ export function generateTierPyramid(
           secondaryColor: fc.secondaryColor,
           awayPrimaryColor: fc.awayPrimaryColor ?? '#F8FAFC',
           awaySecondaryColor: fc.awaySecondaryColor ?? fc.primaryColor,
-          baseStrength: tierInfo.baseCA + ((i % 5) - 2),
+          baseStrength: baseStr,
+          tier: 1,
+          squad,
+          formation: aiForm,
+          style: aiStyle,
+          ecoTag: computeClubEcoTag(squad, aiStyle),
+          lastSeasonTier: 1,
+          clubHistory: [],
         });
         continue;
       }
       const cname = generateFictionalClubName(usedNames);
       const [pc, sc, apc, asc] = PYRAMID_COLORS[(seq + i) % PYRAMID_COLORS.length];
+      const baseStr = tierInfo.baseCA + ((i % 5) - 2);
+      const squad = generateCompactAISquad(baseStr);
       list.push({
         id: `club_t${t}_${seq++}`,
         name: cname,
@@ -86,7 +245,14 @@ export function generateTierPyramid(
         secondaryColor: sc,
         awayPrimaryColor: apc,
         awaySecondaryColor: asc,
-        baseStrength: tierInfo.baseCA + ((i % 5) - 2),
+        baseStrength: baseStr,
+        tier: t,
+        squad,
+        formation: aiForm,
+        style: aiStyle,
+        ecoTag: computeClubEcoTag(squad, aiStyle),
+        lastSeasonTier: t,
+        clubHistory: [],
       });
     }
     pyramid[t] = list;
@@ -364,9 +530,17 @@ export function computeWeightedCA(role: PlayerRole, a: PlayerAttributes): number
     return Math.round(a.pace * 0.24 + a.defending * 0.24 + a.passing * 0.18 + a.stamina * 0.18 + a.dribbling * 0.16);
   }
   if (g === 'MID') {
-    return Math.round(a.passing * 0.28 + a.positioning * 0.18 + a.dribbling * 0.16 + a.stamina * 0.14 + a.defending * 0.12 + a.shooting * 0.12);
+    return Math.round(a.passing * 0.26 + a.positioning * 0.16 + a.dribbling * 0.16 + a.stamina * 0.14 + a.defending * 0.12 + a.shooting * 0.10 + a.composure * 0.06);
   }
-  return Math.round(a.shooting * 0.30 + a.pace * 0.20 + a.dribbling * 0.20 + a.positioning * 0.18 + a.composure * 0.12);
+  return Math.round(a.shooting * 0.28 + a.pace * 0.20 + a.dribbling * 0.18 + a.positioning * 0.16 + a.composure * 0.12 + a.strength * 0.06);
+}
+
+export function calcRelativeTier(ca: number, tierBaseCA: number): { label: '王牌金星' | '主力银星' | '轮换铜星' | '潜力新秀'; stars: 1 | 2 | 3 | 4 } {
+  const diff = ca - tierBaseCA;
+  if (diff >= 9) return { label: '王牌金星', stars: 4 };
+  if (diff >= 3) return { label: '主力银星', stars: 3 };
+  if (diff >= -3) return { label: '轮换铜星', stars: 2 };
+  return { label: '潜力新秀', stars: 1 };
 }
 
 function calcTier(ca: number): PlayerTier {
@@ -412,7 +586,9 @@ export function computeInitialPA(ca: number, age: number, isYouth = false): numb
 export function calcTransferValue(player: Pick<DraftPlayer, 'ca' | 'pa' | 'age' | 'tier'>): number {
   const ca = player.ca;
   const pa = player.pa ?? ca;
-  const base = Math.max(40, Math.round(Math.pow(Math.max(1, ca - 40), 1.48) * 1.45));
+  const lowBase = Math.pow(Math.max(1, ca - 24), 1.55) * 1.45;
+  const highPremium = ca > 64 ? Math.pow(ca - 64, 1.55) * 3.8 : 0;
+  const base = Math.max(30, Math.round(lowBase + highPremium));
   const upside = Math.max(0, pa - ca);
   const ageFactor =
     player.age <= 20 ? 1.38 :
@@ -420,9 +596,10 @@ export function calcTransferValue(player: Pick<DraftPlayer, 'ca' | 'pa' | 'age' 
     player.age <= 27 ? 1.08 :
     player.age <= 30 ? 0.85 :
     0.58;
-  const paBonus = upside * (player.age <= 22 ? 6.5 : player.age <= 26 ? 3.5 : 1.2);
+  const paTierScale = ca >= 65 ? 1.0 : ca >= 50 ? 0.65 : 0.35;
+  const paBonus = upside * (player.age <= 22 ? 5.5 : player.age <= 26 ? 3.2 : 1.0) * paTierScale;
   const tierMul = player.tier === 'S' ? 1.22 : player.tier === 'A' ? 1.1 : 1.0;
-  return Math.max(45, Math.round((base * ageFactor + paBonus) * tierMul));
+  return Math.max(35, Math.round((base * ageFactor + paBonus) * tierMul));
 }
 
 export function generateDraftPlayer(role: PlayerRole, targetBand?: number, forcedAge?: number): DraftPlayer {

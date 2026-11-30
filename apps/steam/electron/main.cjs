@@ -216,6 +216,243 @@ ipcMain.on('fm:restart-app', () => {
   app.exit(0);
 });
 
+function sha256Buffer(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex').toLowerCase();
+}
+
+function sha256File(filePath) {
+  return sha256Buffer(fs.readFileSync(filePath));
+}
+
+function safeJoinInside(baseDir, relPath) {
+  if (typeof relPath !== 'string' || !relPath || relPath.startsWith('/') || relPath.includes('\\')) {
+    throw new Error(`Invalid relative path: ${relPath}`);
+  }
+  const segments = relPath.split('/');
+  if (segments.some((s) => !s || s === '.' || s === '..')) {
+    throw new Error(`Unsafe relative path: ${relPath}`);
+  }
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, ...segments);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    throw new Error(`Path traversal blocked: ${relPath}`);
+  }
+  return resolvedTarget;
+}
+
+function encodeRelUrl(baseUrl, relPath) {
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const encoded = relPath.split('/').map((s) => encodeURIComponent(s)).join('/');
+  return `${cleanBase}/${encoded}`;
+}
+
+function copyOrLinkFile(srcPath, destPath) {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  if (fs.existsSync(destPath)) fs.rmSync(destPath, { force: true });
+  try {
+    fs.linkSync(srcPath, destPath);
+  } catch {
+    fs.copyFileSync(srcPath, destPath);
+  }
+}
+
+function getActiveContentDir() {
+  const bundledDir = path.join(__dirname, '..');
+  const bundledHash = getBundledOtaHash();
+  const meta = readJsonSafe(path.join(getOtaDir(), 'meta.json'));
+  if (!meta || !meta.currentDir) return bundledDir;
+  if (bundledHash && meta.bundledHash && meta.bundledHash !== bundledHash) {
+    return bundledDir;
+  }
+  return fs.existsSync(path.join(meta.currentDir, 'index.html')) ? meta.currentDir : bundledDir;
+}
+
+async function fetchBufferWithRetry(url, maxAttempts = 2) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('fetch failed');
+}
+
+async function runWithConcurrency(items, limit, worker) {
+  let idx = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (idx < items.length) {
+      const current = items[idx++];
+      await worker(current);
+    }
+  });
+  await Promise.all(runners);
+}
+
+async function tryDifferentialOta({ baseUrl, manifest, remoteHash, activeDir, releasesDir, targetDir }) {
+  const filesManifestRel = String(manifest.filesManifest || '').trim().replace(/^\/+/, '');
+  if (!filesManifestRel) return false;
+
+  const filesManifestUrl =
+    filesManifestRel.startsWith('http://') || filesManifestRel.startsWith('https://')
+      ? `${filesManifestRel}?t=${Date.now()}`
+      : `${baseUrl}/${filesManifestRel}?t=${Date.now()}`;
+
+  const stagingDir = path.join(releasesDir, `${remoteHash}_tmp`);
+  try {
+    const filesBuf = await fetchBufferWithRetry(filesManifestUrl, 2);
+    const expectedFilesSha = String(manifest.filesSha256 || '').trim().toLowerCase();
+    if (expectedFilesSha && sha256Buffer(filesBuf) !== expectedFilesSha) {
+      return false;
+    }
+
+    const remoteFilesObj = JSON.parse(filesBuf.toString('utf8'));
+    const remoteFiles = remoteFilesObj && remoteFilesObj.files;
+    if (!remoteFiles || typeof remoteFiles !== 'object' || !remoteFiles['index.html']) {
+      return false;
+    }
+
+    const rawFilesBase = String(manifest.filesBaseUrl || 'files').trim();
+    const filesBaseUrl =
+      rawFilesBase.startsWith('http://') || rawFilesBase.startsWith('https://')
+        ? rawFilesBase.replace(/\/+$/, '')
+        : `${baseUrl}/${rawFilesBase.replace(/^\/+|\/+$/g, '')}`;
+
+    const localFilesObj = readJsonSafe(path.join(activeDir, 'ota-files.json'));
+    const localFiles = (localFilesObj && localFilesObj.files && typeof localFilesObj.files === 'object')
+      ? localFilesObj.files
+      : null;
+
+    const toReuse = [];
+    const toDownload = [];
+
+    for (const [relPath, entry] of Object.entries(remoteFiles)) {
+      if (!entry || typeof entry.sha256 !== 'string') {
+        throw new Error(`Malformed entry for ${relPath}`);
+      }
+      const expectedSha = entry.sha256.toLowerCase();
+      const expectedSize = Number(entry.size || 0);
+      const destPath = safeJoinInside(stagingDir, relPath);
+      const localPath = safeJoinInside(activeDir, relPath);
+
+      let canReuse = false;
+      if (fs.existsSync(localPath)) {
+        const stat = fs.statSync(localPath);
+        if (stat.isFile() && (!expectedSize || stat.size === expectedSize)) {
+          if (localFiles && localFiles[relPath] && String(localFiles[relPath].sha256 || '').toLowerCase() === expectedSha) {
+            canReuse = true;
+          } else if (!localFiles) {
+            // 首次从无 ota-files.json 的旧版升级时，按本地文件实际哈希比对，仍可省去绝大多数下载
+            if (sha256File(localPath) === expectedSha) {
+              canReuse = true;
+            }
+          }
+        }
+      }
+
+      if (canReuse) {
+        toReuse.push({ localPath, destPath });
+      } else {
+        toDownload.push({ relPath, expectedSha, destPath });
+      }
+    }
+
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    fs.mkdirSync(stagingDir, { recursive: true });
+
+    // 1. 本地硬链/拷贝未改动文件（0 流量）
+    for (const item of toReuse) {
+      copyOrLinkFile(item.localPath, item.destPath);
+    }
+
+    // 2. 并发下载变动文件并逐文件 SHA-256 校验
+    await runWithConcurrency(toDownload, 6, async ({ relPath, expectedSha, destPath }) => {
+      const fileUrl = `${encodeRelUrl(filesBaseUrl, relPath)}?h=${expectedSha.slice(0, 12)}`;
+      const buf = await fetchBufferWithRetry(fileUrl, 2);
+      const actualSha = sha256Buffer(buf);
+      if (actualSha !== expectedSha) {
+        throw new Error(`SHA-256 mismatch on ${relPath}`);
+      }
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, buf);
+    });
+
+    // 3. 写入基线清单与入口校验
+    fs.writeFileSync(path.join(stagingDir, 'ota-files.json'), filesBuf);
+    if (!fs.existsSync(path.join(stagingDir, 'ota-manifest.json'))) {
+      fs.writeFileSync(path.join(stagingDir, 'ota-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+    }
+    if (!fs.existsSync(path.join(stagingDir, 'index.html'))) {
+      throw new Error('Missing index.html after differential OTA');
+    }
+
+    // 4. 原子替换目标版本目录
+    fs.rmSync(targetDir, { recursive: true, force: true });
+    fs.renameSync(stagingDir, targetDir);
+    return true;
+  } catch {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    return false;
+  }
+}
+
+async function applyFullZipOta({ baseUrl, manifest, remoteHash, releasesDir, targetDir }) {
+  const bundleZip = String(manifest.bundleZip || 'ota-bundle.zip').trim().replace(/^\/+/, '');
+  const zipUrl = bundleZip.startsWith('http://') || bundleZip.startsWith('https://')
+    ? bundleZip
+    : `${baseUrl}/${bundleZip}`;
+  const zipRes = await fetch(zipUrl, { cache: 'no-store' });
+  if (!zipRes.ok) return false;
+  const zipBuf = Buffer.from(await zipRes.arrayBuffer());
+
+  const expectedSha = String(manifest.zipSha256 || '').trim().toLowerCase();
+  if (expectedSha && sha256Buffer(zipBuf) !== expectedSha) {
+    return false;
+  }
+
+  const stagingDir = path.join(releasesDir, `${remoteHash}_zip_tmp`);
+  const tmpZip = path.join(getOtaDir(), `ota_${remoteHash}.zip`);
+  fs.rmSync(stagingDir, { recursive: true, force: true });
+  fs.mkdirSync(stagingDir, { recursive: true });
+  fs.writeFileSync(tmpZip, zipBuf);
+
+  try {
+    await new Promise((resolve, reject) => {
+      const cmd = process.platform === 'win32' ? 'tar' : '/usr/bin/unzip';
+      const args = process.platform === 'win32' ? ['-xf', tmpZip, '-C', stagingDir] : ['-oq', tmpZip, '-d', stagingDir];
+      execFile(cmd, args, (err) => (err ? reject(err) : resolve()));
+    });
+  } finally {
+    fs.rmSync(tmpZip, { force: true });
+  }
+
+  if (!fs.existsSync(path.join(stagingDir, 'index.html'))) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    return false;
+  }
+
+  fs.rmSync(targetDir, { recursive: true, force: true });
+  fs.renameSync(stagingDir, targetDir);
+  return true;
+}
+
+function notifyOtaReady(pendingVersion) {
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const bundledHash = getBundledOtaHash();
+    const currentBootHash = bootHash || bundledHash;
+    mainWindow.webContents.send('fm:ota-ready', {
+      pendingVersion: pendingVersion ? String(pendingVersion) : null,
+      activeVersion: bootVersion || currentBootHash,
+    });
+  } catch {
+    // ignore renderer not ready
+  }
+}
+
 async function checkDesktopOta() {
   const baseUrl = getOtaBaseUrl();
   if (!baseUrl) return;
@@ -239,47 +476,40 @@ async function checkDesktopOta() {
       currentMeta.currentDir &&
       fs.existsSync(path.join(currentMeta.currentDir, 'index.html'))
     ) {
+      notifyOtaReady(currentMeta.version || remoteHash);
       return;
-    }
-
-    const bundleZip = String(manifest.bundleZip || 'ota-bundle.zip').trim().replace(/^\/+/, '');
-    const zipUrl = bundleZip.startsWith('http://') || bundleZip.startsWith('https://')
-      ? bundleZip
-      : `${baseUrl}/${bundleZip}`;
-    const zipRes = await fetch(zipUrl, { cache: 'no-store' });
-    if (!zipRes.ok) return;
-    const zipBuf = Buffer.from(await zipRes.arrayBuffer());
-
-    const expectedSha = String(manifest.zipSha256 || '').trim().toLowerCase();
-    if (expectedSha) {
-      const actualSha = crypto.createHash('sha256').update(zipBuf).digest('hex').toLowerCase();
-      if (actualSha !== expectedSha) return;
     }
 
     const releasesDir = path.join(getOtaDir(), 'releases');
     const targetDir = path.join(releasesDir, remoteHash);
-    const tmpZip = path.join(getOtaDir(), `ota_${remoteHash}.zip`);
     fs.mkdirSync(releasesDir, { recursive: true });
-    fs.writeFileSync(tmpZip, zipBuf);
 
-    await new Promise((resolve, reject) => {
-      const cmd = process.platform === 'win32' ? 'tar' : '/usr/bin/unzip';
-      const args = process.platform === 'win32' ? ['-xf', tmpZip, '-C', targetDir] : ['-oq', tmpZip, '-d', targetDir];
-      fs.mkdirSync(targetDir, { recursive: true });
-      execFile(cmd, args, (err) => (err ? reject(err) : resolve()));
+    const activeDir = getActiveContentDir();
+    let applied = await tryDifferentialOta({
+      baseUrl,
+      manifest,
+      remoteHash,
+      activeDir,
+      releasesDir,
+      targetDir,
     });
-    fs.rmSync(tmpZip, { force: true });
-
-    if (!fs.existsSync(path.join(targetDir, 'index.html'))) {
-      fs.rmSync(targetDir, { recursive: true, force: true });
-      return;
+    if (!applied) {
+      applied = await applyFullZipOta({
+        baseUrl,
+        manifest,
+        remoteHash,
+        releasesDir,
+        targetDir,
+      });
     }
+    if (!applied) return;
 
+    const nextVersion = manifest.version || remoteHash;
     fs.writeFileSync(
       metaPath,
       JSON.stringify({
         hash: remoteHash,
-        version: manifest.version || remoteHash,
+        version: nextVersion,
         bundledHash,
         currentDir: targetDir,
         updatedAt: Date.now(),
@@ -292,6 +522,8 @@ async function checkDesktopOta() {
         fs.rmSync(path.join(releasesDir, entry), { recursive: true, force: true });
       }
     }
+
+    notifyOtaReady(nextVersion);
   } catch {
     // ignore offline/network errors
   }

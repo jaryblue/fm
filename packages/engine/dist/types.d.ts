@@ -63,6 +63,13 @@ export interface PlayerInput {
     pa?: number;
     isStarred?: boolean;
 }
+export interface ScoutExploitConfig {
+    targetPlayerIds: string[];
+    targetLines: Array<'GK' | 'DEF' | 'MID' | 'ATT'>;
+    targetFlank?: 'left' | 'center' | 'right';
+    label: string;
+    potency: number;
+}
 export interface TacticalMods {
     overlapDepthBonus?: number;
     dualOverlap?: boolean;
@@ -77,6 +84,11 @@ export interface TacticalMods {
     shortPassBias?: number;
     gkQuickLaunch?: boolean;
     staminaDrainMul?: number;
+    cornerRateMul?: number;
+    freeKickRateMul?: number;
+    blockBonus?: number;
+    bypassOffside?: boolean;
+    scoutExploit?: ScoutExploitConfig;
 }
 export type SkillBranchChoice = 'A' | 'B';
 export type SkillVfxTheme = 'att' | 'def' | 'ult';
@@ -99,7 +111,6 @@ export interface EventHookRule {
 export interface ImmunityFlags {
     preventPenaltyOrRedOnce?: boolean;
     immuneHighPressTackle?: boolean;
-    noCrossStylePenalty?: boolean;
 }
 export type LegendaryAspectId = string;
 export interface ActiveLegendaryAspect {
@@ -193,6 +204,7 @@ export interface TeamSetup {
     teamFamiliarityAvg?: number;
     teamChemistryAvg?: number;
     scoutCounterLabel?: string;
+    scoutExploit?: ScoutExploitConfig;
     gridSlots?: Record<number, {
         col: number;
         row: number;
@@ -264,6 +276,10 @@ export interface BallState {
     lastPasserId: string | null;
     targetPlayerId: string | null;
     passType: 'short' | 'through' | 'cross' | 'long' | null;
+    passTargetPos?: Vec2;
+    skillProtectedPass?: boolean;
+    isThrowIn?: boolean;
+    backPassStreak?: number;
     shotShooterId: string | null;
     shotXG: number;
     shotOnTarget: boolean;
@@ -289,7 +305,7 @@ export interface MatchEvent {
     xG?: number;
     text: string;
     level?: 'critical' | 'important' | 'normal' | 'minor' | 'phase';
-    narrativeTag?: 'BRACE' | 'HATTRICK' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
+    narrativeTag?: 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
 }
 export interface TacticalCallout {
     id: string;
@@ -475,6 +491,7 @@ export interface MatchState {
     homeScore: number;
     awayScore: number;
     players: PlayerState[];
+    subbedOutPlayers?: PlayerState[];
     homeSubs: PlayerInput[];
     awaySubs: PlayerInput[];
     homeSubsUsed: number;
@@ -546,6 +563,16 @@ export interface MatchState {
         home: boolean;
         away: boolean;
     };
+    lastRestartEvent?: RestartEvent;
+}
+export interface RestartEvent {
+    seq: number;
+    tick: number;
+    minute: number;
+    type: BallState['restartType'];
+    team: TeamSide;
+    relX: number;
+    pos: Vec2;
 }
 export interface TacticalStyleConfig {
     name: string;

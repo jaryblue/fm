@@ -48,6 +48,8 @@ export interface DraftPlayer extends Omit<PlayerInput, 'formationFamiliarity'> {
   paEstMin?: number;       // 迷雾状态下 PA 下限预估
   paEstMax?: number;       // 迷雾状态下 PA 上限预估
   marketValue?: number;    // 动态转会估值缓存
+  initialSnapshot?: { ca: number; marketValue: number; age: number; seasonJoined: number }; // 入队快照（用于成长对比）
+  growthTitle?: string;    // 队内成长头衔（青训学徒/一线新星/队内王牌/联赛金童）
   lastCaDelta?: number;    // 上赛季结算 CA 涨跌变化
   seasonGrowthXp?: number;   // 赛季内逐场累积的成长进度 (0~100)
   seasonAttrGained?: number; // 赛季内已实时兑换的属性成长步数（用于赛季末差额补齐）
@@ -82,6 +84,8 @@ export interface DraftPlayer extends Omit<PlayerInput, 'formationFamiliarity'> {
     passesSuccess?: number;
     distanceM?: number;
     saves?: number;
+    ratingSum?: number;
+    ratingMatches?: number;
   };
 }
 
@@ -121,6 +125,33 @@ export interface ClubDirectoryEntry {
   awayPrimaryColor?: string;
   awaySecondaryColor?: string;
   baseStrength: number;
+  tier?: number;
+  squad?: DraftPlayer[];
+  formation?: FormationName;
+  style?: TacticalStyle;
+  ecoTag?: string;
+  lastSeasonTier?: number;
+  lastSeasonRank?: number;
+  clubHistory?: Array<{ season: number; tier: number; rank: number; points: number }>;
+}
+
+export interface WorldTierFixture {
+  round: number;
+  homeClubId: string;
+  awayClubId: string;
+  played: boolean;
+  homeGoals?: number;
+  awayGoals?: number;
+  goalScorerIds?: string[];
+  assistPlayerIds?: string[];
+}
+
+export interface WorldTierSeasonState {
+  tier: number;
+  standings: StandingRow[];
+  fixtures: WorldTierFixture[];
+  currentRound: number;
+  finished: boolean;
 }
 
 export interface LeagueTierDef {
@@ -256,6 +287,7 @@ export interface TransferMarketState {
   paidRefreshesUsed: number;
   marketPool: DraftPlayer[];
   listings: TransferListing[];
+  windowListedIds?: string[];
   mysteryBoxSmallUsed: boolean;
   mysteryBoxLargeUsed: boolean;
   privateTrainCount: number;
@@ -379,6 +411,58 @@ export interface OpponentCounterOption {
   };
 }
 
+export type ScoutOppTokenKind = 'weakness' | 'threat' | 'smoke' | 'solid';
+export type ScoutMatchupOutcome = 'exploit' | 'lockdown' | 'overclock' | 'clash' | 'smoke_trap';
+
+export interface ScoutBoardOppToken {
+  zoneId: ScoutingZoneId;
+  zoneLabel: string;
+  playerName: string;
+  shirtNumber: number;
+  role: string;
+  ca: number;
+  statLabel: string;
+  statValue: number;
+  counterAttr: 'pace' | 'shooting' | 'passing' | 'defending' | 'composure';
+  counterAttrLabel: string;
+  kind: ScoutOppTokenKind;
+  revealed: boolean;
+  tag: string;
+  detail: string;
+  rewardZone: 'ATT' | 'MID' | 'DEF';
+}
+
+export interface ScoutBoardUserToken {
+  playerId: string;
+  playerName: string;
+  shirtNumber: number;
+  role: string;
+  ca: number;
+  slotTag: '锋线矛' | '边路刃' | '中场枢' | '防线盾';
+  attrs: {
+    pace: number;
+    shooting: number;
+    passing: number;
+    defending: number;
+    composure: number;
+  };
+  topStatLabel: string;
+}
+
+export interface ScoutMatchupLink {
+  userPlayerId: string;
+  userPlayerName: string;
+  oppZoneId: ScoutingZoneId;
+  oppPlayerName: string;
+  outcome: ScoutMatchupOutcome;
+  headline: string;
+  compareText: string;
+  rewardSummary: string;
+  discountZone?: 'ATT' | 'MID' | 'DEF';
+  bonusStartTp?: number;
+  skillOverclock?: boolean;
+}
+
 export interface OpponentMatchupIntel {
   oppClubId: string;
   oppClubName: string;
@@ -401,6 +485,70 @@ export interface OpponentMatchupIntel {
   counterStyles?: TacticalStyle[];
   activeDebuff?: OpponentWeaknessDebuff;
   masteryBonusElement?: TacticalElementKey;
+  /** 更衣室磁力对位黑板数据（旧版兼容） */
+  oppTokens?: ScoutBoardOppToken[];
+  userTokens?: ScoutBoardUserToken[];
+  boardLinks?: ScoutMatchupLink[];
+  maxBoardLinks?: number;
+  boardLocked?: boolean;
+  v6DiscountZones?: Array<'ATT' | 'MID' | 'DEF'>;
+  v6BonusStartTp?: number;
+  v6SkillOverclock?: boolean;
+  /** 新版 11v11 战术推演：3 个阵型弱点 + 共享 4 点走棋与我方加固记录 */
+  tacticalWeaknesses?: TacticalWeaknessNode[];
+  tacticalMoves?: TacticalMoveRecord[];
+  tacticalReinforces?: TacticalReinforceRecord[];
+  maxTacticalMoves?: number;
+}
+
+export type TacticalPitchLine = 'DEF' | 'MID' | 'ATT';
+
+export interface TacticalWeaknessNode {
+  id: string;
+  oppSlotIdx: number;
+  playerId: string;
+  playerName: string;
+  shirtNumber: number;
+  role: string;
+  line: TacticalPitchLine;
+  weaknessTitle: string;
+  weaknessDetail: string;
+  dossierClue?: string;
+  envelopeOpened?: boolean;
+  rewardZone: 'ATT' | 'MID' | 'DEF';
+  rewardType: 'discount_zone' | 'bonus_tp' | 'skill_overclock';
+  rewardSummary: string;
+  hit: boolean;
+}
+
+export interface TacticalMoveRecord {
+  moveIndex: number;
+  userSlotIdx: number;
+  userPlayerId: string;
+  userPlayerName: string;
+  userShirtNumber: number;
+  userRole: string;
+  oppSlotIdx: number;
+  oppPlayerName: string;
+  oppShirtNumber: number;
+  oppRole: string;
+  hitWeaknessId?: string;
+  hit: boolean;
+  headline: string;
+  rewardSummary: string;
+}
+
+export interface TacticalReinforceRecord {
+  actionIndex: number;
+  userSlotIdx: number;
+  playerId: string;
+  playerName: string;
+  shirtNumber: number;
+  role: string;
+  line: TacticalPitchLine;
+  helperSlotIndices: number[];
+  headline: string;
+  buffSummary: string;
 }
 
 export interface InterMatchPrepState {
@@ -568,6 +716,91 @@ export interface SeasonHistoryRecord {
   promotionStatus?: 'promoted' | 'relegated' | 'stayed';
 }
 
+export interface TrophyInstanceRecord {
+  instanceId: string;
+  seasonNumber: number;
+  /** 现实获得日期 YYYY-MM-DD */
+  obtainedAt: string;
+  clubName?: string;
+  note?: string;
+}
+
+export interface TrophyShelfRecord {
+  id: string;
+  count: number;
+  firstSeason: number;
+  lastSeason: number;
+  clubName?: string;
+  note?: string;
+  bestNote?: string;
+  /** 每一次夺冠/获奖独立实例（支持在荣誉黑板摆放多座同款奖杯并铭刻各自获得时间） */
+  instances?: TrophyInstanceRecord[];
+}
+
+export type ShowcaseItemKind = 'trophy' | 'relic' | 'skill' | 'ach' | 'directive' | 'reward' | 'heritage' | 'clipping';
+
+export type NewspaperClippingSection = 'lead' | 'brief' | 'golden_boy';
+
+export interface NewspaperClipping {
+  id: string;
+  season: number;
+  round: number;
+  tier: number;
+  section: NewspaperClippingSection;
+  category: NewsCategory;
+  tag: string;
+  headline: string;
+  summary: string;
+  body: string;
+  statsBadge?: string;
+  photoSeed: number;
+  /** U21 金童榜剪报快照行 */
+  leaderboardLines?: string[];
+  clippedAt: string;
+}
+
+export interface ShowcasePinItem {
+  kind: ShowcaseItemKind;
+  id: string;
+  /** 多实例奖杯的独立实例 ID */
+  instanceId?: string;
+}
+
+export type HonorBoardTheme = 'chalkboard' | 'corkboard' | 'newsprint';
+export type HonorBoardPinStyle = 'pin' | 'tape' | 'none';
+
+export interface HonorBoardItem {
+  kind: ShowcaseItemKind;
+  id: string;
+  /** 多实例奖杯的独立实例 ID（同款奖杯多次夺冠可放多座上墙） */
+  instanceId?: string;
+  /** 黑板区域归一化坐标 (0..1) */
+  x: number;
+  y: number;
+  /** 贴纸缩放倍率 (0.82=小 / 1.0=中 / 1.22=大) */
+  scale: number;
+  /** 旋转角度 (-24..24) */
+  rotDeg: number;
+  /** 固定样式：图钉 / 纸胶带 / 无 */
+  pinStyle: HonorBoardPinStyle;
+}
+
+export interface HonorBoardPage {
+  id: string;
+  name: string;
+  theme: HonorBoardTheme;
+  items: HonorBoardItem[];
+}
+
+export interface HonorBoardState {
+  theme: HonorBoardTheme;
+  items: HonorBoardItem[];
+  initialized?: boolean;
+  /** 多块可扩展荣誉黑板（默认 1 块，最多扩建至 5 块，每块上限 24 件） */
+  boards?: HonorBoardPage[];
+  activeBoardIndex?: number;
+}
+
 export interface HallOfFameData {
   seasonsPlayed: number;
   championships: number;
@@ -575,6 +808,16 @@ export interface HallOfFameData {
   totalGoals: number;
   records: SeasonHistoryRecord[];
   unlockedAchievements: string[];
+  /** 跨赛季奖杯陈列台账（联赛7级、单项金奖、王朝/特色奖杯） */
+  trophies?: Record<string, TrophyShelfRecord>;
+  /** 跨赛季累计获得过的战术圣物 ID（贴纸收藏墙持久化） */
+  collectedRelics?: string[];
+  /** 轻度自定义摆放/精选置顶展品（最多 6 席，按顺序展示于荣誉室展台与门户名片） */
+  pinnedShowcase?: ShowcasePinItem[];
+  /** 主帅自由荣誉黑板持久化布局（主题底板 + 自由摆放的奖杯/旧物/贴纸） */
+  honorBoard?: HonorBoardState;
+  /** 玩家从《绿茵快报》裁剪收藏的剪报库 */
+  clippings?: NewspaperClipping[];
 }
 
 export interface TutorialProgress {
@@ -595,6 +838,9 @@ export interface TacticalPresetSlot {
   formation: FormationName;
   style: TacticalStyle;
   starterIds: string[];
+  gridSlots?: Record<number, { col: number; row: number }>;
+  slotDuties?: Record<number, PlayerDuty>;
+  captainId?: string;
 }
 
 export interface DeckPreset {
@@ -652,6 +898,7 @@ export interface LeagueSaveState {
   cardShopRound?: number;
   cardShopBuysThisRound?: number;
   tacticalPresets?: TacticalPresetSlot[];
+  activeTacticalPresetIdx?: number;
   persistentSquad?: DraftPlayer[];
   clubRoster?: DraftPlayer[];
   rosterSelectedIds?: string[];
@@ -676,8 +923,27 @@ export interface LeagueSaveState {
   lastSummary: SeasonSummary | null;
   exUserPlayersPool?: DraftPlayer[];
   rivalClubIds?: string[];
+  worldTierSeasons?: Record<number, WorldTierSeasonState>;
   prologueCompleted?: boolean;
   secretRetiredEnding?: boolean;
+  seasonClubTrainCount?: number;
+  pendingPoachOffers?: Array<{
+    id: string;
+    playerId: string;
+    playerName: string;
+    role: PlayerInput['role'];
+    age: number;
+    ca: number;
+    pa: number;
+    marketValue: number;
+    clubName: string;
+    clubTier: number;
+    offerPrice: number;
+    round: number;
+    status: 'pending' | 'rejected' | 'accepted' | 'deferred';
+  }>;
+  worldChronicle?: WorldChronicle;
+  pendingStadiumReveal?: { fromTier: number; toTier: number } | null;
 }
 
 export interface ChemistryLink {
@@ -765,6 +1031,8 @@ export interface PostMatchRewardOption {
     targetId?: string;
     enchantId?: V6DirectiveEnchantId;
     relicId?: V6RelicId;
+    relicLevel?: 1 | 2 | 3;
+    isRelicUpgrade?: boolean;
     fusionId?: string;
     fusionBranch?: 'A' | 'B';
     metaBonus: number;
@@ -811,3 +1079,87 @@ export interface PostMatchRewardState {
     claimed?: boolean;
   };
 }
+
+// ==================== 世界编年史与《绿茵快报》系统 ====================
+
+export type NewsCategory = 'poach' | 'growth' | 'scout' | 'match' | 'world' | 'rivalry' | 'alumni';
+export type NewsColumnTone = 'headline' | 'tabloid' | 'datalab' | 'rival';
+
+export interface NewsItem {
+  id: string;
+  category: NewsCategory;
+  tone: NewsColumnTone;
+  priority: number;
+  headline: string;
+  summary: string;
+  body: string;
+  playerId?: string;
+  clubName?: string;
+  statsBadge?: string;
+  actionTab?: 'market' | 'sinks' | 'roster' | 'league' | 'academy';
+  actionTier?: number;
+  coachPrompt?: {
+    question: string;
+    optA: { label: string; effectNote: string; moraleShift?: 'high' | 'normal'; xpMul?: number };
+    optB: { label: string; effectNote: string; moraleShift?: 'high' | 'normal'; xpMul?: number };
+    chosen?: 'A' | 'B';
+  };
+}
+
+export interface NewspaperIssue {
+  season: number;
+  round: number;
+  tier: number;
+  lead: NewsItem;
+  briefs: NewsItem[];
+  unread: boolean;
+}
+
+export interface MacroClubState {
+  id: string;
+  name: string;
+  tier: number;
+  persona: 'giant' | 'academy_factory' | 'tycoon' | 'dark_horse';
+  preferredRole: 'ATT' | 'MID' | 'DEF';
+  streak: number;
+  points: number;
+  coachNote?: string;
+}
+
+export interface AlumniRecord {
+  playerId: string;
+  name: string;
+  role: PlayerInput['role'];
+  age: number;
+  soldPrice: number;
+  soldSeason: number;
+  soldCA: number;
+  destClub: string;
+  destTier: number;
+  simCA: number;
+  simValue: number;
+  simGoals: number;
+  simAssists: number;
+  lastReportedSeason?: number;
+}
+
+export interface StoryArcState {
+  id: string;
+  kind: 'poach_saga' | 'slump_redemption';
+  playerId: string;
+  clubName?: string;
+  clubTier?: number;
+  stage: 1 | 2 | 3 | 4;
+  startedRound: number;
+  lastUpdatedRound: number;
+}
+
+export interface WorldChronicle {
+  macroClubs: MacroClubState[];
+  alumniWatch: AlumniRecord[];
+  rivalries: Array<{ clubName: string; reason: string; season: number; intensity: number }>;
+  activeArcs: StoryArcState[];
+  recentHeadlinedPlayerIds: string[];
+  issues: NewspaperIssue[];
+}
+

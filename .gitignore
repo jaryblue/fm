@@ -7,6 +7,8 @@ node_modules/
 shots/
 dist-ota/
 dist-desktop/
+dist-desktop-minimal/
+dist-desktop*/
 .tmp_cli_playtest.mjs
 server/__pycache__/
 tools/platform-tools/

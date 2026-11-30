@@ -64,8 +64,8 @@ export default async function run(client, ctx) {
     // OTA 弹窗属于环境噪音，固定坐标关闭且不计入拟人统计
     await tracker.tap(client, 536, 428, { label: '关闭更新弹窗', jitter: 0, waitMs: 300 });
 
-    // 清档后「开始新赛季」中心 (640, 407)，点击后因序章未完成进入 prologue
-    let r = await tap(640, 407, { label: '开始新赛季', expectRoute: 'prologue', waitMs: 1200 });
+    // 清档后「开始新赛季」中心 (380, 464)，点击后因序章未完成进入 prologue
+    let r = await tap(380, 464, { label: '开始新赛季', expectRoute: 'prologue', waitMs: 1200 });
     log(`开始新赛季: ${r.before.route} -> ${r.after.route} hit=${r.hit}`);
     await snap('np_01_prologue_act1');
 

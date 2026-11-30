@@ -203,6 +203,107 @@ export function getMetaUpgradeCost(branch: MetaBranch, currentLevel: number): nu
   return getMetaUpgradeRequirement(branch, currentLevel)?.cost ?? null;
 }
 
+/**
+ * 主场球场外观阶梯 (T7 → T1) 扩建进度规则：
+ * - 每个基建分支每升 1 级均累加主场扩建进度（主场球场 +2 点/级，其余 7 项基建各 +1 点/级）
+ * - 进度达到对应阈值即触发球场升级，但外观阶数上限受历史最高联赛级别 `bestTierReached` 约束
+ */
+export const STADIUM_EXPANSION_THRESHOLDS: Record<number, number> = {
+  7: 0,
+  6: 4,
+  5: 9,
+  4: 15,
+  3: 22,
+  2: 31,
+  1: 42,
+};
+
+export const STADIUM_TIER_NAMES: Record<number, string> = {
+  7: '社区红砖球场',
+  6: '地区联赛看台',
+  5: '省级专业球场',
+  4: '乙级现代主场',
+  3: '甲级钢架球场',
+  2: '顶级联赛大球场',
+  1: '超级联赛大教堂',
+};
+
+export function getBranchExpansionWeight(branch: MetaBranch): number {
+  return branch === 'stadium' ? 2 : 1;
+}
+
+export interface StadiumExpansionStatus {
+  /** 实际生效的球场内外视觉阶数（7=T7 .. 1=T1），受历史最高联赛级别约束 */
+  visualTier: number;
+  /** 仅按基建进度点数已达到的理论阶数（7..1） */
+  progressTier: number;
+  /** 历史最高联赛级别上限（7..1） */
+  bestTierReached: number;
+  /** 当前球场外观名称 */
+  tierName: string;
+  /** 下一阶球场外观名称（满级时为 null） */
+  nextTierName: string | null;
+  /** 当前累计基建扩建进度点数 */
+  progressPoints: number;
+  /** 当前阶数起始点数 */
+  currentTierStart: number;
+  /** 下一阶所需总进度点数（T1 满级时为 null） */
+  nextTierThreshold: number | null;
+  /** 当前阶数进度条填充比例 (0..1) */
+  progressRatio: number;
+  /** 是否因历史最高联赛级别不足而被封顶 */
+  isCappedByLeague: boolean;
+  /** 若被联赛封顶，升级下一阶所需达到的联赛级别 */
+  nextUnlockLeagueTier: number | null;
+  /** 是否已达 T1 顶级大教堂 */
+  isMaxTier: boolean;
+}
+
+export function computeStadiumExpansionStatus(
+  metaLevels: MetaLevels,
+  bestTierReached: number
+): StadiumExpansionStatus {
+  const safeBestTier = Math.max(1, Math.min(7, Math.round(bestTierReached || 7)));
+  let progressPoints = 0;
+  for (const b of META_BRANCHES) {
+    const lv = Math.max(0, metaLevels[b.id] ?? 0);
+    progressPoints += lv * getBranchExpansionWeight(b.id);
+  }
+
+  let progressTier = 7;
+  for (let t = 6; t >= 1; t--) {
+    if (progressPoints >= STADIUM_EXPANSION_THRESHOLDS[t]) {
+      progressTier = t;
+    }
+  }
+
+  const visualTier = Math.max(safeBestTier, progressTier);
+  const isMaxTier = visualTier <= 1;
+  const nextTier = isMaxTier ? null : visualTier - 1;
+  const currentTierStart = STADIUM_EXPANSION_THRESHOLDS[visualTier] ?? 0;
+  const nextTierThreshold = nextTier !== null ? STADIUM_EXPANSION_THRESHOLDS[nextTier] : null;
+  const span = nextTierThreshold !== null ? Math.max(1, nextTierThreshold - currentTierStart) : 1;
+  const progressRatio = isMaxTier
+    ? 1
+    : Math.max(0, Math.min(1, (progressPoints - currentTierStart) / span));
+  const isCappedByLeague = progressTier < safeBestTier;
+
+  return {
+    visualTier,
+    progressTier,
+    bestTierReached: safeBestTier,
+    tierName: STADIUM_TIER_NAMES[visualTier] ?? `T${visualTier} 主场`,
+    nextTierName: nextTier !== null ? (STADIUM_TIER_NAMES[nextTier] ?? `T${nextTier} 主场`) : null,
+    progressPoints,
+    currentTierStart,
+    nextTierThreshold,
+    progressRatio,
+    isCappedByLeague,
+    nextUnlockLeagueTier: isCappedByLeague ? safeBestTier - 1 : null,
+    isMaxTier,
+  };
+}
+
 export function createDefaultTacticalMastery(): TacticalMasteryData {
   return {
     formations: {

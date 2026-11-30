@@ -16,7 +16,7 @@ const TEMPLATES = {
         '{player}在混战中抓住机会，一脚扫射将球轰入球门上角！当前{score}！',
         '{player}在禁区内背身拿球转身抽射，皮球直奔球门右上角！',
         '{player}门前倒地铲射！皮球从门将腋下钻入球网！{team}取得关键进球！',
-        '又是{player}！他在禁区前沿连续变向闪开空档，兜射远角得手！比分{score}！',
+        '漂亮！{player}在禁区前沿连续变向闪开空档，兜射远角得手！比分{score}！',
     ],
     goal_assist: [
         '好球！{player}接{assist}妙传，一脚凌空抽射应声入网！比分{score}！',
@@ -36,19 +36,45 @@ const TEMPLATES = {
         '绝杀！{player}在比赛尾声上演致命一击！{team}全队疯狂庆祝！当前比分{score}！',
         '压哨破门！{player}关键时刻挺身而出洞穿球门！{team}改写比分至{score}！',
     ],
+    goal_late_equalizer: [
+        '绝平！{player}比赛尾声读秒救主，将比分顽强扳成{score}！{team}逃过一劫！',
+        '读秒扳平！{player}压哨破门，{team}顽强把比分追至{score}！',
+    ],
+    goal_penalty: [
+        '点球命中！{player}顶住巨大压力一蹴而就，{team}将比分改写为{score}！',
+        '冷静主罚！{player}骗过门将将点球稳稳推进死角！当前比分{score}！',
+    ],
     goal_brace: [
-        '梅开二度！{player}再次建功，一脚低射穿透门将十指关！{team}比分来到{score}！',
+        '梅开二度！{player}再次建功，精准施射穿透门将十指关！{team}比分来到{score}！',
+        '梅开二度！又是{player}！他本场比赛第二次攻破对手大门！比分{score}！',
+        '双响炮！{player}火热脚感挡不住，独中两元将比分改写为{score}！',
     ],
     goal_hattrick: [
         '帽子戏法！{player}完成了本场比赛的第三个进球！彻底主宰赛场，比分{score}！',
+        '戴帽了！{player}连中三元完成个人本场帽子戏法！{team}把比分改写为{score}！',
+        '帽子戏法达成！{player}状态爆棚，打入个人本场第 3 球！比分来到{score}！',
+        '势不可挡的帽子戏法！{player}上演三连击彻底点燃主场看台，比分改写为{score}！',
+    ],
+    goal_poker: [
+        '大四喜！{player}势不可挡打入本场第 4 球，彻底摧毁对手防线，比分{score}！',
+        '惊天大四喜！{player}单场独中四元封神全场！{team}比分来到{score}！',
+        '第 4 球！{player}完成超级大四喜，写下本场无可阻挡的统治级表现，比分{score}！',
+    ],
+    goal_five: [
+        '神迹降临！{player}狂轰本场第 {goals} 球完成五子登科，比分来到 {score}！',
+        '五子登科！{player}打入本场比赛第 {goals} 粒进球，{team}将比分改写至 {score}！',
+    ],
+    goal_multi: [
+        '神迹降临！{player}狂轰本场第 {goals} 球，单场独中{goals}元震撼全场，比分来到 {score}！',
+        '无法阻挡！{player}疯狂收割个人本场第 {goals} 球，{team}比分已来到 {score}！',
     ],
     shot_saved: [
         '{player}一脚劲射，{goalkeeper}飞身将球扑出！精彩的扑救！',
-        '{player}在禁区内起脚射门，{goalkeeper}反应神速，单掌将球托出横梁！',
+        '{player}在禁区内起脚射门，{goalkeeper}反应神速，单掌将球封堵化解！',
         '好险！{player}的射门直奔球门死角，{goalkeeper}鱼跃侧扑将球挡出！',
         '{player}一脚低射直奔球门左下角，{goalkeeper}倒地将球牢牢抱住！',
         '{player}单刀面对门将推射，被{goalkeeper}用脚神勇挡出！',
-        '{player}的远射势大力沉，{goalkeeper}飞身将球扑出底线！',
+        '{player}的远射势大力沉，{goalkeeper}飞身将球稳稳挡出！',
     ],
     shot_missed: [
         '{player}一脚射门偏出球门！{team}错失良机！',
@@ -66,8 +92,8 @@ const TEMPLATES = {
         '{team}的{player}对{opponent}犯规，主裁判吹罚任意球。',
         '{player}在拼抢中拉倒了{opponent}，犯规！',
         '犯规了！{player}铲倒{opponent}，主裁判果断鸣哨！',
-        '{player}在中场战术犯规绊倒{opponent}，破坏了对手的快攻节奏。',
-        '{player}带球突破时被{opponent}放倒，主裁判吹停比赛。',
+        '{player}战术犯规绊倒{opponent}，破坏了对手的快攻节奏。',
+        '{opponent}带球突破时被{player}放倒，主裁判吹停比赛。',
     ],
     yellow_card: [
         '【黄牌】{player}因为{reason}被主裁判出示黄牌警告！{team}需要控制动作了！',
@@ -80,8 +106,8 @@ const TEMPLATES = {
     ],
     offside: [
         '{player}越位了！{team}的这次进攻被边裁举旗吹停。',
-        '越位！{player}接直塞球时越位半个身位，进攻意图被识破！',
-        '太可惜了！{player}反越位慢了一拍，{team}攻势无功而返。',
+        '越位！{player}前插接应时越位半个身位，边裁果断举旗！',
+        '太可惜了！{player}反越位启动早了一步，越位在先，{team}攻势无功而返。',
     ],
     corner: [
         '{team}获得角球机会，进攻球员纷纷涌入禁区！',
@@ -141,11 +167,16 @@ export class NarrativeState {
         const map = this.goalsThisMatch[team];
         map[player] = (map[player] || 0) + 1;
         const cnt = map[player];
-        if (cnt >= 3)
+        if (cnt >= 4)
+            return 'HAUL';
+        if (cnt === 3)
             return 'HATTRICK';
         if (cnt === 2)
             return 'BRACE';
         return null;
+    }
+    getGoalCount(player, team) {
+        return this.goalsThisMatch[team][player] || 0;
     }
     onShot(team, teamName, minute) {
         this.lastEventMinute = minute;
@@ -218,13 +249,22 @@ export class CommentaryEngine {
     }
     formatGoal(ctx) {
         const milestone = this.narrative.onGoal(ctx.player, ctx.team, ctx.minute);
+        const goalCount = this.narrative.getGoalCount(ctx.player, ctx.team);
         const score = `${ctx.homeScore}-${ctx.awayScore}`;
         const team = this.teamName(ctx.team);
         const diff = Math.abs(ctx.homeScore - ctx.awayScore);
-        const isLateWinner = ctx.minute >= 85 && diff <= 1;
+        const scorerLeadsByOne = diff === 1 &&
+            ((ctx.team === 'home' && ctx.homeScore > ctx.awayScore) ||
+                (ctx.team === 'away' && ctx.awayScore > ctx.homeScore));
+        const isLateWinner = ctx.minute >= 85 && scorerLeadsByOne;
+        const isLateEqualizer = ctx.minute >= 85 && ctx.homeScore === ctx.awayScore;
         let pool = TEMPLATES.goal_normal;
         let narrativeTag;
-        if (milestone === 'HATTRICK') {
+        if (milestone === 'HAUL') {
+            pool = goalCount === 4 ? TEMPLATES.goal_poker : goalCount === 5 ? TEMPLATES.goal_five : TEMPLATES.goal_multi;
+            narrativeTag = 'HAUL';
+        }
+        else if (milestone === 'HATTRICK') {
             pool = TEMPLATES.goal_hattrick;
             narrativeTag = 'HATTRICK';
         }
@@ -232,9 +272,15 @@ export class CommentaryEngine {
             pool = TEMPLATES.goal_late;
             narrativeTag = 'LATE_WINNER';
         }
+        else if (isLateEqualizer) {
+            pool = TEMPLATES.goal_late_equalizer;
+        }
         else if (milestone === 'BRACE') {
             pool = TEMPLATES.goal_brace;
             narrativeTag = 'BRACE';
+        }
+        else if (ctx.shotType === 'penalty') {
+            pool = TEMPLATES.goal_penalty;
         }
         else if (ctx.shotType === 'long_range') {
             pool = TEMPLATES.goal_long_range;
@@ -250,6 +296,8 @@ export class CommentaryEngine {
             assist: ctx.assist || '队友',
             team,
             score,
+            count: goalCount,
+            goals: goalCount,
         });
         return { text: `【进球】${text}`, level: 'critical', narrativeTag };
     }

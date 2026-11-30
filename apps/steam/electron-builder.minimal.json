@@ -1,0 +1,45 @@
+{
+  "appId": "com.zaikaiyiju.fmleague",
+  "productName": "再开一局 (极速最小包)",
+  "directories": {
+    "output": "dist-desktop-minimal"
+  },
+  "files": [
+    "apps/steam/index.html",
+    "apps/steam/steam.bundle.js",
+    "apps/steam/engine.iife.js",
+    "apps/steam/ota-config.json",
+    "apps/steam/ota-manifest.json",
+    "apps/steam/ota-native.js",
+    "apps/steam/assets/art/app_icon.png",
+    "apps/steam/assets/art/game_logo.webp",
+    "apps/steam/assets/art/game_logo_emblem.webp",
+    "apps/steam/assets/art/stadium_bg.jpg",
+    "apps/steam/assets/art/bg_title.jpg",
+    "apps/steam/assets/art/bg_title_00_veteran.jpg",
+    "apps/steam/assets/art/bg_astrolabe_movement.jpg",
+    "apps/steam/assets/art/gear_watch_brass.jpg",
+    "apps/steam/assets/art/gear_watch_steel.jpg",
+    "apps/steam/assets/art/tex_astrolabe_enamel.jpg",
+    "apps/steam/assets/art/panel_carbon_bg.webp",
+    "apps/steam/assets/audio/bgm/glam_rock_anthem.m4a",
+    "apps/steam/assets/audio/bgm/nostalgic_rock_ballad.m4a",
+    "apps/steam/electron/**/*"
+  ],
+  "extraMetadata": {
+    "main": "apps/steam/electron/main.cjs"
+  },
+  "mac": {
+    "icon": "apps/steam/assets/art/app_icon.png",
+    "category": "public.app-category.sports-games",
+    "target": ["dmg", "zip"]
+  },
+  "win": {
+    "icon": "apps/steam/assets/art/app_icon.png",
+    "target": ["nsis", "portable"]
+  },
+  "linux": {
+    "icon": "apps/steam/assets/art/app_icon.png",
+    "target": ["AppImage"]
+  }
+}

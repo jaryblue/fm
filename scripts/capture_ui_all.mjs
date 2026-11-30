@@ -157,7 +157,7 @@ async function main() {
       }
       // 结算面板的「继续下一轮 · 返回门户首页」在页面中部 (636,408)，
       // 不在底部，tapCta 的 y>=480 规则抓不到；右上角还有一颗同义按钮 (1112,40)。
-      for (const c of [{ x: 636, y: 408 }, { x: 1112, y: 40 }]) {
+      for (const c of [{ x: 1060, y: 669 }, { x: 636, y: 408 }, { x: 1112, y: 40 }]) {
         if ((await route()) !== 'post_match') return true;
         await tap(c.x, c.y, 1600);
         if ((await route()) !== 'post_match') return true;
@@ -198,7 +198,7 @@ async function main() {
 
     // ---------------------------------------------------------------- 序章
     await stage('序章叙事页', 'prologue', async () => {
-      await tap(640, 407, 1200); // 开始新赛季 → 首次进入序章
+      await tap(380, 464, 1200); // 开始新赛季 → 首次进入序章
       const r = await route();
       await shot('02_prologue', '序章 · 老将归来');
       if (r !== 'prologue') throw new Error(`期望 prologue，实际 ${r}`);
@@ -361,9 +361,10 @@ async function main() {
       await tapWhere((r) => r.y >= 540 && r.w >= 100 && r.w <= 140 && r.x >= 490 && r.x <= 780, '选中第一张指令卡');
       await tapWhere((r) => r.y >= 540 && r.w >= 100 && r.w <= 140 && r.x >= 490 && r.x <= 780, '拍板打出第一张指令卡');
       await shot('18b_match_card', '比赛日 · 出牌后');
-      await tapWhere((r) => r.y < 60 && r.x > 1000 && r.w > 150, '快速完赛', undefined, 1500);
+      await tapWhere((r) => r.y < 60 && r.x > 1000 && r.w > 150, '快速完赛', undefined, 2000);
       await shot('18c_match_fulltime', '比赛日 · 全场结束');
-      await tapCta('查看完整复盘与开箱领奖');
+      await tapCta('查看完整复盘与开箱领奖', 'post_match');
+      await waitRoute('post_match', 8000);
       const r2 = await route();
       await shot('19_postmatch', `赛后复盘 · route=${r2}`);
       await tapCta('领取赛后肉鸽奖励');
@@ -390,8 +391,8 @@ async function main() {
       await waitRoute('league', 8000);
       await enterMatchDay();
       await tap(640, 360, 800);
-      await tapWhere((r) => r.y < 60 && r.x > 1000 && r.w > 150, '快速完赛', undefined, 1500);
-      await tapCta('查看完整复盘与开箱领奖');
+      await tapWhere((r) => r.y < 60 && r.x > 1000 && r.w > 150, '快速完赛', undefined, 2000);
+      await tapCta('查看完整复盘与开箱领奖', 'season_end');
       await tapCta('领取赛后奖励');
       const r = await route();
       await shot('23_season_end', `赛季收官 · route=${r}`);

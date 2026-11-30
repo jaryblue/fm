@@ -9,6 +9,7 @@ declare const window: Window & {
   __FM_NATIVE_VERSION__?: string;
   electronBridge?: {
     getOtaStatus?: () => Promise<OtaStatus>;
+    onOtaReady?: (cb: (status: OtaStatus) => void) => () => void;
     restartApp?: () => void;
   };
   AndroidOtaBridge?: {
@@ -46,6 +47,18 @@ export async function getOtaStatus(): Promise<OtaStatus | null> {
     // 桥接异常一律视为无更新，绝不阻塞启动
   }
   return null;
+}
+
+/** 订阅桌面端主进程主动推送的「新版本已就绪」事件 */
+export function subscribeOtaReady(cb: (status: OtaStatus) => void): () => void {
+  try {
+    if (window.electronBridge?.onOtaReady) {
+      return window.electronBridge.onOtaReady(cb);
+    }
+  } catch {
+    // ignore
+  }
+  return () => {};
 }
 
 /** 重启应用以应用已下载的更新 */

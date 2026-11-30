@@ -26,6 +26,7 @@ import {
   PerkSkillSynergyFlags,
   PITCH,
   PlayerState,
+  ScoutExploitConfig,
   SIM_CONFIG,
   TacticalCallout,
   SkillInstantAction,
@@ -45,10 +46,12 @@ import {
   dist2D,
   launchPassBall,
   launchShotBall,
+  launchThrowInBall,
   stepBallPhysics,
   stepPlayersPhysics,
 } from './physics';
 import { decideOnBall, updateOffBallTargets } from './decision';
+import { evaluatePassCompletion } from './evaluator';
 import { CommentaryEngine, CommentaryLevel, NarrativeTag } from './CommentaryEngine';
 
 function createEmptyStats(): TeamMatchStats {
@@ -118,7 +121,12 @@ export class MatchEngine {
   private prologueClockTicks = 0;
   private pendingTacticalCallouts: TacticalCallout[] = [];
   private userScoutCounterLabel = '';
+  private scoutCounterLabels: Record<TeamSide, string> = { home: '', away: '' };
+  private scoutExploits: Record<TeamSide, ScoutExploitConfig | null> = { home: null, away: null };
+  private backPassStreak: Record<TeamSide, number> = { home: 0, away: 0 };
+  private restartEventSeq = 0;
   private lastScoutCalloutMin = -20;
+  private lastBypassCalloutTick: Record<TeamSide, number> = { home: -999, away: -999 };
   private lastSkillPromptMinute = -99;
   private teamSkillGcdMinute: Record<TeamSide, number> = { home: 0, away: 0 };
   private firstHalfSkillTriggers = 0;
@@ -130,6 +138,8 @@ export class MatchEngine {
   private aiSegmentCards: Record<TeamSide, Array<{ minute: number; effect: CommandCardEffect }>> = { home: [], away: [] };
   private teamAttrCap: Record<TeamSide, number> = { home: 99, away: 99 };
   private baseTeamStyle: Record<TeamSide, TacticalStyle> = { home: 'balanced', away: 'balanced' };
+  private segmentTendencies: Record<TeamSide, Record<string, Set<'ATK' | 'DEF'>>> = { home: {}, away: {} };
+  private segmentBalanceComboTriggered: Record<TeamSide, Record<string, boolean>> = { home: {}, away: {} };
   private v6ImmunityFlags: Record<TeamSide, ImmunityFlags> = { home: {}, away: {} };
   private v6PreventPenRedUsed: Record<TeamSide, boolean> = { home: false, away: false };
   private v6TotalFootballMaster: Record<TeamSide, boolean> = { home: false, away: false };
@@ -147,6 +157,25 @@ export class MatchEngine {
   private hasImmunity(team: TeamSide, key: keyof ImmunityFlags): boolean {
     if (this.v6ImmunityFlags[team]?.[key]) return true;
     return this.state.activeBuffs.some(b => b.team === team && !!b.effect.immunityFlags?.[key]);
+  }
+
+  private getScoutExploit(team: TeamSide): ScoutExploitConfig | null {
+    return this.scoutExploits[team];
+  }
+
+  private getScoutLabel(team: TeamSide): string {
+    return this.scoutExploits[team]?.label || this.scoutCounterLabels[team];
+  }
+
+  private hasScoutCounter(team: TeamSide): boolean {
+    return !!this.scoutExploits[team] || this.scoutCounterLabels[team].length > 0;
+  }
+
+  private getPlayerLineWithGK(role: PlayerState['role']): 'GK' | 'DEF' | 'MID' | 'ATT' {
+    if (role === 'GK') return 'GK';
+    if (role === 'CB' || role === 'LB' || role === 'RB' || role === 'LWB' || role === 'RWB') return 'DEF';
+    if (role === 'ST' || role === 'LW' || role === 'RW') return 'ATT';
+    return 'MID';
   }
 
   private getEffectiveMods(team: TeamSide): TacticalMods & {
@@ -170,9 +199,9 @@ export class MatchEngine {
       ...base,
       tempoMul: 1.0,
       foulRateMul: 1.0,
-      cornerRateMul: 1.0,
-      freeKickRateMul: 1.0,
-      blockBonus: 0,
+      cornerRateMul: base.cornerRateMul ?? 1.0,
+      freeKickRateMul: base.freeKickRateMul ?? 1.0,
+      blockBonus: base.blockBonus ?? 0,
       oppShotXgPenalty: 0,
       oppThroughPassBonus: 0,
       interceptRangeBonus: 0,
@@ -228,6 +257,15 @@ export class MatchEngine {
         if (af.mouBusLeading && isLeading) out.oppShotXgPenalty += 0.22;
       }
     }
+    const exploit = this.getScoutExploit(team);
+    if (exploit) {
+      const pot = clamp(exploit.potency ?? 1.0, 0.5, 1.5);
+      out.scoutExploit = exploit;
+      out.throughPassBias = (out.throughPassBias ?? 0) + 0.03 * pot;
+      out.interceptProbBonus += 0.03 * pot;
+      out.oppShotXgPenalty += 0.025 * pot;
+    }
+    out.bypassOffside = this.bypassOffsideTicks[team] > 0;
     if (this.prologueScriptedMode) {
       if (team === 'home') {
         if (this.prologueStage === 0) {
@@ -493,22 +531,49 @@ export class MatchEngine {
     this.v6SkillDualBranch = { home: !!home.v6SkillDualBranch, away: !!away.v6SkillDualBranch };
     this.v6StartingShields = { home: home.v6StartingShields ?? 0, away: away.v6StartingShields ?? 0 };
     this.v6MaxCounterStacks = { home: home.v6MaxCounterStacks ?? 2, away: away.v6MaxCounterStacks ?? 2 };
-    if ((home.equippedSkills && home.equippedSkills.length > 0) || (home.activeAspects && home.activeAspects.length > 0) || (home.v6PassiveHooks && home.v6PassiveHooks.length > 0)) {
+    this.scoutCounterLabels = {
+      home: home.scoutExploit?.label ?? home.scoutCounterLabel ?? '',
+      away: away.scoutExploit?.label ?? away.scoutCounterLabel ?? '',
+    };
+    const buildExploit = (setup: TeamSetup): ScoutExploitConfig | null => {
+      if (setup.scoutExploit) {
+        return {
+          ...setup.scoutExploit,
+          targetPlayerIds: [...setup.scoutExploit.targetPlayerIds],
+          targetLines: [...setup.scoutExploit.targetLines],
+          potency: clamp(setup.scoutExploit.potency ?? 1.0, 0.5, 1.5),
+        };
+      }
+      if (setup.scoutCounterLabel) {
+        return {
+          targetPlayerIds: [],
+          targetLines: ['DEF', 'MID'],
+          label: setup.scoutCounterLabel,
+          potency: 0.85,
+        };
+      }
+      return null;
+    };
+    this.scoutExploits = {
+      home: buildExploit(home),
+      away: buildExploit(away),
+    };
+    if ((home.equippedSkills && home.equippedSkills.length > 0) || (home.activeAspects && home.activeAspects.length > 0) || (home.v6PassiveHooks && home.v6PassiveHooks.length > 0) || !!home.scoutCounterLabel || !!home.scoutExploit) {
       this.userTeamSide = 'home';
       this.userEquippedSkills = [...(home.equippedSkills ?? [])];
       this.userAspects = [...(home.activeAspects ?? [])];
       this.userPerkSynergies = home.perkSynergies ?? null;
       this.userFamAvg = home.teamFamiliarityAvg ?? 50;
       this.userChemAvg = home.teamChemistryAvg ?? 30;
-      this.userScoutCounterLabel = home.scoutCounterLabel ?? '';
-    } else if ((away.equippedSkills && away.equippedSkills.length > 0) || (away.activeAspects && away.activeAspects.length > 0) || away.scoutCounterLabel) {
+      this.userScoutCounterLabel = this.scoutCounterLabels.home;
+    } else if ((away.equippedSkills && away.equippedSkills.length > 0) || (away.activeAspects && away.activeAspects.length > 0) || !!away.scoutCounterLabel || !!away.scoutExploit) {
       this.userTeamSide = 'away';
       this.userEquippedSkills = [...(away.equippedSkills ?? [])];
       this.userAspects = [...(away.activeAspects ?? [])];
       this.userPerkSynergies = away.perkSynergies ?? null;
       this.userFamAvg = away.teamFamiliarityAvg ?? 50;
       this.userChemAvg = away.teamChemistryAvg ?? 30;
-      this.userScoutCounterLabel = away.scoutCounterLabel ?? '';
+      this.userScoutCounterLabel = this.scoutCounterLabels.away;
     } else if (this.prologueScriptedMode) {
       this.userTeamSide = home.prologueScripted ? 'home' : 'away';
     }
@@ -788,6 +853,13 @@ export class MatchEngine {
     return 'ATT';
   }
 
+  private getSegmentKey(minute: number): { key: 's1' | 's2' | 's3' | 's4'; endMinute: number } {
+    if (minute <= 20) return { key: 's1', endMinute: 20 };
+    if (minute <= 45) return { key: 's2', endMinute: 45 };
+    if (minute <= 70) return { key: 's3', endMinute: 70 };
+    return { key: 's4', endMinute: 95 };
+  }
+
   /**
    * 比赛日打出教练场外指挥卡牌（支持位置限定、负面反噬与高级连锁效果）
    */
@@ -815,6 +887,45 @@ export class MatchEngine {
     s.stanceSwitchCount = s.stanceSwitchCount ?? { home: 0, away: 0 };
     const curStance = s.teamStance[team];
     const isBalancedBase = this.baseTeamStyle[team] === 'balanced';
+    let workingCard: CommandCardEffect = card;
+    let balanceScaleActivated = false;
+    if (isBalancedBase && card.tendency && !card.id.startsWith('sk_') && !card.id.startsWith('v6_mini_')) {
+      const seg = this.getSegmentKey(s.minute);
+      this.segmentTendencies[team][seg.key] = this.segmentTendencies[team][seg.key] ?? new Set<'ATK' | 'DEF'>();
+      this.segmentTendencies[team][seg.key].add(card.tendency);
+      if (
+        this.segmentTendencies[team][seg.key].has('ATK') &&
+        this.segmentTendencies[team][seg.key].has('DEF') &&
+        !this.segmentBalanceComboTriggered[team][seg.key]
+      ) {
+        this.segmentBalanceComboTriggered[team][seg.key] = true;
+        balanceScaleActivated = true;
+        workingCard = {
+          ...card,
+          passingDelta: card.passingDelta && card.passingDelta < 0 ? Math.round(card.passingDelta * 0.5) : card.passingDelta,
+          shootingDelta: card.shootingDelta && card.shootingDelta < 0 ? Math.round(card.shootingDelta * 0.5) : card.shootingDelta,
+          defendingDelta: card.defendingDelta && card.defendingDelta < 0 ? Math.round(card.defendingDelta * 0.5) : card.defendingDelta,
+          paceDelta: card.paceDelta && card.paceDelta < 0 ? Math.round(card.paceDelta * 0.5) : card.paceDelta,
+          penaltyFitnessDelta: card.penaltyFitnessDelta ? Math.round(card.penaltyFitnessDelta * 0.5) : card.penaltyFitnessDelta,
+          penaltyAllDefDelta: card.penaltyAllDefDelta ? Math.round(card.penaltyAllDefDelta * 0.5) : card.penaltyAllDefDelta,
+          tacticalMod: card.tacticalMod ? {
+            ...card.tacticalMod,
+            staminaDrainMul: (card.tacticalMod.staminaDrainMul ?? 1) > 1
+              ? 1 + (card.tacticalMod.staminaDrainMul! - 1) * 0.5
+              : card.tacticalMod.staminaDrainMul,
+            oppThroughPassBonus: (card.tacticalMod.oppThroughPassBonus ?? 0) > 0
+              ? Math.round(card.tacticalMod.oppThroughPassBonus! * 0.5 * 100) / 100
+              : card.tacticalMod.oppThroughPassBonus,
+            oppLongShotBonus: (card.tacticalMod.oppLongShotBonus ?? 0) > 0
+              ? Math.round(card.tacticalMod.oppLongShotBonus! * 0.5 * 100) / 100
+              : card.tacticalMod.oppLongShotBonus,
+            foulRateMul: (card.tacticalMod.foulRateMul ?? 1) > 1
+              ? 1 + (card.tacticalMod.foulRateMul! - 1) * 0.5
+              : card.tacticalMod.foulRateMul,
+          } : undefined,
+        };
+      }
+    }
     const comboActivated = !!(card.comboRule && (
       isBalancedBase ||
       card.comboRule.anyStance ||
@@ -855,13 +966,13 @@ export class MatchEngine {
       }
     }
 
-    const effPassing = (card.passingDelta ?? 0) * fergieMul;
-    const effShooting = ((card.shootingDelta ?? 0) + (comboActivated ? (card.comboRule?.extraShooting ?? 0) : 0)) * fergieMul;
-    const effDefending = ((card.defendingDelta ?? 0) + (comboActivated ? (card.comboRule?.extraDefending ?? 0) : 0)) * fergieMul;
-    const effPace = ((card.paceDelta ?? 0) + (comboActivated ? (card.comboRule?.extraPace ?? 0) : 0)) * fergieMul;
-    const effComposure = (card.composureDelta ?? 0) * fergieMul;
-    const effGK = ((card.goalkeepingDelta ?? 0) + (comboActivated ? (card.comboRule?.extraGoalkeeping ?? 0) : 0)) * fergieMul;
-    const effFitGain = (card.fitnessInstantDelta ?? 0) + (comboActivated ? (card.comboRule?.fitnessGain ?? 0) : 0);
+    const effPassing = (workingCard.passingDelta ?? 0) * fergieMul;
+    const effShooting = ((workingCard.shootingDelta ?? 0) + (comboActivated ? (card.comboRule?.extraShooting ?? 0) : 0)) * fergieMul;
+    const effDefending = ((workingCard.defendingDelta ?? 0) + (comboActivated ? (card.comboRule?.extraDefending ?? 0) : 0)) * fergieMul;
+    const effPace = ((workingCard.paceDelta ?? 0) + (comboActivated ? (card.comboRule?.extraPace ?? 0) : 0)) * fergieMul;
+    const effComposure = (workingCard.composureDelta ?? 0) * fergieMul;
+    const effGK = ((workingCard.goalkeepingDelta ?? 0) + (comboActivated ? (card.comboRule?.extraGoalkeeping ?? 0) : 0)) * fergieMul;
+    const effFitGain = (workingCard.fitnessInstantDelta ?? 0) + (comboActivated ? (card.comboRule?.fitnessGain ?? 0) : 0);
 
     for (const p of s.players) {
       if (p.redCard) continue;
@@ -878,8 +989,8 @@ export class MatchEngine {
           if (effComposure) p.attributes.composure = clampAttr(p.attributes.composure + effComposure);
           if (effGK && p.role === 'GK') p.attributes.goalkeeping = clampAttr(p.attributes.goalkeeping + effGK);
         }
-        if (card.penaltyFitnessDelta) p.fitness = Math.max(20, Math.min(100, p.fitness + card.penaltyFitnessDelta));
-        if (card.penaltyAllDefDelta) p.attributes.defending = clampAttr(p.attributes.defending + card.penaltyAllDefDelta);
+        if (workingCard.penaltyFitnessDelta) p.fitness = Math.max(20, Math.min(100, p.fitness + workingCard.penaltyFitnessDelta));
+        if (workingCard.penaltyAllDefDelta) p.attributes.defending = clampAttr(p.attributes.defending + workingCard.penaltyAllDefDelta);
         if (card.affix?.allPacePenalty) p.attributes.pace = clampAttr(p.attributes.pace + card.affix.allPacePenalty);
         if (card.affix?.defPacePenalty && this.getPlayerLine(p.role) === 'DEF') {
           p.attributes.pace = clampAttr(p.attributes.pace + card.affix.defPacePenalty);
@@ -965,7 +1076,7 @@ export class MatchEngine {
       startConceded: curConceded,
       hookUseCount: {},
       effect: {
-        ...card,
+        ...workingCard,
         passingDelta: effPassing || undefined,
         shootingDelta: effShooting || undefined,
         defendingDelta: effDefending || undefined,
@@ -981,6 +1092,20 @@ export class MatchEngine {
         passesSuccess: stTeam.passesSuccess,
       },
     });
+    if (balanceScaleActivated) {
+      const seg = this.getSegmentKey(s.minute);
+      this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '⚖【攻守天平共鸣】攻守一体平衡成型！本牌负面反噬减半，全队全属性 +3 至赛段结束！', undefined, 'critical');
+      this.applyCommandCard(team, {
+        id: `v6_mini_balance_scale_${seg.key}`,
+        name: '⚖ 攻守天平共鸣',
+        durationMinutes: Math.max(1, seg.endMinute - s.minute),
+        passingDelta: 3,
+        shootingDelta: 3,
+        defendingDelta: 3,
+        paceDelta: 3,
+        composureDelta: 3,
+      });
+    }
     // V6 圆心【全攻全守 Zone】三区交响曲追踪
     if (card.zone && !card.id.startsWith('sk_') && !card.id.startsWith('v6_mini_')) {
       s.usedDirectiveZones = s.usedDirectiveZones ?? { home: [], away: [] };
@@ -1020,7 +1145,7 @@ export class MatchEngine {
       undefined,
       'important'
     );
-    return { ok: true, energyRefund, comboActivated };
+    return { ok: true, energyRefund, comboActivated: comboActivated || balanceScaleActivated };
   }
 
   /**
@@ -1600,18 +1725,20 @@ export class MatchEngine {
       return s;
     }
 
-    // 1. 更新无球跑位与防守逼抢目标
-    updateOffBallTargets(
-      s.players,
-      s.ball,
-      s.homeAttackDir,
-      s.homeStyle,
-      s.awayStyle,
-      s.homeFormation,
-      s.awayFormation,
-      this.getEffectiveMods('home'),
-      this.getEffectiveMods('away')
-    );
+    // 1. 更新无球跑位与防守逼抢目标（死球摆位倒计时期间保持静待开球站位）
+    if (s.ball.mode !== 'dead') {
+      updateOffBallTargets(
+        s.players,
+        s.ball,
+        s.homeAttackDir,
+        s.homeStyle,
+        s.awayStyle,
+        s.homeFormation,
+        s.awayFormation,
+        this.getEffectiveMods('home'),
+        this.getEffectiveMods('away')
+      );
+    }
     if (this.prologueScriptedMode) {
       this.applyPrologueSoftGuidance();
     }
@@ -1750,6 +1877,11 @@ export class MatchEngine {
 
       const isLeadingNow = team === 'home' ? s.homeScore > s.awayScore : s.awayScore > s.homeScore;
       const lastConceded = s.lastConcededMin?.[team] ?? -99;
+      const curHolder = b.holderId ? s.players.find(p => p.id === b.holderId) : undefined;
+      const hasForwardRunner = !!curHolder && curHolder.role !== 'GK' && s.players.some(
+        p => p.team === team && !p.redCard && p.role !== 'GK' && p.id !== curHolder.id &&
+          toRelativeX(p.pos.x, dir) - toRelativeX(curHolder.pos.x, dir) >= 8
+      );
       let matched = false;
       switch (sk.situation) {
         case 'opponent_through_ball':
@@ -1759,13 +1891,14 @@ export class MatchEngine {
           matched = !teamHasBall && oppRelX > 72;
           break;
         case 'attacking_final_third':
-          matched = teamHasBall && relX > 62;
+          matched = teamHasBall && relX > 62 && b.mode !== 'shot';
           break;
         case 'wing_overload':
-          matched = teamHasBall && (b.pos.y < 18 || b.pos.y > 50);
+          matched = teamHasBall && relX >= 45 && b.mode !== 'shot' && (b.pos.y < 18 || b.pos.y > 50);
           break;
         case 'counter_opportunity':
-          matched = teamHasBall && relX < 56 && b.mode === 'held';
+          matched = teamHasBall && relX < 56 && b.mode === 'held' &&
+            (sk.instantAction === 'gk_long_launch' || hasForwardRunner);
           break;
         case 'midfield_press':
           matched = !teamHasBall && oppRelX >= 32 && oppRelX <= 76;
@@ -1777,7 +1910,7 @@ export class MatchEngine {
           matched = teamHasBall && b.mode === 'held' && s.minute >= 48 && (this.isTrailing(team) || s.homeScore === s.awayScore || relX >= 60);
           break;
         case 'set_piece_moment':
-          matched = teamHasBall && relX > 68 && (b.passType === 'cross' || s.stats[team].corners > 0);
+          matched = teamHasBall && b.mode !== 'shot' && relX > 68 && (b.passType === 'cross' || s.stats[team].corners > 0);
           break;
         case 'leading_late':
           matched = s.minute >= 70 && isLeadingNow;
@@ -1786,7 +1919,7 @@ export class MatchEngine {
           matched = lastConceded >= 0 && s.minute - lastConceded <= 4;
           break;
         case 'high_possession':
-          matched = teamHasBall && (this.v6PassStreak[team] >= 4 || (s.aspectStacks?.passSeq ?? 0) >= 4);
+          matched = teamHasBall && b.mode !== 'shot' && (this.v6PassStreak[team] >= 4 || (s.aspectStacks?.passSeq ?? 0) >= 4);
           break;
       }
 
@@ -1811,6 +1944,112 @@ export class MatchEngine {
     }
   }
 
+  private launchSkillPass(
+    passer: PlayerState,
+    target: PlayerState,
+    destPos: Vec2,
+    passType: 'short' | 'through' | 'cross' | 'long',
+    speedBoost = 1.08,
+    patternTag?: string
+  ): void {
+    this.clearHolder();
+    passer.matchStats.passes++;
+    this.state.stats[passer.team].passes++;
+    this.lastPassTimestamp = this.state.tick;
+    if (patternTag) {
+      this.lastPassPattern[passer.team] = patternTag;
+    }
+    const clampedDest: Vec2 = {
+      x: clamp(destPos.x, 4, PITCH.LENGTH - 4),
+      y: clamp(destPos.y, 5, PITCH.WIDTH - 5),
+    };
+    const dir = this.getAttackDir(passer.team);
+    const dxForward = toRelativeX(clampedDest.x, dir) - toRelativeX(passer.pos.x, dir);
+    if (dxForward >= 10) {
+      this.backPassStreak[passer.team] = 0;
+    } else if (toRelativeX(passer.pos.x, dir) < 52 && dxForward < 6) {
+      this.backPassStreak[passer.team]++;
+    }
+    this.state.ball.backPassStreak = this.backPassStreak[passer.team];
+    target.stunTicks = 0;
+    target.targetPos = { ...clampedDest };
+    launchPassBall(this.state.ball, passer.pos, clampedDest, passer, target, passType, {
+      speedBoost: Math.max(speedBoost, 1.15),
+      accuracyMul: 0.2,
+      skillProtectedPass: true,
+    });
+  }
+
+  private pickSkillPassTarget(
+    team: TeamSide,
+    passer: PlayerState,
+    mode: 'through' | 'counter' | 'safe'
+  ): { target: PlayerState; destPos: Vec2; score: number } | null {
+    const s = this.state;
+    const dir = this.getAttackDir(team);
+    const passerRelX = toRelativeX(passer.pos.x, dir);
+    const oppGk = s.players.find(p => p.team !== team && p.role === 'GK' && !p.redCard);
+    const candidates = s.players.filter(
+      p => p.team === team && !p.redCard && p.role !== 'GK' && p.id !== passer.id
+    );
+
+    let best: { target: PlayerState; destPos: Vec2; score: number } | null = null;
+    for (const m of candidates) {
+      const d = dist2D(passer.pos, m.pos);
+      const mRelX = toRelativeX(m.pos.x, dir);
+
+      if (mode === 'safe') {
+        if (d < 5 || mRelX < 36 || mRelX > 72) continue;
+        const comp = evaluatePassCompletion(passer, m, s.players, false);
+        const minOpp = s.players
+          .filter(op => op.team !== team && !op.redCard)
+          .reduce((mn, op) => Math.min(mn, dist2D(op.pos, m.pos)), 99);
+        if (comp < 0.55 || minOpp < 4.0) continue;
+        const score = comp + (mRelX - passerRelX) / 105 * 0.4 + Math.min(minOpp, 10) * 0.04;
+        if (!best || score > best.score) {
+          best = { target: m, destPos: { x: m.pos.x, y: m.pos.y }, score };
+        }
+        continue;
+      }
+
+      if (d < 6 || mRelX < passerRelX - 2) continue;
+      const isLofted = mode === 'counter';
+      const comp = evaluatePassCompletion(passer, m, s.players, isLofted);
+
+      const leadOffset = mode === 'counter' ? 4.5 : 3.5;
+      const maxAttackX = dir === 1 ? toAbsoluteX(93, 1) : toAbsoluteX(93, -1);
+      const rawLeadX = dir === 1
+        ? Math.min(m.pos.x + leadOffset, maxAttackX)
+        : Math.max(m.pos.x - leadOffset, maxAttackX);
+      const leadPos: Vec2 = {
+        x: clamp(rawLeadX, 5, PITCH.LENGTH - 5),
+        y: clamp(m.pos.y, 5, PITCH.WIDTH - 5),
+      };
+
+      const oppNearLead = s.players.some(
+        op => op.team !== team && !op.redCard && dist2D(op.pos, leadPos) < 3.8
+      );
+      const destPos: Vec2 = oppNearLead
+        ? { x: clamp(m.pos.x, 5, PITCH.LENGTH - 5), y: clamp(m.pos.y, 5, PITCH.WIDTH - 5) }
+        : leadPos;
+
+      if (oppGk && dist2D(destPos, oppGk.pos) < 6.5) continue;
+
+      const minOppToDest = s.players
+        .filter(op => op.team !== team && !op.redCard)
+        .reduce((mn, op) => Math.min(mn, dist2D(op.pos, destPos)), 99);
+      if (comp < 0.42 && minOppToDest < 3.5) continue;
+
+      const roleBonus =
+        m.role === 'ST' || m.role === 'LW' || m.role === 'RW' || m.role === 'CAM' ? 0.25 : 0;
+      const score = comp * 1.4 + (mRelX / 105) * 0.8 + (minOppToDest >= 4.0 ? 0.35 : 0) + roleBonus;
+      if (!best || score > best.score) {
+        best = { target: m, destPos, score };
+      }
+    }
+    return best;
+  }
+
   private executeInstantSkillAction(team: TeamSide, sk: EquippedActiveSkill, mul: number): string {
     const s = this.state;
     const b = s.ball;
@@ -1826,24 +2065,20 @@ export class MatchEngine {
         const defender = friendly
           .filter(p => p.role !== 'GK')
           .sort((a, c) => dist2D(a.pos, b.pos) - dist2D(c.pos, b.pos))[0];
-        const midfielders = friendly
-          .filter(p => p.role !== 'GK' && p.id !== defender?.id)
-          .sort((a, c) => Math.abs(toRelativeX(a.pos.x, dir) - 52) - Math.abs(toRelativeX(c.pos.x, dir) - 52));
-        const safeMid = midfielders.find(m => {
-          const nearestOpp = s.players
-            .filter(op => op.team !== team && !op.redCard)
-            .reduce((mn, op) => Math.min(mn, dist2D(op.pos, m.pos)), 99);
-          return nearestOpp >= 4.5;
-        });
-        if (defender && safeMid) {
+        if (defender) {
           this.giveBallTo(defender);
           defender.matchStats.interceptions++;
           s.stats[team].interceptions++;
-          launchPassBall(b, defender.pos, safeMid.pos, defender, safeMid, 'short');
-        } else if (defender) {
-          this.giveBallTo(defender);
-          defender.matchStats.interceptions++;
-          s.stats[team].interceptions++;
+          const safePick = this.pickSkillPassTarget(team, defender, 'safe');
+          if (safePick) {
+            this.launchSkillPass(defender, safePick.target, safePick.destPos, 'short', 1.10, 'short_combo');
+          } else {
+            for (const op of s.players) {
+              if (op.team !== team && !op.redCard && dist2D(op.pos, defender.pos) < 6.0) {
+                op.stunTicks = Math.max(op.stunTicks, 10);
+              }
+            }
+          }
         }
         this.applyCommandCard(team, {
           id: `v6_mini_clear_${s.tick}`,
@@ -1860,13 +2095,7 @@ export class MatchEngine {
       case 'instant_counter_pass': {
         const passer = (holder && holder.team === team ? holder : undefined) ??
           friendly.filter(p => p.role !== 'GK').sort((a, c) => dist2D(a.pos, b.pos) - dist2D(c.pos, b.pos))[0];
-        const target = friendly
-          .filter(p => p.role !== 'GK' && p.id !== passer?.id)
-          .sort((a, c) => toRelativeX(c.pos.x, dir) - toRelativeX(a.pos.x, dir))[0];
-        const targetOpen = target && s.players
-          .filter(op => op.team !== team && !op.redCard)
-          .every(op => dist2D(op.pos, target.pos) >= 4.2);
-        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 45);
+        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 55);
         this.applyCommandCard(team, {
           id: `v6_mini_cnt_${s.tick}`,
           name: '瞬时反击提速',
@@ -1875,27 +2104,24 @@ export class MatchEngine {
           passingDelta: 8,
           tacticalMod: { tempoMul: 1.15, throughPassBias: 0.08 },
         });
-        if (passer && target && targetOpen) {
-          if (b.mode !== 'held' || holder?.team !== team) {
-            this.giveBallTo(passer);
+        if (passer) {
+          const picked = this.pickSkillPassTarget(team, passer, 'counter');
+          if (picked) {
+            if (b.mode !== 'held' || holder?.team !== team) {
+              this.giveBallTo(passer);
+            }
+            const speedBoost = this.hasUserAspect('counter_pass_speed') ? 1.18 : 1.10;
+            this.launchSkillPass(passer, picked.target, picked.destPos, 'long', speedBoost, 'through_ball');
+            return `极速长传反击连线 ${picked.target.name}！`;
           }
-          launchPassBall(b, passer.pos, target.pos, passer, target, 'long');
-          if (this.hasUserAspect('counter_pass_speed')) {
-            b.vel.x *= 1.20;
-            b.vel.y *= 1.20;
-          }
-          return `极速长传反击连线 ${target.name}！`;
         }
         return '全队瞬间提速冲刺反击！';
       }
       case 'force_through_ball': {
         const passer = (holder && holder.team === team ? holder : undefined) ??
           friendly.filter(p => p.role !== 'GK').sort((a, c) => dist2D(a.pos, b.pos) - dist2D(c.pos, b.pos))[0];
-        const target = friendly
-          .filter(p => p.role !== 'GK' && p.id !== passer?.id)
-          .sort((a, c) => toRelativeX(c.pos.x, dir) - toRelativeX(a.pos.x, dir))[0];
-        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 45);
-        this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 45);
+        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 55);
+        this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 55);
         this.applyCommandCard(team, {
           id: `v6_mini_thr_${s.tick}`,
           name: '直塞渗透视野',
@@ -1904,29 +2130,34 @@ export class MatchEngine {
           composureDelta: 6,
           tacticalMod: { throughPassBias: 0.10, tempoMul: 1.12 },
         });
-        if (passer && target && holder?.team === team) {
-          const leadPos: Vec2 = {
-            x: clamp(target.pos.x + dir * 3.0, 2, PITCH.LENGTH - 2),
-            y: clamp(target.pos.y, 2, PITCH.WIDTH - 2),
-          };
-          const laneBlocked = s.players.some(op => op.team !== team && !op.redCard && dist2D(op.pos, leadPos) < 4.2);
-          if (!laneBlocked) {
-            launchPassBall(b, passer.pos, leadPos, passer, target, 'through');
-            return `穿透直塞打穿防线找 ${target.name}！`;
+        if (passer && holder?.team === team) {
+          const picked = this.pickSkillPassTarget(team, passer, 'through');
+          if (picked) {
+            this.launchSkillPass(passer, picked.target, picked.destPos, 'through', 1.10, 'through_ball');
+            return `穿透直塞打穿防线找 ${picked.target.name}！`;
           }
         }
         return '中路渗透视野全面开启，下脚直塞更具威胁！';
       }
       case 'force_shot_on_target': {
         const effRank = sk.effectiveRank ?? 1;
-        this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 75);
+        this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 90);
         const carrier = holder && holder.team === team ? holder : undefined;
-        if (carrier && carrier.role !== 'GK' && toRelativeX(carrier.pos.x, dir) > 48) {
+        if (carrier && carrier.role !== 'GK') {
           const dist = dist2D(carrier.pos, { x: goalX, y: PITCH.GOAL_Y });
-          const rawXg = clamp((0.22 - dist * 0.004 + effRank * 0.022) * mul, 0.13, 0.58);
-          this.executeShot(carrier, rawXg, true);
-          return `${carrier.name} 校准死角爆射！`;
+          if (dist <= 27) {
+            const rawXg = clamp((0.22 - dist * 0.004 + effRank * 0.022) * mul, 0.13, 0.58);
+            this.executeShot(carrier, rawXg, true);
+            return `${carrier.name} 校准死角爆射！`;
+          }
         }
+        this.applyCommandCard(team, {
+          id: `v6_mini_shot_${s.tick}`,
+          name: '射门校准蓄势',
+          durationMinutes: 4,
+          shootingDelta: 8,
+          paceDelta: 6,
+        });
         return '禁区校准！下次射门必中门框且威力提升！';
       }
       case 'win_foul_setpiece': {
@@ -1934,12 +2165,20 @@ export class MatchEngine {
           friendly.filter(p => p.role !== 'GK').sort((a, c) => toRelativeX(c.pos.x, dir) - toRelativeX(a.pos.x, dir))[0];
         this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 65);
         if (carrier) {
-          const fkX = dir === 1
-            ? clamp(Math.max(carrier.pos.x, PITCH.HALF_X + 12), PITCH.HALF_X + 10, PITCH.LENGTH - 18)
-            : clamp(Math.min(carrier.pos.x, PITCH.HALF_X - 12), 18, PITCH.HALF_X - 10);
-          this.setDeadBall(team, 'freekick', { x: fkX, y: clamp(carrier.pos.y, 6, PITCH.WIDTH - 6) }, 4);
+          const carrierRelX = toRelativeX(carrier.pos.x, dir);
           this.setPieceBoostTeam = team;
           this.setPieceBoostTicks = 150;
+          if (holder?.id === carrier.id && carrierRelX >= 90 && Math.abs(carrier.pos.y - PITCH.GOAL_Y) <= 12) {
+            for (const op of s.players) {
+              if (op.team !== team && !op.redCard && dist2D(op.pos, carrier.pos) < 5.0) {
+                op.stunTicks = Math.max(op.stunTicks, 10);
+              }
+            }
+            return '禁区前沿硬扛突破，获得绝佳起脚空间！';
+          }
+          const fkRelX = clamp(Math.max(carrierRelX, 74), 74, 86);
+          const fkX = toAbsoluteX(fkRelX, dir);
+          this.setDeadBall(team, 'freekick', { x: fkX, y: clamp(carrier.pos.y, 6, PITCH.WIDTH - 6) }, 4);
           return `${carrier.name} 赢得前场高危定位球！`;
         }
         return '压迫造犯规获定位球机会！';
@@ -1986,20 +2225,38 @@ export class MatchEngine {
           striker &&
           holder?.team === team &&
           toRelativeX(crosser.pos.x, dir) >= 54 &&
-          toRelativeX(striker.pos.x, dir) >= 70
+          toRelativeX(striker.pos.x, dir) >= 66
         ) {
-          launchPassBall(b, crosser.pos, striker.pos, crosser, striker, 'cross');
+          this.launchSkillPass(crosser, striker, striker.pos, 'cross', 1.12, 'byline_cross');
           return `${crosser.name} 边路起球精准传中找禁区内的 ${striker.name}！`;
         }
         return '边路起球与禁区双点包抄全面激活！';
       }
       case 'tactical_foul_stop': {
+        if (holder && holder.team === team) {
+          for (const op of s.players) {
+            if (op.team !== team && !op.redCard && dist2D(op.pos, holder.pos) < 5.0) {
+              op.stunTicks = Math.max(op.stunTicks, 10);
+            }
+          }
+          this.applyCommandCard(team, {
+            id: `v6_mini_foul_hold_${s.tick}`,
+            name: '防线落位稳控',
+            durationMinutes: 4,
+            defendingDelta: 8,
+            composureDelta: 6,
+          });
+          return '全队稳住球权并压迫贴防，防线瞬间重整到位！';
+        }
         const oppTeam: TeamSide = team === 'home' ? 'away' : 'home';
-        const tackler = friendly.filter(p => p.role !== 'GK').sort((a, c) => dist2D(a.pos, b.pos) - dist2D(c.pos, b.pos))[0];
+        const nonGk = friendly.filter(p => p.role !== 'GK').sort((a, c) => dist2D(a.pos, b.pos) - dist2D(c.pos, b.pos));
+        const tackler = nonGk.find(p => p.yellowCards === 0) ?? nonGk[0];
         if (holder && holder.team !== team) holder.stunTicks = 10;
         const safeX = dir === 1 ? Math.max(24, b.pos.x) : Math.min(PITCH.LENGTH - 24, b.pos.x);
         this.setDeadBall(oppTeam, 'freekick', { x: safeX, y: b.pos.y }, 6);
-        if (tackler && sk.mutationTag !== 'grant_shield_stack' && Math.random() < 0.30) {
+        const shieldProtected =
+          sk.mutationTag === 'grant_shield_stack' || sk.secondaryMutationTag === 'grant_shield_stack';
+        if (tackler && !shieldProtected && tackler.yellowCards === 0 && Math.random() < 0.18) {
           tackler.yellowCards++;
           s.stats[team].yellowCards++;
           this.pushEvent('yellow_card', team, tackler.id, tackler.name, tackler.pos, `${tackler.name} 战术犯规破坏反击染黄`, undefined, 'normal');
@@ -2008,9 +2265,8 @@ export class MatchEngine {
       }
       case 'gk_long_launch': {
         const gk = friendly.find(p => p.role === 'GK');
-        const target = friendly.filter(p => p.role !== 'GK').sort((a, c) => toRelativeX(c.pos.x, dir) - toRelativeX(a.pos.x, dir))[0];
         this.gkCounterBoostTicks[team] = 75;
-        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 45);
+        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 55);
         this.applyCommandCard(team, {
           id: `v6_mini_gkl_${s.tick}`,
           name: '门神反击冲刺',
@@ -2019,20 +2275,34 @@ export class MatchEngine {
           shootingDelta: 6,
           tacticalMod: { tempoMul: 1.15 },
         });
-        if (gk && target && (holder?.id === gk.id || !holder || holder.team !== team)) {
-          this.giveBallTo(gk);
-          const targetOpen = s.players.filter(op => op.team !== team && !op.redCard).every(op => dist2D(op.pos, target.pos) >= 4.0);
-          if (targetOpen) {
-            launchPassBall(b, gk.pos, target.pos, gk, target, 'long');
-            b.vel.x *= 1.18;
-            b.vel.y *= 1.18;
-            return `${gk.name} 门神长传制导直找 ${target.name}！`;
+        if (gk && (holder?.id === gk.id || !holder || holder.team !== team)) {
+          const picked = this.pickSkillPassTarget(team, gk, 'counter');
+          if (picked) {
+            this.giveBallTo(gk);
+            this.launchSkillPass(gk, picked.target, picked.destPos, 'long', 1.15, 'through_ball');
+            return `${gk.name} 门神长传制导直找 ${picked.target.name}！`;
           }
         }
         return '门将快速发动全队提速反击！';
       }
       case 'tempo_burst_intercept':
       default: {
+        if (holder && holder.team === team) {
+          for (const op of s.players) {
+            if (op.team !== team && !op.redCard && dist2D(op.pos, holder.pos) < 5.0) {
+              op.stunTicks = Math.max(op.stunTicks, 10);
+            }
+          }
+          this.applyCommandCard(team, {
+            id: `v6_mini_tempo_hold_${s.tick}`,
+            name: '节奏冲击保持',
+            durationMinutes: 4,
+            paceDelta: 8,
+            passingDelta: 6,
+            tacticalMod: { tempoMul: 1.12 },
+          });
+          return `${holder.name} 护球加速摆脱贴防，全队提速推进！`;
+        }
         if (holder && holder.team !== team) holder.stunTicks = 12;
         const interceptor = friendly
           .filter(p => p.role !== 'GK')
@@ -2127,7 +2397,7 @@ export class MatchEngine {
     for (const tag of tagsToApply) {
       switch (tag) {
         case 'bypass_offside':
-          this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 45);
+          this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 55);
           break;
         case 'guarantee_shot_on_target':
           this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 65);
@@ -2235,8 +2505,10 @@ export class MatchEngine {
       this.pushCoachReward({ energyRefund: 1, bannerText: '【不熄压迫】技卡共振返还 +1 能量！', tone: '#EF4444' });
     }
 
+    const hasDoubleDuration = tagsToApply.includes('double_duration');
     const eff: CommandCardEffect = {
       ...sk.effect,
+      durationMinutes: (sk.effect.durationMinutes || sk.durationMinutes || 5) * (hasDoubleDuration ? 2 : 1),
       passingDelta: sk.effect.passingDelta ? Math.round(sk.effect.passingDelta * mul) : undefined,
       shootingDelta: sk.effect.shootingDelta ? Math.round(sk.effect.shootingDelta * mul) : undefined,
       defendingDelta: sk.effect.defendingDelta ? Math.round(sk.effect.defendingDelta * mul) : undefined,
@@ -2258,9 +2530,7 @@ export class MatchEngine {
       ? Math.round(sk.cooldownMinutes * 0.75)
       : sk.cooldownMinutes;
     s.skillCooldowns[skillId] = s.minute + effCd;
-    const curTeamStyle = team === 'home' ? s.homeStyle : s.awayStyle;
-    const isOffStyleGcd = !!(sk.styleTag && sk.styleTag !== curTeamStyle);
-    this.teamSkillGcdMinute[team] = s.minute + (isOffStyleGcd ? 18 : 13);
+    this.teamSkillGcdMinute[team] = s.minute + 13;
     s.activeSkillPrompt = null;
     if (!this.prologueScriptedMode && team === this.userTeamSide) {
       const stTeam = s.stats[team];
@@ -2339,23 +2609,33 @@ export class MatchEngine {
   }
 
   private giveBallTo(player: PlayerState): void {
+    const b = this.state.ball;
+    const prevTeam = b.lastTouchTeam;
+    if (prevTeam && prevTeam !== player.team) {
+      this.backPassStreak.home = 0;
+      this.backPassStreak.away = 0;
+    }
     this.clearHolder();
     player.hasBall = true;
     player.decisionCooldown = 1; // 接球后停球缓冲 0.1s
     if (this.userTeamSide && player.team !== this.userTeamSide && this.state.aspectStacks) {
       this.state.aspectStacks.passSeq = 0;
     }
-    const b = this.state.ball;
     b.mode = 'held';
     b.holderId = player.id;
     b.lastTouchTeam = player.team;
     b.targetPlayerId = null;
+    b.passTargetPos = undefined;
+    b.skillProtectedPass = false;
+    b.isThrowIn = false;
+    b.backPassStreak = this.backPassStreak[player.team];
     b.pos = { x: player.pos.x, y: player.pos.y, z: 0 };
     b.vel = { x: 0, y: 0, z: 0 };
   }
 
   private setupKickoff(team: TeamSide): void {
     this.clearHolder();
+    const kickDir = this.getAttackDir(team);
     for (const p of this.state.players) {
       if (p.redCard) continue;
       const dir = this.getAttackDir(p.team);
@@ -2369,14 +2649,27 @@ export class MatchEngine {
     }
     const kicker =
       this.state.players.find(p => p.team === team && !p.redCard && p.role === 'ST') ||
-      this.state.players.find(p => p.team === team && !p.redCard && p.role !== 'GK')!;
-    kicker.pos = { x: PITCH.HALF_X, y: PITCH.HALF_Y };
-    this.giveBallTo(kicker);
-    if (this.isKickoffFirst) {
-      this.isKickoffFirst = false;
-      const kc = this.commentary.formatKickoff(this.state.minute);
-      this.pushEvent('kickoff', team, kicker.id, kicker.name, kicker.pos, kc.text, undefined, kc.level);
+      this.state.players.find(p => p.team === team && !p.redCard && p.role !== 'GK');
+    if (kicker) {
+      kicker.pos = { x: PITCH.HALF_X, y: PITCH.HALF_Y };
+      kicker.targetPos = { ...kicker.pos };
+      const support =
+        this.state.players.find(
+          p => p.team === team && !p.redCard && p.id !== kicker.id && (p.role === 'CM' || p.role === 'CAM' || p.role === 'ST')
+        ) ||
+        this.state.players.find(p => p.team === team && !p.redCard && p.role !== 'GK' && p.id !== kicker.id);
+      if (support) {
+        support.pos = { x: clamp(PITCH.HALF_X - kickDir * 5.0, 2, PITCH.LENGTH - 2), y: PITCH.HALF_Y + 4.0 };
+        support.vel = { x: 0, y: 0 };
+        support.targetPos = { ...support.pos };
+      }
+      if (this.isKickoffFirst) {
+        this.isKickoffFirst = false;
+        const kc = this.commentary.formatKickoff(this.state.minute);
+        this.pushEvent('kickoff', team, kicker.id, kicker.name, kicker.pos, kc.text, undefined, kc.level);
+      }
     }
+    this.setDeadBall(team, 'kickoff', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, 5);
   }
 
   private startSecondHalf(): void {
@@ -2389,6 +2682,33 @@ export class MatchEngine {
     this.setupKickoff('away');
   }
 
+  private launchDeadBallPass(
+    taker: PlayerState,
+    target: PlayerState,
+    destPos: Vec2,
+    passType: 'short' | 'through' | 'cross' | 'long',
+    isThrowIn = false,
+    patternTag?: string
+  ): void {
+    this.clearHolder();
+    taker.matchStats.passes++;
+    this.state.stats[taker.team].passes++;
+    this.lastPassTimestamp = this.state.tick;
+    if (patternTag) {
+      this.lastPassPattern[taker.team] = patternTag;
+    }
+    const clampedDest: Vec2 = {
+      x: clamp(destPos.x, 2, PITCH.LENGTH - 2),
+      y: clamp(destPos.y, 2, PITCH.WIDTH - 2),
+    };
+    target.targetPos = { ...clampedDest };
+    if (isThrowIn) {
+      launchThrowInBall(this.state.ball, taker.pos, clampedDest, taker, target);
+    } else {
+      launchPassBall(this.state.ball, taker.pos, clampedDest, taker, target, passType);
+    }
+  }
+
   private handleDeadBall(): void {
     const b = this.state.ball;
     if (b.deadTimer > 0) {
@@ -2398,95 +2718,272 @@ export class MatchEngine {
 
     const team = b.restartTeam;
     const dir = this.getAttackDir(team);
-    let taker: PlayerState | undefined;
+    const goalX = dir === 1 ? PITCH.LENGTH : 0;
+    const friendlyOutfield = this.state.players.filter(
+      p => p.team === team && !p.redCard && p.role !== 'GK'
+    );
 
-    if (b.restartType === 'goalkick') {
-      taker = this.state.players.find(p => p.team === team && p.role === 'GK');
-      // 真实门球规则：对方球员退至禁区外，本方中卫/边卫散开接应，避免禁区内弹球混战
-      for (const p of this.state.players) {
-        if (p.redCard || p.id === taker?.id) continue;
-        if (p.team !== team) {
-          const oppRelX = toRelativeX(p.pos.x, dir);
-          if (oppRelX < 22) {
-            p.pos.x = toAbsoluteX(24, dir);
-          }
-        } else if (p.role === 'CB' || p.role === 'LB' || p.role === 'RB') {
-          p.pos.x = toAbsoluteX(19, dir);
+    if (b.restartType === 'kickoff') {
+      const taker =
+        friendlyOutfield.find(p => p.role === 'ST') ??
+        [...friendlyOutfield].sort((a, c) => dist2D(a.pos, b.restartPos) - dist2D(c.pos, b.restartPos))[0];
+      if (taker) {
+        taker.pos = { x: PITCH.HALF_X, y: PITCH.HALF_Y };
+        taker.vel = { x: 0, y: 0 };
+        taker.targetPos = { ...taker.pos };
+        const mates = friendlyOutfield
+          .filter(p => p.id !== taker.id)
+          .sort((a, c) => {
+            const prefA = (a.role === 'CM' || a.role === 'CAM' || a.role === 'ST' ? -4 : 0) + dist2D(a.pos, taker.pos);
+            const prefC = (c.role === 'CM' || c.role === 'CAM' || c.role === 'ST' ? -4 : 0) + dist2D(c.pos, taker.pos);
+            return prefA - prefC;
+          });
+        if (mates[0]) {
+          this.launchDeadBallPass(taker, mates[0], mates[0].pos, 'short', false, 'short_combo');
+          return;
         }
       }
-    } else if (b.restartType === 'penalty') {
-      // 直接罚点球
+      b.mode = 'loose';
+      return;
+    }
+
+    if (b.restartType === 'penalty') {
       const penSpotX = dir === 1 ? PITCH.LENGTH - PITCH.PENALTY_SPOT : PITCH.PENALTY_SPOT;
-      taker = this.state.players
-        .filter(p => p.team === team && !p.redCard && p.role !== 'GK')
-        .sort((a, b2) => b2.attributes.shooting - a.attributes.shooting)[0];
+      const taker = [...friendlyOutfield].sort((a, b2) => b2.attributes.shooting - a.attributes.shooting)[0];
       if (taker) {
+        this.clearHolder();
         taker.pos = { x: penSpotX, y: PITCH.GOAL_Y };
+        taker.vel = { x: 0, y: 0 };
         this.executeShot(taker, 0.76, false, 'penalty');
         return;
       }
-    } else {
-      const restartRelX = toRelativeX(b.restartPos.x, dir);
-      // 角球与前场定位球：派 1~2 名中卫进禁区争顶，定位球核武流派可触发 +35% xG 加成
-      if (b.restartType === 'corner' || (b.restartType === 'freekick' && restartRelX > 72)) {
-        const hasSetPieceNuke = this.hasActiveMechanic(team, 'set_piece_nuke');
-        if (hasSetPieceNuke) {
-          this.setPieceBoostTicks = 45;
-          this.setPieceBoostTeam = team;
-        }
-        const cbs = this.state.players
-          .filter(p => p.team === team && !p.redCard && p.role === 'CB')
-          .sort((a, b2) => b2.attributes.strength - a.attributes.strength);
-        const defStyle = team === 'home' ? this.state.homeStyle : this.state.awayStyle;
-        const pushCount = hasSetPieceNuke || defStyle === 'park_bus' || defStyle === 'wing_play' ? 2 : 1;
-        for (let ci = 0; ci < Math.min(pushCount, cbs.length); ci++) {
-          cbs[ci].pos = {
-            x: toAbsoluteX(92 + (ci === 0 ? 1.5 : -1.5), dir),
-            y: PITCH.HALF_Y + (ci === 0 ? -3.5 : 4.5),
-          };
-          cbs[ci].targetPos = { ...cbs[ci].pos };
+      b.mode = 'loose';
+      return;
+    }
+
+    if (b.restartType === 'goalkick') {
+      const gk = this.state.players.find(p => p.team === team && p.role === 'GK');
+      // 真实门球规则：对方球员退至禁区外，本方中卫/边卫散开接应，禁止门将在禁区内带球单干
+      for (const p of this.state.players) {
+        if (p.redCard || p.id === gk?.id) continue;
+        if (p.team !== team) {
+          if (toRelativeX(p.pos.x, dir) < 22) {
+            p.pos.x = toAbsoluteX(24, dir);
+            p.targetPos.x = p.pos.x;
+          }
+        } else if (p.role === 'CB' || p.role === 'LB' || p.role === 'RB') {
+          p.pos.x = toAbsoluteX(19, dir);
+          p.targetPos.x = p.pos.x;
         }
       }
-      taker = this.state.players
-        .filter(p => p.team === team && !p.redCard && p.role !== 'GK' && p.role !== 'CB')
-        .sort((a, b2) => dist2D(a.pos, b.restartPos) - dist2D(b2.pos, b.restartPos))[0];
-      if (b.restartType === 'corner' && taker) {
+      if (gk && friendlyOutfield.length > 0) {
+        gk.pos = { ...b.restartPos };
+        gk.vel = { x: 0, y: 0 };
+        const style = team === 'home' ? this.state.homeStyle : this.state.awayStyle;
+        const mods = this.getEffectiveMods(team);
+        const safeShort =
+          style !== 'counter' && !mods.gkQuickLaunch
+            ? friendlyOutfield
+                .filter(m => {
+                  const d = dist2D(gk.pos, m.pos);
+                  const minOpp = this.state.players
+                    .filter(op => op.team !== team && !op.redCard)
+                    .reduce((mn, op) => Math.min(mn, dist2D(op.pos, m.pos)), 99);
+                  return (
+                    ['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(m.role) &&
+                    d >= 10 &&
+                    d <= 30 &&
+                    minOpp >= 4.5 &&
+                    evaluatePassCompletion(gk, m, this.state.players, false) > 0.60
+                  );
+                })
+                .sort((a, c) => dist2D(gk.pos, a.pos) - dist2D(gk.pos, c.pos))[0]
+            : undefined;
+        const longTarget = [...friendlyOutfield].sort(
+          (a, c) =>
+            (toRelativeX(c.pos.x, dir) + c.attributes.strength * 0.2) -
+            (toRelativeX(a.pos.x, dir) + a.attributes.strength * 0.2)
+        )[0];
+        const chosen = safeShort ?? longTarget;
+        const isLong = !safeShort && dist2D(gk.pos, chosen.pos) > 22;
+        this.launchDeadBallPass(gk, chosen, chosen.pos, isLong ? 'long' : 'short', false, isLong ? 'long_switch' : 'short_combo');
+        return;
+      }
+      b.mode = 'loose';
+      return;
+    }
+
+    if (b.restartType === 'throw') {
+      const throwRoles = new Set(['LB', 'RB', 'LWB', 'RWB', 'LW', 'RW', 'LM', 'RM']);
+      const taker =
+        [...friendlyOutfield].sort((a, c) => {
+          const scoreA = dist2D(a.pos, b.restartPos) - (throwRoles.has(a.role) ? 5 : 0);
+          const scoreC = dist2D(c.pos, b.restartPos) - (throwRoles.has(c.role) ? 5 : 0);
+          return scoreA - scoreC;
+        })[0];
+      if (taker) {
         taker.pos = { ...b.restartPos };
         taker.vel = { x: 0, y: 0 };
-        const headerTarget = this.state.players
-          .filter(p => p.team === team && !p.redCard && p.id !== taker!.id && p.role !== 'GK')
-          .sort((a, b2) => (toRelativeX(b2.pos.x, dir) + b2.attributes.strength * 0.35) - (toRelativeX(a.pos.x, dir) + a.attributes.strength * 0.35))[0];
-        if (headerTarget) {
-          this.giveBallTo(taker);
-          this.dispatchHook(team, 'onCorner');
-          this.lastPassPattern[team] = 'set_piece';
-          launchPassBall(b, taker.pos, headerTarget.pos, taker, headerTarget, 'cross');
-          b.pos.z = 2.0;
+        const takerRelX = toRelativeX(taker.pos.x, dir);
+        const candidates = friendlyOutfield.filter(m => m.id !== taker.id);
+        const scored = candidates
+          .map(m => {
+            const d = dist2D(taker.pos, m.pos);
+            const mRelX = toRelativeX(m.pos.x, dir);
+            const minOpp = this.state.players
+              .filter(op => op.team !== team && !op.redCard)
+              .reduce((mn, op) => Math.min(mn, dist2D(op.pos, m.pos)), 99);
+            const inRange = d >= 6 && d <= 22;
+            const centralPref = takerRelX < 52 ? Math.max(0, 1 - Math.abs(m.pos.y - PITCH.HALF_Y) / 34) * 0.25 : 0;
+            const forwardPref = takerRelX >= 52
+              ? (mRelX >= takerRelX + 2 ? 0.32 : mRelX >= takerRelX - 2 ? 0.12 : -0.10)
+              : (mRelX >= takerRelX - 2 ? 0.25 : -0.10);
+            const score = (inRange ? 1.0 : -0.4) + (minOpp >= 3.2 ? 0.6 : minOpp * 0.12) + centralPref + forwardPref - d * 0.02;
+            return { m, score };
+          })
+          .sort((a, c) => c.score - a.score);
+        if (scored[0]) {
+          this.launchDeadBallPass(taker, scored[0].m, scored[0].m.pos, 'short', true, 'short_combo');
           return;
         }
-      } else if (b.restartType === 'freekick' && restartRelX >= 72 && Math.abs(b.restartPos.y - PITCH.GOAL_Y) <= 18) {
-        const fkShooter = this.state.players
-          .filter(p => p.team === team && !p.redCard && p.role !== 'GK')
-          .sort((a, b2) => b2.attributes.shooting - a.attributes.shooting)[0];
-        if (fkShooter && Math.random() < 0.60) {
-          fkShooter.pos = { ...b.restartPos };
-          fkShooter.vel = { x: 0, y: 0 };
-          this.lastPassPattern[team] = 'set_piece';
-          this.setPieceBoostTeam = team;
-          this.setPieceBoostTicks = 15;
-          this.executeShot(fkShooter, 0.14, false, 'normal');
+      }
+      b.mode = 'loose';
+      return;
+    }
+
+    const restartRelX = toRelativeX(b.restartPos.x, dir);
+    // 角球与前场定位球：派 1~2 名中卫进禁区争顶，定位球核武流派可触发 +35% xG 加成
+    if (b.restartType === 'corner' || (b.restartType === 'freekick' && restartRelX >= 72)) {
+      const hasSetPieceNuke = this.hasActiveMechanic(team, 'set_piece_nuke');
+      if (hasSetPieceNuke) {
+        this.setPieceBoostTicks = 45;
+        this.setPieceBoostTeam = team;
+      }
+      const cbs = friendlyOutfield
+        .filter(p => p.role === 'CB')
+        .sort((a, b2) => b2.attributes.strength - a.attributes.strength);
+      const defStyle = team === 'home' ? this.state.homeStyle : this.state.awayStyle;
+      const pushCount = hasSetPieceNuke || defStyle === 'park_bus' || defStyle === 'wing_play' ? 2 : 1;
+      for (let ci = 0; ci < Math.min(pushCount, cbs.length); ci++) {
+        cbs[ci].pos = {
+          x: toAbsoluteX(92 + (ci === 0 ? 1.5 : -1.5), dir),
+          y: PITCH.HALF_Y + (ci === 0 ? -3.5 : 4.5),
+        };
+        cbs[ci].targetPos = { ...cbs[ci].pos };
+      }
+    }
+
+    const taker =
+      [...friendlyOutfield]
+        .filter(p => p.role !== 'CB')
+        .sort((a, b2) => dist2D(a.pos, b.restartPos) - dist2D(b2.pos, b.restartPos))[0] ??
+      [...friendlyOutfield].sort((a, b2) => dist2D(a.pos, b.restartPos) - dist2D(b2.pos, b.restartPos))[0];
+
+    if (b.restartType === 'corner' && taker) {
+      taker.pos = { ...b.restartPos };
+      taker.vel = { x: 0, y: 0 };
+      const teammates = friendlyOutfield.filter(p => p.id !== taker.id);
+      const shortMate = teammates
+        .filter(m => {
+          const d = dist2D(taker.pos, m.pos);
+          return d >= 6 && d <= 18;
+        })
+        .sort((a, c) => dist2D(taker.pos, a.pos) - dist2D(taker.pos, c.pos))[0];
+
+      if (shortMate && Math.random() < 0.20) {
+        this.dispatchHook(team, 'onCorner');
+        this.launchDeadBallPass(taker, shortMate, shortMate.pos, 'short', false, 'set_piece');
+        return;
+      }
+      const headerTarget = [...teammates].sort(
+        (a, b2) => (toRelativeX(b2.pos.x, dir) + b2.attributes.strength * 0.35) - (toRelativeX(a.pos.x, dir) + a.attributes.strength * 0.35)
+      )[0];
+      if (headerTarget) {
+        this.dispatchHook(team, 'onCorner');
+        // 区分内旋/外旋角球微调落点
+        const isInswinger = Math.random() < 0.5;
+        const swingY = (taker.pos.y < PITCH.HALF_Y ? 1 : -1) * (isInswinger ? 1.2 : -1.2);
+        const crossDest: Vec2 = {
+          x: clamp(headerTarget.pos.x + dir * (isInswinger ? 0.8 : -0.8), 4, PITCH.LENGTH - 4),
+          y: clamp(headerTarget.pos.y + swingY, 5, PITCH.WIDTH - 5),
+        };
+        this.launchDeadBallPass(taker, headerTarget, crossDest, 'cross', false, 'set_piece');
+        b.pos.z = 1.6;
+        return;
+      }
+      if (teammates[0]) {
+        this.launchDeadBallPass(taker, teammates[0], teammates[0].pos, 'short', false, 'set_piece');
+        return;
+      }
+    }
+
+    if (b.restartType === 'freekick' && taker) {
+      if (restartRelX >= 72) {
+        // 守方排人墙（距离罚球点 9.15m 朝向球门）
+        const dxG = goalX - b.restartPos.x;
+        const dyG = PITCH.GOAL_Y - b.restartPos.y;
+        const dG = Math.max(1, Math.hypot(dxG, dyG));
+        const ux = dxG / dG;
+        const uy = dyG / dG;
+        const wallDefs = this.state.players
+          .filter(p => p.team !== team && !p.redCard && p.role !== 'GK')
+          .sort((a, c) => dist2D(a.pos, b.restartPos) - dist2D(c.pos, b.restartPos))
+          .slice(0, 3);
+        const wallDist = Math.min(9.15, Math.max(3, dG - 2));
+        wallDefs.forEach((wd, wi) => {
+          const offset = (wi - 1) * 1.1;
+          wd.pos = {
+            x: clamp(b.restartPos.x + ux * wallDist - uy * offset, 2, PITCH.LENGTH - 2),
+            y: clamp(b.restartPos.y + uy * wallDist + ux * offset, 3, PITCH.WIDTH - 3),
+          };
+          wd.targetPos = { ...wd.pos };
+        });
+
+        if (Math.abs(b.restartPos.y - PITCH.GOAL_Y) <= 18 && Math.random() < 0.60) {
+          const fkShooter = [...friendlyOutfield].sort((a, b2) => b2.attributes.shooting - a.attributes.shooting)[0];
+          if (fkShooter) {
+            this.clearHolder();
+            fkShooter.pos = { ...b.restartPos };
+            fkShooter.vel = { x: 0, y: 0 };
+            this.lastPassPattern[team] = 'set_piece';
+            this.setPieceBoostTeam = team;
+            this.setPieceBoostTicks = 15;
+            this.executeShot(fkShooter, 0.14, false, 'normal');
+            return;
+          }
+        }
+        taker.pos = { ...b.restartPos };
+        taker.vel = { x: 0, y: 0 };
+        const boxTarget = friendlyOutfield
+          .filter(p => p.id !== taker.id)
+          .sort((a, c) => (toRelativeX(c.pos.x, dir) + c.attributes.strength * 0.3) - (toRelativeX(a.pos.x, dir) + a.attributes.strength * 0.3))[0];
+        if (boxTarget) {
+          this.launchDeadBallPass(taker, boxTarget, boxTarget.pos, 'cross', false, 'set_piece');
+          b.pos.z = 1.6;
+          return;
+        }
+      } else {
+        taker.pos = { ...b.restartPos };
+        taker.vel = { x: 0, y: 0 };
+        const mates = friendlyOutfield.filter(p => p.id !== taker.id);
+        const bestMate = mates
+          .map(m => {
+            const d = dist2D(taker.pos, m.pos);
+            const pComp = evaluatePassCompletion(taker, m, this.state.players, d > 24);
+            const fwd = (toRelativeX(m.pos.x, dir) - restartRelX) / 105;
+            const score = pComp + fwd * 0.5 + (d >= 8 && d <= 30 ? 0.2 : 0);
+            return { m, d, score };
+          })
+          .sort((a, c) => c.score - a.score)[0];
+        if (bestMate) {
+          const pType = bestMate.d > 24 ? 'long' : 'short';
+          this.launchDeadBallPass(taker, bestMate.m, bestMate.m.pos, pType, false, bestMate.d > 24 ? 'long_switch' : 'short_combo');
           return;
         }
       }
     }
 
-    if (taker) {
-      taker.pos = { ...b.restartPos };
-      taker.vel = { x: 0, y: 0 };
-      this.giveBallTo(taker);
-    } else {
-      b.mode = 'loose';
-    }
+    b.mode = 'loose';
   }
 
   private handleHeldBall(): void {
@@ -2507,8 +3004,21 @@ export class MatchEngine {
 
     if (defenders.length > 0) {
       const def = defenders[0];
-      // 每 tick 约 26% * pressMul 尝试一次贴身对抗
-      if (Math.random() < 0.26 * pressMul) {
+      const defExploit = this.getScoutExploit(def.team);
+      const attExploit = this.getScoutExploit(holder.team);
+      const defPot = defExploit ? clamp(defExploit.potency ?? 1.0, 0.5, 1.5) : 1.0;
+      const attPot = attExploit ? clamp(attExploit.potency ?? 1.0, 0.5, 1.5) : 1.0;
+      const holderLine = this.getPlayerLineWithGK(holder.role);
+      const defLine = this.getPlayerLineWithGK(def.role);
+      const defTargetsHolder =
+        !!defExploit &&
+        (defExploit.targetPlayerIds.includes(holder.id) || defExploit.targetLines.includes(holderLine));
+      const attTargetsDef =
+        !!attExploit &&
+        (attExploit.targetPlayerIds.includes(def.id) || (attExploit.targetLines.includes('DEF') && defLine === 'DEF'));
+      // 每 tick 约 26% * pressMul 尝试一次贴身对抗；命中弱点压迫对象时提高上身体对抗频率
+      const duelTryProb = 0.26 * pressMul * (defTargetsHolder ? 1 + 0.18 * defPot : 1.0);
+      if (Math.random() < duelTryProb) {
         const oppTeam: TeamSide = holder.team === 'home' ? 'away' : 'home';
         const defPower = def.attributes.defending * 0.7 + def.attributes.strength * 0.3;
         const frenzyHolderEdge = this.hasActiveMechanic(holder.team, 'blood_frenzy') && this.isTrailing(holder.team) ? 4 : 0;
@@ -2533,7 +3043,13 @@ export class MatchEngine {
         const traitFoulMul = def.traits?.includes('精准铲断') ? (def.goldTraits?.includes('精准铲断') ? 0.45 : 0.65) : 1.0;
         const defEffMods = this.getEffectiveMods(def.team);
         const attEffMods = this.getEffectiveMods(holder.team);
-        const tackleWinProb = clamp(0.45 + ((defPower - attPower) / 100) * 0.55 + traitTackleBonus + effStyleTackleBonus + defFatigueTacklePenalty + counterStyleTackleMod + blitzBonus, 0.15, 0.92);
+        const scoutTackleBonus = defTargetsHolder ? 0.05 * defPot : this.hasScoutCounter(def.team) ? 0.025 : 0;
+        const scoutWeakDefPenalty = attTargetsDef ? -0.06 * attPot : 0;
+        const tackleWinProb = clamp(
+          0.45 + ((defPower - attPower) / 100) * 0.55 + traitTackleBonus + effStyleTackleBonus + defFatigueTacklePenalty + counterStyleTackleMod + blitzBonus + scoutTackleBonus + scoutWeakDefPenalty,
+          0.15,
+          0.92
+        );
 
         const hRelX = toRelativeX(holder.pos.x, this.getAttackDir(holder.team));
         if (this.state.pendingClutchSetPiece?.[holder.team] && hRelX >= 68) {
@@ -2547,7 +3063,8 @@ export class MatchEngine {
           Math.abs(holder.pos.y - PITCH.GOAL_Y) <= PITCH.PENALTY_BOX_HALF_W;
         const fkMul = hRelX >= 64 ? attEffMods.freeKickRateMul : 1.0;
         const boxFoulBoost = inBoxNow ? 0.08 : 0;
-        if (Math.random() < clamp(0.24 * pressMul * traitFoulMul * defEffMods.foulRateMul * fkMul + boxFoulBoost, 0.05, 0.85)) {
+        const physicalFoulMul = defTargetsHolder ? 1.06 : 1.0;
+        if (Math.random() < clamp(0.24 * pressMul * traitFoulMul * defEffMods.foulRateMul * fkMul * physicalFoulMul + boxFoulBoost, 0.05, 0.85)) {
           this.handleFoul(def, holder);
           return;
         }
@@ -2555,12 +3072,15 @@ export class MatchEngine {
         if (Math.random() < tackleWinProb) {
           def.matchStats.tackles++;
           this.state.stats[def.team].tackles++;
-          holder.stunTicks = 5;
+          holder.stunTicks = defTargetsHolder ? 7 : 5;
           this.giveBallTo(def);
           this.v6PassStreak[holder.team] = 0;
           this.dispatchHook(def.team, 'onTackle');
           if (def.traits?.includes('精准铲断')) {
             this.pushTacticalCallout(def, def.goldTraits?.includes('精准铲断') ? '★精准铲断' : '精准铲断', 'trait');
+          } else if (this.userTeamSide === def.team && this.hasScoutCounter(def.team) && this.state.minute - this.lastScoutCalloutMin >= 12) {
+            this.lastScoutCalloutMin = this.state.minute;
+            this.pushTacticalCallout(def, this.getScoutLabel(def.team), 'scout');
           }
           this.pushEvent('tackle', def.team, def.id, def.name, def.pos, `${def.name} 干净抢断 ${holder.name}`);
           return;
@@ -2611,8 +3131,18 @@ export class MatchEngine {
     this.lastPassPattern[passer.team] =
       patternTag ?? (passType === 'through' ? 'through_ball' : passType === 'cross' ? 'byline_cross' : 'central_combo');
 
-    // 检查越位（球离开脚瞬间，接球者在对方半场且在越位线前）
     const dir = this.getAttackDir(passer.team);
+    const passerRelX = toRelativeX(passer.pos.x, dir);
+    const targetRelX = toRelativeX(target.pos.x, dir);
+    const dxForward = targetRelX - passerRelX;
+    if (dxForward >= 10) {
+      this.backPassStreak[passer.team] = 0;
+    } else if (passerRelX < 52 && dxForward < 6) {
+      this.backPassStreak[passer.team]++;
+    }
+    this.state.ball.backPassStreak = this.backPassStreak[passer.team];
+
+    // 检查越位（球离开脚瞬间，接球者在对方半场且在越位线前；界外球豁免越位）
     const defenders = this.state.players.filter(p => p.team !== passer.team && !p.redCard);
     defenders.sort((a, b) => (dir === 1 ? b.pos.x - a.pos.x : a.pos.x - b.pos.x));
     const offsideLine = defenders.length >= 2
@@ -2620,13 +3150,18 @@ export class MatchEngine {
       : PITCH.HALF_X;
 
     const targetIsOffside =
+      !this.state.ball.isThrowIn &&
       target.role !== 'GK' &&
       (dir === 1 ? target.pos.x > offsideLine + 0.9 : target.pos.x < offsideLine - 0.9);
 
     const oppTeamForOffside: TeamSide = passer.team === 'home' ? 'away' : 'home';
     const offsideProb = clamp(0.78 + (this.getEffectiveMods(oppTeamForOffside).offsideTrapBonus ?? 0), 0.65, 0.96);
-    if (this.bypassOffsideTicks[passer.team] > 0) {
-      this.bypassOffsideTicks[passer.team] = 0;
+    const bypassActive = this.bypassOffsideTicks[passer.team] > 0;
+    if (bypassActive) {
+      if (targetIsOffside && this.state.tick - this.lastBypassCalloutTick[passer.team] >= 25) {
+        this.lastBypassCalloutTick[passer.team] = this.state.tick;
+        this.pushTacticalCallout(target, '反越位前插', 'tactic');
+      }
     } else if (targetIsOffside && Math.random() < offsideProb) {
       const oppTeam = oppTeamForOffside;
       this.state.stats[passer.team].offsides++;
@@ -2647,11 +3182,20 @@ export class MatchEngine {
       y: clamp(target.pos.y + target.vel.y * 0.35 + (Math.random() - 0.5) * windDrift, 2, PITCH.WIDTH - 2),
     };
 
-    launchPassBall(this.state.ball, passer.pos, leadPos, passer, target, passType);
-    if (this.userTeamSide === passer.team && (passType === 'long' || passType === 'through') && this.hasUserAspect('counter_pass_speed')) {
-      this.state.ball.vel.x *= 1.15;
-      this.state.ball.vel.y *= 1.15;
+    const isProtectedBypass = bypassActive && (passType === 'through' || passType === 'long');
+    if (isProtectedBypass) {
+      target.stunTicks = 0;
+      target.targetPos = { ...leadPos };
     }
+    const hasCounterSpeed =
+      this.userTeamSide === passer.team &&
+      (passType === 'long' || passType === 'through') &&
+      this.hasUserAspect('counter_pass_speed');
+    const speedBoost = clamp((hasCounterSpeed ? 1.15 : 1.0) * (isProtectedBypass ? 1.15 : 1.0), 1.0, 1.22);
+    launchPassBall(this.state.ball, passer.pos, leadPos, passer, target, passType, {
+      speedBoost,
+      skillProtectedPass: isProtectedBypass,
+    });
   }
 
   private executeShot(
@@ -2693,9 +3237,15 @@ export class MatchEngine {
     } else if (dist < 16.5 && shooter.traits?.includes('禁区狐狸')) {
       this.pushTacticalCallout(shooter, shooter.goldTraits?.includes('禁区狐狸') ? '★禁区狐狸' : '禁区狐狸', 'trait');
     }
-    if (this.userTeamSide === shooter.team && this.userScoutCounterLabel && this.state.minute - this.lastScoutCalloutMin >= 12) {
-      this.lastScoutCalloutMin = this.state.minute;
-      this.pushTacticalCallout(shooter, this.userScoutCounterLabel, 'scout');
+    const shootExploit = this.getScoutExploit(shooter.team);
+    const shootExploitPot = shootExploit ? clamp(shootExploit.potency ?? 1.0, 0.5, 1.5) : 1.0;
+    const isGkLongExploit = !!shootExploit?.targetLines.includes('GK') && dist >= 18 && dist <= 25;
+    if (this.hasScoutCounter(shooter.team)) {
+      xG = Math.min(0.68, xG + (isGkLongExploit ? 0.03 * shootExploitPot : 0.02 * shootExploitPot));
+      if (this.userTeamSide === shooter.team && this.state.minute - this.lastScoutCalloutMin >= 12) {
+        this.lastScoutCalloutMin = this.state.minute;
+        this.pushTacticalCallout(shooter, this.getScoutLabel(shooter.team), 'scout');
+      }
     }
     const hasBloodFrenzy = this.hasActiveMechanic(shooter.team, 'blood_frenzy') && this.isTrailing(shooter.team);
     if (hasBloodFrenzy) {
@@ -2743,8 +3293,11 @@ export class MatchEngine {
     const rawShoot = Math.min(this.teamAttrCap[shooter.team], shooter.attributes.shooting + (hasBloodFrenzy ? 8 : 0));
     const effectiveShoot = rawShoot > 80 ? 80 + (rawShoot - 80) * 1.35 : rawShoot;
     const longDistPenalty = dist >= 22 && !hasLongShotCannon ? (dist - 20) * 0.015 : 0;
+    const scoutOnTargetBonus = this.hasScoutCounter(shooter.team)
+      ? (isGkLongExploit ? 0.045 * shootExploitPot : 0.03 * shootExploitPot)
+      : 0;
     const onTargetProb = clamp(
-      0.24 + (effectiveShoot / 99) * 0.34 - (dist / 32) * 0.16 - longDistPenalty - fatiguePenalty - strainPenalty - antiAttackShotPenalty + (hasLongShotCannon ? 0.14 : 0),
+      0.24 + (effectiveShoot / 99) * 0.34 - (dist / 32) * 0.16 - longDistPenalty - fatiguePenalty - strainPenalty - antiAttackShotPenalty + scoutOnTargetBonus + (hasLongShotCannon ? 0.14 : 0),
       0.10,
       hasLongShotCannon ? 0.74 : 0.68
     );
@@ -2801,17 +3354,30 @@ export class MatchEngine {
 
     // 2. 防守球员路径拦截检查（高度低于 2.1m 才能拦截）
     if (b.pos.z < 2.1) {
+      const passTeam: TeamSide = b.lastTouchTeam ?? 'home';
+      const passExploit = this.getScoutExploit(passTeam);
+      const passPot = passExploit ? clamp(passExploit.potency ?? 1.0, 0.5, 1.5) : 1.0;
+      const passerObj = b.lastPasserId ? this.state.players.find(pl => pl.id === b.lastPasserId) : null;
       for (const p of this.state.players) {
         if (p.team === b.lastTouchTeam || p.redCard || p.stunTicks > 0) continue;
         const defIntMods = this.getEffectiveMods(p.team);
+        const defExploit = this.getScoutExploit(p.team);
+        const defPot = defExploit ? clamp(defExploit.potency ?? 1.0, 0.5, 1.5) : 1.0;
+        const defLaneScout =
+          !!defExploit &&
+          (defExploit.targetLines.includes('MID') ||
+            (!!passerObj && defExploit.targetPlayerIds.includes(passerObj.id)) ||
+            (!!b.targetPlayerId && defExploit.targetPlayerIds.includes(b.targetPlayerId)));
+        const baseIntRange = b.skillProtectedPass
+          ? 1.45
+          : 2.2 + (defIntMods.interceptRangeBonus ?? 0) + (defLaneScout ? 0.25 * defPot : 0);
         const d = dist2D(p.pos, b.pos);
-        if (d < 2.2 + (defIntMods.interceptRangeBonus ?? 0)) {
-          const passTeam: TeamSide = b.lastTouchTeam ?? 'home';
+        if (d < baseIntRange) {
           const passStyle = passTeam === 'home' ? this.state.homeStyle : this.state.awayStyle;
           const defStyleInt = p.team === 'home' ? this.state.homeStyle : this.state.awayStyle;
           const defFormInt = p.team === 'home' ? this.state.homeFormation : this.state.awayFormation;
           const defIs5Back = getDefenseSystem(defFormInt) === '5-back';
-          let interceptMod = defIntMods.interceptProbBonus ?? 0;
+          let interceptMod = (defIntMods.interceptProbBonus ?? 0) + (defLaneScout ? 0.04 * defPot : 0);
           if (defStyleInt === 'gegenpress' && (b.passType === 'through' || b.passType === 'long')) {
             interceptMod -= (passStyle === 'counter' || passStyle === 'park_bus') ? 0.10 : 0.03;
           }
@@ -2824,7 +3390,6 @@ export class MatchEngine {
           if (passStyle === 'counter' && (b.passType === 'through' || b.passType === 'long')) {
             interceptMod -= 0.05;
           }
-          const passerObj = b.lastPasserId ? this.state.players.find(pl => pl.id === b.lastPasserId) : null;
           const passerPass = passerObj ? passerObj.attributes.passing : 65;
           const isLoftedPass = b.passType === 'cross' || b.passType === 'long';
           const passerResist =
@@ -2832,7 +3397,16 @@ export class MatchEngine {
             (passerObj?.traits?.includes('节拍器') ? (passerObj.goldTraits?.includes('节拍器') ? 0.08 : 0.05) : 0) +
             (isLoftedPass && passerObj?.traits?.includes('精准长传') ? (passerObj.goldTraits?.includes('精准长传') ? 0.10 : 0.06) : 0);
           const oppTempoPenalty = this.oppTempoDrainTicks[passTeam] > 0 ? 0.08 : 0;
-          const interceptChance = clamp(0.50 + ((p.attributes.defending - 60) / 100) * 0.28 - passerResist + interceptMod + oppTempoPenalty, 0.24, 0.88);
+          const scoutPassProtect =
+            passExploit?.targetLines.includes('DEF') && (b.passType === 'through' || b.passType === 'long')
+              ? 0.06 * passPot
+              : this.hasScoutCounter(passTeam)
+              ? 0.03
+              : 0;
+          const rawChance = 0.50 + ((p.attributes.defending - 60) / 100) * 0.28 - passerResist + interceptMod + oppTempoPenalty - scoutPassProtect;
+          const interceptChance = b.skillProtectedPass
+            ? clamp(rawChance * 0.35, 0.05, 0.35)
+            : clamp(rawChance, 0.24, 0.88);
           if (Math.random() < interceptChance) {
             p.matchStats.interceptions++;
             this.state.stats[p.team].interceptions++;
@@ -2850,7 +3424,9 @@ export class MatchEngine {
     const target = b.targetPlayerId
       ? this.state.players.find(p => p.id === b.targetPlayerId)
       : null;
-    if (target && dist2D(target.pos, b.pos) < 1.75 && b.pos.z < 2.2) {
+    const catchRadius = b.skillProtectedPass ? 2.35 : 1.75;
+    const catchMaxZ = b.skillProtectedPass ? 2.5 : 2.2;
+    if (target && dist2D(target.pos, b.pos) < catchRadius && b.pos.z < catchMaxZ) {
       const passer = this.state.players.find(p => p.id === b.lastPasserId);
       if (passer) {
         passer.matchStats.passesSuccess++;
@@ -2929,17 +3505,31 @@ export class MatchEngine {
         const dir = this.getAttackDir(target.team);
         const relX = toRelativeX(target.pos.x, dir);
         if (relX > 76) {
-          const headXg = isCornerCross ? 0.22 : this.hasActiveMechanic(target.team, 'wing_overload') ? 0.24 : (tStyle === 'wing_play' ? 0.23 : 0.19);
+          const headXg = isCornerCross ? 0.22 : this.hasActiveMechanic(target.team, 'wing_overload') ? 0.28 : (tStyle === 'wing_play' ? 0.27 : 0.23);
           this.executeShot(target, headXg, false, 'header');
         }
       }
       return;
     }
 
-    // 4. 球速慢下来变成自由球
+    // 4. 球速慢下来或长传/传中明显越过接球人及落点时转为无主自由球，确保附近双方球员立刻上前争抢
     const speed = Math.sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y);
-    if (speed < 2.5 && b.pos.z <= 0.1) {
+    const isLongOrCross = b.passType === 'long' || b.passType === 'cross';
+    const overshotTarget =
+      isLongOrCross &&
+      !!target &&
+      dist2D(target.pos, b.pos) > 8.0 &&
+      ((b.pos.x - target.pos.x) * b.vel.x + (b.pos.y - target.pos.y) * b.vel.y) > 0;
+    const overshotLanding =
+      !b.passTargetPos ||
+      (dist2D(b.passTargetPos, b.pos) > 6.5 &&
+        ((b.pos.x - b.passTargetPos.x) * b.vel.x + (b.pos.y - b.passTargetPos.y) * b.vel.y) > 0);
+    if ((speed < 2.5 && b.pos.z <= 0.1) || (overshotTarget && overshotLanding && b.pos.z <= 0.3)) {
       b.mode = 'loose';
+      b.targetPlayerId = null;
+      b.passTargetPos = undefined;
+      b.skillProtectedPass = false;
+      b.isThrowIn = false;
     }
   }
 
@@ -2970,6 +3560,10 @@ export class MatchEngine {
           b.vel.x = -b.vel.x * 0.35 + (Math.random() - 0.5) * 4;
           b.vel.y = (Math.random() - 0.5) * 8;
           b.mode = 'loose';
+          b.targetPlayerId = null;
+          b.passTargetPos = undefined;
+          b.skillProtectedPass = false;
+          b.isThrowIn = false;
           b.lastTouchTeam = defTeam;
           this.dispatchHook(defTeam, 'onBlock');
           return;
@@ -2983,7 +3577,13 @@ export class MatchEngine {
     if (!crossedLeft && !crossedRight) {
       // 球中途停下
       const speed = Math.sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y);
-      if (speed < 2.0 && b.pos.z <= 0.1) b.mode = 'loose';
+      if (speed < 2.0 && b.pos.z <= 0.1) {
+        b.mode = 'loose';
+        b.targetPlayerId = null;
+        b.passTargetPos = undefined;
+        b.skillProtectedPass = false;
+        b.isThrowIn = false;
+      }
       return;
     }
 
@@ -3010,7 +3610,7 @@ export class MatchEngine {
 
     // 3. 门将扑救判定（L1+L2 校准：AI 内战总进球 2.3~2.7，零封率 28%~35%，并拉开 80+ 高分区分化）
     const gk = this.state.players.find(p => p.team === defTeam && p.role === 'GK');
-    const rawGk = gk ? gk.attributes.goalkeeping : 65;
+    const rawGk = gk ? (gk.attributes.goalkeeping * 0.78 + gk.attributes.positioning * 0.22) : 65;
     const gkAttr = rawGk > 80 ? 80 + (rawGk - 80) * 1.15 : rawGk;
     const frenzyShootBonus = shooter && this.hasActiveMechanic(shooter.team, 'blood_frenzy') && this.isTrailing(shooter.team) ? 8 : 0;
     const rawShooterShoot = shooter ? Math.min(this.teamAttrCap[shooter.team], shooter.attributes.shooting + frenzyShootBonus) : 70;
@@ -3024,7 +3624,10 @@ export class MatchEngine {
     const attrDiffBonus = ((shooterAttr - gkAttr) / 100) * 0.28;
     const strainGoalPenalty = shooter?.strainWarning ? 0.04 : 0;
     const cardXgDefensePenalty = defShotMods.oppShotXgPenalty * 0.45;
-    let goalProb = clamp(0.33 + b.shotXG * 0.88 + attrDiffBonus - gkSaveBonus - strainGoalPenalty - cardXgDefensePenalty, 0.12, 0.76);
+    const isPenaltyShot = this.lastShotType === 'penalty';
+    let goalProb = isPenaltyShot
+      ? clamp(0.33 + b.shotXG * 0.88 + attrDiffBonus - gkSaveBonus - strainGoalPenalty - cardXgDefensePenalty, 0.12, 0.78)
+      : clamp(0.265 + b.shotXG * 0.80 + attrDiffBonus - gkSaveBonus - strainGoalPenalty - cardXgDefensePenalty, 0.10, 0.72);
     if (this.prologueScriptedMode) {
       const homeCap =
         this.prologueStage <= 0 ? 0 :
@@ -3071,6 +3674,10 @@ export class MatchEngine {
         if (gk) this.giveBallTo(gk);
         else {
           b.mode = 'loose';
+          b.targetPlayerId = null;
+          b.passTargetPos = undefined;
+          b.skillProtectedPass = false;
+          b.isThrowIn = false;
           b.lastTouchTeam = defTeam;
         }
         return;
@@ -3209,8 +3816,22 @@ export class MatchEngine {
       .filter(p => !p.redCard && p.stunTicks === 0)
       .sort((a, b2) => dist2D(a.pos, b.pos) - dist2D(b2.pos, b.pos))[0];
 
-    if (nearest && dist2D(nearest.pos, b.pos) < 1.65 && b.pos.z < 2.0) {
-      this.giveBallTo(nearest);
+    if (nearest) {
+      const defDir = this.getAttackDir(nearest.team);
+      const gkInOwnBox =
+        nearest.role === 'GK' &&
+        toRelativeX(nearest.pos.x, defDir) <= PITCH.PENALTY_BOX_DEPTH &&
+        Math.abs(nearest.pos.y - PITCH.GOAL_Y) <= PITCH.PENALTY_BOX_HALF_W;
+      const pickupRadius = gkInOwnBox ? 2.35 : (b.pos.z < 1.5 ? 1.95 : 1.80);
+      if (dist2D(nearest.pos, b.pos) < pickupRadius && b.pos.z < 2.2) {
+        this.giveBallTo(nearest);
+        // 抢下无主球瞬间给近身对手 2 ticks 护球硬直，防止原地弹丢
+        for (const op of this.state.players) {
+          if (op.team !== nearest.team && !op.redCard && dist2D(op.pos, nearest.pos) < 2.6) {
+            op.stunTicks = Math.max(op.stunTicks, 2);
+          }
+        }
+      }
     }
   }
 
@@ -3219,8 +3840,8 @@ export class MatchEngine {
     const oppTeam: TeamSide = b.lastTouchTeam === 'home' ? 'away' : 'home';
 
     if (b.pos.y <= 0.4 || b.pos.y >= PITCH.WIDTH - 0.4) {
-      const y = b.pos.y <= 0.4 ? 1 : PITCH.WIDTH - 1;
-      this.setDeadBall(oppTeam, 'throw', { x: clamp(b.pos.x, 2, PITCH.LENGTH - 2), y }, 4);
+      const y = b.pos.y <= 0.4 ? 0.6 : PITCH.WIDTH - 0.6;
+      this.setDeadBall(oppTeam, 'throw', { x: clamp(b.pos.x, 2, PITCH.LENGTH - 2), y }, 6);
       return true;
     }
 
@@ -3320,17 +3941,37 @@ export class MatchEngine {
     delayTicks: number
   ): void {
     this.clearHolder();
+    this.backPassStreak.home = 0;
+    this.backPassStreak.away = 0;
     const b = this.state.ball;
     b.mode = 'dead';
+    b.targetPlayerId = null;
+    b.passTargetPos = undefined;
+    b.skillProtectedPass = false;
+    b.isThrowIn = false;
+    b.backPassStreak = 0;
     b.restartTeam = team;
     b.restartType = type;
+    const minY = type === 'throw' ? 0.6 : 1.5;
+    const maxY = type === 'throw' ? PITCH.WIDTH - 0.6 : PITCH.WIDTH - 1.5;
     b.restartPos = {
       x: clamp(pos.x, 1.5, PITCH.LENGTH - 1.5),
-      y: clamp(pos.y, 1.5, PITCH.WIDTH - 1.5),
+      y: clamp(pos.y, minY, maxY),
     };
     b.pos = { x: b.restartPos.x, y: b.restartPos.y, z: 0 };
     b.vel = { x: 0, y: 0, z: 0 };
     b.deadTimer = delayTicks;
+    this.restartEventSeq++;
+    const dir = this.getAttackDir(team);
+    this.state.lastRestartEvent = {
+      seq: this.restartEventSeq,
+      tick: this.state.tick,
+      minute: this.state.minute,
+      type,
+      team,
+      relX: Math.round(toRelativeX(b.restartPos.x, dir) * 10) / 10,
+      pos: { x: b.restartPos.x, y: b.restartPos.y },
+    };
   }
 
   private tryRevealHiddenTrait(player: PlayerState, expectedTrait: string): void {
@@ -3449,8 +4090,11 @@ export class MatchEngine {
       if (!outPlayer) continue;
 
       const outLine = lineOf(outPlayer.role);
+      const minSubFit = outPlayer.strainWarning
+        ? Math.max(45, outPlayer.fitness + 5)
+        : Math.max(55, outPlayer.fitness + 8);
       const bestSub = [...subs]
-        .filter(sub => sub.role !== 'GK' && (sub.fitness ?? 100) >= 75)
+        .filter(sub => sub.role !== 'GK' && (sub.fitness ?? 100) >= minSubFit)
         .sort((a, b) => {
           const score = (x: (typeof subs)[number]) =>
             (lineOf(x.role) === outLine ? 30 : 0) +

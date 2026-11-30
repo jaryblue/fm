@@ -5,14 +5,17 @@
  */
 
 import { DraftPlayer } from '../../core/src/types';
-import { THEME } from './Theme';
+import { IS_MOBILE, THEME } from './Theme';
 import { drawRoundRect, getHalftonePattern, tierColor } from './CanvasKit';
 
 const PW = 256;
 const PH = 320;
 const CX = PW / 2;
 const INK = '#111412';
-const MAX_AVATAR_CACHE = 260;
+const AVATAR_SCALE = IS_MOBILE ? 0.5 : 1;
+const OFF_W = Math.round(PW * AVATAR_SCALE);
+const OFF_H = Math.round(PH * AVATAR_SCALE);
+const MAX_AVATAR_CACHE = IS_MOBILE ? 96 : 260;
 
 // 离屏超采样画布 LRU 缓存（避免每帧重绘 11 个矢量图层）
 const portraitCache = new Map<string, HTMLCanvasElement>();
@@ -1721,11 +1724,12 @@ function getOrRenderOffscreen(
   }
 
   const off = document.createElement('canvas');
-  off.width = PW;
-  off.height = PH;
+  off.width = OFF_W;
+  off.height = OFF_H;
   const octx = off.getContext('2d');
   if (!octx) return null;
 
+  if (AVATAR_SCALE !== 1) octx.scale(AVATAR_SCALE, AVATAR_SCALE);
   renderPortraitLayers(octx, traits);
 
   if (portraitCache.size >= MAX_AVATAR_CACHE) {
@@ -1811,7 +1815,7 @@ export function drawPlayerAvatar(
   if (off && typeof ctx.drawImage === 'function') {
     const prevSmooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    if (!IS_MOBILE) ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(off, dx, dy, dw, dh);
     ctx.imageSmoothingEnabled = prevSmooth;
   } else {
@@ -1907,10 +1911,12 @@ function getOrRenderOldCoachOffscreen(): HTMLCanvasElement | null {
   if (hit) return hit;
 
   const off = document.createElement('canvas');
-  off.width = PW;
-  off.height = PH;
+  off.width = OFF_W;
+  off.height = OFF_H;
   const octx = off.getContext('2d');
   if (!octx) return null;
+
+  if (AVATAR_SCALE !== 1) octx.scale(AVATAR_SCALE, AVATAR_SCALE);
 
   const coachTraits: PortraitTraits = {
     skin: SKIN_PALETTES[2],
@@ -1992,7 +1998,7 @@ export function drawOldCoachAvatar(
   if (off && typeof ctx.drawImage === 'function') {
     const prevSmooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    if (!IS_MOBILE) ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(off, dx, dy, dw, dh);
     ctx.imageSmoothingEnabled = prevSmooth;
   }
