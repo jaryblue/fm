@@ -809,7 +809,7 @@ export class TacticsScreen {
         mono: true,
       });
       drawText(ctx, styleFit.label, x + w * 0.5, botY, {
-        size: 10.5,
+        size: styleFit.label.length >= 6 ? 9.5 : 10.5,
         rawSize: true,
         bold: true,
         color: fitCol,
