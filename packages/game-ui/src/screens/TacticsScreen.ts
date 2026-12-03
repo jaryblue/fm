@@ -733,6 +733,41 @@ export class TacticsScreen {
       drawRoundRect(ctx, x, y, w, h, cardR, opts.bgColor, opts.borderColor, cardBw);
     }
 
+    // Step 4: 体系契合度纯色左边框色条（极佳绿 / 合适蓝 / 偏弱橙 / 错配红），不占文字宽度
+    const styleFit = computeStyleFitScore(player, club.style, player.role);
+    const fitBarCol =
+      styleFit.grade === 'elite' ? '#16A34A' :
+      styleFit.grade === 'good' ? '#3B82F6' :
+      styleFit.grade === 'weak' ? '#D97706' : '#DC2626';
+    ctx.save();
+    ctx.fillStyle = fitBarCol;
+    const barW = detailed ? 4 : 3.5;
+    ctx.beginPath();
+    ctx.roundRect(x + 0.5, y + 1.5, barW, h - 3, [cardR, 0, 0, cardR]);
+    ctx.fill();
+    ctx.restore();
+
+    const edgeBadges: Array<{ id: string; tier: 'gold' | 'silver' | 'hidden' }> = [
+      ...(player.goldTraits ?? []).map(id => ({ id, tier: 'gold' as const })),
+      ...(player.silverTraits ?? []).map(id => ({ id, tier: 'silver' as const })),
+    ];
+    if (player.hiddenTrait) {
+      edgeBadges.push({ id: player.hiddenTrait, tier: 'hidden' });
+    }
+    const drawEdgeTraitBadges = (badgeSize: number, step: number, anchorX: number, cy: number) => {
+      if (edgeBadges.length === 0) return;
+      const totalSpan = (edgeBadges.length - 1) * step;
+      const startCx = anchorX - totalSpan * 0.5;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1.5;
+      edgeBadges.forEach((b, bi) => {
+        drawTraitBadge(ctx, b.id, b.tier, startCx + bi * step, cy, badgeSize);
+      });
+      ctx.restore();
+    };
+
     const a = player.attributes;
     const hasGold = (player.goldTraits?.length ?? 0) > 0;
     const fit = Math.round(player.fitness ?? 100);
@@ -784,44 +819,32 @@ export class TacticsScreen {
       });
 
       const pDisplayName = getPlayerDisplayName(player);
-      drawPlayerAvatar(ctx, x + 5, y + 23, 22, 24, player, club, { radius: 4, showFrame: false });
-      const primaryTrait = player.goldTraits?.[0] ?? player.silverTraits?.[0];
-      const primaryTier: 'gold' | 'silver' = player.goldTraits?.[0] ? 'gold' : 'silver';
-      if (primaryTrait) {
-        drawTraitBadge(ctx, primaryTrait, primaryTier, x + w - 12, y + 33, 18);
-      }
-      const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${pDisplayName}`, w - (primaryTrait ? 50 : 34), 12.5, true, true);
-      drawText(ctx, nameStr, x + 30, y + 32, {
+      drawPlayerAvatar(ctx, x + 6, y + 23, 22, 24, player, club, { radius: 4, showFrame: false });
+      const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${pDisplayName}`, w - 35, 12.5, true, true);
+      drawText(ctx, nameStr, x + 31, y + 32, {
         size: 12.5,
         rawSize: true,
         bold: true,
         color: hasGold || player.isNewSigning ? (isDark ? THEME.GOLD_LIGHT : '#854D0E') : primaryInk,
       });
 
-      const styleFit = computeStyleFitScore(player, club.style, player.role);
-      const fitCol = styleFit.grade === 'elite' ? '#16A34A' : styleFit.grade === 'good' ? '#2563EB' : styleFit.grade === 'weak' ? '#D97706' : '#DC2626';
       const botY = y + h - 9;
-      drawText(ctx, `${opts.fam}%`, x + 5, botY, {
-        size: 11,
+      drawText(ctx, `${opts.fam}%`, x + 6, botY, {
+        size: 11.5,
         rawSize: true,
         bold: true,
         color: famCol,
         mono: true,
       });
-      drawText(ctx, styleFit.label, x + w * 0.5, botY, {
-        size: styleFit.label.length >= 6 ? 9.5 : 10.5,
-        rawSize: true,
-        bold: true,
-        color: fitCol,
-        align: 'center',
-      });
       drawText(ctx, `${fit}%`, x + w - 5, botY, {
-        size: 11,
+        size: 11.5,
         rawSize: true,
         color: fit < 60 ? '#B45309' : secondaryInk,
         align: 'right',
         mono: true,
       });
+      // 底部边线叠压特质徽章（盖住底边形成不规则轮廓，支持最多 2 常规 + 1 隐藏）
+      drawEdgeTraitBadges(20, 19, x + w * 0.5, y + h + 1);
       return;
     }
 
@@ -921,6 +944,8 @@ export class TacticsScreen {
       align: 'right',
       mono: true,
     });
+    // 替补卡片底部边线叠压特质徽章（与主力磁贴统一语言，最多 2 常规 + 1 隐藏）
+    drawEdgeTraitBadges(24, 22, x + w * 0.44, y + h - 1);
   }
 
   /**
