@@ -12,7 +12,6 @@ export type ArtAssetId =
   | 'bg_draft'
   | 'bg_portal'
   | 'bg_league_studio'
-  | 'bg_champion'
   | 'bg_manager_desk'
   | 'story_underdog'
   | 'story_underdog_glory'
@@ -28,20 +27,6 @@ export type ArtAssetId =
   | 'story_tactician'
   | 'reward_win'
   | 'reward_draw'
-  | 'perk_event'
-  | 'trophy_tier1'
-  | 'trophy_tier2_4'
-  | 'panel_carbon_bg'
-  | 'card_frame_s'
-  | 'card_frame_a'
-  | 'card_bg_gold'
-  | 'card_bg_purple'
-  | 'card_bg_blue'
-  | 'elem_press'
-  | 'elem_pass'
-  | 'elem_wing'
-  | 'elem_iron'
-  | 'elem_blitz'
   | 'cmd_tiki_taka'
   | 'cmd_gegenpress'
   | 'cmd_iron_wall'
@@ -53,16 +38,10 @@ export type ArtAssetId =
   | 'cmd_gk_launch'
   | 'cmd_long_shot'
   | 'cmd_blood_frenzy'
-  | 'role_gk'
-  | 'role_def'
-  | 'role_mid'
-  | 'role_att'
   | 'command_card_back'
   | 'stadium_bg'
   | 'game_logo'
   | 'pitch_grass_top'
-  | 'fixture_vs_bg'
-  | 'goal_banner'
   | 'bg_tactics'
   | 'bg_tactics_room'
   | 'ach_blank'
@@ -97,8 +76,6 @@ export type ArtAssetId =
   | 'pack_burst_fx'
   | 'bg_skill_constellation'
   | 'bg_season_ceremony'
-  | 'trophy_grand_cup'
-  | 'card_frame_mythic'
   | 'fx_skill_cutin_att'
   | 'fx_skill_cutin_def'
   | 'fx_skill_cutin_ult'
@@ -118,8 +95,6 @@ export type ArtAssetId =
   | 'fx_prologue_last_dance'
   | 'portrait_linfeng'
   | 'portrait_xiaoyu'
-  | 'portrait_mentor'
-  | 'game_logo_emblem'
   | 'bg_title_00_veteran'
   | 'bg_title_01_amateur'
   | 'bg_title_02_district'
@@ -351,7 +326,6 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   bg_draft: 'assets/art/bg_draft.webp',
   bg_portal: 'assets/art/bg_portal.webp',
   bg_league_studio: 'assets/art/bg_league_studio.webp',
-  bg_champion: 'assets/art/bg_champion.webp',
   bg_manager_desk: 'assets/art/bg_manager_desk.webp',
   story_underdog: 'assets/art/story_underdog.webp',
   story_underdog_glory: 'assets/art/story_underdog_glory.webp',
@@ -367,20 +341,6 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   story_tactician: 'assets/art/story_tactician.webp',
   reward_win: 'assets/art/reward_win.webp',
   reward_draw: 'assets/art/reward_draw.webp',
-  perk_event: 'assets/art/perk_event.webp',
-  trophy_tier1: 'assets/art/trophy_tier1.webp',
-  trophy_tier2_4: 'assets/art/trophy_tier2_4.webp',
-  panel_carbon_bg: 'assets/art/panel_carbon_bg.webp',
-  card_frame_s: 'assets/art/card_frame_s.webp',
-  card_frame_a: 'assets/art/card_frame_a.webp',
-  card_bg_gold: 'assets/art/card_bg_gold.webp',
-  card_bg_purple: 'assets/art/card_bg_purple.webp',
-  card_bg_blue: 'assets/art/card_bg_blue.webp',
-  elem_press: 'assets/art/elem_press.webp',
-  elem_pass: 'assets/art/elem_pass.webp',
-  elem_wing: 'assets/art/elem_wing.webp',
-  elem_iron: 'assets/art/elem_iron.webp',
-  elem_blitz: 'assets/art/elem_blitz.webp',
   cmd_tiki_taka: 'assets/art/cmd_tiki_taka.webp',
   cmd_gegenpress: 'assets/art/cmd_gegenpress.webp',
   cmd_iron_wall: 'assets/art/cmd_iron_wall.webp',
@@ -392,15 +352,9 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   cmd_gk_launch: 'assets/art/cmd_gk_launch.webp',
   cmd_long_shot: 'assets/art/cmd_long_shot.webp',
   cmd_blood_frenzy: 'assets/art/cmd_blood_frenzy.webp',
-  role_gk: 'assets/art/role_gk.webp',
-  role_def: 'assets/art/role_def.webp',
-  role_mid: 'assets/art/role_mid.webp',
-  role_att: 'assets/art/role_att.webp',
   command_card_back: 'assets/art/command_card_back.webp',
   game_logo: 'assets/art/game_logo.webp',
   pitch_grass_top: 'assets/art/pitch_grass_top.webp',
-  fixture_vs_bg: 'assets/art/fixture_vs_bg.webp',
-  goal_banner: 'assets/art/goal_banner.webp',
   bg_tactics: 'assets/art/bg_tactics.webp',
   bg_tactics_room: 'assets/art/bg_tactics_room.webp',
   ach_blank: 'assets/art/ach/ach_blank.webp',
@@ -435,8 +389,6 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   pack_burst_fx: 'assets/art/pack_burst_fx.webp',
   bg_skill_constellation: 'assets/art/bg_skill_constellation.webp',
   bg_season_ceremony: 'assets/art/bg_season_ceremony.webp',
-  trophy_grand_cup: 'assets/art/trophy_grand_cup.webp',
-  card_frame_mythic: 'assets/art/card_frame_mythic.webp',
   fx_skill_cutin_att: 'assets/art/fx_skill_cutin_att.webp',
   fx_skill_cutin_def: 'assets/art/fx_skill_cutin_def.webp',
   fx_skill_cutin_ult: 'assets/art/fx_skill_cutin_ult.webp',
@@ -456,8 +408,6 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   fx_prologue_last_dance: 'assets/art/fx_prologue_last_dance.webp',
   portrait_linfeng: 'assets/art/portrait_linfeng.webp',
   portrait_xiaoyu: 'assets/art/portrait_xiaoyu.webp',
-  portrait_mentor: 'assets/art/portrait_mentor.webp',
-  game_logo_emblem: 'assets/art/game_logo_emblem.webp',
   bg_title_00_veteran: 'assets/art/bg_title_00_veteran.webp',
   bg_title_01_amateur: 'assets/art/bg_title_01_amateur.webp',
   bg_title_02_district: 'assets/art/bg_title_02_district.webp',
@@ -1109,7 +1059,6 @@ type ImageLike = HTMLImageElement & {
 
 const CORE_PRELOAD_ASSETS: ArtAssetId[] = [
   'game_logo',
-  'game_logo_emblem',
   'stadium_bg',
   'bg_title',
   'bg_title_00_veteran',
@@ -1117,7 +1066,9 @@ const CORE_PRELOAD_ASSETS: ArtAssetId[] = [
   'gear_watch_brass',
   'gear_watch_steel',
   'tex_astrolabe_enamel',
-  'panel_carbon_bg',
+  'trait_frame_silver',
+  'trait_frame_gold',
+  'trait_frame_hidden',
 ];
 
 const HIGH_PRIORITY_PREFIXES = [
@@ -1131,15 +1082,12 @@ const HIGH_PRIORITY_PREFIXES = [
   'bg_season_ceremony',
   'bg_manager_desk',
   'bg_skill_constellation',
-  'bg_champion',
   'bg_prologue',
   'prologue_',
   'story_',
   'pack_',
   'command_card_back',
   'pitch_grass_top',
-  'fixture_vs_bg',
-  'goal_banner',
   'elem_',
   'role_',
   'stadium_bowl_',
@@ -1153,6 +1101,7 @@ const HIGH_PRIORITY_PREFIXES = [
   'book_spine_',
   'stamp_',
   'seal_rank_',
+  'trait_',
 ];
 
 const PINNED_ASSETS = new Set<ArtAssetId>(CORE_PRELOAD_ASSETS);
@@ -1457,6 +1406,15 @@ class AssetLoaderImpl {
       failed: this.failed.size,
       total,
       done: this.cache.size + this.failed.size >= total,
+    };
+  }
+
+  public getAuditStats(): { failed: string[]; loading: string[]; cachedCount: number; totalManifest: number } {
+    return {
+      failed: Array.from(this.failed.keys()),
+      loading: Array.from(this.loading.keys()),
+      cachedCount: this.cache.size,
+      totalManifest: Object.keys(ART_MANIFEST).length,
     };
   }
 }
