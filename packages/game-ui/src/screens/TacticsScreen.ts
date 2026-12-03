@@ -1756,9 +1756,6 @@ export class TacticsScreen {
         ctx.lineTo(crossX - cw / 2 + 6, sy - ch / 2 + 18);
         ctx.stroke();
         ctx.restore();
-      } else if (fam < 35 && !isBeingDragged) {
-        ctx.fillStyle = THEME.GOLD;
-        ctx.fillRect(sx - cw / 2 + 2, sy - ch / 2 + 6, 3, ch - 12);
       }
 
       this.starterBoxes.push({ idx: i, x: sx - cw / 2, y: sy - ch / 2, w: cw, h: ch, cx: sx, cy: sy, playerId: pid, blocked: isBlocked });
