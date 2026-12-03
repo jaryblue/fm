@@ -4,7 +4,7 @@
  */
 
 import { FormationName, PlayerAttributes, PlayerRole, TacticalStyle } from '../../engine/src/types';
-import { TRAIT_ID } from '../../engine/src/traitIds';
+import { HIDDEN_TRAIT_IDS, TRAIT_ID } from '../../engine/src/traitIds';
 import { getLeagueTierInfo, getTierTeamCount, TOTAL_TIERS } from './LeagueScheduler';
 import { ClubDirectoryEntry, DraftPlayer, PerkCategory, PlayerTier, SeasonStoryline, TacticalPerk, YouthRarity, YouthTicketTier } from './types';
 import { PROLOGUE_CAPTAIN_NAME, t, tTrait, tTraitDesc } from './i18n';
@@ -1223,9 +1223,18 @@ export function generateCorePackChoices(line: 'DEF' | 'MID' | 'ATT', currentTier
 export function rollBrokerRecommendation(
   currentTier: number,
   boxTier: 'small' | 'large',
-  medLv = 0
+  medLv = 0,
+  opts?: { posLine?: 'ATT' | 'MID' | 'DEF' | 'GK'; style?: TacticalStyle }
 ): import('./types').PendingBrokerResult {
-  const roles: PlayerRole[] = ['CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST', 'GK'];
+  const lineRoles: Record<'ATT' | 'MID' | 'DEF' | 'GK', PlayerRole[]> = {
+    ATT: ['ST', 'LW', 'RW'],
+    MID: ['CDM', 'CM', 'CAM', 'LM', 'RM'],
+    DEF: ['CB', 'LB', 'RB', 'LWB', 'RWB'],
+    GK: ['GK'],
+  };
+  const roles: PlayerRole[] = opts?.posLine
+    ? lineRoles[opts.posLine]
+    : ['CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST', 'GK'];
   const role = roles[randInt(0, roles.length - 1)];
   const tierBaseCA = Math.max(40, 38 + (7 - Math.max(1, Math.min(7, currentTier))) * 6);
   const tierBasePA = Math.min(92, tierBaseCA + 14);
@@ -1309,15 +1318,64 @@ export function rollBrokerRecommendation(
   const caps = getTierProgressionCaps(currentTier);
   const targetBand = Math.max(caps.caMin - 4, Math.min(caps.caMax + (outcome === 'superstar' ? 4 : 2), Math.round(tierBaseCA * caMul)));
   const age = outcome === 'bust' ? randInt(25, 31) : outcome === 'superstar' ? randInt(19, 24) : randInt(20, 27);
-  const p = generateDraftPlayer(role, targetBand, age);
+
+  // 若开启流派定向，则多轮抽取偏科原型并择优选取最契合该流派的候选人
+  let p = generateDraftPlayer(role, targetBand, age);
+  if (opts?.style) {
+    let bestFit = computeStyleFitScore(p, opts.style, role, currentTier).score;
+    const wantElite = outcome === 'gem' || outcome === 'superstar';
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (wantElite ? bestFit >= 85 : bestFit >= 72) break;
+      const cand = generateDraftPlayer(role, targetBand, age);
+      const fitScore = computeStyleFitScore(cand, opts.style, role, currentTier).score;
+      if (fitScore > bestFit) {
+        p = cand;
+        bestFit = fitScore;
+      }
+    }
+  }
+
   const brokerPaCap = outcome === 'superstar' || outcome === 'gem' ? caps.rarePaCap : caps.regularPaCap;
   p.pa = Math.max(p.ca, Math.min(brokerPaCap, Math.round(tierBasePA * paMul)));
 
+  // Step 4: 按经纪人开箱档位绑定金/银标与隐藏特质（严格遵守 2 常规槽上限）
+  const archPool = getArchetypeTraitPool(role);
+  const pickFromPool = (exclude: string[]): string | undefined => {
+    const avail = archPool.filter(tr => !exclude.includes(tr));
+    return avail.length > 0 ? avail[randInt(0, avail.length - 1)] : undefined;
+  };
+  p.goldTraits = (p.goldTraits ?? []).slice(0, 2);
+  p.silverTraits = (p.silverTraits ?? []).filter(tr => !p.goldTraits!.includes(tr)).slice(0, Math.max(0, 2 - p.goldTraits.length));
+
   if (outcome === 'superstar') {
-    const starTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : ['CB', 'LB', 'RB'].includes(role) ? TRAIT_ID.SLIDE_TACKLE : ['CDM', 'CM', 'CAM'].includes(role) ? TRAIT_ID.KILLER_PASS : TRAIT_ID.FOX_IN_BOX;
-    p.goldTraits = Array.from(new Set([starTrait, ...(p.goldTraits ?? [])]));
-    p.traits = Array.from(new Set([starTrait, ...(p.traits ?? [])]));
+    while (p.goldTraits.length < 2) {
+      const next = p.silverTraits.shift() ?? pickFromPool([...p.goldTraits, ...p.silverTraits]);
+      if (!next) break;
+      p.goldTraits.push(next);
+    }
+    p.silverTraits = [];
+    if (!p.hiddenTrait && Math.random() < 0.60) {
+      p.hiddenTrait = HIDDEN_TRAIT_IDS[randInt(0, HIDDEN_TRAIT_IDS.length - 1)];
+    }
+  } else if (outcome === 'gem') {
+    if (p.goldTraits.length < 1) {
+      const next = p.silverTraits.shift() ?? pickFromPool([...p.goldTraits, ...p.silverTraits]);
+      if (next) p.goldTraits.push(next);
+    }
+    if (p.goldTraits.length + p.silverTraits.length < 2) {
+      const sNext = pickFromPool([...p.goldTraits, ...p.silverTraits]);
+      if (sNext) p.silverTraits.push(sNext);
+    }
+  } else if (outcome === 'solid') {
+    if (p.goldTraits.length + p.silverTraits.length < 1) {
+      const sNext = pickFromPool([...p.goldTraits, ...p.silverTraits]);
+      if (sNext) p.silverTraits.push(sNext);
+    }
   } else if (outcome === 'bust') {
+    if (p.goldTraits.length + p.silverTraits.length < 1) {
+      const sNext = pickFromPool([...p.goldTraits, ...p.silverTraits]);
+      if (sNext) p.silverTraits.push(sNext);
+    }
     const glassChance = Math.max(0.12, 0.35 - medLv * 0.02);
     if (Math.random() < glassChance) {
       p.injuredRounds = 2;
@@ -1325,6 +1383,7 @@ export function rollBrokerRecommendation(
       note = t('pool.broker.glass_note');
     }
   }
+  p.traits = Array.from(new Set([...p.goldTraits, ...p.silverTraits]));
 
   p.marketValue = calcTransferValue(p);
   p.scoutFogLevel = 2;

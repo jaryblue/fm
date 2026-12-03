@@ -10477,25 +10477,71 @@ export class LeagueManager {
     return { ok: true, revenue: netRevenue, sellOnCut, buyer: offer.clubName };
   }
 
-  // ==================== 7. 经纪人密荐（输多赢少+百分比锚定+当场买/卖二选一）与特训 ====================
+  /** 计算挂牌流拍球员的解约违约金（按身价 35%，保底 15 万） */
+  public getPlayerReleaseFee(playerId: string): number {
+    const roster = this.getClubRoster();
+    const p = roster.find(x => x.id === playerId);
+    if (!p) return 15;
+    return Math.max(15, Math.round((p.marketValue ?? calcTransferValue(p)) * 0.35));
+  }
 
-  public openBrokerPackage(boxTier: 'small' | 'large'): { ok: boolean; result?: PendingBrokerResult; reason?: string } {
+  /** 挂牌后无人问津（0 份报价）的球员：支付违约金解约离队，防止低 CA 垃圾合同锁死大名单 */
+  public releaseListedPlayer(playerId: string): { ok: boolean; fee?: number; playerName?: string; reason?: string } {
+    const win = this.getTransferWindowState();
+    if (!win.isOpen) return { ok: false, reason: t('lm.tm.err_closed_sell', { label: win.label }) };
+    const tm = this.getTransferMarketState();
+    const listingIdx = tm.listings.findIndex(l => l.playerId === playerId && l.offers.length === 0);
+    if (listingIdx < 0) return { ok: false, reason: t('lm.tm.err_not_unsold') };
+
+    const roster = this.getClubRoster();
+    const minKeep = this.state.phase === 'SUMMER_WINDOW' ? 11 : SEASON_SQUAD_SIZE;
+    if (roster.length <= minKeep) return { ok: false, reason: t('lm.tm.err_min_keep', { min: minKeep }) };
+    const idx = roster.findIndex(x => x.id === playerId);
+    if (idx < 0) return { ok: false, reason: t('lm.roster.err_not_in') };
+    const p = roster[idx];
+    if (p.isLoanedIn) return { ok: false, reason: t('lm.tm.err_loan_no_sell') };
+    if (p.isPrologueCaptain || p.id === 'captain_lin_feng') return { ok: false, reason: t('lm.tm.err_cap_no_sell') };
+    if (p.role === 'GK' && roster.filter(x => x.role === 'GK').length <= 1) return { ok: false, reason: t('lm.tm.err_last_gk_sell') };
+
+    const fee = this.getPlayerReleaseFee(playerId);
+    if (!this.spendClubFunds(fee)) {
+      return { ok: false, reason: t('lm.ya.err_scout_funds', { amt: formatAmount(fee) }) };
+    }
+
+    roster.splice(idx, 1);
+    tm.listings.splice(listingIdx, 1);
+    const club = this.getUserClub();
+    club.squad = club.squad.filter(x => x.id !== playerId);
+    club.starterIds = club.starterIds.filter(id => id !== playerId);
+    if (this.state.persistentSquad) {
+      this.state.persistentSquad = this.state.persistentSquad.filter(x => x.id !== playerId);
+    }
+    this.state.rosterSelectedIds = (this.state.rosterSelectedIds ?? []).filter(id => id !== playerId);
+    if (this.state.phase === 'SUMMER_WINDOW' || this.state.phase === 'WINTER_WINDOW') {
+      this.syncWindowRosterToClub();
+    }
+    return { ok: true, fee, playerName: getPlayerDisplayName(p) };
+  }
+
+  // ==================== 7. 经纪人密荐（不限次数 + 位置/流派双定向翻倍 + 当场买/卖二选一） ====================
+
+  public openBrokerPackage(
+    boxTier: 'small' | 'large',
+    opts?: { posLine?: 'ATT' | 'MID' | 'DEF' | 'GK'; style?: TacticalStyle }
+  ): { ok: boolean; result?: PendingBrokerResult; cost?: number; reason?: string } {
     const win = this.getTransferWindowState();
     if (!win.isOpen) return { ok: false, reason: t('lm.tm.err_closed_broker', { label: win.label }) };
     const tm = this.getTransferMarketState();
     if (tm.pendingBrokerResult) return { ok: false, reason: t('lm.tm.err_broker_pending') };
-    if (boxTier === 'small' && tm.mysteryBoxSmallUsed) return { ok: false, reason: t('lm.tm.err_broker_small') };
-    if (boxTier === 'large' && tm.mysteryBoxLargeUsed) return { ok: false, reason: t('lm.tm.err_broker_large') };
-    const cost = boxTier === 'small' ? 220 : 450;
+    const filterCount = (opts?.posLine ? 1 : 0) + (opts?.style ? 1 : 0);
+    const cost = (boxTier === 'small' ? 220 : 450) * Math.pow(2, filterCount);
     if (!this.spendClubFunds(cost)) return { ok: false, reason: t('lm.ya.err_scout_funds', { amt: formatAmount(cost) }) };
-    if (boxTier === 'small') tm.mysteryBoxSmallUsed = true;
-    else tm.mysteryBoxLargeUsed = true;
 
     const curTier = this.state.currentTier ?? 7;
     const medLv = this.getMetaLevels().medical ?? 0;
-    const res = rollBrokerRecommendation(curTier, boxTier, medLv);
+    const res = rollBrokerRecommendation(curTier, boxTier, medLv, opts);
     tm.pendingBrokerResult = res;
-    return { ok: true, result: res };
+    return { ok: true, result: res, cost };
   }
 
   public resolveBrokerResult(action: 'sign' | 'sell'): { ok: boolean; revenue?: number; player?: DraftPlayer; reason?: string } {
@@ -10529,27 +10575,6 @@ export class LeagueManager {
     const signRes = this.resolveBrokerResult('sign');
     if (!signRes.ok) return { ok: false, reason: signRes.reason };
     return { ok: true, player: openRes.result.player, note: openRes.result.note };
-  }
-
-  public buyOverseasYouthPack(): { ok: boolean; players?: DraftPlayer[]; reason?: string } {
-    const win = this.getTransferWindowState();
-    if (!win.isOpen) return { ok: false, reason: t('lm.tm.err_closed_overseas', { label: win.label }) };
-    const ya = this.getYouthAcademyState();
-    if (ya.overseasPackUsed) return { ok: false, reason: t('lm.tm.err_overseas_used') };
-    if (!this.spendClubFunds(320)) return { ok: false, reason: t('lm.ya.err_scout_funds', { amt: formatAmount(320) }) };
-    ya.overseasPackUsed = true;
-    const acaLv = this.getMetaLevels().academy ?? 0;
-    const scoutLv = this.getMetaLevels().scout ?? 0;
-    const curTier = this.state.currentTier ?? 7;
-    const pack: DraftPlayer[] = [];
-    for (let i = 0; i < 3; i++) {
-      const p = generateYouthProspect(acaLv, curTier, scoutLv, 2, 'overseas');
-      p.age = 16 + Math.floor(Math.random() * 2);
-      p.isAcademy = true;
-      ya.candidates.unshift(p);
-      pack.push(p);
-    }
-    return { ok: true, players: pack };
   }
 
   public getDevilTrainCost(): number {

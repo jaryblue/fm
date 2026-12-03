@@ -178,6 +178,8 @@ export class ClubRosterScreen {
   private marketSellPage = 0;
   private marketShelfTab: 'shelf' | 'watch' = 'shelf';
   private marketTraitFilter = 'ALL';
+  private brokerPosFilter: 'ALL' | 'ATT' | 'MID' | 'DEF' | 'GK' = 'ALL';
+  private brokerStyleFilter: 'ALL' | 'tiki_taka' | 'gegenpress' | 'counter' | 'wing_play' | 'park_bus' = 'ALL';
   private devilTargetId: string | null = null;
   private flippedCards = new Set<string>();
   private flipAnims = new Map<string, { startMs: number; toFlipped: boolean }>();
@@ -1525,7 +1527,7 @@ export class ClubRosterScreen {
       : isFreeReroll
       ? t('roster.ya_reroll_free', { n: ya.freeRefreshesLeft })
       : t('roster.ya_reroll_paid', { cost: formatFunds(nextRerollCost) });
-    drawButton(ctx, hits, baseX + totalW - 428, panelY + 14, 194, 34, rerollLabel, () => {
+    drawButton(ctx, hits, baseX + totalW - 214, panelY + 14, 194, 34, rerollLabel, () => {
       const res = league.rerollYouthProspects(!isFreeReroll);
       if (res.ok) {
         SoundEngine.playClick();
@@ -1535,17 +1537,6 @@ export class ClubRosterScreen {
         actions.onToast?.(res.reason || t('roster.toast_refresh_fail'), THEME.RED_LIGHT);
       }
     }, { variant: 'primary', disabled: !isWindowOpen || (!isFreeReroll && funds < nextRerollCost), fontSize: 12, icon: 'refresh' });
-
-    drawButton(ctx, hits, baseX + totalW - 224, panelY + 14, 204, 34, t('roster.ya_pack_btn', { cost: formatFunds(320) }), () => {
-      const res = league.buyOverseasYouthPack();
-      if (res.ok) {
-        SoundEngine.playFanfare();
-        actions.onSave();
-        actions.onToast?.(t('roster.toast_ya_pack_ok'), THEME.GOLD_LIGHT);
-      } else {
-        actions.onToast?.(res.reason || t('roster.toast_buy_fail'), THEME.RED_LIGHT);
-      }
-    }, { variant: isWindowOpen && funds >= 320 ? 'gold' : 'ghost', disabled: !isWindowOpen || funds < 320, fontSize: 12, icon: 'sparkle' });
 
     if (ya.candidates.length === 0) {
       drawText(ctx, t('roster.ya_empty'), baseX + totalW / 2, panelY + 260, {
@@ -2096,8 +2087,19 @@ export class ClubRosterScreen {
         if (faxIdx >= 5) break;
         const fy = drawSlipY(faxIdx++);
         drawRoundRect(ctx, rightX + 20, fy, rightW - 40, 62, 6, THEME.BG_DEEP, THEME.INK_LINE, 1.5);
-        drawText(ctx, t('roster.fax_unsold', { name: fl.playerName, age: fl.age, ca: fl.ca }), rightX + 30, fy + 22, { size: 13, bold: true, color: THEME.TX2 });
-        drawText(ctx, t('roster.fax_unsold_sub'), rightX + 30, fy + 44, { size: 11.5, color: THEME.TX3 });
+        drawText(ctx, fitText(ctx, t('roster.fax_unsold', { name: fl.playerName, age: fl.age, ca: fl.ca }), rightW - 196, 13, true), rightX + 30, fy + 22, { size: 13, bold: true, color: THEME.TX2 });
+        drawText(ctx, fitText(ctx, t('roster.fax_unsold_sub'), rightW - 196, 11.5), rightX + 30, fy + 44, { size: 11.5, color: THEME.TX3 });
+        const relFee = league.getPlayerReleaseFee(fl.playerId);
+        drawButton(ctx, hits, rightX + rightW - 166, fy + 14, 136, 34, t('roster.btn_release_fee', { fee: formatFunds(relFee) }), () => {
+          const res = league.releaseListedPlayer(fl.playerId);
+          if (res.ok) {
+            SoundEngine.playClick();
+            actions.onSave();
+            actions.onToast?.(t('roster.toast_release_ok', { fee: formatFunds(res.fee ?? relFee), name: res.playerName ?? fl.playerName }), THEME.GOLD_LIGHT);
+          } else {
+            actions.onToast?.(res.reason || t('roster.toast_sell_fail'), THEME.RED_LIGHT);
+          }
+        }, { variant: 'danger', disabled: !isWindowOpen || funds < relFee, fontSize: 11.5 });
       }
     }
 
@@ -2219,14 +2221,36 @@ export class ClubRosterScreen {
       return;
     }
 
-    drawText(ctx, t('roster.hotline_sub'), baseX + 28, panelY + 66, {
-      size: 13,
-      color: '#A7F3D0',
-    });
+    const posOpts: Array<'ALL' | 'ATT' | 'MID' | 'DEF' | 'GK'> = ['ALL', 'ATT', 'MID', 'DEF', 'GK'];
+    const styleOpts: Array<'ALL' | 'tiki_taka' | 'gegenpress' | 'counter' | 'wing_play' | 'park_bus'> = ['ALL', 'tiki_taka', 'gegenpress', 'counter', 'wing_play', 'park_bus'];
+    const posLbl = this.brokerPosFilter === 'ALL'
+      ? t('roster.broker_filter_pos_all')
+      : t('roster.broker_filter_pos', { pos: this.brokerPosFilter });
+    const styleLbl = this.brokerStyleFilter === 'ALL'
+      ? t('roster.broker_filter_style_all')
+      : t('roster.broker_filter_style', { style: t(`style.${this.brokerStyleFilter}`) });
+    const filterCount = (this.brokerPosFilter !== 'ALL' ? 1 : 0) + (this.brokerStyleFilter !== 'ALL' ? 1 : 0);
+    const priceMul = Math.pow(2, filterCount);
+    const smallCost = 220 * priceMul;
+    const largeCost = 450 * priceMul;
+    const brokerOpts = {
+      posLine: this.brokerPosFilter === 'ALL' ? undefined : this.brokerPosFilter,
+      style: this.brokerStyleFilter === 'ALL' ? undefined : this.brokerStyleFilter,
+    };
+
+    drawButton(ctx, hits, baseX + 28, panelY + 52, 168, 30, posLbl, () => {
+      SoundEngine.playClick();
+      this.brokerPosFilter = posOpts[(posOpts.indexOf(this.brokerPosFilter) + 1) % posOpts.length];
+    }, { variant: this.brokerPosFilter !== 'ALL' ? 'gold' : 'ghost', fontSize: 12 });
+    drawButton(ctx, hits, baseX + 206, panelY + 52, 198, 30, styleLbl, () => {
+      SoundEngine.playClick();
+      this.brokerStyleFilter = styleOpts[(styleOpts.indexOf(this.brokerStyleFilter) + 1) % styleOpts.length];
+    }, { variant: this.brokerStyleFilter !== 'ALL' ? 'gold' : 'ghost', fontSize: 12 });
+    drawBadge(ctx, baseX + 416, panelY + 56, 200, 22, t('roster.broker_mul_badge', { mul: priceMul }), THEME.BG_DEEP, priceMul > 1 ? THEME.GOLD_LIGHT : THEME.LIME);
 
     const phoneGap = 24;
     const phoneW = Math.floor((totalW - 80 - phoneGap) / 2);
-    const phoneH = 410;
+    const phoneH = 402;
     const drawDeskPhone = (
       x: number,
       y: number,
@@ -2320,10 +2344,10 @@ export class ClubRosterScreen {
       });
     };
 
-    const smallDisabled = !isWindowOpen || tm.mysteryBoxSmallUsed || funds < 220;
-    drawDeskPhone(baseX + 28, panelY + 86, phoneW, phoneH, {
-      title: t('roster.line1_title', { cost: formatFunds(220) }),
-      priceLabel: formatFunds(220),
+    const smallDisabled = !isWindowOpen || funds < smallCost;
+    drawDeskPhone(baseX + 28, panelY + 94, phoneW, phoneH, {
+      title: t('roster.line1_title', { cost: formatFunds(smallCost) }),
+      priceLabel: formatFunds(smallCost),
       subTag: t('roster.line1_sub'),
       bodyColor: '#334155',
       accentColor: '#38BDF8',
@@ -2334,11 +2358,11 @@ export class ClubRosterScreen {
         t('roster.line1_p2'),
         t('roster.line1_p3'),
       ],
-      btnText: tm.mysteryBoxSmallUsed ? t('roster.line1_used') : !isWindowOpen ? t('roster.line_closed') : t('roster.line1_btn', { cost: formatFunds(220) }),
+      btnText: !isWindowOpen ? t('roster.line_closed') : t('roster.line1_btn', { cost: formatFunds(smallCost) }),
       disabled: smallDisabled,
       variant: 'primary',
       onDial: () => {
-        const res = league.openBrokerPackage('small');
+        const res = league.openBrokerPackage('small', brokerOpts);
         if (res.ok && res.result) {
           this.brokerRevealStartMs = performance.now();
           SoundEngine.playPackRip();
@@ -2351,10 +2375,10 @@ export class ClubRosterScreen {
       },
     });
 
-    const largeDisabled = !isWindowOpen || tm.mysteryBoxLargeUsed || funds < 450;
-    drawDeskPhone(baseX + 28 + phoneW + phoneGap, panelY + 86, phoneW, phoneH, {
-      title: t('roster.line2_title', { cost: formatFunds(450) }),
-      priceLabel: formatFunds(450),
+    const largeDisabled = !isWindowOpen || funds < largeCost;
+    drawDeskPhone(baseX + 28 + phoneW + phoneGap, panelY + 94, phoneW, phoneH, {
+      title: t('roster.line2_title', { cost: formatFunds(largeCost) }),
+      priceLabel: formatFunds(largeCost),
       subTag: t('roster.line2_sub'),
       bodyColor: '#5C4418',
       accentColor: THEME.GOLD_LIGHT,
@@ -2365,11 +2389,11 @@ export class ClubRosterScreen {
         t('roster.line2_p2'),
         t('roster.line2_p3'),
       ],
-      btnText: tm.mysteryBoxLargeUsed ? t('roster.line2_used') : !isWindowOpen ? t('roster.line_closed') : t('roster.line2_btn', { cost: formatFunds(450) }),
+      btnText: !isWindowOpen ? t('roster.line_closed') : t('roster.line2_btn', { cost: formatFunds(largeCost) }),
       disabled: largeDisabled,
       variant: 'gold',
       onDial: () => {
-        const res = league.openBrokerPackage('large');
+        const res = league.openBrokerPackage('large', brokerOpts);
         if (res.ok && res.result) {
           this.brokerRevealStartMs = performance.now();
           SoundEngine.playPackRip();
