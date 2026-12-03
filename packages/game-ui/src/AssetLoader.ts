@@ -5,6 +5,7 @@
  */
 
 import { IS_MOBILE } from './Theme';
+import { TRAIT_ICON_KEY_MAP, HIDDEN_TRAIT_IDS } from '../../engine/src/traitIds';
 
 export type ArtAssetId =
   | 'bg_title'
@@ -12,10 +13,15 @@ export type ArtAssetId =
   | 'bg_portal'
   | 'bg_league_studio'
   | 'bg_champion'
+  | 'bg_manager_desk'
   | 'story_underdog'
+  | 'story_underdog_glory'
   | 'story_revenge'
+  | 'story_revenge_glory'
   | 'story_veteran'
+  | 'story_veteran_glory'
   | 'story_wonderkid'
+  | 'story_wonderkid_glory'
   | 'story_relegation'
   | 'story_academy'
   | 'story_poach'
@@ -178,6 +184,20 @@ export type ArtAssetId =
   | 'reward_tactical_pact'
   | 'reward_chemistry_forge'
   | 'reward_event_morale'
+  | 'reward_funds_sponsor'
+  | 'reward_scout_intel'
+  | 'reward_role_convert'
+  | 'reward_delayed_tag'
+  | 'reward_medical_recovery'
+  | 'event_credit_union'
+  | 'event_fax_machine'
+  | 'event_godfather_notebook'
+  | 'event_hairdryer'
+  | 'event_tv_studio'
+  | 'event_black_shop_scout'
+  | 'event_var_room'
+  | 'event_bus_tactics'
+  | 'event_floodlight_youth'
   | 'perk_attack'
   | 'perk_defense'
   | 'perk_control'
@@ -251,7 +271,79 @@ export type ArtAssetId =
   | 'scout_magnet_user_red'
   | 'scout_magnet_opp_blue'
   | 'scout_magnet_opp_gold'
-  | 'scout_magnet_opp_smoke';
+  | 'scout_magnet_opp_smoke'
+  | 'bg_study_desk'
+  | 'study_shelf_rail'
+  | 'study_manuscript_bg'
+  | 'study_notebook_paper'
+  | 'book_spine_tiki_taka'
+  | 'book_spine_gegenpress'
+  | 'book_spine_wing_play'
+  | 'book_spine_counter'
+  | 'book_spine_park_bus'
+  | 'book_spine_balanced'
+  | 'book_spine_4back'
+  | 'book_spine_3back'
+  | 'book_spine_5back'
+  | 'book_spine_gold_overlay'
+  | 'stamp_completed_100'
+  | 'stamp_fusion_wax'
+  | 'seal_rank_lv0'
+  | 'seal_rank_lv1_2'
+  | 'seal_rank_lv3_5'
+  | 'seal_rank_lv6_8'
+  | 'seal_rank_lv9'
+  | 'study_redpen_star'
+  | 'sk_sk_tt_1' | 'sk_sk_tt_2' | 'sk_sk_tt_3' | 'sk_sk_tt_4' | 'sk_sk_tt_5' | 'sk_sk_tt_6'
+  | 'sk_sk_gp_1' | 'sk_sk_gp_2' | 'sk_sk_gp_3' | 'sk_sk_gp_4' | 'sk_sk_gp_5' | 'sk_sk_gp_6'
+  | 'sk_sk_wp_1' | 'sk_sk_wp_2' | 'sk_sk_wp_3' | 'sk_sk_wp_4' | 'sk_sk_wp_5' | 'sk_sk_wp_6'
+  | 'sk_sk_ct_1' | 'sk_sk_ct_2' | 'sk_sk_ct_3' | 'sk_sk_ct_4' | 'sk_sk_ct_5' | 'sk_sk_ct_6'
+  | 'sk_sk_pb_1' | 'sk_sk_pb_2' | 'sk_sk_pb_3' | 'sk_sk_pb_4' | 'sk_sk_pb_5' | 'sk_sk_pb_6'
+  | 'sk_sk_bl_1' | 'sk_sk_bl_2' | 'sk_sk_bl_3' | 'sk_sk_bl_4' | 'sk_sk_bl_5' | 'sk_sk_bl_6'
+  | 'sk_sk_m_tt' | 'sk_sk_m_gp' | 'sk_sk_m_wp' | 'sk_sk_m_ct' | 'sk_sk_m_pb' | 'sk_sk_m_bl' | 'sk_sk_ult_core'
+  | 'sk_sk_f_433' | 'sk_sk_f_4231' | 'sk_sk_f_442' | 'sk_sk_f_41212' | 'sk_sk_f_4411' | 'sk_sk_f_4141' | 'sk_sk_f_4222' | 'sk_sk_f_4321'
+  | 'sk_sk_f_352' | 'sk_sk_f_343' | 'sk_sk_f_3421' | 'sk_sk_f_3412' | 'sk_sk_f_541' | 'sk_sk_f_532' | 'sk_sk_f_523' | 'sk_sk_f_5212'
+  | 'dir_tt_a_atk_1' | 'dir_tt_a_atk_2' | 'dir_tt_a_def_1' | 'dir_tt_a_def_2'
+  | 'dir_tt_m_atk_1' | 'dir_tt_m_atk_2' | 'dir_tt_m_def_1' | 'dir_tt_m_def_2'
+  | 'dir_tt_d_atk_1' | 'dir_tt_d_atk_2' | 'dir_tt_d_def_1' | 'dir_tt_d_def_2'
+  | 'dir_gp_a_atk_1' | 'dir_gp_a_atk_2' | 'dir_gp_a_def_1' | 'dir_gp_a_def_2'
+  | 'dir_gp_m_atk_1' | 'dir_gp_m_atk_2' | 'dir_gp_m_def_1' | 'dir_gp_m_def_2'
+  | 'dir_gp_d_atk_1' | 'dir_gp_d_atk_2' | 'dir_gp_d_def_1' | 'dir_gp_d_def_2'
+  | 'dir_wp_a_atk_1' | 'dir_wp_a_atk_2' | 'dir_wp_a_def_1' | 'dir_wp_a_def_2'
+  | 'dir_wp_m_atk_1' | 'dir_wp_m_atk_2' | 'dir_wp_m_def_1' | 'dir_wp_m_def_2'
+  | 'dir_wp_d_atk_1' | 'dir_wp_d_atk_2' | 'dir_wp_d_def_1' | 'dir_wp_d_def_2'
+  | 'dir_ct_a_atk_1' | 'dir_ct_a_atk_2' | 'dir_ct_a_def_1' | 'dir_ct_a_def_2'
+  | 'dir_ct_m_atk_1' | 'dir_ct_m_atk_2' | 'dir_ct_m_def_1' | 'dir_ct_m_def_2'
+  | 'dir_ct_d_atk_1' | 'dir_ct_d_atk_2' | 'dir_ct_d_def_1' | 'dir_ct_d_def_2'
+  | 'dir_pb_a_atk_1' | 'dir_pb_a_atk_2' | 'dir_pb_a_def_1' | 'dir_pb_a_def_2'
+  | 'dir_pb_m_atk_1' | 'dir_pb_m_atk_2' | 'dir_pb_m_def_1' | 'dir_pb_m_def_2'
+  | 'dir_pb_d_atk_1' | 'dir_pb_d_atk_2' | 'dir_pb_d_def_1' | 'dir_pb_d_def_2'
+  | 'dir_bl_a_atk_1' | 'dir_bl_a_atk_2' | 'dir_bl_a_def_1' | 'dir_bl_a_def_2'
+  | 'dir_bl_m_atk_1' | 'dir_bl_m_atk_2' | 'dir_bl_m_def_1' | 'dir_bl_m_def_2'
+  | 'dir_bl_d_atk_1' | 'dir_bl_d_atk_2' | 'dir_bl_d_def_1' | 'dir_bl_d_def_2'
+  | 'dir_fu_4_tt' | 'dir_fu_4_gp' | 'dir_fu_4_wp' | 'dir_fu_4_ct' | 'dir_fu_4_pb' | 'dir_fu_4_bl'
+  | 'dir_fu_3_tt' | 'dir_fu_3_gp' | 'dir_fu_3_wp' | 'dir_fu_3_ct' | 'dir_fu_3_pb' | 'dir_fu_3_bl'
+  | 'dir_fu_5_tt' | 'dir_fu_5_gp' | 'dir_fu_5_wp' | 'dir_fu_5_ct' | 'dir_fu_5_pb' | 'dir_fu_5_bl'
+  | 'dir_fm_433_atk' | 'dir_fm_433_def' | 'dir_fm_4231_atk' | 'dir_fm_4231_def'
+  | 'dir_fm_442_atk' | 'dir_fm_442_def' | 'dir_fm_41212_atk' | 'dir_fm_41212_def'
+  | 'dir_fm_4411_atk' | 'dir_fm_4411_def' | 'dir_fm_4141_atk' | 'dir_fm_4141_def'
+  | 'dir_fm_4222_atk' | 'dir_fm_4222_def' | 'dir_fm_4321_atk' | 'dir_fm_4321_def'
+  | 'dir_fm_352_atk' | 'dir_fm_352_def' | 'dir_fm_343_atk' | 'dir_fm_343_def'
+  | 'dir_fm_3421_atk' | 'dir_fm_3421_def' | 'dir_fm_3412_atk' | 'dir_fm_3412_def'
+  | 'dir_fm_541_atk' | 'dir_fm_541_def' | 'dir_fm_532_atk' | 'dir_fm_532_def'
+  | 'dir_fm_523_atk' | 'dir_fm_523_def' | 'dir_fm_5212_atk' | 'dir_fm_5212_def'
+  // Step 4: 40 Trait Badge Assets (3 frames + 24 regular icons + 13 hidden icons)
+  | 'trait_frame_silver' | 'trait_frame_gold' | 'trait_frame_hidden'
+  | 'trait_icon_fox_in_box' | 'trait_icon_long_shot' | 'trait_icon_precision_header' | 'trait_icon_dead_ball'
+  | 'trait_icon_metronome' | 'trait_icon_killer_pass' | 'trait_icon_whipped_cross' | 'trait_icon_long_ball'
+  | 'trait_icon_speed_dribbler' | 'trait_icon_press_proven' | 'trait_icon_first_touch' | 'trait_icon_shadow_striker'
+  | 'trait_icon_slide_tackle' | 'trait_icon_press_hound' | 'trait_icon_interceptor' | 'trait_icon_aerial_fortress'
+  | 'trait_icon_relentless' | 'trait_icon_enforcer' | 'trait_icon_bruiser' | 'trait_icon_quick_step'
+  | 'trait_icon_shot_stopper' | 'trait_icon_sweeper_gk' | 'trait_icon_cross_claimer' | 'trait_icon_gk_launch'
+  | 'trait_icon_pitch_leader' | 'trait_icon_comeback_king' | 'trait_icon_super_sub' | 'trait_icon_iron_lungs'
+  | 'trait_icon_big_game' | 'trait_icon_fast_starter' | 'trait_icon_screamer_hunter' | 'trait_icon_brick_wall_gk'
+  | 'trait_icon_aerial_titan' | 'trait_icon_box_sweeper' | 'trait_icon_pass_machine' | 'trait_icon_iron_warrior'
+  | 'trait_icon_assist_maestro';
 
 export const ART_MANIFEST: Record<ArtAssetId, string> = {
   stadium_bg: 'assets/art/stadium_bg.webp',
@@ -260,10 +352,15 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   bg_portal: 'assets/art/bg_portal.webp',
   bg_league_studio: 'assets/art/bg_league_studio.webp',
   bg_champion: 'assets/art/bg_champion.webp',
+  bg_manager_desk: 'assets/art/bg_manager_desk.webp',
   story_underdog: 'assets/art/story_underdog.webp',
+  story_underdog_glory: 'assets/art/story_underdog_glory.webp',
   story_revenge: 'assets/art/story_revenge.webp',
+  story_revenge_glory: 'assets/art/story_revenge_glory.webp',
   story_veteran: 'assets/art/story_veteran.webp',
+  story_veteran_glory: 'assets/art/story_veteran_glory.webp',
   story_wonderkid: 'assets/art/story_wonderkid.webp',
+  story_wonderkid_glory: 'assets/art/story_wonderkid_glory.webp',
   story_relegation: 'assets/art/story_relegation.webp',
   story_academy: 'assets/art/story_academy.webp',
   story_poach: 'assets/art/story_poach.webp',
@@ -425,6 +522,20 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   reward_tactical_pact: 'assets/art/rewards/reward_tactical_pact.webp',
   reward_chemistry_forge: 'assets/art/rewards/reward_chemistry_forge.webp',
   reward_event_morale: 'assets/art/rewards/reward_event_morale.webp',
+  reward_funds_sponsor: 'assets/art/rewards/reward_funds_sponsor.webp',
+  reward_scout_intel: 'assets/art/rewards/reward_scout_intel.webp',
+  reward_role_convert: 'assets/art/rewards/reward_role_convert.webp',
+  reward_delayed_tag: 'assets/art/rewards/reward_delayed_tag.webp',
+  reward_medical_recovery: 'assets/art/rewards/reward_medical_recovery.webp',
+  event_credit_union: 'assets/art/rewards/event_credit_union.webp',
+  event_fax_machine: 'assets/art/rewards/event_fax_machine.webp',
+  event_godfather_notebook: 'assets/art/rewards/event_godfather_notebook.webp',
+  event_hairdryer: 'assets/art/rewards/event_hairdryer.webp',
+  event_tv_studio: 'assets/art/rewards/event_tv_studio.webp',
+  event_black_shop_scout: 'assets/art/rewards/event_black_shop_scout.webp',
+  event_var_room: 'assets/art/rewards/event_var_room.webp',
+  event_bus_tactics: 'assets/art/rewards/event_bus_tactics.webp',
+  event_floodlight_youth: 'assets/art/rewards/event_floodlight_youth.webp',
   perk_attack: 'assets/art/rewards/perk_attack.webp',
   perk_defense: 'assets/art/rewards/perk_defense.webp',
   perk_control: 'assets/art/rewards/perk_control.webp',
@@ -523,7 +634,303 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   scout_magnet_opp_blue: 'assets/art/scout/scout_magnet_opp_blue.webp',
   scout_magnet_opp_gold: 'assets/art/scout/scout_magnet_opp_gold.webp',
   scout_magnet_opp_smoke: 'assets/art/scout/scout_magnet_opp_smoke.webp',
+  // Tactical Bookshelf Batch 1 (22)
+  bg_study_desk: 'assets/art/study/bg_study_desk.webp',
+  study_shelf_rail: 'assets/art/study/study_shelf_rail.webp',
+  study_manuscript_bg: 'assets/art/study/study_manuscript_bg.webp',
+  study_notebook_paper: 'assets/art/study/study_notebook_paper.webp',
+  book_spine_tiki_taka: 'assets/art/study/book_spine_tiki_taka.webp',
+  book_spine_gegenpress: 'assets/art/study/book_spine_gegenpress.webp',
+  book_spine_wing_play: 'assets/art/study/book_spine_wing_play.webp',
+  book_spine_counter: 'assets/art/study/book_spine_counter.webp',
+  book_spine_park_bus: 'assets/art/study/book_spine_park_bus.webp',
+  book_spine_balanced: 'assets/art/study/book_spine_balanced.webp',
+  book_spine_4back: 'assets/art/study/book_spine_4back.webp',
+  book_spine_3back: 'assets/art/study/book_spine_3back.webp',
+  book_spine_5back: 'assets/art/study/book_spine_5back.webp',
+  book_spine_gold_overlay: 'assets/art/study/book_spine_gold_overlay.webp',
+  stamp_completed_100: 'assets/art/study/stamp_completed_100.webp',
+  stamp_fusion_wax: 'assets/art/study/stamp_fusion_wax.webp',
+  seal_rank_lv0: 'assets/art/study/seal_rank_lv0.webp',
+  seal_rank_lv1_2: 'assets/art/study/seal_rank_lv1_2.webp',
+  seal_rank_lv3_5: 'assets/art/study/seal_rank_lv3_5.webp',
+  seal_rank_lv6_8: 'assets/art/study/seal_rank_lv6_8.webp',
+  seal_rank_lv9: 'assets/art/study/seal_rank_lv9.webp',
+  study_redpen_star: 'assets/art/study/study_redpen_star.webp',
+  // Batch 2+4: 59 Active Skill Stickers
+  sk_sk_tt_1: 'assets/art/skills/sk_sk_tt_1.webp',
+  sk_sk_tt_2: 'assets/art/skills/sk_sk_tt_2.webp',
+  sk_sk_tt_3: 'assets/art/skills/sk_sk_tt_3.webp',
+  sk_sk_tt_4: 'assets/art/skills/sk_sk_tt_4.webp',
+  sk_sk_tt_5: 'assets/art/skills/sk_sk_tt_5.webp',
+  sk_sk_tt_6: 'assets/art/skills/sk_sk_tt_6.webp',
+  sk_sk_gp_1: 'assets/art/skills/sk_sk_gp_1.webp',
+  sk_sk_gp_2: 'assets/art/skills/sk_sk_gp_2.webp',
+  sk_sk_gp_3: 'assets/art/skills/sk_sk_gp_3.webp',
+  sk_sk_gp_4: 'assets/art/skills/sk_sk_gp_4.webp',
+  sk_sk_gp_5: 'assets/art/skills/sk_sk_gp_5.webp',
+  sk_sk_gp_6: 'assets/art/skills/sk_sk_gp_6.webp',
+  sk_sk_wp_1: 'assets/art/skills/sk_sk_wp_1.webp',
+  sk_sk_wp_2: 'assets/art/skills/sk_sk_wp_2.webp',
+  sk_sk_wp_3: 'assets/art/skills/sk_sk_wp_3.webp',
+  sk_sk_wp_4: 'assets/art/skills/sk_sk_wp_4.webp',
+  sk_sk_wp_5: 'assets/art/skills/sk_sk_wp_5.webp',
+  sk_sk_wp_6: 'assets/art/skills/sk_sk_wp_6.webp',
+  sk_sk_ct_1: 'assets/art/skills/sk_sk_ct_1.webp',
+  sk_sk_ct_2: 'assets/art/skills/sk_sk_ct_2.webp',
+  sk_sk_ct_3: 'assets/art/skills/sk_sk_ct_3.webp',
+  sk_sk_ct_4: 'assets/art/skills/sk_sk_ct_4.webp',
+  sk_sk_ct_5: 'assets/art/skills/sk_sk_ct_5.webp',
+  sk_sk_ct_6: 'assets/art/skills/sk_sk_ct_6.webp',
+  sk_sk_pb_1: 'assets/art/skills/sk_sk_pb_1.webp',
+  sk_sk_pb_2: 'assets/art/skills/sk_sk_pb_2.webp',
+  sk_sk_pb_3: 'assets/art/skills/sk_sk_pb_3.webp',
+  sk_sk_pb_4: 'assets/art/skills/sk_sk_pb_4.webp',
+  sk_sk_pb_5: 'assets/art/skills/sk_sk_pb_5.webp',
+  sk_sk_pb_6: 'assets/art/skills/sk_sk_pb_6.webp',
+  sk_sk_bl_1: 'assets/art/skills/sk_sk_bl_1.webp',
+  sk_sk_bl_2: 'assets/art/skills/sk_sk_bl_2.webp',
+  sk_sk_bl_3: 'assets/art/skills/sk_sk_bl_3.webp',
+  sk_sk_bl_4: 'assets/art/skills/sk_sk_bl_4.webp',
+  sk_sk_bl_5: 'assets/art/skills/sk_sk_bl_5.webp',
+  sk_sk_bl_6: 'assets/art/skills/sk_sk_bl_6.webp',
+  sk_sk_m_tt: 'assets/art/skills/sk_sk_m_tt.webp',
+  sk_sk_m_gp: 'assets/art/skills/sk_sk_m_gp.webp',
+  sk_sk_m_wp: 'assets/art/skills/sk_sk_m_wp.webp',
+  sk_sk_m_ct: 'assets/art/skills/sk_sk_m_ct.webp',
+  sk_sk_m_pb: 'assets/art/skills/sk_sk_m_pb.webp',
+  sk_sk_m_bl: 'assets/art/skills/sk_sk_m_bl.webp',
+  sk_sk_ult_core: 'assets/art/skills/sk_sk_ult_core.webp',
+  sk_sk_f_433: 'assets/art/skills/sk_sk_f_433.webp',
+  sk_sk_f_4231: 'assets/art/skills/sk_sk_f_4231.webp',
+  sk_sk_f_442: 'assets/art/skills/sk_sk_f_442.webp',
+  sk_sk_f_41212: 'assets/art/skills/sk_sk_f_41212.webp',
+  sk_sk_f_4411: 'assets/art/skills/sk_sk_f_4411.webp',
+  sk_sk_f_4141: 'assets/art/skills/sk_sk_f_4141.webp',
+  sk_sk_f_4222: 'assets/art/skills/sk_sk_f_4222.webp',
+  sk_sk_f_4321: 'assets/art/skills/sk_sk_f_4321.webp',
+  sk_sk_f_352: 'assets/art/skills/sk_sk_f_352.webp',
+  sk_sk_f_343: 'assets/art/skills/sk_sk_f_343.webp',
+  sk_sk_f_3421: 'assets/art/skills/sk_sk_f_3421.webp',
+  sk_sk_f_3412: 'assets/art/skills/sk_sk_f_3412.webp',
+  sk_sk_f_541: 'assets/art/skills/sk_sk_f_541.webp',
+  sk_sk_f_532: 'assets/art/skills/sk_sk_f_532.webp',
+  sk_sk_f_523: 'assets/art/skills/sk_sk_f_523.webp',
+  sk_sk_f_5212: 'assets/art/skills/sk_sk_f_5212.webp',
+  // Batch 3+4: 122 Directive Card Illustrations
+  dir_tt_a_atk_1: 'assets/art/directives/dir_tt_a_atk_1.webp',
+  dir_tt_a_atk_2: 'assets/art/directives/dir_tt_a_atk_2.webp',
+  dir_tt_a_def_1: 'assets/art/directives/dir_tt_a_def_1.webp',
+  dir_tt_a_def_2: 'assets/art/directives/dir_tt_a_def_2.webp',
+  dir_tt_m_atk_1: 'assets/art/directives/dir_tt_m_atk_1.webp',
+  dir_tt_m_atk_2: 'assets/art/directives/dir_tt_m_atk_2.webp',
+  dir_tt_m_def_1: 'assets/art/directives/dir_tt_m_def_1.webp',
+  dir_tt_m_def_2: 'assets/art/directives/dir_tt_m_def_2.webp',
+  dir_tt_d_atk_1: 'assets/art/directives/dir_tt_d_atk_1.webp',
+  dir_tt_d_atk_2: 'assets/art/directives/dir_tt_d_atk_2.webp',
+  dir_tt_d_def_1: 'assets/art/directives/dir_tt_d_def_1.webp',
+  dir_tt_d_def_2: 'assets/art/directives/dir_tt_d_def_2.webp',
+  dir_gp_a_atk_1: 'assets/art/directives/dir_gp_a_atk_1.webp',
+  dir_gp_a_atk_2: 'assets/art/directives/dir_gp_a_atk_2.webp',
+  dir_gp_a_def_1: 'assets/art/directives/dir_gp_a_def_1.webp',
+  dir_gp_a_def_2: 'assets/art/directives/dir_gp_a_def_2.webp',
+  dir_gp_m_atk_1: 'assets/art/directives/dir_gp_m_atk_1.webp',
+  dir_gp_m_atk_2: 'assets/art/directives/dir_gp_m_atk_2.webp',
+  dir_gp_m_def_1: 'assets/art/directives/dir_gp_m_def_1.webp',
+  dir_gp_m_def_2: 'assets/art/directives/dir_gp_m_def_2.webp',
+  dir_gp_d_atk_1: 'assets/art/directives/dir_gp_d_atk_1.webp',
+  dir_gp_d_atk_2: 'assets/art/directives/dir_gp_d_atk_2.webp',
+  dir_gp_d_def_1: 'assets/art/directives/dir_gp_d_def_1.webp',
+  dir_gp_d_def_2: 'assets/art/directives/dir_gp_d_def_2.webp',
+  dir_wp_a_atk_1: 'assets/art/directives/dir_wp_a_atk_1.webp',
+  dir_wp_a_atk_2: 'assets/art/directives/dir_wp_a_atk_2.webp',
+  dir_wp_a_def_1: 'assets/art/directives/dir_wp_a_def_1.webp',
+  dir_wp_a_def_2: 'assets/art/directives/dir_wp_a_def_2.webp',
+  dir_wp_m_atk_1: 'assets/art/directives/dir_wp_m_atk_1.webp',
+  dir_wp_m_atk_2: 'assets/art/directives/dir_wp_m_atk_2.webp',
+  dir_wp_m_def_1: 'assets/art/directives/dir_wp_m_def_1.webp',
+  dir_wp_m_def_2: 'assets/art/directives/dir_wp_m_def_2.webp',
+  dir_wp_d_atk_1: 'assets/art/directives/dir_wp_d_atk_1.webp',
+  dir_wp_d_atk_2: 'assets/art/directives/dir_wp_d_atk_2.webp',
+  dir_wp_d_def_1: 'assets/art/directives/dir_wp_d_def_1.webp',
+  dir_wp_d_def_2: 'assets/art/directives/dir_wp_d_def_2.webp',
+  dir_ct_a_atk_1: 'assets/art/directives/dir_ct_a_atk_1.webp',
+  dir_ct_a_atk_2: 'assets/art/directives/dir_ct_a_atk_2.webp',
+  dir_ct_a_def_1: 'assets/art/directives/dir_ct_a_def_1.webp',
+  dir_ct_a_def_2: 'assets/art/directives/dir_ct_a_def_2.webp',
+  dir_ct_m_atk_1: 'assets/art/directives/dir_ct_m_atk_1.webp',
+  dir_ct_m_atk_2: 'assets/art/directives/dir_ct_m_atk_2.webp',
+  dir_ct_m_def_1: 'assets/art/directives/dir_ct_m_def_1.webp',
+  dir_ct_m_def_2: 'assets/art/directives/dir_ct_m_def_2.webp',
+  dir_ct_d_atk_1: 'assets/art/directives/dir_ct_d_atk_1.webp',
+  dir_ct_d_atk_2: 'assets/art/directives/dir_ct_d_atk_2.webp',
+  dir_ct_d_def_1: 'assets/art/directives/dir_ct_d_def_1.webp',
+  dir_ct_d_def_2: 'assets/art/directives/dir_ct_d_def_2.webp',
+  dir_pb_a_atk_1: 'assets/art/directives/dir_pb_a_atk_1.webp',
+  dir_pb_a_atk_2: 'assets/art/directives/dir_pb_a_atk_2.webp',
+  dir_pb_a_def_1: 'assets/art/directives/dir_pb_a_def_1.webp',
+  dir_pb_a_def_2: 'assets/art/directives/dir_pb_a_def_2.webp',
+  dir_pb_m_atk_1: 'assets/art/directives/dir_pb_m_atk_1.webp',
+  dir_pb_m_atk_2: 'assets/art/directives/dir_pb_m_atk_2.webp',
+  dir_pb_m_def_1: 'assets/art/directives/dir_pb_m_def_1.webp',
+  dir_pb_m_def_2: 'assets/art/directives/dir_pb_m_def_2.webp',
+  dir_pb_d_atk_1: 'assets/art/directives/dir_pb_d_atk_1.webp',
+  dir_pb_d_atk_2: 'assets/art/directives/dir_pb_d_atk_2.webp',
+  dir_pb_d_def_1: 'assets/art/directives/dir_pb_d_def_1.webp',
+  dir_pb_d_def_2: 'assets/art/directives/dir_pb_d_def_2.webp',
+  dir_bl_a_atk_1: 'assets/art/directives/dir_bl_a_atk_1.webp',
+  dir_bl_a_atk_2: 'assets/art/directives/dir_bl_a_atk_2.webp',
+  dir_bl_a_def_1: 'assets/art/directives/dir_bl_a_def_1.webp',
+  dir_bl_a_def_2: 'assets/art/directives/dir_bl_a_def_2.webp',
+  dir_bl_m_atk_1: 'assets/art/directives/dir_bl_m_atk_1.webp',
+  dir_bl_m_atk_2: 'assets/art/directives/dir_bl_m_atk_2.webp',
+  dir_bl_m_def_1: 'assets/art/directives/dir_bl_m_def_1.webp',
+  dir_bl_m_def_2: 'assets/art/directives/dir_bl_m_def_2.webp',
+  dir_bl_d_atk_1: 'assets/art/directives/dir_bl_d_atk_1.webp',
+  dir_bl_d_atk_2: 'assets/art/directives/dir_bl_d_atk_2.webp',
+  dir_bl_d_def_1: 'assets/art/directives/dir_bl_d_def_1.webp',
+  dir_bl_d_def_2: 'assets/art/directives/dir_bl_d_def_2.webp',
+  dir_fu_4_tt: 'assets/art/directives/dir_fu_4_tt.webp',
+  dir_fu_4_gp: 'assets/art/directives/dir_fu_4_gp.webp',
+  dir_fu_4_wp: 'assets/art/directives/dir_fu_4_wp.webp',
+  dir_fu_4_ct: 'assets/art/directives/dir_fu_4_ct.webp',
+  dir_fu_4_pb: 'assets/art/directives/dir_fu_4_pb.webp',
+  dir_fu_4_bl: 'assets/art/directives/dir_fu_4_bl.webp',
+  dir_fu_3_tt: 'assets/art/directives/dir_fu_3_tt.webp',
+  dir_fu_3_gp: 'assets/art/directives/dir_fu_3_gp.webp',
+  dir_fu_3_wp: 'assets/art/directives/dir_fu_3_wp.webp',
+  dir_fu_3_ct: 'assets/art/directives/dir_fu_3_ct.webp',
+  dir_fu_3_pb: 'assets/art/directives/dir_fu_3_pb.webp',
+  dir_fu_3_bl: 'assets/art/directives/dir_fu_3_bl.webp',
+  dir_fu_5_tt: 'assets/art/directives/dir_fu_5_tt.webp',
+  dir_fu_5_gp: 'assets/art/directives/dir_fu_5_gp.webp',
+  dir_fu_5_wp: 'assets/art/directives/dir_fu_5_wp.webp',
+  dir_fu_5_ct: 'assets/art/directives/dir_fu_5_ct.webp',
+  dir_fu_5_pb: 'assets/art/directives/dir_fu_5_pb.webp',
+  dir_fu_5_bl: 'assets/art/directives/dir_fu_5_bl.webp',
+  dir_fm_433_atk: 'assets/art/directives/dir_fm_433_atk.webp',
+  dir_fm_433_def: 'assets/art/directives/dir_fm_433_def.webp',
+  dir_fm_4231_atk: 'assets/art/directives/dir_fm_4231_atk.webp',
+  dir_fm_4231_def: 'assets/art/directives/dir_fm_4231_def.webp',
+  dir_fm_442_atk: 'assets/art/directives/dir_fm_442_atk.webp',
+  dir_fm_442_def: 'assets/art/directives/dir_fm_442_def.webp',
+  dir_fm_41212_atk: 'assets/art/directives/dir_fm_41212_atk.webp',
+  dir_fm_41212_def: 'assets/art/directives/dir_fm_41212_def.webp',
+  dir_fm_4411_atk: 'assets/art/directives/dir_fm_4411_atk.webp',
+  dir_fm_4411_def: 'assets/art/directives/dir_fm_4411_def.webp',
+  dir_fm_4141_atk: 'assets/art/directives/dir_fm_4141_atk.webp',
+  dir_fm_4141_def: 'assets/art/directives/dir_fm_4141_def.webp',
+  dir_fm_4222_atk: 'assets/art/directives/dir_fm_4222_atk.webp',
+  dir_fm_4222_def: 'assets/art/directives/dir_fm_4222_def.webp',
+  dir_fm_4321_atk: 'assets/art/directives/dir_fm_4321_atk.webp',
+  dir_fm_4321_def: 'assets/art/directives/dir_fm_4321_def.webp',
+  dir_fm_352_atk: 'assets/art/directives/dir_fm_352_atk.webp',
+  dir_fm_352_def: 'assets/art/directives/dir_fm_352_def.webp',
+  dir_fm_343_atk: 'assets/art/directives/dir_fm_343_atk.webp',
+  dir_fm_343_def: 'assets/art/directives/dir_fm_343_def.webp',
+  dir_fm_3421_atk: 'assets/art/directives/dir_fm_3421_atk.webp',
+  dir_fm_3421_def: 'assets/art/directives/dir_fm_3421_def.webp',
+  dir_fm_3412_atk: 'assets/art/directives/dir_fm_3412_atk.webp',
+  dir_fm_3412_def: 'assets/art/directives/dir_fm_3412_def.webp',
+  dir_fm_541_atk: 'assets/art/directives/dir_fm_541_atk.webp',
+  dir_fm_541_def: 'assets/art/directives/dir_fm_541_def.webp',
+  dir_fm_532_atk: 'assets/art/directives/dir_fm_532_atk.webp',
+  dir_fm_532_def: 'assets/art/directives/dir_fm_532_def.webp',
+  dir_fm_523_atk: 'assets/art/directives/dir_fm_523_atk.webp',
+  dir_fm_523_def: 'assets/art/directives/dir_fm_523_def.webp',
+  dir_fm_5212_atk: 'assets/art/directives/dir_fm_5212_atk.webp',
+  dir_fm_5212_def: 'assets/art/directives/dir_fm_5212_def.webp',
+  // Step 4: Trait Frames & Icons (40 transparent PNGs)
+  trait_frame_silver: 'assets/art/traits/frame_silver.png',
+  trait_frame_gold: 'assets/art/traits/frame_gold.png',
+  trait_frame_hidden: 'assets/art/traits/frame_hidden.png',
+  trait_icon_fox_in_box: 'assets/art/traits/icon_fox_in_box.png',
+  trait_icon_long_shot: 'assets/art/traits/icon_long_shot.png',
+  trait_icon_precision_header: 'assets/art/traits/icon_precision_header.png',
+  trait_icon_dead_ball: 'assets/art/traits/icon_dead_ball.png',
+  trait_icon_metronome: 'assets/art/traits/icon_metronome.png',
+  trait_icon_killer_pass: 'assets/art/traits/icon_killer_pass.png',
+  trait_icon_whipped_cross: 'assets/art/traits/icon_whipped_cross.png',
+  trait_icon_long_ball: 'assets/art/traits/icon_long_ball.png',
+  trait_icon_speed_dribbler: 'assets/art/traits/icon_speed_dribbler.png',
+  trait_icon_press_proven: 'assets/art/traits/icon_press_proven.png',
+  trait_icon_first_touch: 'assets/art/traits/icon_first_touch.png',
+  trait_icon_shadow_striker: 'assets/art/traits/icon_shadow_striker.png',
+  trait_icon_slide_tackle: 'assets/art/traits/icon_slide_tackle.png',
+  trait_icon_press_hound: 'assets/art/traits/icon_press_hound.png',
+  trait_icon_interceptor: 'assets/art/traits/icon_interceptor.png',
+  trait_icon_aerial_fortress: 'assets/art/traits/icon_aerial_fortress.png',
+  trait_icon_relentless: 'assets/art/traits/icon_relentless.png',
+  trait_icon_enforcer: 'assets/art/traits/icon_enforcer.png',
+  trait_icon_bruiser: 'assets/art/traits/icon_bruiser.png',
+  trait_icon_quick_step: 'assets/art/traits/icon_quick_step.png',
+  trait_icon_shot_stopper: 'assets/art/traits/icon_shot_stopper.png',
+  trait_icon_sweeper_gk: 'assets/art/traits/icon_sweeper_gk.png',
+  trait_icon_cross_claimer: 'assets/art/traits/icon_cross_claimer.png',
+  trait_icon_gk_launch: 'assets/art/traits/icon_gk_launch.png',
+  trait_icon_pitch_leader: 'assets/art/traits/icon_pitch_leader.png',
+  trait_icon_comeback_king: 'assets/art/traits/icon_comeback_king.png',
+  trait_icon_super_sub: 'assets/art/traits/icon_super_sub.png',
+  trait_icon_iron_lungs: 'assets/art/traits/icon_iron_lungs.png',
+  trait_icon_big_game: 'assets/art/traits/icon_big_game.png',
+  trait_icon_fast_starter: 'assets/art/traits/icon_fast_starter.png',
+  trait_icon_screamer_hunter: 'assets/art/traits/icon_screamer_hunter.png',
+  trait_icon_brick_wall_gk: 'assets/art/traits/icon_brick_wall_gk.png',
+  trait_icon_aerial_titan: 'assets/art/traits/icon_aerial_titan.png',
+  trait_icon_box_sweeper: 'assets/art/traits/icon_box_sweeper.png',
+  trait_icon_pass_machine: 'assets/art/traits/icon_pass_machine.png',
+  trait_icon_iron_warrior: 'assets/art/traits/icon_iron_warrior.png',
+  trait_icon_assist_maestro: 'assets/art/traits/icon_assist_maestro.png',
 };
+
+export type TraitBadgeTier = 'gold' | 'silver' | 'hidden';
+
+export function getTraitFrameAssetId(tier: TraitBadgeTier): ArtAssetId {
+  if (tier === 'gold') return 'trait_frame_gold';
+  if (tier === 'hidden') return 'trait_frame_hidden';
+  return 'trait_frame_silver';
+}
+
+export function getTraitIconAssetId(traitId: string): ArtAssetId | null {
+  const slug = TRAIT_ICON_KEY_MAP[traitId];
+  if (!slug) return null;
+  const key = `trait_icon_${slug}` as ArtAssetId;
+  return key in ART_MANIFEST ? key : null;
+}
+
+/** 在 Canvas 上绘制合成后的金标+ / 银标 / 隐藏特质徽章（自动加载并带降级底圆） */
+export function drawTraitBadge(
+  ctx: CanvasRenderingContext2D,
+  traitId: string,
+  tier: TraitBadgeTier,
+  cx: number,
+  cy: number,
+  size: number
+): boolean {
+  const resolvedTier: TraitBadgeTier = tier !== 'gold' && HIDDEN_TRAIT_IDS.includes(traitId) ? 'hidden' : tier;
+  const frameImg = AssetLoader.get(getTraitFrameAssetId(resolvedTier));
+  const iconId = getTraitIconAssetId(traitId);
+  const iconImg = iconId ? AssetLoader.get(iconId) : null;
+  const half = size / 2;
+  if (frameImg) {
+    ctx.drawImage(frameImg, cx - half, cy - half, size, size);
+    if (iconImg) {
+      const iconSize = size * 0.54;
+      ctx.drawImage(iconImg, cx - iconSize / 2, cy - iconSize / 2 + size * 0.01, iconSize, iconSize);
+    }
+    return true;
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, half * 0.86, 0, Math.PI * 2);
+  ctx.fillStyle = resolvedTier === 'gold' ? '#B47B1B' : resolvedTier === 'hidden' ? '#991B1B' : '#475569';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, size * 0.06);
+  ctx.strokeStyle = resolvedTier === 'gold' ? '#FDE68A' : resolvedTier === 'hidden' ? '#FCA5A5' : '#E2E8F0';
+  ctx.stroke();
+  ctx.restore();
+  return false;
+}
 
 /** 根据球场/俱乐部等级 (1=顶级豪门 .. 7=社区草根) 返回对应的三档更衣室底图 ID */
 export function getScoutLockerRoomAssetId(tier?: number): ArtAssetId {
@@ -631,9 +1038,11 @@ export function getNewsPhotoAssetId(category?: string, seed = 0): ArtAssetId {
   return getNewsPhotoLayers(category, seed).bg;
 }
 
-/** 根据绝技 ID / 流派 / 倾向映射至 16 个动作母题图标之一 */
+/** 根据绝技 ID / 流派 / 倾向映射至专属贴纸或 16 个动作母题图标之一 */
 export function getSkillAssetId(skillId: string, style?: string, tendency?: string): ArtAssetId {
   const id = skillId.toLowerCase();
+  const exactKey = `sk_${id}` as ArtAssetId;
+  if (exactKey in ART_MANIFEST) return exactKey;
   if (id.includes('ult') || id === 'sk_f_433' || id === 'sk_f_4222') return 'skill_total_football_ult';
   if (id === 'sk_tt_1' || id === 'sk_f_3412' || id === 'sk_f_41212') return 'skill_scalpel_pass';
   if (id === 'sk_tt_3' || id === 'sk_m_tt' || id === 'sk_bl_3') return 'skill_tiki_flow';
@@ -661,14 +1070,19 @@ export function getSkillAssetId(skillId: string, style?: string, tendency?: stri
   }
 }
 
-/** 根据临场指令卡流派/体系/倾向映射至 16 张漫画卡面插画之一 */
+/** 根据临场指令卡 ID 或流派/体系/倾向映射至专属插画或 16 张漫画卡面插画之一 */
 export function getDirectiveAssetId(opts: {
+  id?: string;
   source?: string;
   style?: string;
   system?: string;
   tendency?: string;
   zone?: string;
 }): ArtAssetId {
+  if (opts.id) {
+    const exactKey = `dir_${opts.id.toLowerCase()}` as ArtAssetId;
+    if (exactKey in ART_MANIFEST) return exactKey;
+  }
   if (opts.zone === 'clutch' || opts.zone === 'set_piece') return 'dir_fu_setpiece_clutch';
   if (opts.source === 'fusion' || opts.source === 'system') {
     if (opts.system === '3-back') return 'dir_fu_3back_blitz';
@@ -715,10 +1129,12 @@ const HIGH_PRIORITY_PREFIXES = [
   'bg_tactics',
   'bg_league_studio',
   'bg_season_ceremony',
+  'bg_manager_desk',
   'bg_skill_constellation',
   'bg_champion',
   'bg_prologue',
   'prologue_',
+  'story_',
   'pack_',
   'command_card_back',
   'pitch_grass_top',
@@ -732,6 +1148,11 @@ const HIGH_PRIORITY_PREFIXES = [
   'card_',
   'poster_',
   'office_',
+  'bg_study_',
+  'study_',
+  'book_spine_',
+  'stamp_',
+  'seal_rank_',
 ];
 
 const PINNED_ASSETS = new Set<ArtAssetId>(CORE_PRELOAD_ASSETS);

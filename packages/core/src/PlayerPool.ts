@@ -4,14 +4,32 @@
  */
 
 import { FormationName, PlayerAttributes, PlayerRole, TacticalStyle } from '../../engine/src/types';
+import { TRAIT_ID } from '../../engine/src/traitIds';
 import { getLeagueTierInfo, getTierTeamCount, TOTAL_TIERS } from './LeagueScheduler';
-import { ClubDirectoryEntry, DraftPlayer, PerkCategory, PlayerTier, SeasonStoryline, TacticalPerk } from './types';
-import { generateChinesePlayerName, generateFictionalClubName } from './namePool';
+import { ClubDirectoryEntry, DraftPlayer, PerkCategory, PlayerTier, SeasonStoryline, TacticalPerk, YouthRarity, YouthTicketTier } from './types';
+import { PROLOGUE_CAPTAIN_NAME, t, tTrait, tTraitDesc } from './i18n';
+import {
+  DEFAULT_REGION_ID,
+  generateRegionClubIdentity,
+  generateRegionPlayerName,
+} from './regions';
+
+let activeGenerationRegionId: string = DEFAULT_REGION_ID;
+
+export function setActiveGenerationRegion(regionId?: string): void {
+  activeGenerationRegionId = regionId || DEFAULT_REGION_ID;
+}
+
+export function getActiveGenerationRegion(): string {
+  return activeGenerationRegionId;
+}
 
 export interface ClubTemplate {
   id: string;
   name: string;
+  nameEn?: string;
   shortName: string;
+  shortNameEn?: string;
   primaryColor: string;
   secondaryColor: string;
   awayPrimaryColor?: string;
@@ -19,14 +37,14 @@ export interface ClubTemplate {
 }
 
 export const FICTIONAL_CLUBS: ClubTemplate[] = [
-  { id: 'club_star',   name: '星辰联',   shortName: '星辰', primaryColor: '#DC2626', secondaryColor: '#FACC15', awayPrimaryColor: '#F8FAFC', awaySecondaryColor: '#DC2626' },
-  { id: 'club_iron',   name: '铁壁城',   shortName: '铁壁', primaryColor: '#2563EB', secondaryColor: '#E2E8F0', awayPrimaryColor: '#F8FAFC', awaySecondaryColor: '#1E3A8A' },
-  { id: 'club_eagle',  name: '蓝鹰竞技', shortName: '蓝鹰', primaryColor: '#0284C7', secondaryColor: '#F8FAFC', awayPrimaryColor: '#0F172A', awaySecondaryColor: '#38BDF8' },
-  { id: 'club_flame',  name: '赤焰港',   shortName: '赤焰', primaryColor: '#EA580C', secondaryColor: '#1E293B', awayPrimaryColor: '#F8FAFC', awaySecondaryColor: '#EA580C' },
-  { id: 'club_oak',    name: '皇家橡树', shortName: '橡树', primaryColor: '#15803D', secondaryColor: '#FDE047', awayPrimaryColor: '#FEFCE8', awaySecondaryColor: '#15803D' },
-  { id: 'club_light',  name: '北海灯塔', shortName: '灯塔', primaryColor: '#4F46E5', secondaryColor: '#CBD5E1', awayPrimaryColor: '#F1F5F9', awaySecondaryColor: '#4338CA' },
-  { id: 'club_jade',   name: '翡翠谷',   shortName: '翡翠', primaryColor: '#059669', secondaryColor: '#ECFDF5', awayPrimaryColor: '#1E293B', awaySecondaryColor: '#34D399' },
-  { id: 'club_storm',  name: '风暴矿工', shortName: '风暴', primaryColor: '#7C3AED', secondaryColor: '#F59E0B', awayPrimaryColor: '#FEF3C7', awaySecondaryColor: '#5B21B6' },
+  { id: 'club_star',  get name() { return t('club.fictional.star.name'); },  nameEn: 'Starlight United', get shortName() { return t('club.fictional.star.short'); },  shortNameEn: 'STL', primaryColor: '#DC2626', secondaryColor: '#FACC15', awayPrimaryColor: '#F8FAFC', awaySecondaryColor: '#DC2626' },
+  { id: 'club_iron',  get name() { return t('club.fictional.iron.name'); },  nameEn: 'Ironwall City',    get shortName() { return t('club.fictional.iron.short'); },  shortNameEn: 'IRW', primaryColor: '#2563EB', secondaryColor: '#E2E8F0', awayPrimaryColor: '#F8FAFC', awaySecondaryColor: '#1E3A8A' },
+  { id: 'club_eagle', get name() { return t('club.fictional.eagle.name'); }, nameEn: 'Blue Eagle SC',    get shortName() { return t('club.fictional.eagle.short'); }, shortNameEn: 'BLE', primaryColor: '#0284C7', secondaryColor: '#F8FAFC', awayPrimaryColor: '#0F172A', awaySecondaryColor: '#38BDF8' },
+  { id: 'club_flame', get name() { return t('club.fictional.flame.name'); }, nameEn: 'Crimson Port FC',  get shortName() { return t('club.fictional.flame.short'); }, shortNameEn: 'CRP', primaryColor: '#EA580C', secondaryColor: '#1E293B', awayPrimaryColor: '#F8FAFC', awaySecondaryColor: '#EA580C' },
+  { id: 'club_oak',   get name() { return t('club.fictional.oak.name'); },   nameEn: 'Royal Oak FC',     get shortName() { return t('club.fictional.oak.short'); },   shortNameEn: 'ROK', primaryColor: '#15803D', secondaryColor: '#FDE047', awayPrimaryColor: '#FEFCE8', awaySecondaryColor: '#15803D' },
+  { id: 'club_light', get name() { return t('club.fictional.light.name'); }, nameEn: 'Northsea Beacon',  get shortName() { return t('club.fictional.light.short'); }, shortNameEn: 'NSB', primaryColor: '#4F46E5', secondaryColor: '#CBD5E1', awayPrimaryColor: '#F1F5F9', awaySecondaryColor: '#4338CA' },
+  { id: 'club_jade',  get name() { return t('club.fictional.jade.name'); },  nameEn: 'Jade Valley FC',   get shortName() { return t('club.fictional.jade.short'); },  shortNameEn: 'JDV', primaryColor: '#059669', secondaryColor: '#ECFDF5', awayPrimaryColor: '#1E293B', awaySecondaryColor: '#34D399' },
+  { id: 'club_storm', get name() { return t('club.fictional.storm.name'); }, nameEn: 'Storm Miners FC',  get shortName() { return t('club.fictional.storm.short'); }, shortNameEn: 'STM', primaryColor: '#7C3AED', secondaryColor: '#F59E0B', awayPrimaryColor: '#FEF3C7', awaySecondaryColor: '#5B21B6' },
 ];
 
 const PYRAMID_COLORS: Array<[string, string, string, string]> = [
@@ -91,14 +109,15 @@ export function createChenXiaoyuPlayer(): DraftPlayer {
   const ca = computeWeightedCA('ST', attributes);
   return {
     id: CHEN_XIAOYU_ID,
-    name: '陈小宇',
+    name: t('md.pro_chen_name'),
+    nameEn: 'Chen Xiaoyu',
     role: 'ST',
     secondaryRoles: ['LW', 'RW', 'CAM'],
     shirtNumber: 19,
     attributes,
-    traits: ['节拍器', '禁区狐狸'],
+    traits: [TRAIT_ID.METRONOME, TRAIT_ID.FOX_IN_BOX],
     goldTraits: [],
-    silverTraits: ['节拍器', '禁区狐狸'],
+    silverTraits: [TRAIT_ID.METRONOME, TRAIT_ID.FOX_IN_BOX],
     seasonYellowsSinceBan: 0,
     suspendedRounds: 0,
     fitness: 100,
@@ -139,52 +158,60 @@ export function generateCompactAISquad(baseStrength = 44): DraftPlayer[] {
 
 export function computeClubEcoTag(squad: DraftPlayer[], style: TacticalStyle): string {
   const avgAge = squad.length > 0 ? squad.reduce((s, p) => s + (p.age ?? 25), 0) / squad.length : 25;
-  if (avgAge <= 23.2) return '青春风暴';
-  if (avgAge >= 27.0) return '铁血老兵';
-  if (style === 'gegenpress') return '高位绞肉机';
-  if (style === 'tiki_taka') return '传控大师';
-  if (style === 'counter' || style === 'park_bus') return '防反黑马';
-  return '均衡劲旅';
+  if (avgAge <= 23.2) return t('pool.eco.youth');
+  if (avgAge >= 27.0) return t('pool.eco.veteran');
+  if (style === 'gegenpress') return t('pool.eco.gegenpress');
+  if (style === 'tiki_taka') return t('pool.eco.tiki_taka');
+  if (style === 'counter' || style === 'park_bus') return t('pool.eco.counter');
+  return t('pool.eco.balanced');
 }
 
 export function generateTierPyramid(
   userClubId: string,
-  userClubTemplate?: ClubTemplate
+  userClubTemplate?: ClubTemplate,
+  regionId?: string
 ): Record<number, ClubDirectoryEntry[]> {
+  const effectiveRegion = regionId || activeGenerationRegionId;
   const pyramid: Record<number, ClubDirectoryEntry[]> = {};
   const usedNames = new Set<string>(FICTIONAL_CLUBS.map(c => c.name));
-  usedNames.add('曙光竞技');
+  const dawnDefault = t('world.dawn_name');
+  usedNames.add(dawnDefault);
+  usedNames.add('Dawn Athletic');
   if (userClubTemplate?.name) usedNames.add(userClubTemplate.name);
-  const dawnName = userClubTemplate?.name === '曙光竞技' ? '新曙光竞技' : '曙光竞技';
+  if (userClubTemplate?.nameEn) usedNames.add(userClubTemplate.nameEn);
+  const dawnName = userClubTemplate?.name === dawnDefault ? t('world.dawn_name_new') : dawnDefault;
+  const dawnNameEn = userClubTemplate?.nameEn === 'Dawn Athletic' ? 'New Dawn Athletic' : 'Dawn Athletic';
   let seq = 1;
-  for (let t = 1; t <= TOTAL_TIERS; t++) {
-    const tierInfo = getLeagueTierInfo(t);
-    const tierTeams = getTierTeamCount(t);
+  for (let tier = 1; tier <= TOTAL_TIERS; tier++) {
+    const tierInfo = getLeagueTierInfo(tier);
+    const tierTeams = getTierTeamCount(tier);
     const list: ClubDirectoryEntry[] = [];
-    const t1FictionalPool = t === 1 ? FICTIONAL_CLUBS.filter(c => c.id !== userClubId) : [];
+    const t1FictionalPool = tier === 1 && effectiveRegion === 'CN' ? FICTIONAL_CLUBS.filter(c => c.id !== userClubId) : [];
     let fictionalIdx = 0;
     for (let i = 0; i < tierTeams; i++) {
-      if (t === 7 && i === 0) {
+      if (tier === 7 && i === 0) {
         const base = userClubTemplate ?? FICTIONAL_CLUBS.find(c => c.id === userClubId) ?? FICTIONAL_CLUBS[0];
         list.push({
           id: userClubId,
           name: base.name,
+          nameEn: base.nameEn,
           shortName: base.shortName,
+          shortNameEn: base.shortNameEn,
           primaryColor: base.primaryColor,
           secondaryColor: base.secondaryColor,
           awayPrimaryColor: base.awayPrimaryColor ?? '#F8FAFC',
           awaySecondaryColor: base.awaySecondaryColor ?? base.primaryColor,
           baseStrength: tierInfo.baseCA,
-          tier: t,
+          tier,
           squad: [],
-          lastSeasonTier: t,
+          lastSeasonTier: tier,
           clubHistory: [],
         });
         continue;
       }
-      const aiForm = WORLD_AI_FORMATIONS[(i + t) % WORLD_AI_FORMATIONS.length];
-      const aiStyle = WORLD_AI_STYLES[(i + t) % WORLD_AI_STYLES.length];
-      if (t === 1 && i === 0 && userClubId !== DAWN_CLUB_ID) {
+      const aiForm = WORLD_AI_FORMATIONS[(i + tier) % WORLD_AI_FORMATIONS.length];
+      const aiStyle = WORLD_AI_STYLES[(i + tier) % WORLD_AI_STYLES.length];
+      if (tier === 1 && i === 0 && userClubId !== DAWN_CLUB_ID) {
         const baseStr = tierInfo.baseCA + 3;
         const squad = generateCompactAISquad(baseStr);
         const stIdx = squad.findIndex(p => p.role === 'ST');
@@ -194,7 +221,9 @@ export function generateTierPyramid(
         list.push({
           id: DAWN_CLUB_ID,
           name: dawnName,
-          shortName: '曙光',
+          nameEn: dawnNameEn,
+          shortName: t('world.dawn_short'),
+          shortNameEn: 'DWN',
           primaryColor: '#B91C1C',
           secondaryColor: '#F59E0B',
           awayPrimaryColor: '#F8FAFC',
@@ -210,14 +239,16 @@ export function generateTierPyramid(
         });
         continue;
       }
-      if (t === 1 && fictionalIdx < t1FictionalPool.length) {
+      if (tier === 1 && fictionalIdx < t1FictionalPool.length) {
         const fc = t1FictionalPool[fictionalIdx++];
         const baseStr = tierInfo.baseCA + ((i % 5) - 2);
         const squad = generateCompactAISquad(baseStr);
         list.push({
           id: fc.id,
           name: fc.name,
+          nameEn: fc.nameEn,
           shortName: fc.shortName,
+          shortNameEn: fc.shortNameEn,
           primaryColor: fc.primaryColor,
           secondaryColor: fc.secondaryColor,
           awayPrimaryColor: fc.awayPrimaryColor ?? '#F8FAFC',
@@ -233,100 +264,118 @@ export function generateTierPyramid(
         });
         continue;
       }
-      const cname = generateFictionalClubName(usedNames);
+      const clubIdentity = generateRegionClubIdentity(effectiveRegion, usedNames);
       const [pc, sc, apc, asc] = PYRAMID_COLORS[(seq + i) % PYRAMID_COLORS.length];
       const baseStr = tierInfo.baseCA + ((i % 5) - 2);
       const squad = generateCompactAISquad(baseStr);
       list.push({
-        id: `club_t${t}_${seq++}`,
-        name: cname,
-        shortName: cname.slice(0, 2),
-        primaryColor: pc,
-        secondaryColor: sc,
+        id: `club_t${tier}_${seq++}`,
+        name: clubIdentity.name.zh,
+        nameEn: clubIdentity.name.en,
+        shortName: clubIdentity.shortName.zh,
+        shortNameEn: clubIdentity.shortName.en,
+        primaryColor: clubIdentity.primaryColor ?? pc,
+        secondaryColor: clubIdentity.secondaryColor ?? sc,
         awayPrimaryColor: apc,
         awaySecondaryColor: asc,
         baseStrength: baseStr,
-        tier: t,
+        tier,
         squad,
         formation: aiForm,
         style: aiStyle,
         ecoTag: computeClubEcoTag(squad, aiStyle),
-        lastSeasonTier: t,
+        lastSeasonTier: tier,
         clubHistory: [],
       });
     }
-    pyramid[t] = list;
+    pyramid[tier] = list;
   }
   return pyramid;
 }
 
 export const TRAIT_DESCRIPTIONS: Record<string, string> = {
-  '禁区狐狸': '禁区内射门期望进球 xG +18%',
-  '远射重炮': '禁区外远射(18m+) xG +25%',
-  '致命直塞': '直塞球决策倾向与穿透收益提升',
-  '精准传中': '边路传中决策与到位率提升',
-  '精准长传': '长传与斜长传成功率 +7%',
-  '节拍器': '短传与中场组织成功率 +5%',
-  '铁肺覆盖': '全场奔跑体能消耗降低 40%',
-  '精准铲断': '抢断成功率 +10%，犯规风险降低 35%',
-  '门线神扑': '门线扑救成功率额外 +7%',
-  '逆转王': '【觉醒】落后局面破门觉醒：关键战射门与冷静 +4',
-  '超级替补': '【觉醒】替补登场破门觉醒：替补出场时速度与射门 +8',
-  '体能充沛': '【觉醒】单场跑动领跑全场觉醒：比赛体能消耗额外降低 30%',
-  '大赛先生': '【觉醒】70分钟后关键破门觉醒：决胜时刻冷静与射门 +4',
-  '闪电首开': '【觉醒】开场25分钟内首开纪录觉醒：速度 +4、射门 +3',
-  '世界波猎手': '【觉醒】20米外远射破门觉醒：远射 xG +15%、射门 +4',
-  '门线战神': '【觉醒】单场贡献3+次扑救觉醒：门将扑救 +5 且扑救率额外 +4%',
-  '高空霸主': '【觉醒】头球抢点破门觉醒：力量 +5、射门 +3',
-  '禁区清道夫': '【觉醒】单场抢断拦截5+次觉醒：防守 +4、站位 +3',
-  '传球机器': '【觉醒】单场传球成功25+次觉醒：传球 +4、冷静 +3',
-  '铁血硬汉': '【觉醒】高强度对抗完赛觉醒：力量 +4、体能 +4',
-  '助攻大师': '【觉醒】单场送出2+次助攻觉醒：传球 +4、盘带 +3',
+  get [TRAIT_ID.FOX_IN_BOX]() { return tTraitDesc(TRAIT_ID.FOX_IN_BOX); },
+  get [TRAIT_ID.LONG_SHOT]() { return tTraitDesc(TRAIT_ID.LONG_SHOT); },
+  get [TRAIT_ID.PRECISION_HEADER]() { return tTraitDesc(TRAIT_ID.PRECISION_HEADER); },
+  get [TRAIT_ID.DEAD_BALL]() { return tTraitDesc(TRAIT_ID.DEAD_BALL); },
+  get [TRAIT_ID.METRONOME]() { return tTraitDesc(TRAIT_ID.METRONOME); },
+  get [TRAIT_ID.KILLER_PASS]() { return tTraitDesc(TRAIT_ID.KILLER_PASS); },
+  get [TRAIT_ID.WHIPPED_CROSS]() { return tTraitDesc(TRAIT_ID.WHIPPED_CROSS); },
+  get [TRAIT_ID.LONG_BALL]() { return tTraitDesc(TRAIT_ID.LONG_BALL); },
+  get [TRAIT_ID.SPEED_DRIBBLER]() { return tTraitDesc(TRAIT_ID.SPEED_DRIBBLER); },
+  get [TRAIT_ID.PRESS_PROVEN]() { return tTraitDesc(TRAIT_ID.PRESS_PROVEN); },
+  get [TRAIT_ID.FIRST_TOUCH]() { return tTraitDesc(TRAIT_ID.FIRST_TOUCH); },
+  get [TRAIT_ID.SHADOW_STRIKER]() { return tTraitDesc(TRAIT_ID.SHADOW_STRIKER); },
+  get [TRAIT_ID.SLIDE_TACKLE]() { return tTraitDesc(TRAIT_ID.SLIDE_TACKLE); },
+  get [TRAIT_ID.PRESS_HOUND]() { return tTraitDesc(TRAIT_ID.PRESS_HOUND); },
+  get [TRAIT_ID.INTERCEPTOR]() { return tTraitDesc(TRAIT_ID.INTERCEPTOR); },
+  get [TRAIT_ID.AERIAL_FORTRESS]() { return tTraitDesc(TRAIT_ID.AERIAL_FORTRESS); },
+  get [TRAIT_ID.RELENTLESS]() { return tTraitDesc(TRAIT_ID.RELENTLESS); },
+  get [TRAIT_ID.ENFORCER]() { return tTraitDesc(TRAIT_ID.ENFORCER); },
+  get [TRAIT_ID.BRUISER]() { return tTraitDesc(TRAIT_ID.BRUISER); },
+  get [TRAIT_ID.QUICK_STEP]() { return tTraitDesc(TRAIT_ID.QUICK_STEP); },
+  get [TRAIT_ID.SHOT_STOPPER]() { return tTraitDesc(TRAIT_ID.SHOT_STOPPER); },
+  get [TRAIT_ID.SWEEPER_GK]() { return tTraitDesc(TRAIT_ID.SWEEPER_GK); },
+  get [TRAIT_ID.CROSS_CLAIMER]() { return tTraitDesc(TRAIT_ID.CROSS_CLAIMER); },
+  get [TRAIT_ID.GK_LAUNCH]() { return tTraitDesc(TRAIT_ID.GK_LAUNCH); },
+  get [TRAIT_ID.PITCH_LEADER]() { return tTraitDesc(TRAIT_ID.PITCH_LEADER); },
+  get [TRAIT_ID.COMEBACK_KING]() { return tTraitDesc(TRAIT_ID.COMEBACK_KING); },
+  get [TRAIT_ID.SUPER_SUB]() { return tTraitDesc(TRAIT_ID.SUPER_SUB); },
+  get [TRAIT_ID.IRON_LUNGS]() { return tTraitDesc(TRAIT_ID.IRON_LUNGS); },
+  get [TRAIT_ID.BIG_GAME]() { return tTraitDesc(TRAIT_ID.BIG_GAME); },
+  get [TRAIT_ID.FAST_STARTER]() { return tTraitDesc(TRAIT_ID.FAST_STARTER); },
+  get [TRAIT_ID.SCREAMER_HUNTER]() { return tTraitDesc(TRAIT_ID.SCREAMER_HUNTER); },
+  get [TRAIT_ID.BRICK_WALL_GK]() { return tTraitDesc(TRAIT_ID.BRICK_WALL_GK); },
+  get [TRAIT_ID.AERIAL_TITAN]() { return tTraitDesc(TRAIT_ID.AERIAL_TITAN); },
+  get [TRAIT_ID.BOX_SWEEPER]() { return tTraitDesc(TRAIT_ID.BOX_SWEEPER); },
+  get [TRAIT_ID.PASS_MACHINE]() { return tTraitDesc(TRAIT_ID.PASS_MACHINE); },
+  get [TRAIT_ID.IRON_WARRIOR]() { return tTraitDesc(TRAIT_ID.IRON_WARRIOR); },
+  get [TRAIT_ID.ASSIST_MAESTRO]() { return tTraitDesc(TRAIT_ID.ASSIST_MAESTRO); },
 };
 
 export const HIDDEN_TRAIT_POOL = [
-  '逆转王',
-  '超级替补',
-  '体能充沛',
-  '大赛先生',
-  '闪电首开',
-  '世界波猎手',
-  '门线战神',
-  '高空霸主',
-  '禁区清道夫',
-  '传球机器',
-  '铁血硬汉',
-  '助攻大师',
+  TRAIT_ID.COMEBACK_KING,
+  TRAIT_ID.SUPER_SUB,
+  TRAIT_ID.IRON_LUNGS,
+  TRAIT_ID.BIG_GAME,
+  TRAIT_ID.FAST_STARTER,
+  TRAIT_ID.SCREAMER_HUNTER,
+  TRAIT_ID.BRICK_WALL_GK,
+  TRAIT_ID.AERIAL_TITAN,
+  TRAIT_ID.BOX_SWEEPER,
+  TRAIT_ID.PASS_MACHINE,
+  TRAIT_ID.IRON_WARRIOR,
+  TRAIT_ID.ASSIST_MAESTRO,
 ] as const;
 
 export const TACTICAL_PERKS: TacticalPerk[] = [
   // Attack (8)
-  { id: 'perk_finisher', name: '临门一脚', description: '全队射门准度 +5', category: 'attack', rarity: 'common', effect: { shootingBonus: 5 } },
-  { id: 'perk_turbo', name: '边路超跑', description: '全队速度 +5、体能 +5', category: 'attack', rarity: 'rare', effect: { paceBonus: 5, staminaBonus: 5 } },
-  { id: 'perk_dribble_king', name: '盘带大师', description: '全队盘带 +5、速度 +3', category: 'attack', rarity: 'rare', effect: { dribblingBonus: 5, paceBonus: 3 } },
-  { id: 'perk_aerial_target', name: '高空轰炸', description: '全队力量 +6、射门 +3', category: 'attack', rarity: 'common', effect: { strengthBonus: 6, shootingBonus: 3 } },
-  { id: 'perk_blitz', name: '闪电快打', description: '开场战术能量 +1、全队速度 +4', category: 'attack', rarity: 'rare', effect: { startEnergyBonus: 1, paceBonus: 4 } },
-  { id: 'perk_ice_veins', name: '绝杀冷静', description: '全队冷静 +6、射门 +3', category: 'attack', rarity: 'rare', effect: { composureBonus: 6, shootingBonus: 3 } },
-  { id: 'perk_corrupt_pact', name: '深渊血契', description: '腐蚀指挥卡效能 +35%，全队射门 +4', category: 'attack', rarity: 'epic', effect: { corruptedCardBoost: 0.35, shootingBonus: 4 } },
-  { id: 'perk_sniper', name: '远程重炮手', description: '全队射门 +7、冷静 +3', category: 'attack', rarity: 'epic', effect: { shootingBonus: 7, composureBonus: 3 } },
+  { id: 'perk_finisher', get name() { return t('perk.perk_finisher.name'); }, get description() { return t('perk.perk_finisher.desc'); }, category: 'attack', rarity: 'common', effect: { shootingBonus: 5 } },
+  { id: 'perk_turbo', get name() { return t('perk.perk_turbo.name'); }, get description() { return t('perk.perk_turbo.desc'); }, category: 'attack', rarity: 'rare', effect: { paceBonus: 5, staminaBonus: 5 } },
+  { id: 'perk_dribble_king', get name() { return t('perk.perk_dribble_king.name'); }, get description() { return t('perk.perk_dribble_king.desc'); }, category: 'attack', rarity: 'rare', effect: { dribblingBonus: 5, paceBonus: 3 } },
+  { id: 'perk_aerial_target', get name() { return t('perk.perk_aerial_target.name'); }, get description() { return t('perk.perk_aerial_target.desc'); }, category: 'attack', rarity: 'common', effect: { strengthBonus: 6, shootingBonus: 3 } },
+  { id: 'perk_blitz', get name() { return t('perk.perk_blitz.name'); }, get description() { return t('perk.perk_blitz.desc'); }, category: 'attack', rarity: 'rare', effect: { startEnergyBonus: 1, paceBonus: 4 } },
+  { id: 'perk_ice_veins', get name() { return t('perk.perk_ice_veins.name'); }, get description() { return t('perk.perk_ice_veins.desc'); }, category: 'attack', rarity: 'rare', effect: { composureBonus: 6, shootingBonus: 3 } },
+  { id: 'perk_clinical_strike', get name() { return t('perk.perk_clinical_strike.name'); }, get description() { return t('perk.perk_clinical_strike.desc'); }, category: 'attack', rarity: 'epic', effect: { shootingBonus: 5, dribblingBonus: 4, composureBonus: 3 } },
+  { id: 'perk_sniper', get name() { return t('perk.perk_sniper.name'); }, get description() { return t('perk.perk_sniper.desc'); }, category: 'attack', rarity: 'epic', effect: { shootingBonus: 7, composureBonus: 3 } },
   // Defense (8)
-  { id: 'perk_wall', name: '钢铁防线', description: '全队抢断防守 +4、门将扑救 +4', category: 'defense', rarity: 'common', effect: { defendingBonus: 4, goalkeepingBonus: 4 } },
-  { id: 'perk_keeper', name: '门神附体', description: '门将扑救反应 +9', category: 'defense', rarity: 'rare', effect: { goalkeepingBonus: 9 } },
-  { id: 'perk_offside_trap', name: '越位陷阱', description: '全队站位 +6、防守 +3', category: 'defense', rarity: 'rare', effect: { positioningBonus: 6, defendingBonus: 3 } },
-  { id: 'perk_iron_body', name: '钢筋铁骨', description: '全队力量 +6、体能 +4', category: 'defense', rarity: 'common', effect: { strengthBonus: 6, staminaBonus: 4 } },
-  { id: 'perk_cryo_recovery', name: '赛后冷疗舱', description: '全队赛后体能恢复 +10、体能 +3', category: 'defense', rarity: 'rare', effect: { fitnessRecoveryBonus: 10, staminaBonus: 3 } },
-  { id: 'perk_sweep_line', name: '防反清道夫', description: '全队速度 +4、防守 +5', category: 'defense', rarity: 'rare', effect: { paceBonus: 4, defendingBonus: 5 } },
-  { id: 'perk_brick_castle', name: '铜墙堡垒', description: '全队防守 +6、冷静 +4', category: 'defense', rarity: 'epic', effect: { defendingBonus: 6, composureBonus: 4 } },
-  { id: 'perk_sweeper_gk', name: '清道夫门神', description: '门将扑救 +6、全队传球 +3、站位 +3', category: 'defense', rarity: 'epic', effect: { goalkeepingBonus: 6, passingBonus: 3, positioningBonus: 3 } },
+  { id: 'perk_wall', get name() { return t('perk.perk_wall.name'); }, get description() { return t('perk.perk_wall.desc'); }, category: 'defense', rarity: 'common', effect: { defendingBonus: 4, goalkeepingBonus: 4 } },
+  { id: 'perk_keeper', get name() { return t('perk.perk_keeper.name'); }, get description() { return t('perk.perk_keeper.desc'); }, category: 'defense', rarity: 'rare', effect: { goalkeepingBonus: 9 } },
+  { id: 'perk_offside_trap', get name() { return t('perk.perk_offside_trap.name'); }, get description() { return t('perk.perk_offside_trap.desc'); }, category: 'defense', rarity: 'rare', effect: { positioningBonus: 6, defendingBonus: 3 } },
+  { id: 'perk_iron_body', get name() { return t('perk.perk_iron_body.name'); }, get description() { return t('perk.perk_iron_body.desc'); }, category: 'defense', rarity: 'common', effect: { strengthBonus: 6, staminaBonus: 4 } },
+  { id: 'perk_cryo_recovery', get name() { return t('perk.perk_cryo_recovery.name'); }, get description() { return t('perk.perk_cryo_recovery.desc'); }, category: 'defense', rarity: 'rare', effect: { fitnessRecoveryBonus: 10, staminaBonus: 3 } },
+  { id: 'perk_sweep_line', get name() { return t('perk.perk_sweep_line.name'); }, get description() { return t('perk.perk_sweep_line.desc'); }, category: 'defense', rarity: 'rare', effect: { paceBonus: 4, defendingBonus: 5 } },
+  { id: 'perk_brick_castle', get name() { return t('perk.perk_brick_castle.name'); }, get description() { return t('perk.perk_brick_castle.desc'); }, category: 'defense', rarity: 'epic', effect: { defendingBonus: 6, composureBonus: 4 } },
+  { id: 'perk_sweeper_gk', get name() { return t('perk.perk_sweeper_gk.name'); }, get description() { return t('perk.perk_sweeper_gk.desc'); }, category: 'defense', rarity: 'epic', effect: { goalkeepingBonus: 6, passingBonus: 3, positioningBonus: 3 } },
   // Control (8)
-  { id: 'perk_tiki', name: '传控大脑', description: '全队传球与控球视野 +5', category: 'control', rarity: 'common', effect: { passingBonus: 5 } },
-  { id: 'perk_gegen', name: '全攻全守', description: '全队传球 +4、射门 +4、防守 +4', category: 'control', rarity: 'epic', effect: { passingBonus: 4, shootingBonus: 4, defendingBonus: 4 } },
-  { id: 'perk_alchemy_lab', name: '战术炼金室', description: '赛后元素掉落 +1、全队传球 +3', category: 'control', rarity: 'rare', effect: { elementDropBonus: 1, passingBonus: 3 } },
-  { id: 'perk_youth_mentor', name: '青训导师团', description: 'U23年轻球员赛后熟练度成长额外 +3、冷静 +3', category: 'control', rarity: 'rare', effect: { youthGrowthBonus: 3, composureBonus: 3 } },
-  { id: 'perk_metronome', name: '节拍引擎', description: '全队传球 +4、盘带 +4', category: 'control', rarity: 'common', effect: { passingBonus: 4, dribblingBonus: 4 } },
-  { id: 'perk_maestro_energy', name: '运筹帷幄', description: '开场战术能量 +1、全队冷静 +5、传球 +3', category: 'control', rarity: 'epic', effect: { startEnergyBonus: 1, composureBonus: 5, passingBonus: 3 } },
-  { id: 'perk_total_prep', name: '全能战备', description: '赛后体能恢复 +6、全队站位 +4、体能 +4', category: 'control', rarity: 'rare', effect: { fitnessRecoveryBonus: 6, positioningBonus: 4, staminaBonus: 4 } },
-  { id: 'perk_architect', name: '中场建筑师', description: '全队传球 +6、盘带 +4、站位 +3', category: 'control', rarity: 'epic', effect: { passingBonus: 6, dribblingBonus: 4, positioningBonus: 3 } },
+  { id: 'perk_tiki', get name() { return t('perk.perk_tiki.name'); }, get description() { return t('perk.perk_tiki.desc'); }, category: 'control', rarity: 'common', effect: { passingBonus: 5 } },
+  { id: 'perk_gegen', get name() { return t('perk.perk_gegen.name'); }, get description() { return t('perk.perk_gegen.desc'); }, category: 'control', rarity: 'epic', effect: { passingBonus: 4, shootingBonus: 4, defendingBonus: 4 } },
+  { id: 'perk_tactical_atelier', get name() { return t('perk.perk_tactical_atelier.name'); }, get description() { return t('perk.perk_tactical_atelier.desc'); }, category: 'control', rarity: 'rare', effect: { passingBonus: 4, positioningBonus: 4, fitnessRecoveryBonus: 4 } },
+  { id: 'perk_youth_mentor', get name() { return t('perk.perk_youth_mentor.name'); }, get description() { return t('perk.perk_youth_mentor.desc'); }, category: 'control', rarity: 'rare', effect: { youthGrowthBonus: 3, composureBonus: 3 } },
+  { id: 'perk_metronome', get name() { return t('perk.perk_metronome.name'); }, get description() { return t('perk.perk_metronome.desc'); }, category: 'control', rarity: 'common', effect: { passingBonus: 4, dribblingBonus: 4 } },
+  { id: 'perk_maestro_energy', get name() { return t('perk.perk_maestro_energy.name'); }, get description() { return t('perk.perk_maestro_energy.desc'); }, category: 'control', rarity: 'epic', effect: { startEnergyBonus: 1, composureBonus: 5, passingBonus: 3 } },
+  { id: 'perk_total_prep', get name() { return t('perk.perk_total_prep.name'); }, get description() { return t('perk.perk_total_prep.desc'); }, category: 'control', rarity: 'rare', effect: { fitnessRecoveryBonus: 6, positioningBonus: 4, staminaBonus: 4 } },
+  { id: 'perk_architect', get name() { return t('perk.perk_architect.name'); }, get description() { return t('perk.perk_architect.desc'); }, category: 'control', rarity: 'epic', effect: { passingBonus: 6, dribblingBonus: 4, positioningBonus: 3 } },
 ];
 
 export interface PerkSynergySummary {
@@ -363,48 +412,48 @@ export function computePerkSynergies(perks: TacticalPerk[]): PerkSynergySummary 
   let positioningDelta = 0;
 
   if (counts.attack >= 2) {
-    synergies.push('锋芒毕露 (2+进攻词条): 射门+4 速度+4');
+    synergies.push(t('perk.syn.atk2'));
     shootingDelta += 4;
     paceDelta += 4;
     if (counts.attack >= 3) {
-      synergies.push('万箭齐发 (3+进攻极致): 射门额外+4 冷静+3');
+      synergies.push(t('perk.syn.atk3'));
       shootingDelta += 4;
       composureDelta += 3;
     }
     if (counts.defense === 0) {
-      penalties.push('攻强守弱反噬: 全队防守 -4');
+      penalties.push(t('perk.pen.atk'));
       defendingDelta -= 4;
     }
   }
   if (counts.defense >= 2) {
-    synergies.push('铜墙铁壁 (2+防守词条): 防守+4 扑救+4');
+    synergies.push(t('perk.syn.def2'));
     defendingDelta += 4;
     goalkeepingDelta += 4;
     if (counts.defense >= 3) {
-      synergies.push('绝对零封 (3+防守极致): 防守额外+4 站位+4');
+      synergies.push(t('perk.syn.def3'));
       defendingDelta += 4;
       positioningDelta += 4;
     }
     if (counts.attack === 0) {
-      penalties.push('保守反噬: 全队射门 -4');
+      penalties.push(t('perk.pen.def'));
       shootingDelta -= 4;
     }
   }
   if (counts.control >= 2) {
-    synergies.push('中场统治 (2+控制词条): 传球+5');
+    synergies.push(t('perk.syn.ctl2'));
     passingDelta += 5;
     if (counts.control >= 3) {
-      synergies.push('全能大师 (3+控制极致): 传球额外+4 盘带+4');
+      synergies.push(t('perk.syn.ctl3'));
       passingDelta += 4;
       dribblingDelta += 4;
     }
     if (counts.defense === 0) {
-      penalties.push('高位控球消耗反噬: 全队体能 -3');
+      penalties.push(t('perk.pen.ctl'));
       staminaDelta -= 3;
     }
   }
   if (counts.attack >= 1 && counts.defense >= 1 && counts.control >= 1) {
-    synergies.push('三才归元 (攻/防/控均衡): 传射防冷 +3');
+    synergies.push(t('perk.syn.tri'));
     passingDelta += 3;
     shootingDelta += 3;
     defendingDelta += 3;
@@ -426,15 +475,74 @@ export function computePerkSynergies(perks: TacticalPerk[]): PerkSynergySummary 
   };
 }
 
-export function rollSeasonStoryline(userClubId: string): SeasonStoryline {
-  const candidates = FICTIONAL_CLUBS.filter(c => c.id !== userClubId);
-  const rival = candidates[Math.floor(Math.random() * candidates.length)];
+export function rollSeasonStoryline(
+  userClubId: string,
+  opts?: {
+    seasonNumber?: number;
+    clubs?: Array<{ id: string; name: string; isUser?: boolean; baseStrength?: number; squad?: DraftPlayer[] }>;
+    squad?: DraftPlayer[];
+  }
+): SeasonStoryline {
+  // 第 1 赛季固定为「老将告别」（契合 38 岁游子归家老队长最后一舞）
+  if (opts?.seasonNumber === 1) {
+    return {
+      id: 'veteran',
+      title: t('storyline.veteran.title'),
+      description: t('storyline.veteran.desc_s1'),
+    };
+  }
+
+  // 从当前同级真实对手中挑选纸面战力前 3 的劲旅作为宿敌（修复旧版跨级抽不到宿敌的问题）
+  const sameTierOpps = (opts?.clubs ?? []).filter(c => !c.isUser && c.id !== userClubId);
+  let rival: { id: string; name: string } | undefined;
+  if (sameTierOpps.length > 0) {
+    const sortedOpps = [...sameTierOpps].sort((a, b) => {
+      const sa = a.baseStrength ?? (a.squad?.length ? a.squad.reduce((s, p) => s + p.ca, 0) / a.squad.length : 50);
+      const sb = b.baseStrength ?? (b.squad?.length ? b.squad.reduce((s, p) => s + p.ca, 0) / b.squad.length : 50);
+      return sb - sa;
+    });
+    const topOpps = sortedOpps.slice(0, Math.min(3, sortedOpps.length));
+    rival = topOpps[Math.floor(Math.random() * topOpps.length)];
+  } else {
+    const fallback = FICTIONAL_CLUBS.filter(c => c.id !== userClubId);
+    rival = fallback[Math.floor(Math.random() * fallback.length)];
+  }
+
+  const squad = opts?.squad ?? [];
+  const vetCount = squad.filter(p => p.age >= 28).length;
+  const u23Count = squad.filter(p => p.age <= 23).length;
+
   const pool: SeasonStoryline[] = [
-    { id: 'underdog', title: '逆袭故事', description: '对阵前4强队全队速度与冷静 +4；赛季末 Meta 点数 +25%' },
-    { id: 'revenge', title: '复仇故事', description: `宿敌锁定【${rival.name}】：与其交锋时全队射门与抢断 +5`, rivalClubId: rival.id },
-    { id: 'veteran', title: '告别故事', description: '28岁及以上老将全属性 +4，倾尽最后一舞' },
-    { id: 'wonderkid', title: '新星故事', description: '23岁及以下年轻球员每轮赛后稳定成长 CA +1' },
+    {
+      id: 'underdog',
+      title: t('storyline.underdog.title'),
+      description: t('storyline.underdog.desc'),
+    },
   ];
+  if (rival) {
+    pool.push({
+      id: 'revenge',
+      title: t('storyline.revenge.title'),
+      description: t('storyline.revenge.desc', { rival: rival.name }),
+      rivalClubId: rival.id,
+      rivalClubName: rival.name,
+    });
+  }
+  // 阵容资格校验：有足够目标人群（或尚在选秀前空名单）才进入对应剧本池
+  if (squad.length === 0 || vetCount >= 2) {
+    pool.push({
+      id: 'veteran',
+      title: t('storyline.veteran.title'),
+      description: t('storyline.veteran.desc'),
+    });
+  }
+  if (squad.length === 0 || u23Count >= 2) {
+    pool.push({
+      id: 'wonderkid',
+      title: t('storyline.wonderkid.title'),
+      description: t('storyline.wonderkid.desc'),
+    });
+  }
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
@@ -446,31 +554,112 @@ interface ArchetypeDef {
   traitPool: string[];
 }
 
+// Step 4: 零和偏科原型（强项 +14~+18，明确短板 -10~-16）与 24 常规特质专属原型池
 const ARCHETYPES: Record<RoleGroup, ArchetypeDef[]> = {
   GK: [
-    { label: '门线守护者', biases: { goalkeeping: 14, composure: 8, passing: -10, pace: -12 }, traitPool: ['门线神扑', '精准长传'] },
-    { label: '清道夫门将', biases: { goalkeeping: 9, passing: 6, pace: 4, positioning: 8 }, traitPool: ['门线神扑', '精准长传', '节拍器'] },
+    { get label() { return t('pool.arch.gk_guardian'); }, biases: { goalkeeping: 16, composure: 10, positioning: 8, passing: -14, pace: -14 }, traitPool: [TRAIT_ID.SHOT_STOPPER, TRAIT_ID.CROSS_CLAIMER, TRAIT_ID.GK_LAUNCH] },
+    { get label() { return t('pool.arch.gk_sweeper'); }, biases: { goalkeeping: 10, passing: 14, pace: 10, positioning: 10, strength: -10 }, traitPool: [TRAIT_ID.SWEEPER_GK, TRAIT_ID.GK_LAUNCH, TRAIT_ID.LONG_BALL, TRAIT_ID.SHOT_STOPPER] },
   ],
   CB: [
-    { label: '铁血防空塔', biases: { defending: 13, strength: 14, positioning: 8, pace: -10, dribbling: -14 }, traitPool: ['精准铲断', '铁肺覆盖', '精准长传'] },
-    { label: '出球中卫', biases: { defending: 8, passing: 12, composure: 10, strength: 2 }, traitPool: ['精准长传', '节拍器', '精准铲断'] },
-    { label: '回追中卫', biases: { defending: 10, pace: 12, stamina: 6, strength: -4 }, traitPool: ['精准铲断', '铁肺覆盖', '节拍器'] },
+    { get label() { return t('pool.arch.cb_tower'); }, biases: { defending: 16, strength: 18, positioning: 10, pace: -16, dribbling: -16, passing: -8 }, traitPool: [TRAIT_ID.AERIAL_FORTRESS, TRAIT_ID.BRUISER, TRAIT_ID.SLIDE_TACKLE] },
+    { get label() { return t('pool.arch.cb_ballplaying'); }, biases: { defending: 10, passing: 16, composure: 14, strength: -10, pace: -6 }, traitPool: [TRAIT_ID.INTERCEPTOR, TRAIT_ID.LONG_BALL, TRAIT_ID.PRESS_PROVEN, TRAIT_ID.METRONOME] },
+    { get label() { return t('pool.arch.cb_stopper'); }, biases: { defending: 12, pace: 16, stamina: 10, strength: -12, passing: -10 }, traitPool: [TRAIT_ID.SLIDE_TACKLE, TRAIT_ID.INTERCEPTOR, TRAIT_ID.PRESS_HOUND, TRAIT_ID.BRUISER] },
   ],
   FB: [
-    { label: '套边飞翼', biases: { pace: 14, dribbling: 8, passing: 7, stamina: 8, strength: -6 }, traitPool: ['精准传中', '铁肺覆盖', '致命直塞'] },
-    { label: '防守型边卫', biases: { defending: 12, positioning: 9, strength: 6, shooting: -14 }, traitPool: ['精准铲断', '铁肺覆盖', '精准长传'] },
+    { get label() { return t('pool.arch.fb_wingback'); }, biases: { pace: 16, dribbling: 12, passing: 12, stamina: 12, defending: -10, strength: -12 }, traitPool: [TRAIT_ID.WHIPPED_CROSS, TRAIT_ID.SPEED_DRIBBLER, TRAIT_ID.RELENTLESS, TRAIT_ID.QUICK_STEP] },
+    { get label() { return t('pool.arch.fb_defensive'); }, biases: { defending: 16, positioning: 12, strength: 10, dribbling: -14, shooting: -16, passing: -8 }, traitPool: [TRAIT_ID.SLIDE_TACKLE, TRAIT_ID.INTERCEPTOR, TRAIT_ID.BRUISER, TRAIT_ID.AERIAL_FORTRESS] },
   ],
   MID: [
-    { label: '节拍器大师', biases: { passing: 15, composure: 12, positioning: 8, pace: -8, strength: -6 }, traitPool: ['节拍器', '致命直塞', '精准长传'] },
-    { label: 'B2B 铁肺', biases: { stamina: 16, pace: 6, strength: 8, defending: 6, passing: 5 }, traitPool: ['铁肺覆盖', '精准铲断', '节拍器'] },
-    { label: '前插重炮手', biases: { shooting: 14, positioning: 10, dribbling: 6, defending: -12 }, traitPool: ['远射重炮', '致命直塞', '禁区狐狸'] },
+    { get label() { return t('pool.arch.mid_metronome'); }, biases: { passing: 18, composure: 16, dribbling: 8, pace: -14, strength: -12, defending: -8 }, traitPool: [TRAIT_ID.METRONOME, TRAIT_ID.KILLER_PASS, TRAIT_ID.PRESS_PROVEN, TRAIT_ID.DEAD_BALL] },
+    { get label() { return t('pool.arch.mid_b2b'); }, biases: { stamina: 18, defending: 14, strength: 10, shooting: -14, dribbling: -12 }, traitPool: [TRAIT_ID.RELENTLESS, TRAIT_ID.PRESS_HOUND, TRAIT_ID.SLIDE_TACKLE, TRAIT_ID.INTERCEPTOR] },
+    { get label() { return t('pool.arch.mid_shooter'); }, biases: { shooting: 16, positioning: 12, dribbling: 10, defending: -18, strength: -10 }, traitPool: [TRAIT_ID.LONG_SHOT, TRAIT_ID.SHADOW_STRIKER, TRAIT_ID.DEAD_BALL, TRAIT_ID.KILLER_PASS] },
   ],
   ATT: [
-    { label: '速度反击箭', biases: { pace: 14, dribbling: 10, shooting: 6, strength: -6, passing: -4 }, traitPool: ['精准传中', '禁区狐狸', '致命直塞'] },
-    { label: '禁区抢点狐', biases: { shooting: 14, positioning: 12, composure: 10, pace: -2, passing: -6 }, traitPool: ['禁区狐狸', '远射重炮', '铁肺覆盖'] },
-    { label: '支点策应锋', biases: { strength: 14, passing: 10, shooting: 12, positioning: 8, composure: 6, pace: -4 }, traitPool: ['致命直塞', '禁区狐狸', '节拍器'] },
+    { get label() { return t('pool.arch.att_speed'); }, biases: { pace: 18, dribbling: 14, shooting: 6, strength: -14, passing: -12 }, traitPool: [TRAIT_ID.SPEED_DRIBBLER, TRAIT_ID.QUICK_STEP, TRAIT_ID.WHIPPED_CROSS, TRAIT_ID.FIRST_TOUCH] },
+    { get label() { return t('pool.arch.att_poacher'); }, biases: { shooting: 16, positioning: 14, composure: 12, strength: -10, passing: -12, pace: -4 }, traitPool: [TRAIT_ID.FOX_IN_BOX, TRAIT_ID.FIRST_TOUCH, TRAIT_ID.SHADOW_STRIKER, TRAIT_ID.LONG_SHOT] },
+    { get label() { return t('pool.arch.att_target'); }, biases: { strength: 18, shooting: 14, positioning: 10, pace: -16, dribbling: -14 }, traitPool: [TRAIT_ID.PRECISION_HEADER, TRAIT_ID.ENFORCER, TRAIT_ID.FOX_IN_BOX, TRAIT_ID.DEAD_BALL] },
   ],
 };
+
+export function getArchetypeTraitPool(role: PlayerRole): string[] {
+  const group = getRoleGroup(role);
+  const set = new Set<string>();
+  for (const arch of ARCHETYPES[group]) {
+    for (const tr of arch.traitPool) set.add(tr);
+  }
+  return Array.from(set);
+}
+
+export type StyleFitGrade = 'elite' | 'good' | 'weak' | 'mismatch';
+
+export interface StyleFitResult {
+  score: number;
+  grade: StyleFitGrade;
+  label: string;
+  keyAttrs: Array<keyof PlayerAttributes>;
+  effectiveDelta: number;
+  penaltyExempt: boolean;
+}
+
+/** Step 4: 计算球员与当前战术风格的体系契合度（极佳/合适/偏弱/错配；T7 免除错配惩罚，T6 起生效） */
+export function computeStyleFitScore(
+  player: Pick<DraftPlayer, 'role' | 'ca' | 'attributes'>,
+  style: TacticalStyle,
+  slotRole?: PlayerRole,
+  leagueTier = 7
+): StyleFitResult {
+  const role = slotRole ?? player.role;
+  const g = getRoleGroup(role);
+  const a = player.attributes;
+  let keyAttrs: Array<keyof PlayerAttributes>;
+  if (g === 'GK') {
+    keyAttrs = style === 'tiki_taka' || style === 'gegenpress'
+      ? ['goalkeeping', 'passing', 'positioning']
+      : ['goalkeeping', 'positioning', 'composure'];
+  } else if (style === 'tiki_taka') {
+    keyAttrs = ['passing', 'composure', 'dribbling'];
+  } else if (style === 'gegenpress') {
+    keyAttrs = ['stamina', 'defending', 'pace'];
+  } else if (style === 'counter') {
+    keyAttrs = g === 'ATT' || g === 'FB' ? ['pace', 'shooting', 'dribbling'] : ['passing', 'defending', 'pace'];
+  } else if (style === 'wing_play') {
+    keyAttrs = g === 'ATT' ? ['strength', 'positioning', 'shooting'] : ['pace', 'passing', 'stamina'];
+  } else if (style === 'park_bus') {
+    keyAttrs = g === 'ATT' ? ['strength', 'composure', 'pace'] : ['defending', 'positioning', 'strength'];
+  } else {
+    keyAttrs = ['composure', 'positioning', 'passing'];
+  }
+  const keyAvg = keyAttrs.reduce((s, k) => s + (a[k] ?? 50), 0) / keyAttrs.length;
+  const diff = Math.round(keyAvg - player.ca);
+  let grade: StyleFitGrade;
+  let rawDelta: number;
+  if (style === 'balanced') {
+    grade = diff >= 4 ? 'elite' : 'good';
+    rawDelta = diff >= 4 ? 3 : 1;
+  } else if (diff >= 5) {
+    grade = 'elite';
+    rawDelta = Math.min(7, 4 + Math.floor((diff - 5) / 3));
+  } else if (diff >= -3) {
+    grade = 'good';
+    rawDelta = diff >= 1 ? 2 : 0;
+  } else if (diff >= -9) {
+    grade = 'weak';
+    rawDelta = -2;
+  } else {
+    grade = 'mismatch';
+    rawDelta = -4;
+  }
+  const penaltyExempt = leagueTier >= 7 && rawDelta < 0;
+  const effectiveDelta = penaltyExempt ? 0 : rawDelta;
+  return {
+    score: Math.max(20, Math.min(99, Math.round(68 + diff * 2.2))),
+    grade,
+    label: t(`fit.${grade}`),
+    keyAttrs,
+    effectiveDelta,
+    penaltyExempt,
+  };
+}
 
 export const SECONDARY_ROLE_POOL: Record<PlayerRole, PlayerRole[]> = {
   GK: [],
@@ -535,12 +724,12 @@ export function computeWeightedCA(role: PlayerRole, a: PlayerAttributes): number
   return Math.round(a.shooting * 0.28 + a.pace * 0.20 + a.dribbling * 0.18 + a.positioning * 0.16 + a.composure * 0.12 + a.strength * 0.06);
 }
 
-export function calcRelativeTier(ca: number, tierBaseCA: number): { label: '王牌金星' | '主力银星' | '轮换铜星' | '潜力新秀'; stars: 1 | 2 | 3 | 4 } {
+export function calcRelativeTier(ca: number, tierBaseCA: number): { label: string; stars: 1 | 2 | 3 | 4 } {
   const diff = ca - tierBaseCA;
-  if (diff >= 9) return { label: '王牌金星', stars: 4 };
-  if (diff >= 3) return { label: '主力银星', stars: 3 };
-  if (diff >= -3) return { label: '轮换铜星', stars: 2 };
-  return { label: '潜力新秀', stars: 1 };
+  if (diff >= 9) return { label: t('pool.rel_tier.gold'), stars: 4 };
+  if (diff >= 3) return { label: t('pool.rel_tier.silver'), stars: 3 };
+  if (diff >= -3) return { label: t('pool.rel_tier.bronze'), stars: 2 };
+  return { label: t('pool.rel_tier.prospect'), stars: 1 };
 }
 
 function calcTier(ca: number): PlayerTier {
@@ -553,34 +742,73 @@ function calcTier(ca: number): PlayerTier {
 function rollHiddenTraitForRole(role: string): string {
   const weighted: string[] =
     role === 'GK'
-      ? ['门线战神', '门线战神', '门线战神', '体能充沛', '大赛先生', '传球机器', '铁血硬汉']
+      ? [TRAIT_ID.BRICK_WALL_GK, TRAIT_ID.BRICK_WALL_GK, TRAIT_ID.BRICK_WALL_GK, TRAIT_ID.IRON_LUNGS, TRAIT_ID.BIG_GAME, TRAIT_ID.PASS_MACHINE, TRAIT_ID.IRON_WARRIOR]
       : role === 'CB'
-      ? ['禁区清道夫', '禁区清道夫', '高空霸主', '铁血硬汉', '逆转王', '体能充沛', '大赛先生']
+      ? [TRAIT_ID.BOX_SWEEPER, TRAIT_ID.BOX_SWEEPER, TRAIT_ID.AERIAL_TITAN, TRAIT_ID.IRON_WARRIOR, TRAIT_ID.COMEBACK_KING, TRAIT_ID.IRON_LUNGS, TRAIT_ID.BIG_GAME]
       : ['LB', 'RB', 'LWB', 'RWB'].includes(role)
-      ? ['禁区清道夫', '体能充沛', '助攻大师', '铁血硬汉', '传球机器', '超级替补']
+      ? [TRAIT_ID.BOX_SWEEPER, TRAIT_ID.IRON_LUNGS, TRAIT_ID.ASSIST_MAESTRO, TRAIT_ID.IRON_WARRIOR, TRAIT_ID.PASS_MACHINE, TRAIT_ID.SUPER_SUB]
       : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(role)
-      ? ['传球机器', '传球机器', '助攻大师', '世界波猎手', '体能充沛', '禁区清道夫', '逆转王', '大赛先生']
-      : ['闪电首开', '闪电首开', '世界波猎手', '高空霸主', '超级替补', '逆转王', '大赛先生', '助攻大师'];
+      ? [TRAIT_ID.PASS_MACHINE, TRAIT_ID.PASS_MACHINE, TRAIT_ID.ASSIST_MAESTRO, TRAIT_ID.SCREAMER_HUNTER, TRAIT_ID.IRON_LUNGS, TRAIT_ID.BOX_SWEEPER, TRAIT_ID.COMEBACK_KING, TRAIT_ID.BIG_GAME]
+      : [TRAIT_ID.FAST_STARTER, TRAIT_ID.FAST_STARTER, TRAIT_ID.SCREAMER_HUNTER, TRAIT_ID.AERIAL_TITAN, TRAIT_ID.SUPER_SUB, TRAIT_ID.COMEBACK_KING, TRAIT_ID.BIG_GAME, TRAIT_ID.ASSIST_MAESTRO];
   return weighted[randInt(0, weighted.length - 1)];
 }
 
-export function computeInitialPA(ca: number, age: number, isYouth = false): number {
+export interface TierProgressionCap {
+  tier: number;
+  baseCA: number;
+  caMin: number;
+  caMax: number;
+  regularPaCap: number;
+  rarePaCap: number;
+  devilPaCap: number;
+}
+
+export const TIER_PROGRESSION_CAPS: Record<number, TierProgressionCap> = {
+  7: { tier: 7, baseCA: 42, caMin: 36, caMax: 46, regularPaCap: 54, rarePaCap: 62, devilPaCap: 64 },
+  6: { tier: 6, baseCA: 48, caMin: 42, caMax: 52, regularPaCap: 60, rarePaCap: 68, devilPaCap: 70 },
+  5: { tier: 5, baseCA: 54, caMin: 48, caMax: 58, regularPaCap: 66, rarePaCap: 74, devilPaCap: 76 },
+  4: { tier: 4, baseCA: 63, caMin: 56, caMax: 66, regularPaCap: 73, rarePaCap: 80, devilPaCap: 82 },
+  3: { tier: 3, baseCA: 70, caMin: 64, caMax: 73, regularPaCap: 79, rarePaCap: 85, devilPaCap: 86 },
+  2: { tier: 2, baseCA: 76, caMin: 70, caMax: 79, regularPaCap: 84, rarePaCap: 89, devilPaCap: 90 },
+  1: { tier: 1, baseCA: 82, caMin: 76, caMax: 86, regularPaCap: 88, rarePaCap: 92, devilPaCap: 94 },
+};
+
+export function getTierProgressionCaps(currentTier = 7): TierProgressionCap {
+  const clamped = Math.max(1, Math.min(7, Math.round(currentTier || 7)));
+  return TIER_PROGRESSION_CAPS[clamped] ?? TIER_PROGRESSION_CAPS[7];
+}
+
+export function clampPlayerPAForTier(player: DraftPlayer, currentTier: number, allowRare = false): DraftPlayer {
+  const caps = getTierProgressionCaps(currentTier);
+  const rareRoll = allowRare && Math.random() < 0.04;
+  const paCap = rareRoll ? caps.rarePaCap : caps.regularPaCap;
+  const curPA = player.pa ?? computeInitialPA(player.ca, player.age, player.age <= 19, currentTier);
+  player.pa = Math.max(player.ca, Math.min(paCap, curPA));
+  if (player.paEstMax !== undefined) player.paEstMax = Math.min(paCap, player.paEstMax);
+  if (player.paEstMin !== undefined) player.paEstMin = Math.min(player.pa, player.paEstMin);
+  player.marketValue = calcTransferValue(player);
+  return player;
+}
+
+export function computeInitialPA(ca: number, age: number, isYouth = false, currentTier?: number): number {
+  const hardCap = currentTier !== undefined ? getTierProgressionCaps(currentTier).regularPaCap : 92;
   if (isYouth) {
     const roll = Math.random();
     const upside =
-      roll < 0.08 ? randInt(24, 34) :
-      roll < 0.30 ? randInt(15, 24) :
-      roll < 0.72 ? randInt(8, 16) :
-      randInt(3, 9);
-    return Math.min(99, Math.max(ca + 2, ca + upside));
+      roll < 0.04 ? randInt(16, 22) :
+      roll < 0.25 ? randInt(10, 16) :
+      roll < 0.70 ? randInt(6, 11) :
+      randInt(2, 6);
+    const cap = currentTier !== undefined && roll < 0.04 ? getTierProgressionCaps(currentTier).rarePaCap : hardCap;
+    return Math.min(cap, Math.max(ca + 2, ca + upside));
   }
   let bonus = 0;
-  if (age <= 20) bonus = randInt(8, 22);
-  else if (age <= 23) bonus = randInt(5, 14);
-  else if (age <= 27) bonus = randInt(2, 7);
-  else if (age <= 30) bonus = randInt(0, 3);
+  if (age <= 20) bonus = randInt(5, 13);
+  else if (age <= 23) bonus = randInt(3, 9);
+  else if (age <= 27) bonus = randInt(1, 5);
+  else if (age <= 30) bonus = randInt(0, 2);
   else bonus = 0;
-  return Math.min(99, Math.max(ca, ca + bonus));
+  return Math.min(hardCap, Math.max(ca, ca + bonus));
 }
 
 export function calcTransferValue(player: Pick<DraftPlayer, 'ca' | 'pa' | 'age' | 'tier'>): number {
@@ -611,7 +839,7 @@ export function generateDraftPlayer(role: PlayerRole, targetBand?: number, force
   const baseLevel = targetBand ?? randInt(64, 83);
   const rollAttr = (key: keyof PlayerAttributes, defaultBias = 0) => {
     const bias = (arch.biases[key] ?? defaultBias);
-    return clampAttr(baseLevel + bias + randInt(-9, 9));
+    return clampAttr(baseLevel + bias + randInt(-4, 4));
   };
 
   const attributes: PlayerAttributes = {
@@ -627,45 +855,61 @@ export function generateDraftPlayer(role: PlayerRole, targetBand?: number, force
     goalkeeping: group === 'GK' ? rollAttr('goalkeeping') : randInt(20, 35),
   };
 
-  const ca = computeWeightedCA(role, attributes);
+  // Step 4: 保持加权 CA 守恒在 targetBand ±2，同时保留 25~35 点小属性偏科极差
+  let ca = computeWeightedCA(role, attributes);
+  if (Math.abs(ca - baseLevel) > 2) {
+    const fix = baseLevel - ca;
+    const nudgeKeys: Array<keyof PlayerAttributes> =
+      group === 'GK'
+        ? ['goalkeeping', 'positioning', 'composure', 'passing']
+        : ['passing', 'shooting', 'dribbling', 'pace', 'strength', 'defending', 'positioning', 'composure', 'stamina'];
+    for (const k of nudgeKeys) attributes[k] = clampAttr(attributes[k] + fix);
+    ca = computeWeightedCA(role, attributes);
+  }
   const tier = calcTier(ca);
   const cost = Math.max(30, Math.round(32 + Math.max(0, ca - 35) * 1.9));
   const age = forcedAge ?? randInt(19, 32);
   const pa = computeInitialPA(ca, age, age <= 19);
   const marketValue = calcTransferValue({ ca, pa, age, tier });
 
-  const allTraits = [...arch.traitPool, '节拍器', '铁肺覆盖', '致命直塞', '精准传中', '精准铲断', '禁区狐狸', '远射重炮'];
-  const uniquePool = Array.from(new Set(group === 'GK' ? ['门线神扑', '精准长传', '节拍器'] : allTraits));
+  // Step 4: 严格从原型专属池抽取，按 PA 分档收敛到最多 2 个常规特质槽（+1 隐藏槽）
   const shuffledTraits = [...arch.traitPool];
   for (let i = shuffledTraits.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffledTraits[i], shuffledTraits[j]] = [shuffledTraits[j], shuffledTraits[i]];
   }
-  const extraPool = uniquePool.filter(t => !shuffledTraits.includes(t));
-  for (let i = extraPool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [extraPool[i], extraPool[j]] = [extraPool[j], extraPool[i]];
+  let goldCount = 0;
+  let totalCount = 1;
+  if (pa >= 90) {
+    goldCount = Math.random() < 0.55 ? 2 : 1;
+    totalCount = 2;
+  } else if (pa >= 87) {
+    goldCount = 1;
+    totalCount = 2;
+  } else if (pa >= 79) {
+    goldCount = Math.random() < 0.65 ? 1 : 0;
+    totalCount = Math.random() < 0.70 ? 2 : 1;
+  } else if (pa >= 65) {
+    goldCount = 0;
+    totalCount = Math.random() < 0.25 ? 2 : 1;
+  } else {
+    goldCount = 0;
+    totalCount = Math.random() < 0.68 ? 1 : 0;
   }
-  const combinedPool = [...shuffledTraits, ...extraPool];
-  const goldCount =
-    tier === 'S' ? (group === 'GK' ? 1 : (Math.random() < 0.55 ? 2 : 1)) :
-    tier === 'A' ? 1 :
-    tier === 'B' ? (Math.random() < 0.35 ? 1 : 0) : 0;
-  const totalCount =
-    group === 'GK'
-      ? (tier === 'S' || tier === 'A' ? 2 : 1)
-      : (tier === 'S' ? 4 : tier === 'A' ? 3 : 2);
-  const goldTraits = combinedPool.slice(0, goldCount);
-  const silverTraits = combinedPool.slice(goldCount, Math.min(combinedPool.length, totalCount));
+  totalCount = Math.min(2, shuffledTraits.length, totalCount);
+  goldCount = Math.min(goldCount, totalCount);
+  const goldTraits = shuffledTraits.slice(0, goldCount);
+  const silverTraits = shuffledTraits.slice(goldCount, totalCount);
   const traits = [...goldTraits, ...silverTraits];
 
   const secondaryRoles = rollSecondaryRoles(role, tier);
-  const playerName = generateChinesePlayerName();
+  const generatedName = generateRegionPlayerName(activeGenerationRegionId);
   const hiddenTrait = rollHiddenTraitForRole(role);
 
   return {
     id: `p_${playerSeq}`,
-    name: playerName,
+    name: generatedName.zh,
+    nameEn: generatedName.en,
     role,
     secondaryRoles,
     shirtNumber: randInt(1, 99),
@@ -684,7 +928,7 @@ export function generateDraftPlayer(role: PlayerRole, targetBand?: number, force
     cost,
     tier,
     age,
-    trait: `${arch.label} · ${traits.join(' / ')}`,
+    trait: `${arch.label} · ${traits.map(tr => tTrait(tr)).join(' / ')}`,
     seasonStats: {
       appearances: 0,
       goals: 0,
@@ -696,25 +940,84 @@ export function generateDraftPlayer(role: PlayerRole, targetBand?: number, force
   };
 }
 
-export function generateYouthProspect(academyLv: number, currentTier: number, scoutLv = 0, bandBonus = 0): DraftPlayer {
+function pickYouthScoutHint(p: DraftPlayer): string {
+  if (p.role === 'GK') return p.attributes.goalkeeping >= p.attributes.positioning ? 'youth.hint.gk_reflex' : 'youth.hint.gk_command';
+  const a = p.attributes;
+  if (a.pace >= a.shooting && a.pace >= a.passing && a.pace >= a.defending) return 'youth.hint.speedster';
+  if (a.shooting >= a.passing && a.shooting >= a.defending) return 'youth.hint.finisher';
+  if (a.passing >= a.defending) return 'youth.hint.playmaker';
+  if (a.strength >= a.defending) return 'youth.hint.physical';
+  return 'youth.hint.stopper';
+}
+
+export function generateYouthProspect(
+  academyLv: number,
+  currentTier: number,
+  scoutLv = 0,
+  bandBonus = 0,
+  ticketTier: YouthTicketTier = 'local'
+): DraftPlayer {
   const roles: PlayerRole[] = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
   const role = roles[randInt(0, roles.length - 1)];
-  const tierBase = Math.max(38, 38 + (7 - Math.max(1, Math.min(7, currentTier))) * 6);
-  const band = Math.min(76, Math.max(34, tierBase - 4 + Math.min(8, academyLv * 1.5) + bandBonus + randInt(-3, 4)));
+  const caps = getTierProgressionCaps(currentTier);
+  const acaBonus = Math.min(6, academyLv * 0.8);
+
+  // 按试训券档位 + 青训基建抽刮刮乐品质（铜 / 银 / 金 / 彩稀世）
+  const roll = Math.random() * 100;
+  const prismPct = ticketTier === 'overseas' ? Math.min(14, 8 + academyLv * 0.6) : ticketTier === 'regional' ? Math.min(7, 4 + academyLv * 0.4) : Math.min(4, 2 + academyLv * 0.25);
+  const goldPct = ticketTier === 'overseas' ? 36 : ticketTier === 'regional' ? 22 + academyLv : 10 + academyLv * 1.2;
+  const silverPct = ticketTier === 'overseas' ? 38 : ticketTier === 'regional' ? 42 : 34;
+  let rarity: YouthRarity;
+  if (roll < prismPct) rarity = 'prismatic';
+  else if (roll < prismPct + goldPct) rarity = 'gold';
+  else if (roll < prismPct + goldPct + silverPct) rarity = 'silver';
+  else rarity = 'bronze';
+
+  const rarityCaBias = rarity === 'prismatic' ? 2 : rarity === 'gold' ? 1 : rarity === 'silver' ? 0 : -2;
+  const band = Math.min(
+    caps.caMax - 1,
+    Math.max(32, Math.round(caps.caMin - 2 + acaBonus * 0.6 + bandBonus * 0.5 + rarityCaBias + randInt(-2, 2)))
+  );
   const age = randInt(16, 18);
-  const p = generateDraftPlayer(role, Math.round(band), age);
-  const minPA = Math.min(96, p.ca + 10 + academyLv * 2);
-  if ((p.pa ?? p.ca) < minPA) {
-    p.pa = Math.min(99, minPA + randInt(0, 8));
+  const p = generateDraftPlayer(role, band, age);
+
+  let targetPA: number;
+  if (rarity === 'prismatic') {
+    targetPA = randInt(Math.max(caps.regularPaCap + 2, caps.rarePaCap - 2), caps.rarePaCap);
+  } else if (rarity === 'gold') {
+    targetPA = randInt(Math.max(p.ca + 6, caps.regularPaCap - 2), Math.min(caps.rarePaCap - 2, caps.regularPaCap + 3));
+  } else if (rarity === 'silver') {
+    targetPA = randInt(Math.max(p.ca + 4, caps.regularPaCap - 6), caps.regularPaCap - 1);
+  } else {
+    targetPA = randInt(Math.max(p.ca + 2, caps.regularPaCap - 10), Math.max(p.ca + 4, caps.regularPaCap - 4));
   }
+  p.pa = Math.max(p.ca + 2, Math.min(caps.rarePaCap, targetPA));
+
+  // 稀世/金卡附带额外招牌特质，增强刮奖爽感
+  if (rarity === 'prismatic' && (p.goldTraits?.length ?? 0) === 0) {
+    const starTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : ['CB', 'LB', 'RB'].includes(role) ? TRAIT_ID.SLIDE_TACKLE : ['CDM', 'CM', 'CAM'].includes(role) ? TRAIT_ID.KILLER_PASS : TRAIT_ID.FOX_IN_BOX;
+    p.goldTraits = [starTrait];
+    p.traits = Array.from(new Set([starTrait, ...(p.traits ?? [])]));
+  } else if (rarity === 'gold' && (p.silverTraits?.length ?? 0) === 0) {
+    const sTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : TRAIT_ID.METRONOME;
+    p.silverTraits = [sTrait];
+    p.traits = Array.from(new Set([sTrait, ...(p.traits ?? [])]));
+  }
+
+  p.youthTicketTier = ticketTier;
+  p.youthRarity = rarity;
+  p.youthScoutHint = pickYouthScoutHint(p);
+  p.youthScratched = false;
+  p.youthScratchPct = 0;
+  p.isAcademy = true;
   p.marketValue = calcTransferValue(p);
-  // 入营默认迷雾 Lv.0（球探部门 Lv.7+ 初始即为 Lv.1），随赛季推进自然清晰
+
   const fog: 0 | 1 | 2 = scoutLv >= 7 ? 1 : 0;
   p.scoutFogLevel = fog;
-  const spread = fog === 0 ? 12 : 5;
+  const spread = fog === 0 ? 7 : 4;
   const paVal = p.pa ?? p.ca;
-  p.paEstMin = Math.max(p.ca, paVal - randInt(Math.floor(spread * 0.4), spread));
-  p.paEstMax = Math.min(99, Math.max(p.paEstMin, paVal + randInt(Math.floor(spread * 0.4), spread)));
+  p.paEstMin = Math.max(p.ca, paVal - randInt(2, spread));
+  p.paEstMax = Math.min(caps.rarePaCap, Math.max(p.paEstMin, paVal + randInt(2, spread)));
   return p;
 }
 
@@ -738,14 +1041,15 @@ export function createReturningCaptainLinFeng(): DraftPlayer {
   const ca = computeWeightedCA('ST', attributes);
   return {
     id: 'captain_lin_feng',
-    name: '梅利纳',
+    name: PROLOGUE_CAPTAIN_NAME.zh,
+    nameEn: PROLOGUE_CAPTAIN_NAME.en,
     role: 'ST',
     secondaryRoles: ['CAM', 'CM', 'CDM', 'CB'],
     shirtNumber: 10,
     attributes,
-    traits: ['远射重炮', '大赛先生', '节拍器', '禁区狐狸'],
-    goldTraits: ['远射重炮', '大赛先生'],
-    silverTraits: ['节拍器', '禁区狐狸'],
+    traits: [TRAIT_ID.LONG_SHOT, TRAIT_ID.BIG_GAME, TRAIT_ID.METRONOME, TRAIT_ID.FOX_IN_BOX],
+    goldTraits: [TRAIT_ID.LONG_SHOT, TRAIT_ID.BIG_GAME],
+    silverTraits: [TRAIT_ID.METRONOME, TRAIT_ID.FOX_IN_BOX],
     hiddenTrait: undefined,
     seasonYellowsSinceBan: 0,
     suspendedRounds: 0,
@@ -762,7 +1066,7 @@ export function createReturningCaptainLinFeng(): DraftPlayer {
     coreTag: 'veteran',
     isPrologueCaptain: true,
     isNewSigning: true,
-    trait: '游子归家 · 中轴全能碾压卡 (S1限)',
+    trait: t('pool.captain_trait'),
     seasonStats: {
       appearances: 0,
       goals: 0,
@@ -898,14 +1202,14 @@ export function generateCorePackChoices(line: 'DEF' | 'MID' | 'ATT', currentTier
     nudgePlayerCA(vet, maxBalCA + 5 - vet.ca);
   }
 
-  // 严格拉开 PA 生态位：老将 PA = CA (零成长) < 中坚 PA (vet.ca + 6~10) < 小妖 PA (balMaxPA + 9~14)
+  // 严格按 7 级联赛上限拉开 PA 生态位：老将 PA = CA < 中坚 PA <= regularPaCap < 小妖 PA <= rarePaCap
+  const caps = getTierProgressionCaps(currentTier);
   vet.pa = vet.ca;
   for (const bal of bals) {
-    bal.pa = Math.min(94, Math.max(bal.ca + 10, vet.ca + randInt(6, 10)));
+    bal.pa = Math.min(caps.regularPaCap, Math.max(bal.ca + 4, caps.regularPaCap - randInt(0, 4)));
   }
-  const maxBalPA = Math.max(...bals.map(b => b.pa ?? b.ca));
   for (const kid of kids) {
-    kid.pa = Math.min(98, Math.max(kid.ca + 24, maxBalPA + randInt(9, 14)));
+    kid.pa = Math.min(caps.rarePaCap, Math.max(kid.ca + 10, caps.rarePaCap - randInt(0, 4)));
   }
 
   for (const p of players) {
@@ -944,29 +1248,29 @@ export function rollBrokerRecommendation(
       caMulMin = 0.80; caMulMax = 0.95;
       paMulMin = 0.90; paMulMax = 1.05;
       sellMulMin = 0.30; sellMulMax = 0.50;
-      outcomeLabel = '看走眼 · 溢价水货';
-      note = '经纪人夸大了录像表现，能力低于联赛基准！建议考虑立即止损出售。';
+      outcomeLabel = t('pool.broker.s_bust.label');
+      note = t('pool.broker.s_bust.note');
     } else if (r < 85) {
       outcome = 'solid';
       caMulMin = 1.00; caMulMax = 1.08;
       paMulMin = 1.05; paMulMax = 1.12;
       sellMulMin = 0.65; sellMulMax = 0.82;
-      outcomeLabel = '实用即战力';
-      note = '发挥稳定的实用拼图，即插即用不亏不赚。';
+      outcomeLabel = t('pool.broker.s_solid.label');
+      note = t('pool.broker.s_solid.note');
     } else if (r < 97) {
       outcome = 'gem';
       caMulMin = 1.10; caMulMax = 1.18;
       paMulMin = 1.15; paMulMax = 1.22;
       sellMulMin = 1.15; sellMulMax = 1.40;
-      outcomeLabel = '隐世宝藏！';
-      note = '捡到大漏！能力显著高于同级联赛，且具备不俗成长空间！';
+      outcomeLabel = t('pool.broker.s_gem.label');
+      note = t('pool.broker.s_gem.note');
     } else {
       outcome = 'superstar';
       caMulMin = 1.22; caMulMax = 1.30;
       paMulMin = 1.25; paMulMax = 1.35;
       sellMulMin = 1.85; sellMulMax = 2.30;
-      outcomeLabel = '★ 超级巨星降临！★';
-      note = '百年一遇的建队基石！远超当前联赛水准，留队争冠或天价套现皆可！';
+      outcomeLabel = t('pool.broker.s_star.label');
+      note = t('pool.broker.s_star.note');
     }
   } else {
     if (r < 48) {
@@ -974,41 +1278,43 @@ export function rollBrokerRecommendation(
       caMulMin = 0.85; caMulMax = 1.00;
       paMulMin = 0.95; paMulMax = 1.08;
       sellMulMin = 0.32; sellMulMax = 0.52;
-      outcomeLabel = '溢价水货 · 状态下滑';
-      note = '名气大于实力的高薪水货，及时转手止损或许更明智。';
+      outcomeLabel = t('pool.broker.l_bust.label');
+      note = t('pool.broker.l_bust.note');
     } else if (r < 80) {
       outcome = 'solid';
       caMulMin = 1.05; caMulMax = 1.14;
       paMulMin = 1.10; paMulMax = 1.18;
       sellMulMin = 0.70; sellMulMax = 0.88;
-      outcomeLabel = '实力主力';
-      note = '可靠的主力级即战力，能立刻提升球队下限。';
+      outcomeLabel = t('pool.broker.l_solid.label');
+      note = t('pool.broker.l_solid.note');
     } else if (r < 94) {
       outcome = 'gem';
       caMulMin = 1.15; caMulMax = 1.22;
       paMulMin = 1.18; paMulMax = 1.28;
       sellMulMin = 1.22; sellMulMax = 1.50;
-      outcomeLabel = '豪门遗珠！';
-      note = '从豪门梯队截胡的实力猛将，身价与战力双双暴涨！';
+      outcomeLabel = t('pool.broker.l_gem.label');
+      note = t('pool.broker.l_gem.note');
     } else {
       outcome = 'superstar';
       caMulMin = 1.25; caMulMax = 1.35;
       paMulMin = 1.28; paMulMax = 1.40;
       sellMulMin = 1.95; sellMulMax = 2.45;
-      outcomeLabel = '★ 超级巨星降临！★';
-      note = '天选巨星！满载金标特质的跨级核武，直接改变联赛格局！';
+      outcomeLabel = t('pool.broker.l_star.label');
+      note = t('pool.broker.l_star.note');
     }
   }
 
   const caMul = caMulMin + Math.random() * (caMulMax - caMulMin);
   const paMul = paMulMin + Math.random() * (paMulMax - paMulMin);
-  const targetBand = Math.max(30, Math.min(92, Math.round(tierBaseCA * caMul)));
+  const caps = getTierProgressionCaps(currentTier);
+  const targetBand = Math.max(caps.caMin - 4, Math.min(caps.caMax + (outcome === 'superstar' ? 4 : 2), Math.round(tierBaseCA * caMul)));
   const age = outcome === 'bust' ? randInt(25, 31) : outcome === 'superstar' ? randInt(19, 24) : randInt(20, 27);
   const p = generateDraftPlayer(role, targetBand, age);
-  p.pa = Math.max(p.ca, Math.min(99, Math.round(tierBasePA * paMul)));
+  const brokerPaCap = outcome === 'superstar' || outcome === 'gem' ? caps.rarePaCap : caps.regularPaCap;
+  p.pa = Math.max(p.ca, Math.min(brokerPaCap, Math.round(tierBasePA * paMul)));
 
   if (outcome === 'superstar') {
-    const starTrait = role === 'GK' ? '门线神扑' : ['CB', 'LB', 'RB'].includes(role) ? '精准铲断' : ['CDM', 'CM', 'CAM'].includes(role) ? '致命直塞' : '禁区狐狸';
+    const starTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : ['CB', 'LB', 'RB'].includes(role) ? TRAIT_ID.SLIDE_TACKLE : ['CDM', 'CM', 'CAM'].includes(role) ? TRAIT_ID.KILLER_PASS : TRAIT_ID.FOX_IN_BOX;
     p.goldTraits = Array.from(new Set([starTrait, ...(p.goldTraits ?? [])]));
     p.traits = Array.from(new Set([starTrait, ...(p.traits ?? [])]));
   } else if (outcome === 'bust') {
@@ -1016,7 +1322,7 @@ export function rollBrokerRecommendation(
     if (Math.random() < glassChance) {
       p.injuredRounds = 2;
       p.strainWarning = true;
-      note = '玻璃人水货！入队自带 2 轮轻伤隐患，建议直接转手止损。';
+      note = t('pool.broker.glass_note');
     }
   }
 

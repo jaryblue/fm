@@ -21,6 +21,7 @@ import {
   evaluateXT,
   getOffsideLineX,
 } from './evaluator';
+import { TRAIT_ID } from './traitIds';
 
 export type AttackPatternTag =
   | 'byline_cross'
@@ -53,13 +54,18 @@ function isInTargetFlank(y: number, flank: 'left' | 'center' | 'right'): boolean
 /**
  * 持球人效用决策：统一在预期收益下比较 射门 / 传球 / 盘带
  */
+function makePairKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
 export function decideOnBall(
   holder: PlayerState,
   attackDir: AttackDir,
   style: TacticalStyle,
   players: PlayerState[],
   ball: BallState,
-  mods?: TacticalMods
+  mods?: TacticalMods,
+  goldenPairs?: Set<string>
 ): OnBallAction {
   const preset = TACTICAL_PRESETS[style];
   const relX = toRelativeX(holder.pos.x, attackDir);
@@ -74,6 +80,9 @@ export function decideOnBall(
   }
   const isUnpressured = nearestOppDist >= 5.5;
   const isBackPivotHolder = holder.role === 'CB' || holder.role === 'CDM';
+  const teamHasWideAttacker = players.some(
+    p => p.team === holder.team && !p.redCard && (p.role === 'LW' || p.role === 'RW' || p.role === 'LM' || p.role === 'RM' || p.role === 'LWB' || p.role === 'RWB')
+  );
 
   // 门将持球：优先短传给禁区外/边路安全接应点，或长传找中前场（绝不往有对手逼抢的禁区内乱传）
   if (holder.role === 'GK') {
@@ -81,13 +90,20 @@ export function decideOnBall(
       .filter(p => p.team === holder.team && p.id !== holder.id && !p.redCard)
       .sort((a, b) => dist2D(holder.pos, a.pos) - dist2D(holder.pos, b.pos));
     if (style === 'counter') {
-      const forwardMate = mates.find(m => dist2D(holder.pos, m.pos) > 28) || mates[mates.length - 1] || mates[0];
-      return { type: 'pass', target: forwardMate, passType: 'long' };
+      const safeCounterLong = mates.find(m => {
+        const d = dist2D(holder.pos, m.pos);
+        return d > 26 && d < 56 && evaluatePassCompletion(holder, m, players, true) > 0.52;
+      });
+      if (safeCounterLong) return { type: 'pass', target: safeCounterLong, passType: 'long' };
     }
-    if (mods?.gkQuickLaunch) {
+    const hasGkLaunch = holder.traits?.includes(TRAIT_ID.GK_LAUNCH);
+    const isGoldGkLaunch = holder.goldTraits?.includes(TRAIT_ID.GK_LAUNCH);
+    if (mods?.gkQuickLaunch || hasGkLaunch) {
+      const maxRange = isGoldGkLaunch ? 64 : hasGkLaunch ? 58 : 52;
+      const minProb = isGoldGkLaunch ? 0.52 : hasGkLaunch ? 0.57 : 0.62;
       const safeLong = mates.find(m => {
         const d = dist2D(holder.pos, m.pos);
-        return d > 26 && d < 52 && evaluatePassCompletion(holder, m, players, true) > 0.62;
+        return d > 26 && d < maxRange && evaluatePassCompletion(holder, m, players, true) > minProb;
       });
       if (safeLong) return { type: 'pass', target: safeLong, passType: 'long' };
     }
@@ -117,7 +133,9 @@ export function decideOnBall(
   const goalX = attackDir === 1 ? PITCH.LENGTH : 0;
   const distToGoal = dist2D(holder.pos, { x: goalX, y: PITCH.GOAL_Y });
   const longShotDelta = clamp(mods?.longShotBias ?? 0, -0.10, 0.14);
-  const maxShootDist = longShotDelta > 0.03 ? 29 : 27;
+  const hasLongShotTrait = holder.traits?.includes(TRAIT_ID.LONG_SHOT);
+  const isGoldLongShot = holder.goldTraits?.includes(TRAIT_ID.LONG_SHOT);
+  const maxShootDist = isGoldLongShot ? 30.5 : (hasLongShotTrait || longShotDelta > 0.03) ? 29 : 27;
   const minShootXG = 0.030;
   if (distToGoal < maxShootDist) {
     const xG = computeShotXG(holder, attackDir, players);
@@ -143,7 +161,7 @@ export function decideOnBall(
         ? style === 'tiki_taka' ? 0.34
         : style === 'gegenpress' ? 0.32
         : style === 'counter' ? 0.28
-        : style === 'wing_play' ? 0.30
+        : style === 'wing_play' ? 0.42
         : 0.28
         : isWideAttacker && relX >= 74 && !inCentralOrHalfSpace && style !== 'wing_play' && holder.role !== 'LM' && holder.role !== 'RM'
         ? -0.10
@@ -151,14 +169,19 @@ export function decideOnBall(
     const stBoxFinishBonus = holder.role === 'ST' && distToGoal < 19 ? 0.12 : 0;
     const midCrashBonus =
       (holder.role === 'CAM' || isMidCrasher) && relX >= 68
-        ? (style === 'tiki_taka' || style === 'gegenpress' ? 0.34 : 0.26)
+        ? (style === 'tiki_taka' || style === 'gegenpress' ? 0.26 : 0.20)
         : 0;
     const stSoloTrim = holder.role === 'ST' && distToGoal > 14 ? -0.10 : 0;
     const styleLongShotTrim =
       longShotDelta <= 0.04
         ? (style === 'tiki_taka' && distToGoal >= 17.5 ? -0.24 : style === 'gegenpress' && distToGoal >= 18.5 ? -0.18 : 0)
         : 0;
-    const longShotMod = (distToGoal >= 18 ? longShotDelta : 0) + styleLongShotTrim;
+    const longShotTraitBonus = distToGoal >= 18 && hasLongShotTrait ? (isGoldLongShot ? 0.18 : 0.10) : 0;
+    const shadowStrikerBonus =
+      relX >= 68 && holder.traits?.includes(TRAIT_ID.SHADOW_STRIKER)
+        ? (holder.goldTraits?.includes(TRAIT_ID.SHADOW_STRIKER) ? 0.18 : 0.10)
+        : 0;
+    const longShotMod = (distToGoal >= 18 ? longShotDelta : 0) + styleLongShotTrim + longShotTraitBonus;
     const dutyShootBonus =
       holder.duty === 'poacher' ? 0.20 :
       holder.duty === 'inside_forward' ? 0.22 :
@@ -168,7 +191,7 @@ export function decideOnBall(
       mods?.scoutExploit?.targetLines.includes('GK') && distToGoal >= 18 && distToGoal <= 25
         ? 0.11 * clamp(mods.scoutExploit.potency ?? 1.0, 0.5, 1.5)
         : 0;
-    const shootScore = (0.20 + xG * 3.8 + boxBonus) * preset.shootBias * roleShootMul + longShotMod + wingCutInBonus + midCrashBonus + stSoloTrim + stBoxFinishBonus + dutyShootBonus + gkExploitBonus;
+    const shootScore = (0.20 + xG * 3.8 + boxBonus) * preset.shootBias * roleShootMul + longShotMod + shadowStrikerBonus + wingCutInBonus + midCrashBonus + stSoloTrim + stBoxFinishBonus + dutyShootBonus + gkExploitBonus;
     if (xG >= minShootXG && shootScore > bestScore) {
       bestScore = shootScore;
       bestAction = { type: 'shoot', xG };
@@ -216,13 +239,25 @@ export function decideOnBall(
       Math.abs(mate.pos.y - PITCH.HALF_Y) < 16 &&
       mate.role !== 'CB' &&
       mate.role !== 'GK';
+    const mateWideFlank = mate.pos.y < 19 || mate.pos.y > PITCH.WIDTH - 19 || WIDE_ROLES.has(mate.role);
+    const dyFlankSwitch = Math.abs(mate.pos.y - holder.pos.y);
+    const isFlankSwitch =
+      !isCross &&
+      !isCutback &&
+      relX >= 36 &&
+      mateRelX >= relX - 4 &&
+      dyFlankSwitch >= 26 &&
+      mateWideFlank &&
+      mate.role !== 'GK' &&
+      mate.role !== 'CB';
     const isThrough =
       !isCutback &&
+      !isFlankSwitch &&
       mateRelX - relX > 10 &&
       mateRelX > 58 &&
       d > 13;
     const passType: 'short' | 'through' | 'cross' | 'long' =
-      isCross ? 'cross' : isThrough ? 'through' : d > 26 ? 'long' : 'short';
+      isCross ? 'cross' : isFlankSwitch && d > 22 ? 'long' : isThrough ? 'through' : d > 26 ? 'long' : 'short';
 
     const isLofted = passType === 'cross' || passType === 'long';
     const rawComp = evaluatePassCompletion(holder, mate, players, isLofted);
@@ -240,12 +275,19 @@ export function decideOnBall(
       if (relX > 66 && progressGain > 0.04 && passType === 'through') styleBias += 0.12;
     } else if (style === 'wing_play') {
       const mateWide = mate.pos.y < 19 || mate.pos.y > PITCH.WIDTH - 19 || WIDE_ROLES.has(mate.role);
-      if (relX < 56 && mateWide && mateRelX >= relX - 2) styleBias += 0.08;
-      if (isCross) styleBias += 0.22;
-      if (isCross && (holder.role === 'LB' || holder.role === 'RB' || holder.role === 'LWB' || holder.role === 'RWB')) styleBias += 0.10;
+      const isTrueWideHolder = holder.role === 'LW' || holder.role === 'RW' || holder.role === 'LM' || holder.role === 'RM' || holder.role === 'LWB' || holder.role === 'RWB';
+      if (relX < 56 && mateWide && mateRelX >= relX - 2) styleBias += teamHasWideAttacker ? 0.12 : 0.04;
+      if (isBylineCross) {
+        styleBias += isTrueWideHolder ? 0.28 : teamHasWideAttacker ? 0.22 : 0.14;
+      } else if (isCutback) {
+        styleBias += isTrueWideHolder ? 0.22 : teamHasWideAttacker ? 0.16 : 0.10;
+      } else if (isEarlyCross) {
+        styleBias += isTrueWideHolder ? 0.24 : teamHasWideAttacker ? 0.18 : 0.12;
+      }
     } else if (style === 'counter') {
-      if ((passType === 'through' || passType === 'long') && progressGain > 0.12) styleBias += 0.24;
-      if (progressGain < 0) styleBias -= 0.14;
+      if ((passType === 'through' || passType === 'long') && progressGain > 0.12 && pComp >= 0.56) styleBias += 0.22;
+      else if (passType === 'short' && progressGain > 0.06 && pComp >= 0.68) styleBias += 0.08;
+      if (progressGain < 0) styleBias -= 0.12;
     } else if (style === 'park_bus') {
       if (progressGain > 0.08) styleBias += 0.14;
       if (relX < 40 && passType === 'long' && progressGain > 0.18) styleBias += 0.12;
@@ -255,10 +297,19 @@ export function decideOnBall(
       if (isCross) styleBias -= 0.06;
     }
 
-    const crossMul = holder.goldTraits?.includes('精准传中') ? 2 : 1;
-    const throughMul = holder.goldTraits?.includes('致命直塞') ? 2 : 1;
-    const wingTraitBonus = isCross && holder.traits?.includes('精准传中') ? 0.10 * crossMul : 0;
-    const throughTraitBonus = isThrough && holder.traits?.includes('致命直塞') ? 0.12 * throughMul : 0;
+    const crossMul = holder.goldTraits?.includes(TRAIT_ID.WHIPPED_CROSS) ? 2 : 1;
+    const throughMul = holder.goldTraits?.includes(TRAIT_ID.KILLER_PASS) ? 2 : 1;
+    const wingTraitBonus = isCross && holder.traits?.includes(TRAIT_ID.WHIPPED_CROSS) ? 0.10 * crossMul : 0;
+    const headerTargetBonus =
+      isCross && mate.traits?.includes(TRAIT_ID.PRECISION_HEADER)
+        ? (mate.goldTraits?.includes(TRAIT_ID.PRECISION_HEADER) ? 0.16 : 0.09)
+        : 0;
+    const throughTraitBonus = isThrough && holder.traits?.includes(TRAIT_ID.KILLER_PASS) ? 0.12 * throughMul : 0;
+    const longBallTraitBonus =
+      passType === 'long' && holder.traits?.includes(TRAIT_ID.LONG_BALL)
+        ? (holder.goldTraits?.includes(TRAIT_ID.LONG_BALL) ? 0.14 : 0.08)
+        : 0;
+    const goldenPairPassBonus = goldenPairs?.has(makePairKey(holder.id, mate.id)) ? 0.15 : 0;
     const dutyPassBonus =
       (holder.duty === 'false_nine' || holder.duty === 'regista') && (passType === 'short' || passType === 'through') ? 0.12 :
       holder.duty === 'classic_winger' && isCross ? 0.15 :
@@ -344,6 +395,13 @@ export function decideOnBall(
       pComp >= 0.58
         ? 0.07
         : 0;
+    const isTrueWideTarget = mate.role === 'LW' || mate.role === 'RW' || mate.role === 'LM' || mate.role === 'RM' || mate.role === 'LWB' || mate.role === 'RWB';
+    const flankSwitchBonus =
+      isFlankSwitch && mateOpen
+        ? (style === 'wing_play'
+            ? (isTrueWideTarget ? 0.28 : 0.14) + (nearestOppDist < 4.5 ? 0.10 : 0)
+            : (isTrueWideTarget && relX >= 45 && nearestOppDist < 4.5 ? 0.12 : 0))
+        : 0;
     const bypassThroughBonus =
       mods?.bypassOffside && (isThrough || (dxRelBack >= 8 && mateRelX >= 58)) ? 0.14 : 0;
 
@@ -360,7 +418,9 @@ export function decideOnBall(
     // 前场三区(relX>=68)：豁免“下底倒三角回传”，鼓励下底传中、45°斜传与中路肋部穿插
     let finalThirdMod = 0;
     if (isCutback) {
-      finalThirdMod = style === 'tiki_taka' || style === 'gegenpress' ? 0.46 : 0.42;
+      finalThirdMod = style === 'tiki_taka' || style === 'gegenpress' || style === 'wing_play' ? 0.48 : 0.42;
+    } else if (isFlankSwitch && mateOpen) {
+      finalThirdMod = style === 'wing_play' ? 0.12 : 0.04;
     } else if (relX >= 68) {
       const dxRel = mateRelX - relX;
       if (dxRel < -3.5) {
@@ -381,12 +441,16 @@ export function decideOnBall(
       styleBias +
       modPassBias +
       wingTraitBonus +
+      headerTargetBonus +
       throughTraitBonus +
+      longBallTraitBonus +
+      goldenPairPassBonus +
       dutyPassBonus +
       fbOutletBonus +
       backfieldLateralPenalty +
       backfieldProgressBonus +
       wideFeedBonus +
+      flankSwitchBonus +
       scoutPassBonus +
       bypassThroughBonus +
       skipLinePenalty +
@@ -398,6 +462,7 @@ export function decideOnBall(
       isBylineCross ? 'byline_cross' :
       isEarlyCross ? 'early_cross' :
       isCutback ? 'cutback' :
+      isFlankSwitch ? 'long_switch' :
       isThrough ? 'through_ball' :
       passType === 'long' ? 'long_switch' : 'short_combo';
 
@@ -410,8 +475,14 @@ export function decideOnBall(
   // 3. 评估盘带推进
   const dribbleStep = 8;
   const isWidePlayer = WIDE_ROLES.has(holder.role);
+  const isTrueWingAttacker = holder.role === 'LW' || holder.role === 'RW' || holder.role === 'LM' || holder.role === 'RM';
+  const isWingBack = holder.role === 'LWB' || holder.role === 'RWB' || holder.role === 'LB' || holder.role === 'RB';
   const hugWingY =
-    style === 'wing_play' && isWidePlayer && relX < 62
+    style === 'wing_play' && isTrueWingAttacker && relX >= 60
+      ? (holder.pos.y < PITCH.HALF_Y ? 5.8 : -5.8)
+      : style === 'wing_play' && isWingBack && relX < 80
+      ? (holder.pos.y < PITCH.HALF_Y ? -1.4 : 1.4)
+      : style === 'wing_play' && isTrueWingAttacker && relX < 60
       ? (holder.pos.y < PITCH.HALF_Y ? -1.4 : 1.4)
       : isWidePlayer && relX >= 58 && (style === 'tiki_taka' || style === 'gegenpress' || style === 'balanced')
       ? (holder.pos.y < PITCH.HALF_Y ? 5.2 : -5.2)
@@ -454,7 +525,7 @@ export function decideOnBall(
       : -0.05;
   const styleDribbleBias =
     style === 'tiki_taka' ? -0.05 :
-    style === 'wing_play' && isWidePlayer ? 0.10 :
+    style === 'wing_play' ? (isTrueWingAttacker ? 0.18 : (holder.role === 'LWB' || holder.role === 'RWB') ? 0.12 : isWingBack ? 0.05 : 0) :
     style === 'counter' && relX > 45 && nearestFrontOpp > 6 ? 0.10 : 0;
 
   let scoutDribbleBonus = 0;
@@ -472,12 +543,18 @@ export function decideOnBall(
     if (flankHit || weakDefInFront) scoutDribbleBonus = 0.11 * pot;
   }
 
+  const speedDribblerBonus =
+    holder.traits?.includes(TRAIT_ID.SPEED_DRIBBLER) && nearestFrontOpp > 2.4
+      ? (holder.goldTraits?.includes(TRAIT_ID.SPEED_DRIBBLER) ? 0.16 : 0.09)
+      : 0;
+
   const dribbleScore =
     (currentXT * 0.35 + dribbleXT * 0.58) * (0.68 + dribbleSkill * 0.30) +
     spaceBonus +
     finalThirdDriveBonus +
     roleDribbleBias +
     styleDribbleBias +
+    speedDribblerBonus +
     scoutDribbleBonus;
 
   if (!bestAction || dribbleScore > bestScore) {
@@ -595,7 +672,13 @@ export function updateOffBallTargets(
         return false;
       };
 
-      const primaryPresser = defPlayers.find(p => !shouldCBHold(p) && dist2D(p.pos, ball.pos) < pressDist + 10);
+      const primaryPresser = defPlayers.find(p => {
+        if (shouldCBHold(p)) return false;
+        const houndBonus = p.traits?.includes(TRAIT_ID.PRESS_HOUND)
+          ? (p.goldTraits?.includes(TRAIT_ID.PRESS_HOUND) ? 5.0 : 3.0)
+          : 0;
+        return dist2D(p.pos, ball.pos) < pressDist + 10 + houndBonus;
+      });
       if (primaryPresser) {
         pressers.add(primaryPresser.id);
       } else if (defPlayers[0] && defBallRelX < 18) {
@@ -745,6 +828,12 @@ export function updateOffBallTargets(
       const triggerRelX = isCounterStyle ? 24 : 46;
       const isSingleStrikerForm = formation === '5-4-1' || formation === '4-1-4-1' || formation === '4-4-1-1';
       const isThreeBack = getDefenseSystem(formation) === '3-back';
+      const hasCDM = slots.some(s => s.role === 'CDM');
+      const cmCount = slots.filter(s => s.role === 'CM').length;
+      const isHoldingCM =
+        p.role === 'CM' &&
+        ((!hasCDM && cmCount >= 2 && p.slotIndex === slots.findIndex(s => s.role === 'CM')) ||
+          (formation === '4-1-2-1-2' && p.slotIndex === slots.findIndex(s => s.role === 'CM')));
       const isFB = p.role === 'LB' || p.role === 'RB';
       const sameFlankFB =
         isFB &&
@@ -756,17 +845,19 @@ export function updateOffBallTargets(
         p.role === 'LM' || p.role === 'RM' ||
         sameFlankFB ||
         ((isCounterStyle || style === 'wing_play' || isThreeBack) && (p.role === 'LWB' || p.role === 'RWB')) ||
-        ((isSingleStrikerForm || style === 'balanced' || style === 'tiki_taka' || style === 'gegenpress' || isThreeBack || (teamMods?.boxCrashBonus ?? 0) > 0) && p.role === 'CM');
+        (!isHoldingCM && (isSingleStrikerForm || style === 'balanced' || style === 'tiki_taka' || style === 'gegenpress' || isThreeBack || (teamMods?.boxCrashBonus ?? 0) > 0) && p.role === 'CM');
       if (isAttRole && holderRelX > triggerRelX) {
         const attPosShift = Math.round(clamp((p.attributes.positioning - 55) / 45, -0.15, 0.30) * 3.5);
-        tx += dir * ((sameFlankFB ? 13 : isCounterStyle ? 12 : (p.role === 'CAM' || p.role === 'LW' || p.role === 'RW') ? 12 : (p.role === 'LM' || p.role === 'RM' || p.role === 'CM') ? 13 : 8) + attPosShift);
+        const diamondCmRestraint = formation === '4-1-2-1-2' && p.role === 'CM' ? 7 : 13;
+        tx += dir * ((sameFlankFB ? 13 : isCounterStyle ? 12 : (p.role === 'CAM' || p.role === 'LW' || p.role === 'RW') ? (style === 'wing_play' && holderRelX > 60 ? 14 : 12) : (p.role === 'LM' || p.role === 'RM') ? 13 : p.role === 'CM' ? diamondCmRestraint : 8) + attPosShift);
         if (holderRelX > 64) {
           // 进攻三区：持球侧边后卫沿边线套上，弱侧边锋/前腰/中前卫内收肋部与点球点接应倒三角/后点传中
           if (sameFlankFB) {
             ty = p.role === 'LB' ? Math.min(ty, 11) : Math.max(ty, PITCH.WIDTH - 11);
           } else {
-            const isWeakWing = (p.role === 'LW' || p.role === 'RW') && Math.abs(holder.pos.y - p.pos.y) > 18;
-            const shrink = isWeakWing || p.role === 'CAM' || p.role === 'CM' ? 0.34 : 0.44;
+            const isWeakWing = (p.role === 'LW' || p.role === 'RW' || p.role === 'LM' || p.role === 'RM') && Math.abs(holder.pos.y - p.pos.y) > 18;
+            const shrink = style === 'wing_play' && isWeakWing ? 0.24 : (isWeakWing || p.role === 'CAM' ? 0.30 : p.role === 'CM' ? 0.34 : 0.44);
+            if (isWeakWing && holderRelX > 64) tx += dir * 3;
             ty = style === 'wing_play' && (p.role === 'LW' || p.role === 'RW') && Math.abs(holder.pos.y - p.pos.y) < 16
               ? ty
               : PITCH.HALF_Y + (ty - PITCH.HALF_Y) * shrink;

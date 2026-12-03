@@ -15,9 +15,12 @@ import {
   TacticalStyle,
 } from '../../../engine/src/types';
 import { WEATHER_INFO } from '../../../core/src/Chronicles';
+import { isCJKLocale, t, tAttrShort, tStyleName } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
+import { getClubDisplayName, getPlayerDisplayName } from '../../../core/src/regions';
 import { DraftPlayer } from '../../../core/src/types';
-import { ArtAssetId, AssetLoader, getDirectiveAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
+import { ArtAssetId, AssetLoader, drawTraitBadge, getDirectiveAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
+import { computeStyleFitScore } from '../../../core/src/PlayerPool';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -28,6 +31,7 @@ import {
   drawRoundRect,
   drawStamp,
   drawStatMicro,
+  drawStrikeTextSegments,
   drawText,
   drawWrappedText,
   fitText,
@@ -39,6 +43,8 @@ import {
 import { drawClubCrest } from '../ClubVisuals';
 import {
   getAligned12OClock,
+  getCrossStyleAllowance,
+  getDirectiveRiskDisplaySegments,
   isDirectiveAllowedInExclusiveSlots,
   isSkillAllowedInExclusiveSlots,
   STYLE_LABELS,
@@ -57,6 +63,7 @@ import { drawPlayerAvatar } from '../AvatarRenderer';
 import { easeOutBack, easeOutCubic } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
 import { RENDER_METRICS, THEME, VIEWPORT } from '../Theme';
+import { TutorialAnchors } from '../TutorialOverlay';
 import { drawIcon } from '../VectorIcons';
 
 const SYS_LIST: DefenseSystem[] = ['4-back', '3-back', '5-back'];
@@ -96,7 +103,7 @@ export class TacticsScreen {
   private styleModalOpen = false;
   private presetModalOpen = false;
   private scoutPopoverOpen = false;
-  private presetNotice = '每场比赛最多携带 4 套预置战术（阵型+球员+风格）与 V6 四赛段三区指令实时控场';
+  private presetNotice = '';
   private swapRipple: { x: number; y: number; startMs: number } | null = null;
   private snapAnim: { slotIdx: number; fromX: number; fromY: number; startMs: number } | null = null;
   private mismatchShake: { slotIdx: number; startMs: number } | null = null;
@@ -352,6 +359,7 @@ export class TacticsScreen {
       }
     }
     league.updateUserTactics(club.formation, club.style, next);
+    league.markTutorialStep('tactics');
     this.selectedStarterIdx = null;
     onSave();
   }
@@ -504,7 +512,7 @@ export class TacticsScreen {
     ctx.stroke();
     ctx.setLineDash([]);
     if (!compact) {
-      const lineTag = preset.lineHeight >= 4 ? `高防线 +${preset.lineHeight}m` : preset.lineHeight <= -4 ? `低位防线 ${preset.lineHeight}m` : `中位防线`;
+      const lineTag = preset.lineHeight >= 4 ? t('tactics.line_high', { h: preset.lineHeight }) : preset.lineHeight <= -4 ? t('tactics.line_low', { h: preset.lineHeight }) : t('tactics.line_mid');
       drawText(ctx, lineTag, pitchX + pitchW - 12, defLineY - 9, {
         size: 12,
         bold: true,
@@ -775,8 +783,14 @@ export class TacticsScreen {
         mono: true,
       });
 
+      const pDisplayName = getPlayerDisplayName(player);
       drawPlayerAvatar(ctx, x + 5, y + 23, 22, 24, player, club, { radius: 4, showFrame: false });
-      const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${player.name}`, w - 34, 12.5, true, true);
+      const primaryTrait = player.goldTraits?.[0] ?? player.silverTraits?.[0];
+      const primaryTier: 'gold' | 'silver' = player.goldTraits?.[0] ? 'gold' : 'silver';
+      if (primaryTrait) {
+        drawTraitBadge(ctx, primaryTrait, primaryTier, x + w - 12, y + 33, 18);
+      }
+      const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${pDisplayName}`, w - (primaryTrait ? 50 : 34), 12.5, true, true);
       drawText(ctx, nameStr, x + 30, y + 32, {
         size: 12.5,
         rawSize: true,
@@ -784,17 +798,25 @@ export class TacticsScreen {
         color: hasGold || player.isNewSigning ? (isDark ? THEME.GOLD_LIGHT : '#854D0E') : primaryInk,
       });
 
+      const styleFit = computeStyleFitScore(player, club.style, player.role);
+      const fitCol = styleFit.grade === 'elite' ? '#16A34A' : styleFit.grade === 'good' ? '#2563EB' : styleFit.grade === 'weak' ? '#D97706' : '#DC2626';
       const botY = y + h - 9;
       drawText(ctx, `${opts.fam}%`, x + 5, botY, {
-        size: 12,
+        size: 11,
         rawSize: true,
         bold: true,
         color: famCol,
         mono: true,
       });
-      drawMiniBar(ctx, x + w - 62, botY - 2, 22, 4, fit / 100, fit < 60 ? '#D97706' : '#16A34A');
+      drawText(ctx, styleFit.label, x + w * 0.5, botY, {
+        size: 10.5,
+        rawSize: true,
+        bold: true,
+        color: fitCol,
+        align: 'center',
+      });
       drawText(ctx, `${fit}%`, x + w - 5, botY, {
-        size: 12,
+        size: 11,
         rawSize: true,
         color: fit < 60 ? '#B45309' : secondaryInk,
         align: 'right',
@@ -826,7 +848,8 @@ export class TacticsScreen {
 
     const avW = 36;
     const avH = 44;
-    const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${player.name}`, w - avW - 26, 15, true, true);
+    const pDisplayName = getPlayerDisplayName(player);
+    const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${pDisplayName}`, w - avW - 26, 15, true, true);
     drawPlayerAvatar(ctx, x + 8, y + 28, avW, avH, player, club, { radius: 4, showFrame: true });
     drawText(ctx, nameStr, x + 14 + avW, y + 40, {
       size: 15,
@@ -836,7 +859,7 @@ export class TacticsScreen {
     });
 
     const secTxt = player.secondaryRoles && player.secondaryRoles.length > 0 ? ` · ${player.secondaryRoles.slice(0, 2).join('/')}` : '';
-    drawText(ctx, fitText(ctx, `${player.age}岁${secTxt}`, w - avW - 26, 12.5, false, true), x + 14 + avW, y + 60, {
+    drawText(ctx, fitText(ctx, `${t('player.age_val', { age: player.age })}${secTxt}`, w - avW - 26, 12.5, false, true), x + 14 + avW, y + 60, {
       size: 12.5,
       rawSize: true,
       color: secondaryInk,
@@ -846,21 +869,22 @@ export class TacticsScreen {
     const statsRowY = y + 88;
     const statItems: Array<[string, number]> = player.role === 'GK'
       ? [
-          ['扑', a.goalkeeping],
-          ['位', a.positioning],
-          ['冷', a.composure],
+          [tAttrShort('goalkeeping'), a.goalkeeping],
+          [tAttrShort('positioning'), a.positioning],
+          [tAttrShort('composure'), a.composure],
         ]
       : [
-          ['速', a.pace],
-          ['射', a.shooting],
-          ['传', a.passing],
-          ['防', a.defending],
+          [tAttrShort('pace'), a.pace],
+          [tAttrShort('shooting'), a.shooting],
+          [tAttrShort('passing'), a.passing],
+          [tAttrShort('defending'), a.defending],
         ];
     const colStep = player.role === 'GK' ? 74 : 56;
+    const valOffset = isCJKLocale() ? 15 : 26;
     statItems.forEach(([lbl, val], si) => {
       const sx = x + 10 + si * colStep;
-      drawText(ctx, lbl, sx, statsRowY, { size: 12, rawSize: true, color: secondaryInk });
-      drawText(ctx, `${val}`, sx + 15, statsRowY, {
+      drawText(ctx, lbl, sx, statsRowY, { size: 11.5, rawSize: true, color: secondaryInk });
+      drawText(ctx, `${val}`, sx + valOffset, statsRowY, {
         size: 13,
         rawSize: true,
         bold: val >= 75,
@@ -1060,11 +1084,11 @@ export class TacticsScreen {
 
     drawBroadcastHeader(ctx, hits, {
       kicker: 'TACTICAL ROOM · MAGNETIC BOARD & MATCH SCRIPT',
-      title: `${club.name} · 战术室`,
+      title: t('tactics.header_title', { club: getClubDisplayName(club) }),
       club,
       metaPoints: st.metaPointsTotal,
       showSoundToggle: true,
-      rightAction: { label: '进入比赛日', icon: 'play', variant: 'gold', onClick: actions.onStartMatch },
+      rightAction: { label: t('tactics.enter_match'), icon: 'play', variant: 'gold', onClick: actions.onStartMatch },
     });
 
     drawNavRail(ctx, hits, 'tactics', actions.onNavigate);
@@ -1153,10 +1177,13 @@ export class TacticsScreen {
       astTop.checkpointPools.s4.length;
     const skTopCount = astTop.equippedSkills.length;
     const loadoutTabLabel = astTop.useUniversalPool
-      ? `② 指令与绝技 (通用${s1TopCount}/4 · ${skTopCount}/4)`
-      : `② 指令与绝技 (${totalDirCount}/16 · ${skTopCount}/4)`;
+      ? t('tactics.tab_loadout_uni', { dir: s1TopCount, sk: skTopCount })
+      : t('tactics.tab_loadout_seg', { dir: totalDirCount, sk: skTopCount });
 
-    drawButton(ctx, hits, 104, 88, 128, 32, '① 阵容与站位', () => {
+    if (this.mainTab === 'pitch' && !this.styleModalOpen && !this.presetModalOpen && !this.scoutPopoverOpen) {
+      TutorialAnchors.set('tactics_board', { x: 100, y: 84, w: 614, h: 40, prefer: 'bottom' });
+    }
+    drawButton(ctx, hits, 104, 88, 128, 32, t('tactics.tab_pitch'), () => {
       this.mainTab = 'pitch';
     }, { active: this.mainTab === 'pitch', fontSize: 12, icon: 'tactics' });
 
@@ -1170,6 +1197,7 @@ export class TacticsScreen {
       loadoutTabLabel,
       () => {
         this.mainTab = 'loadout';
+        league.markTutorialStep('tactics');
       },
       { active: this.mainTab === 'loadout', variant: this.mainTab === 'loadout' ? 'primary' : 'ghost', fontSize: 12, icon: 'bolt' }
     );
@@ -1193,7 +1221,7 @@ export class TacticsScreen {
     }
     const formBadgeX = topStyleImg ? formPillX + 34 : formPillX + 6;
     drawBadge(ctx, formBadgeX, 92, 74, 24, club.formation, THEME.BG_PANEL, THEME.GOLD_LIGHT);
-    drawText(ctx, `${activePreset.name} ▾`, formBadgeX + 80, 104, {
+    drawText(ctx, fitText(ctx, `${tStyleName(club.style)} ▾`, formPillW - (formBadgeX - formPillX) - 84, 12.5, true), formBadgeX + 80, 104, {
       size: 12.5,
       bold: true,
       color: formPillHov ? THEME.GOLD_LIGHT : THEME.TX1,
@@ -1245,14 +1273,18 @@ export class TacticsScreen {
 
       drawClubCrest(ctx, noteX + 24, noteY + 22, 12, oppClub);
       const isHomeNext = nextFx?.homeClubId === club.id;
-      const topOppLine = `下轮${isHomeNext ? '主' : '客'} vs ${oppClub.name} · ${oppClub.formation}`;
+      const topOppLine = t('tactics.next_opp', {
+        ha: isHomeNext ? t('tactics.next_home') : t('tactics.next_away'),
+        opp: getClubDisplayName(oppClub),
+        form: oppClub.formation,
+      });
       drawText(ctx, fitText(ctx, topOppLine, noteW - 72, 12, true, true), noteX + 41, noteY + 14, {
         size: 12,
         rawSize: true,
         bold: true,
         color: THEME.PAPER_INK,
       });
-      const subOppLine = `${oppBrief.styleName}${weatherInfo ? ` · ${weatherInfo.label}` : ''} · ${oppBrief.weakLineLabel.split(' ')[0]}`;
+      const subOppLine = `${tStyleName(oppClub.style)}${weatherInfo ? ` · ${weatherInfo.label}` : ''} · ${oppBrief.weakLineLabel.split(' ')[0]}`;
       drawText(ctx, fitText(ctx, subOppLine, noteW - 72, 12, false, true), noteX + 41, noteY + 31, {
         size: 12,
         rawSize: true,
@@ -1270,7 +1302,7 @@ export class TacticsScreen {
     } else {
       const avgCA = club.squad.length > 0 ? Math.round(club.squad.reduce((s, p) => s + p.ca, 0) / club.squad.length) : 0;
       drawRoundRect(ctx, noteX, noteY + 4, noteW, 34, 6, THEME.BG_DEEP, THEME.BORDER, 1.2);
-      drawText(ctx, `休赛期备战 · 全队 ${club.squad.length} 人 · 均评 ${avgCA}`, noteX + noteW / 2, noteY + 21, {
+      drawText(ctx, t('tactics.offseason_info', { count: club.squad.length, ca: avgCA }), noteX + noteW / 2, noteY + 21, {
         size: 12,
         bold: true,
         color: THEME.TX2,
@@ -1281,7 +1313,7 @@ export class TacticsScreen {
     // 文件夹标签式预案 1–4 + 设置
     const presetsTop = league.getTacticalPresets();
     const curPrIdx = league.getActiveTacticalPresetIdx();
-    drawText(ctx, '预案', 1028, 104, { size: 12, color: THEME.TX3, align: 'right' });
+    drawText(ctx, t('tactics.preset_label'), 1028, 104, { size: 12, color: THEME.TX3, align: 'right' });
     for (let pi = 0; pi < 4; pi++) {
       const tx = 1036 + pi * 42;
       const isActPr = curPrIdx === pi;
@@ -1352,22 +1384,24 @@ export class TacticsScreen {
     const hasReset = !!(club.gridSlots || club.slotDuties);
 
     // 战术板抬头铭牌条
+    const ratingsStr = t('tactics.ratings_bar', { att: lineRatings.att, mid: lineRatings.mid, def: lineRatings.def });
+    const spineStr = spine.linkCount > 0 ? t('tactics.spine_suffix', { avg: spine.avg, bonus: spine.bonus > 0 ? ` (+${spine.bonus})` : '' }) : '';
     drawText(
       ctx,
-      `攻${lineRatings.att} · 中${lineRatings.mid} · 防${lineRatings.def}${spine.linkCount > 0 ? `   |   中轴脊柱 ${spine.avg}${spine.bonus > 0 ? ` (+${spine.bonus})` : ''}` : ''}`,
+      `${ratingsStr}${spineStr}`,
       px + 24,
       py + 28,
       { size: 13, bold: true, color: THEME.GOLD_LIGHT, mono: true }
     );
     drawText(
       ctx,
-      '拖拽换人/调站位 · 轻点设职责',
+      t('tactics.pitch_hint'),
       hasReset ? px + pw - 88 : px + pw - 24,
       py + 28,
       { size: 12, color: THEME.TX3, align: 'right' }
     );
     if (hasReset) {
-      drawButton(ctx, hits, px + pw - 78, py + 13, 56, 28, '重置', () => {
+      drawButton(ctx, hits, px + pw - 78, py + 13, 56, 28, t('tactics.reset_btn'), () => {
         league.resetClubGridAndDuties();
         actions.onSave();
       }, { variant: 'ghost', fontSize: 12 });
@@ -1480,25 +1514,28 @@ export class TacticsScreen {
         hoveredMidY = (a.y + b.y) / 2;
       }
 
+      const isGoldenPair = score >= 85;
       const color =
-        score >= 85 ? THEME.LIME :
+        isGoldenPair ? '#FACC15' :
         score >= 65 ? '#34D399' :
         score >= 35 ? '#2B6BE6' : 'rgba(244, 239, 228, 0.35)';
       ctx.strokeStyle = color;
-      ctx.lineWidth = isHovered ? 4 : sp.kind === 'spine' ? 2.6 : 1.8;
-      ctx.setLineDash(score < 35 ? [5, 5] : [8, 6]);
-      ctx.lineDashOffset = score >= 35 ? flowDashOffset : 0;
+      ctx.lineWidth = isHovered ? 4.5 : isGoldenPair ? 3.0 : sp.kind === 'spine' ? 2.6 : 1.8;
+      ctx.setLineDash(isGoldenPair ? [] : score < 35 ? [5, 5] : [8, 6]);
+      ctx.lineDashOffset = !isGoldenPair && score >= 35 ? flowDashOffset : 0;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
 
-      const showScore = isHovered || (this.selectedStarterIdx !== null && (sp.slotA === this.selectedStarterIdx || sp.slotB === this.selectedStarterIdx));
+      const showScore = isHovered || isGoldenPair || (this.selectedStarterIdx !== null && (sp.slotA === this.selectedStarterIdx || sp.slotB === this.selectedStarterIdx));
       if (showScore) {
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
-        drawRoundRect(ctx, mx - 16, my - 10, 32, 20, 4, THEME.BG_DEEP, color, 1.2);
-        drawText(ctx, `${Math.round(score)}`, mx, my, { size: 12, bold: true, color, align: 'center', mono: true });
+        const boxW = isGoldenPair && isHovered ? 82 : 34;
+        const lbl = isGoldenPair && isHovered ? `${t('tactics.golden_pair_tag')} ${Math.round(score)}` : `${Math.round(score)}`;
+        drawRoundRect(ctx, mx - boxW / 2, my - 10, boxW, 20, 4, THEME.BG_DEEP, color, 1.3);
+        drawText(ctx, lbl, mx, my, { size: isGoldenPair && isHovered ? 10.5 : 12, bold: true, color, align: 'center', mono: !isGoldenPair || !isHovered });
       }
     }
     ctx.restore();
@@ -1639,9 +1676,9 @@ export class TacticsScreen {
           fam,
           isCaptain: player.id === captainId,
           statusBadge: isBlocked
-            ? { text: isSuspended ? '停赛' : '伤停', bg: THEME.RED, fg: '#FFFFFF' }
+            ? { text: isSuspended ? t('tactics.badge_ban') : t('tactics.badge_inj'), bg: THEME.RED, fg: '#FFFFFF' }
             : !lineFit
-            ? { text: '错位', bg: THEME.RED, fg: '#FFFFFF' }
+            ? { text: t('tactics.badge_oop'), bg: THEME.RED, fg: '#FFFFFF' }
             : undefined,
           detailed: false,
           shadowOffset: isSelected ? 0 : 3,
@@ -1662,9 +1699,9 @@ export class TacticsScreen {
           fam,
           isCaptain: player.id === captainId,
           statusBadge: isBlocked
-            ? { text: isSuspended ? '停赛' : '伤停', bg: THEME.RED, fg: '#FFFFFF' }
+            ? { text: isSuspended ? t('tactics.badge_ban') : t('tactics.badge_inj'), bg: THEME.RED, fg: '#FFFFFF' }
             : !lineFit
-            ? { text: '错位', bg: THEME.RED, fg: '#FFFFFF' }
+            ? { text: t('tactics.badge_oop'), bg: THEME.RED, fg: '#FFFFFF' }
             : undefined,
           detailed: false,
           shadowOffset: 3,
@@ -1731,17 +1768,17 @@ export class TacticsScreen {
         ctx.restore();
 
         const shirtTxt = selectedStarter.shirtNumber ? `#${selectedStarter.shirtNumber} ` : '';
-        drawText(ctx, fitText(ctx, `${shirtTxt}${selectedStarter.name}`, popW - 110, 14, true, true), popX + 12, popY + 19, { size: 14, bold: true, color: THEME.PAPER_CREAM });
+        drawText(ctx, fitText(ctx, `${shirtTxt}${getPlayerDisplayName(selectedStarter)}`, popW - 110, 14, true, true), popX + 12, popY + 19, { size: 14, bold: true, color: THEME.PAPER_CREAM });
         drawText(ctx, `${slotRole} · CA ${selectedStarter.ca}`, popX + popW - 42, popY + 19, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right', mono: true });
         drawButton(ctx, hits, popX + popW - 34, popY + 6, 26, 26, '×', () => {
           this.selectedStarterIdx = null;
         }, { variant: 'ghost', fontSize: 13 });
 
         const isAlreadyCap = selectedStarter.id === captainId;
-        drawButton(ctx, hits, popX + 12, popY + 38, 122, 32, '球员详情', () => {
+        drawButton(ctx, hits, popX + 12, popY + 38, 122, 32, t('tactics.btn_player_info'), () => {
           actions.onInspectPlayer(selectedStarter);
         }, { variant: 'primary', icon: 'chart', fontSize: 12 });
-        drawButton(ctx, hits, popX + 142, popY + 38, 122, 32, isAlreadyCap ? '现任队长' : '设为队长', () => {
+        drawButton(ctx, hits, popX + 142, popY + 38, 122, 32, isAlreadyCap ? t('tactics.btn_cap_now') : t('tactics.btn_set_cap'), () => {
           if (!isAlreadyCap) {
             league.setCaptain(selectedStarter.id);
             actions.onSave();
@@ -1749,7 +1786,7 @@ export class TacticsScreen {
         }, { variant: isAlreadyCap ? 'gold' : 'ghost', disabled: isAlreadyCap, fontSize: 12 });
 
         if (hasDuties && dutyOptions) {
-          drawText(ctx, '职责', popX + 12, popY + 95, { size: 12, color: THEME.TX3 });
+          drawText(ctx, t('tactics.duty_label'), popX + 12, popY + 95, { size: 12, color: THEME.TX3 });
           const availW = popW - 56;
           const gap = 4;
           const btnW = Math.floor((availW - gap * (dutyOptions.length - 1)) / dutyOptions.length);
@@ -1770,9 +1807,11 @@ export class TacticsScreen {
       const lk = hoveredLink.link;
       drawPrintCard(ctx, tx, ty, 232, 60, { paper: false, radius: 6, shadowOffset: 4, strokeColor: THEME.GOLD_LIGHT, lineWidth: 1.5 });
       const titleTxt = lk.title ? `${hoveredLink.defaultLabel} · ${lk.title}` : hoveredLink.defaultLabel;
-      drawText(ctx, `${hoveredLink.playerA.name.slice(0, 4)} × ${hoveredLink.playerB.name.slice(0, 4)}`, tx + 10, ty + 18, { size: 12.5, bold: true, color: THEME.PAPER_CREAM });
+      const pAName = getPlayerDisplayName(hoveredLink.playerA).slice(0, 8);
+      const pBName = getPlayerDisplayName(hoveredLink.playerB).slice(0, 8);
+      drawText(ctx, fitText(ctx, `${pAName} × ${pBName}`, 120, 12.5, true), tx + 10, ty + 18, { size: 12.5, bold: true, color: THEME.PAPER_CREAM });
       drawText(ctx, titleTxt, tx + 222, ty + 18, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right' });
-      drawText(ctx, `默契 ${Math.round(lk.score)} · 同场 ${lk.matches} · 传 ${lk.passes} · 助 ${lk.assists}`, tx + 10, ty + 42, {
+      drawText(ctx, t('tactics.chem_line', { score: Math.round(lk.score), m: lk.matches, p: lk.passes, a: lk.assists }), tx + 10, ty + 42, {
         size: 12,
         color: THEME.LIME,
         mono: true,
@@ -1815,21 +1854,21 @@ export class TacticsScreen {
     ctx.arc(bxPanel + bwPanel / 2 + 48, byPanel + 1.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    drawText(ctx, `替补名册 · DUGOUT (${allBench.length}人)`, 758, 163, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('tactics.dugout_title', { n: allBench.length }), 758, 163, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
     drawText(
       ctx,
-      '拖拽至球场换人 · 轻点看详情',
+      t('tactics.dugout_hint'),
       1246,
       163,
       { size: 12, color: THEME.TX3, align: 'right' }
     );
 
     const benchFilters: Array<['ALL' | 'GK' | 'DEF' | 'MID' | 'ATT', string]> = [
-      ['ALL', `全部(${allBench.length})`],
-      ['GK', '门将'],
-      ['DEF', '后卫'],
-      ['MID', '中场'],
-      ['ATT', '前锋'],
+      ['ALL', t('tactics.filter_all', { n: allBench.length })],
+      ['GK', t('tactics.filter_gk')],
+      ['DEF', t('tactics.filter_def')],
+      ['MID', t('tactics.filter_mid')],
+      ['ATT', t('tactics.filter_att')],
     ];
     benchFilters.forEach(([fk, fl], fi) => {
       const fx = 758 + fi * 68;
@@ -1839,7 +1878,7 @@ export class TacticsScreen {
       }, { active: this.benchFilter === fk, fontSize: 12 });
     });
 
-    drawButton(ctx, hits, 1138, 180, 108, 28, '⚡ 最佳首发', () => {
+    drawButton(ctx, hits, 1138, 180, 108, 28, t('tactics.best_xi'), () => {
       league.updateUserTactics(club.formation, club.style);
       this.selectedStarterIdx = null;
       actions.onSave();
@@ -1867,15 +1906,15 @@ export class TacticsScreen {
       const fam = league.getPlayerFamiliarity(p, club.formation);
 
       const statusBadge = isBlocked
-        ? { text: isSuspended ? '停赛' : '伤停', bg: THEME.RED, fg: '#FFFFFF' }
+        ? { text: isSuspended ? t('tactics.badge_ban') : t('tactics.badge_inj'), bg: THEME.RED, fg: '#FFFFFF' }
         : p.strainWarning
-        ? { text: '疲惫', bg: '#B45309', fg: '#FEF3C7' }
+        ? { text: t('tactics.badge_tired'), bg: '#B45309', fg: '#FEF3C7' }
         : p.morale === 'high'
-        ? { text: '高昂', bg: '#166534', fg: '#ECFCCB' }
+        ? { text: t('tactics.badge_high'), bg: '#166534', fg: '#ECFCCB' }
         : p.morale === 'low'
-        ? { text: '低迷', bg: THEME.RED, fg: '#FFFFFF' }
+        ? { text: t('tactics.badge_low'), bg: THEME.RED, fg: '#FFFFFF' }
         : p.isNewSigning
-        ? { text: '新援', bg: '#1D4ED8', fg: '#FFFFFF' }
+        ? { text: t('tactics.badge_new'), bg: '#1D4ED8', fg: '#FFFFFF' }
         : undefined;
 
       ctx.save();
@@ -1904,19 +1943,19 @@ export class TacticsScreen {
     });
 
     if (totalPages > 1) {
-      drawButton(ctx, hits, 758, 658, 112, 32, '上一页', () => {
+      drawButton(ctx, hits, 758, 658, 112, 32, t('tactics.prev_page'), () => {
         this.benchPage = Math.max(0, this.benchPage - 1);
       }, { disabled: this.benchPage === 0, fontSize: 12.5 });
-      drawText(ctx, `第 ${this.benchPage + 1} / ${totalPages} 页（共 ${benchSquad.length} 人）`, 1002, 674, {
+      drawText(ctx, t('tactics.page_info', { cur: this.benchPage + 1, total: totalPages, n: benchSquad.length }), 1002, 674, {
         size: 12.5,
         color: THEME.TX2,
         align: 'center',
       });
-      drawButton(ctx, hits, 1134, 658, 112, 32, '下一页', () => {
+      drawButton(ctx, hits, 1134, 658, 112, 32, t('tactics.next_page'), () => {
         this.benchPage = Math.min(totalPages - 1, this.benchPage + 1);
       }, { disabled: this.benchPage >= totalPages - 1, fontSize: 12.5 });
     } else {
-      drawText(ctx, `当前筛选 ${benchSquad.length} 名替补`, 1002, 674, {
+      drawText(ctx, t('tactics.filtered_count', { n: benchSquad.length }), 1002, 674, {
         size: 12.5,
         color: THEME.TX3,
         align: 'center',
@@ -1990,7 +2029,7 @@ export class TacticsScreen {
     });
     hits.add(px, py, pw, ph, () => {});
 
-    drawText(ctx, 'SCOUT BRIEFING · 下轮对手球探简报', px + 14, py + 13, {
+    drawText(ctx, t('tactics.scout_header'), px + 14, py + 13, {
       size: 12,
       bold: true,
       color: THEME.PAPER_CREAM,
@@ -2001,8 +2040,8 @@ export class TacticsScreen {
     }, { variant: 'ghost', fontSize: 12 });
 
     drawClubCrest(ctx, px + 32, py + 56, 18, oppClub);
-    drawText(ctx, oppClub.name, px + 58, py + 47, { size: 15.5, bold: true, color: THEME.PAPER_INK });
-    drawText(ctx, `${oppClub.formation} · ${brief.styleName}${brief.ecoTag ? ` · ${brief.ecoTag}` : ''}`, px + 58, py + 68, {
+    drawText(ctx, getClubDisplayName(oppClub), px + 58, py + 47, { size: 15.5, bold: true, color: THEME.PAPER_INK });
+    drawText(ctx, `${oppClub.formation} · ${tStyleName(oppClub.style)}${brief.ecoTag ? ` · ${brief.ecoTag}` : ''}`, px + 58, py + 68, {
       size: 12.5,
       bold: true,
       color: THEME.PAPER_MUTED,
@@ -2013,11 +2052,11 @@ export class TacticsScreen {
     }
 
     drawRoundRect(ctx, px + 14, py + 86, pw - 28, 110, 6, THEME.PAPER_WARM, THEME.INK_LINE, 1.4);
-    drawText(ctx, `薄弱环节：${brief.weakLineLabel}`, px + 24, py + 104, { size: 12.5, bold: true, color: THEME.VERMILION });
-    drawText(ctx, fitText(ctx, `重点盯防：${brief.keyThreat}`, pw - 48, 12.5), px + 24, py + 126, { size: 12.5, color: THEME.PAPER_INK });
-    drawWrappedText(ctx, `针对建议：${brief.counterTip}`, px + 24, py + 142, pw - 48, 18, { size: 12.5, bold: true, color: '#166534', maxLines: 2 });
+    drawText(ctx, t('tactics.scout_weak', { text: brief.weakLineLabel }), px + 24, py + 104, { size: 12.5, bold: true, color: THEME.VERMILION });
+    drawText(ctx, fitText(ctx, t('tactics.scout_threat', { text: brief.keyThreat }), pw - 48, 12.5), px + 24, py + 126, { size: 12.5, color: THEME.PAPER_INK });
+    drawWrappedText(ctx, t('tactics.scout_tip', { text: brief.counterTip }), px + 24, py + 142, pw - 48, 18, { size: 12.5, bold: true, color: '#166534', maxLines: 2 });
     if (weatherInfo) {
-      drawText(ctx, `赛日天气：${weatherInfo.label}（${fitText(ctx, weatherInfo.tip, 210, 12)}）`, px + 24, py + 184, {
+      drawText(ctx, t('tactics.scout_weather', { label: weatherInfo.label, tip: fitText(ctx, weatherInfo.tip, 210, 12) }), px + 24, py + 184, {
         size: 12,
         color: THEME.PAPER_MUTED,
       });
@@ -2044,14 +2083,14 @@ export class TacticsScreen {
     drawPrintCard(ctx, mx, my, mw, mh, { paper: false, radius: 12, shadowOffset: 6, strokeColor: THEME.BORDER_GOLD, lineWidth: 2 });
 
     const club = league.getUserClub();
-    drawText(ctx, '阵型体系与战术风格配置', mx + 28, my + 34, { size: 20, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(ctx, '切换阵型与流派后右侧迷你战术板实时预览站位与粉笔意图', mx + 28, my + 58, { size: 12.5, color: THEME.TX2 });
-    drawButton(ctx, hits, mx + mw - 118, my + 20, 94, 34, '完成并返回', () => {
+    drawText(ctx, t('tactics.style_modal_title'), mx + 28, my + 34, { size: 20, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('tactics.style_modal_sub'), mx + 28, my + 58, { size: 12.5, color: THEME.TX2 });
+    drawButton(ctx, hits, mx + mw - 118, my + 20, 94, 34, t('tactics.done_return'), () => {
       this.styleModalOpen = false;
     }, { variant: 'gold', fontSize: 12.5 });
 
     drawPrintCard(ctx, mx + 28, my + 82, 540, 498, { paper: false, radius: 10, shadowOffset: 3, strokeColor: THEME.BORDER, lineWidth: 1.5 });
-    drawText(ctx, '一、选择防线体系与阵型', mx + 46, my + 106, { size: 14.5, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('tactics.sec1_title'), mx + 46, my + 106, { size: 14.5, bold: true, color: THEME.GOLD_LIGHT });
 
     const curSys = this.activeSysTab ?? getDefenseSystem(club.formation);
     SYS_LIST.forEach((sys, si) => {
@@ -2076,7 +2115,7 @@ export class TacticsScreen {
       if (sysImg && typeof ctx.drawImage === 'function') {
         ctx.drawImage(sysImg, bx + 8, by + 6, 22, 22);
       }
-      const label = sys === '4-back' ? '4 后卫 (8阵)' : sys === '3-back' ? '3 后卫 (4阵)' : '5 后卫 (4阵)';
+      const label = sys === '4-back' ? t('tactics.sys_4') : sys === '3-back' ? t('tactics.sys_3') : t('tactics.sys_5');
       drawText(ctx, label, bx + (sysImg ? 36 : bw / 2), by + 17, {
         size: 12.5,
         bold: true,
@@ -2103,6 +2142,7 @@ export class TacticsScreen {
         f,
         () => {
           league.updateUserTactics(f, club.style);
+          league.markTutorialStep('tactics');
           this.activeSysTab = getDefenseSystem(f);
           this.selectedStarterIdx = null;
           actions.onSave();
@@ -2111,7 +2151,7 @@ export class TacticsScreen {
       );
     });
 
-    drawText(ctx, '二、选择战术风格 (2×3)', mx + 46, my + 344, { size: 14.5, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('tactics.sec2_title'), mx + 46, my + 344, { size: 14.5, bold: true, color: THEME.GOLD_LIGHT });
     STYLE_LIST.forEach((s, idx) => {
       const preset = TACTICAL_PRESETS[s];
       const col = idx % 2;
@@ -2139,10 +2179,10 @@ export class TacticsScreen {
         ctx.drawImage(sImg, bx + 10, by + 8, 32, 32);
       }
       const tx = sImg ? bx + 50 : bx + 14;
-      drawText(ctx, preset.name, tx, by + 18, { size: 13.5, bold: true, color: isAct ? THEME.LIME : THEME.TX1 });
+      drawText(ctx, tStyleName(s), tx, by + 18, { size: 13.5, bold: true, color: isAct ? THEME.LIME : THEME.TX1 });
       drawText(
         ctx,
-        `防线${preset.lineHeight >= 0 ? '+' : ''}${preset.lineHeight}m · 逼抢${Math.round(preset.pressIntensity * 100)}%`,
+        t('tactics.style_meta', { lh: `${preset.lineHeight >= 0 ? '+' : ''}${preset.lineHeight}`, pr: Math.round(preset.pressIntensity * 100) }),
         tx,
         by + 36,
         { size: 12, color: isAct ? THEME.GOLD_LIGHT : THEME.TX3, mono: true }
@@ -2150,6 +2190,7 @@ export class TacticsScreen {
       hits.addTouchTarget(bx, by, bw, bh, () => {
         SoundEngine.playClick();
         league.updateUserTactics(club.formation, s, club.starterIds);
+        league.markTutorialStep('tactics');
         actions.onSave();
       });
     });
@@ -2161,18 +2202,18 @@ export class TacticsScreen {
 
     // 右上：实时迷你磁力阵型预览 + 4 项战术参数
     drawPrintCard(ctx, mx + 586, my + 82, 446, 268, { paper: false, radius: 10, shadowOffset: 3, strokeColor: THEME.BORDER_GOLD, lineWidth: 1.5 });
-    drawText(ctx, `${club.formation} · ${activePreset.name}`, mx + 604, my + 108, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
-    drawBadge(ctx, mx + 822, my + 96, 94, 24, `风格 Lv.${styleLv}`, styleLv >= 2 ? '#14532D' : THEME.BG_DEEP, styleLv >= 2 ? THEME.LIME : THEME.TX2);
-    drawBadge(ctx, mx + 922, my + 96, 94, 24, `阵型 Lv.${formLv}`, formLv >= 2 ? '#14532D' : THEME.BG_DEEP, formLv >= 2 ? THEME.LIME : THEME.TX2);
+    drawText(ctx, `${club.formation} · ${tStyleName(club.style)}`, mx + 604, my + 108, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
+    drawBadge(ctx, mx + 822, my + 96, 94, 24, t('tactics.style_lv', { lv: styleLv }), styleLv >= 2 ? '#14532D' : THEME.BG_DEEP, styleLv >= 2 ? THEME.LIME : THEME.TX2);
+    drawBadge(ctx, mx + 922, my + 96, 94, 24, t('tactics.form_lv', { lv: formLv }), formLv >= 2 ? '#14532D' : THEME.BG_DEEP, formLv >= 2 ? THEME.LIME : THEME.TX2);
 
     // 迷你磁力球场预览
     this.drawMiniPitchPreview(ctx, mx + 602, my + 130, 168, 206, club.formation, club.style);
 
     const styleBars: Array<[string, number, string, string]> = [
-      ['防线高度', (activePreset.lineHeight + 8) / 16, `${activePreset.lineHeight >= 0 ? '+' : ''}${activePreset.lineHeight}m`, '#38BDF8'],
-      ['逼抢强度', (activePreset.pressIntensity - 0.5) / 1.0, `${Math.round(activePreset.pressIntensity * 100)}%`, THEME.RED_LIGHT],
-      ['比赛节奏', (activePreset.tempo - 0.7) / 0.6, `${activePreset.tempo.toFixed(2)}x`, THEME.GOLD_LIGHT],
-      ['直传倾角', activePreset.directness, `${Math.round(activePreset.directness * 100)}%`, THEME.LIME],
+      [t('tactics.bar_line'), (activePreset.lineHeight + 8) / 16, `${activePreset.lineHeight >= 0 ? '+' : ''}${activePreset.lineHeight}m`, '#38BDF8'],
+      [t('tactics.bar_press'), (activePreset.pressIntensity - 0.5) / 1.0, `${Math.round(activePreset.pressIntensity * 100)}%`, THEME.RED_LIGHT],
+      [t('tactics.bar_tempo'), (activePreset.tempo - 0.7) / 0.6, `${activePreset.tempo.toFixed(2)}x`, THEME.GOLD_LIGHT],
+      [t('tactics.bar_direct'), activePreset.directness, `${Math.round(activePreset.directness * 100)}%`, THEME.LIME],
     ];
     styleBars.forEach(([lbl, ratio, txt, col], si) => {
       const sy = my + 148 + si * 48;
@@ -2186,11 +2227,11 @@ export class TacticsScreen {
     // 右下：当前首发三线实时战力 + 下轮克制提示
     const lineRatings = this.getLineRatings(league);
     drawPrintCard(ctx, mx + 586, my + 368, 446, 212, { paper: false, radius: 10, shadowOffset: 3, strokeColor: THEME.BORDER, lineWidth: 1.5 });
-    drawText(ctx, '当前首发三线实时战力', mx + 606, my + 394, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('tactics.line_power_title'), mx + 606, my + 394, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
     const lines: Array<[string, number, string, 'sword' | 'ball' | 'shield']> = [
-      ['锋线进攻', lineRatings.att, THEME.RED_LIGHT, 'sword'],
-      ['中场调度', lineRatings.mid, '#38BDF8', 'ball'],
-      ['防线稳固', lineRatings.def, THEME.LIME, 'shield'],
+      [t('tactics.line_att'), lineRatings.att, THEME.RED_LIGHT, 'sword'],
+      [t('tactics.line_mid_rating'), lineRatings.mid, '#38BDF8', 'ball'],
+      [t('tactics.line_def'), lineRatings.def, THEME.LIME, 'shield'],
     ];
     lines.forEach(([lbl, val, col, ic], li) => {
       const ly = my + 432 + li * 38;
@@ -2208,7 +2249,7 @@ export class TacticsScreen {
     if (oppClub) {
       const brief = league.getOpponentBriefing(oppClub.id);
       drawRoundRect(ctx, mx + 604, my + 536, 410, 32, 5, THEME.BG_DEEP, THEME.BORDER_GOLD, 1.2);
-      drawText(ctx, fitText(ctx, `下轮 vs ${oppClub.name}(${brief.styleName})：${brief.counterTip}`, 392, 12), mx + 614, my + 552, {
+      drawText(ctx, fitText(ctx, t('tactics.next_counter', { opp: getClubDisplayName(oppClub), style: tStyleName(oppClub.style), tip: brief.counterTip }), 392, 12), mx + 614, my + 552, {
         size: 12,
         color: THEME.GOLD_LIGHT,
       });
@@ -2233,11 +2274,12 @@ export class TacticsScreen {
     const poolIdSet = new Set(ast.checkpointPools[activeSeg] ?? []);
 
     const zColor = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? THEME.RED : z === 'MID' ? '#2B6BE6' : '#16A34A');
-    const zLabel = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场');
+    const zLabel = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? t('tactics.zone_att') : z === 'MID' ? t('tactics.zone_mid') : t('tactics.zone_def'));
+    const zShort = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? t('tactics.zone_att_short') : z === 'MID' ? t('tactics.zone_mid_short') : t('tactics.zone_def_short'));
 
     // ==================== 上半部左栏：90 分钟比赛脚本时间轴 + 四赛段指令槽 (x: 96..816, y: 136..332, w: 720, h: 196) ====================
     drawPrintCard(ctx, 96, 136, 720, 196, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 10, shadowOffset: 4, strokeColor: THEME.BORDER_GOLD, lineWidth: 1.5 });
-    drawText(ctx, `90' 比赛剧本 · 每段+${cfg.checkpointTpBase}TP (结余≤${cfg.maxCarryTp}TP)`, 112, 157, {
+    drawText(ctx, t('tactics.loadout_header', { tp: cfg.checkpointTpBase, carry: cfg.maxCarryTp }), 112, 157, {
       size: 13,
       bold: true,
       color: THEME.GOLD_LIGHT,
@@ -2250,10 +2292,10 @@ export class TacticsScreen {
       143,
       98,
       28,
-      ast.useUniversalPool ? '通用4卡 ✓' : '四段独立配',
+      ast.useUniversalPool ? t('tactics.uni_pool_on') : t('tactics.uni_pool_off'),
       () => {
         league.setV6UniversalPool(!ast.useUniversalPool);
-        this.loadoutToast = !ast.useUniversalPool ? '已开启【通用4卡全场复用】' : '已切换为四赛段独立定制模式';
+        this.loadoutToast = !ast.useUniversalPool ? t('tactics.toast_uni_on') : t('tactics.toast_uni_off');
         actions.onSave();
       },
       { active: ast.useUniversalPool, fontSize: 12 }
@@ -2297,46 +2339,54 @@ export class TacticsScreen {
       143,
       100,
       28,
-      '⚡智能配齐',
+      t('tactics.auto_fill'),
       () => {
         const r = league.autoFillV6LoadoutForClub();
         SoundEngine.playRewardChime();
-        this.loadoutToast = `已按【${club.formation}·${TACTICAL_PRESETS[club.style].name}】智能配齐 ${r.filledDirectives} 张指令 + ${r.filledSkills} 个绝技！`;
+        this.loadoutToast = t('tactics.toast_auto_fill', {
+          form: club.formation,
+          style: tStyleName(club.style),
+          dirs: r.filledDirectives,
+          skills: r.filledSkills,
+        });
         actions.onSave();
       },
       { variant: 'gold', fontSize: 12 }
     );
 
     const alignedStyle = getAligned12OClock(ast).style;
-    // 4 个大号清晰指令槽位 (166 × 144)：前3槽为12点钟流派专属槽，第4槽为跨流派绝活槽
+    const allowance = getCrossStyleAllowance(ast);
+    const minExDirSlot = 4 - allowance.maxWildcardDirectives;
+    const minExSkillSlot = 4 - allowance.maxWildcardSkills;
+    // 4 个大号清晰指令槽位 (166 × 144)：按宗师印等级动态分配专属槽与跨流派绝活槽
     for (let i = 0; i < 4; i++) {
       const sx = 110 + i * 174;
       const sy = 178;
       const sw = 166;
       const sh = 144;
       const entry = poolEntries[i];
-      const isWildcardSlot = i === 3;
+      const isWildcardSlot = i >= minExDirSlot;
       if (entry) {
         const { def, effectiveTpCost, satellites, enchant, isGreenSynergy, isOverclocked } = entry;
         const zc = zColor(def.zone);
         const isWild = !isDirectiveAllowedInExclusiveSlots(def, alignedStyle);
         const isSel = this.libMode === 'directives' && this.inspectDirectiveId === def.id;
         drawPrintCard(ctx, sx, sy, sw, sh, { paper: true, radius: 8, shadowOffset: isSel ? 5 : 3, strokeColor: isSel ? THEME.GOLD_LIGHT : isWild ? '#9333EA' : zc, lineWidth: isSel ? 2.2 : 1.6 });
-        drawBadge(ctx, sx + 8, sy + 8, 52, 20, `${zLabel(def.zone)}·${def.tendency === 'ATK' ? '攻' : '守'}`, zc, '#FFFFFF');
+        drawBadge(ctx, sx + 8, sy + 8, 52, 20, `${zLabel(def.zone)}·${def.tendency === 'ATK' ? t('tactics.tend_atk') : t('tactics.tend_def')}`, zc, '#FFFFFF');
         drawBadge(
           ctx,
           sx + 64,
           sy + 8,
           42,
           20,
-          `${effectiveTpCost}TP`,
+          t('tactics.tp_cost', { cost: effectiveTpCost }),
           effectiveTpCost < def.tpCost ? '#166534' : THEME.PAPER_INK,
           THEME.GOLD_LIGHT
         );
         if (isWild) {
-          drawBadge(ctx, sx + 109, sy + 8, 32, 20, '绝活', '#581C87', '#E9D5FF');
+          drawBadge(ctx, sx + 109, sy + 8, 32, 20, t('tactics.badge_wild'), '#581C87', '#E9D5FF');
         } else if (isGreenSynergy) {
-          drawBadge(ctx, sx + 109, sy + 8, 32, 20, '契', '#166534', THEME.LIME);
+          drawBadge(ctx, sx + 109, sy + 8, 32, 20, t('tactics.badge_syn'), '#166534', THEME.LIME);
         }
         drawButton(ctx, hits, sx + sw - 26, sy + 6, 22, 22, '×', () => {
           league.toggleV6CheckpointCard(activeSeg, def.id);
@@ -2344,7 +2394,7 @@ export class TacticsScreen {
           actions.onSave();
         }, { variant: 'ghost', fontSize: 12 });
 
-        const dirImg = AssetLoader.get(getDirectiveAssetId({ source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
+        const dirImg = AssetLoader.get(getDirectiveAssetId({ id: def.id, source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
         if (dirImg && typeof ctx.drawImage === 'function') {
           ctx.save();
           ctx.beginPath();
@@ -2365,24 +2415,35 @@ export class TacticsScreen {
           size: 12,
           color: '#166534',
         });
-        const enchOrSat = enchant
-          ? `✦附魔：${V6_DIRECTIVE_ENCHANTS[enchant].name}`
-          : satellites.length > 0
-          ? `★卫星 ${satellites.join('+')}${isOverclocked ? '(超频)' : ''}`
-          : `- ${def.riskSummary}`;
-        drawText(ctx, fitText(ctx, enchOrSat, sw - 18, 12, false, true), sx + 10, sy + 108, {
-          size: 12,
-          color: enchant ? '#6D28D9' : satellites.length > 0 ? '#9A6B12' : '#B91C1C',
-        });
+        if (enchant || satellites.length > 0) {
+          const enchOrSat = enchant
+            ? t('tactics.enchant_prefix', { name: V6_DIRECTIVE_ENCHANTS[enchant].name })
+            : t('tactics.sat_prefix', { sats: satellites.join('+'), oc: isOverclocked ? t('tactics.oc_tag') : '' });
+          drawText(ctx, fitText(ctx, enchOrSat, sw - 18, 12, false, true), sx + 10, sy + 108, {
+            size: 12,
+            color: enchant ? '#6D28D9' : '#9A6B12',
+          });
+        } else {
+          const riskSegs = getDirectiveRiskDisplaySegments(def.id, ast, club.style);
+          drawStrikeTextSegments(ctx, [{ text: '- ' }, ...riskSegs], sx + 10, sy + 101, sw - 18, 14, {
+            size: 12,
+            color: '#B91C1C',
+            highlightColor: '#15803D',
+            maxLines: 1,
+            rawSize: true,
+          });
+        }
 
         hits.addTouchTarget(sx, sy + 30, sw, sh - 30, () => {
           this.libMode = 'directives';
           this.inspectDirectiveId = def.id;
         });
       } else {
+        const emptyDirTitle = allowance.maxWildcardDirectives >= 4 ? t('tactics.slot_uni', { n: i + 1 }) : isWildcardSlot ? t('tactics.slot_wild', { n: i + 1 }) : t('tactics.slot_ex', { n: i + 1 });
+        const emptyDirSub = allowance.maxWildcardDirectives >= 4 || isWildcardSlot ? t('tactics.slot_wild_sub') : t('tactics.slot_ex_sub', { style: tStyleName(alignedStyle) });
         drawPrintCard(ctx, sx, sy, sw, sh, { paper: false, radius: 8, shadowOffset: 2, strokeColor: isWildcardSlot ? '#A855F7' : THEME.BORDER, lineWidth: 1.2 });
-        drawText(ctx, isWildcardSlot ? '+ 绝活槽 4' : `+ 专属槽 ${i + 1}`, sx + sw / 2, sy + 58, { size: 14, bold: true, color: isWildcardSlot ? '#E9D5FF' : THEME.TX3, align: 'center' });
-        drawText(ctx, isWildcardSlot ? '可跨流派无惩罚' : `限${STYLE_LABELS[alignedStyle].short}/阵型牌`, sx + sw / 2, sy + 84, { size: 12, color: THEME.TX3, align: 'center' });
+        drawText(ctx, emptyDirTitle, sx + sw / 2, sy + 58, { size: 14, bold: true, color: isWildcardSlot ? '#E9D5FF' : THEME.TX3, align: 'center' });
+        drawText(ctx, fitText(ctx, emptyDirSub, sw - 14, 12), sx + sw / 2, sy + 84, { size: 12, color: THEME.TX3, align: 'center' });
         hits.addTouchTarget(sx, sy, sw, sh, () => {
           this.libMode = 'directives';
         });
@@ -2391,8 +2452,8 @@ export class TacticsScreen {
 
     // ==================== 上半部右栏：F1-F4 主动技槽 + 胡桃木托盘圣物 5 槽 (x: 826..1264, y: 136..332, w: 438, h: 196) ====================
     drawPrintCard(ctx, 826, 136, 438, 196, { paper: false, topBandColor: THEME.COBALT, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-    drawText(ctx, `F1–F4 子弹时间绝技 (${ast.equippedSkills.length}/4)`, 842, 155, { size: 13, bold: true, color: THEME.LIME });
-    drawButton(ctx, hits, 1140, 142, 112, 26, '浏览全部绝技', () => {
+    drawText(ctx, t('tactics.skills_header', { n: ast.equippedSkills.length }), 842, 155, { size: 13, bold: true, color: THEME.LIME });
+    drawButton(ctx, hits, 1140, 142, 112, 26, t('tactics.browse_skills'), () => {
       this.libMode = 'skills';
       this.libPage = 0;
     }, { active: this.libMode === 'skills', fontSize: 12 });
@@ -2406,7 +2467,7 @@ export class TacticsScreen {
       const sh = 42;
       const sid = ast.equippedSkills[i];
       const sk = sid ? V6_ACTIVE_SKILL_MAP[sid] : undefined;
-      const isWildcardSlot = i === 3;
+      const isWildcardSlot = i >= minExSkillSlot;
       if (sk && sid) {
         const br = ast.skillBranchChoice[sid] ?? 'A';
         const isWild = !isSkillAllowedInExclusiveSlots(sk, alignedStyle);
@@ -2423,12 +2484,12 @@ export class TacticsScreen {
         }
         const skTextX = skImg ? sx + 38 : sx + 37;
         if (!skImg) drawBadge(ctx, sx + 5, sy + 5, 28, 17, `F${i + 1}`, THEME.BG_PANEL, isWild ? '#E9D5FF' : THEME.LIME);
-        drawText(ctx, fitText(ctx, `F${i + 1}${isWild ? '·绝活' : ''} ${sk.name}`, 100, 12, true, true), skTextX, sy + 14, { size: 12, bold: true, color: isWild ? '#581C87' : THEME.PAPER_INK });
-        drawText(ctx, fitText(ctx, isOv ? '★A+B双支过载' : `${br === 'B' ? sk.branchB.label : sk.branchA.label}`, 100, 12, false, true), skTextX, sy + 32, {
+        drawText(ctx, fitText(ctx, `F${i + 1}${isWild ? t('tactics.skill_wild_tag') : ''} ${sk.name}`, 100, 12, true, true), skTextX, sy + 14, { size: 12, bold: true, color: isWild ? '#581C87' : THEME.PAPER_INK });
+        drawText(ctx, fitText(ctx, isOv ? t('tactics.skill_dual') : `${br === 'B' ? sk.branchB.label : sk.branchA.label}`, 100, 12, false, true), skTextX, sy + 32, {
           size: 12,
           color: isOv ? THEME.VERMILION : THEME.COBALT,
         });
-        drawButton(ctx, hits, sx + sw - 58, sy + 7, 32, 28, isOv ? 'AB' : `${br}支`, () => {
+        drawButton(ctx, hits, sx + sw - 58, sy + 7, 32, 28, isOv ? 'AB' : t('tactics.skill_branch', { br }), () => {
           const nextBr = br === 'A' ? 'B' : 'A';
           league.setV6SkillBranch(sid, nextBr);
           SoundEngine.playClick();
@@ -2444,8 +2505,9 @@ export class TacticsScreen {
           this.inspectSkillId = sid;
         });
       } else {
+        const emptySkLabel = allowance.maxWildcardSkills >= 4 ? t('tactics.skill_slot_uni', { n: i + 1 }) : isWildcardSlot ? t('tactics.skill_slot_wild', { n: i + 1 }) : t('tactics.skill_slot_ex', { n: i + 1 });
         drawPrintCard(ctx, sx, sy, sw, sh, { paper: false, radius: 5, shadowOffset: 2, strokeColor: isWildcardSlot ? '#A855F7' : THEME.INK_LINE, lineWidth: 1.5 });
-        drawText(ctx, isWildcardSlot ? 'F4 绝活槽 · 可跨流派' : `F${i + 1} 专属槽 · 点击装配`, sx + sw / 2, sy + 21, { size: 12, color: isWildcardSlot ? '#E9D5FF' : THEME.TX3, align: 'center' });
+        drawText(ctx, fitText(ctx, emptySkLabel, sw - 12, 12), sx + sw / 2, sy + 21, { size: 12, color: isWildcardSlot ? '#E9D5FF' : THEME.TX3, align: 'center' });
         hits.addTouchTarget(sx, sy, sw, sh, () => {
           this.libMode = 'skills';
           this.libPage = 0;
@@ -2494,11 +2556,11 @@ export class TacticsScreen {
         const rLv = getRelicLevel(rogue, rId);
         const rDesc = getRelicDescAtLevel(rId, rLv);
         if (isHov || this.selectedRelicId === rId) {
-          hoveredRelicTip = `【${rDef.name} Lv.${rLv}】${rDesc}`;
+          hoveredRelicTip = t('tactics.relic_tip', { name: rDef.name, lv: rLv, desc: rDesc });
         }
         hits.addTouchTarget(rxS, relicTopY, rSlotW, 34, () => {
           this.selectedRelicId = this.selectedRelicId === rId ? null : rId;
-          this.loadoutToast = `传承【${rDef.name} Lv.${rLv}】：${rDesc}`;
+          this.loadoutToast = t('tactics.relic_toast', { name: rDef.name, lv: rLv, desc: rDesc });
           SoundEngine.playClick();
         });
       } else {
@@ -2509,13 +2571,13 @@ export class TacticsScreen {
         ctx.setLineDash([3, 3]);
         ctx.strokeRect(rxS + 1, relicTopY + 1, rSlotW - 2, 32);
         ctx.restore();
-        drawText(ctx, `传承${ri + 1}`, rxS + rSlotW / 2, relicTopY + 17, { size: 12, color: THEME.TX3, align: 'center' });
+        drawText(ctx, t('tactics.relic_slot', { n: ri + 1 }), rxS + rSlotW / 2, relicTopY + 17, { size: 12, color: THEME.TX3, align: 'center' });
       }
     }
-    const borrowedTxt = rogue.borrowedFusion ? ` · 借用奇点【${V6_FUSION_MAP[rogue.borrowedFusion.id]?.name ?? ''}】` : '';
+    const borrowedTxt = rogue.borrowedFusion ? t('tactics.relic_borrowed', { name: V6_FUSION_MAP[rogue.borrowedFusion.id]?.name ?? '' }) : '';
     drawText(
       ctx,
-      hoveredRelicTip ? fitText(ctx, hoveredRelicTip, 412, 12) : fitText(ctx, `本季传承 (${relics.length}/5)${borrowedTxt} · 点击槽位查详情`, 412, 12),
+      hoveredRelicTip ? fitText(ctx, hoveredRelicTip, 412, 12) : fitText(ctx, t('tactics.relic_footer', { n: relics.length, borrowed: borrowedTxt }), 412, 12),
       840,
       320,
       { size: 12, bold: !!hoveredRelicTip, color: hoveredRelicTip ? THEME.LIME : THEME.TX2 }
@@ -2523,21 +2585,21 @@ export class TacticsScreen {
 
     // ==================== 下半部左栏：已解锁牌库 / 绝技库浏览器 (x: 96..848, y: 342..704, w: 752, h: 362) ====================
     drawPrintCard(ctx, 96, 342, 752, 362, { paper: false, radius: 10, shadowOffset: 4, strokeColor: THEME.BORDER, lineWidth: 1.5 });
-    drawButton(ctx, hits, 110, 350, 148, 28, `已解锁手牌 (${ast.unlockedDirectives.length})`, () => {
+    drawButton(ctx, hits, 110, 350, 148, 28, t('tactics.lib_dirs', { n: ast.unlockedDirectives.length }), () => {
       this.libMode = 'directives';
       this.libPage = 0;
     }, { active: this.libMode === 'directives', fontSize: 12 });
-    drawButton(ctx, hits, 264, 350, 148, 28, `已解锁绝技 (${ast.unlockedSkills.length})`, () => {
+    drawButton(ctx, hits, 264, 350, 148, 28, t('tactics.lib_skills', { n: ast.unlockedSkills.length }), () => {
       this.libMode = 'skills';
       this.libPage = 0;
     }, { active: this.libMode === 'skills', fontSize: 12 });
 
     if (this.libMode === 'directives') {
       const zTabs: Array<['ALL' | 'ATT' | 'MID' | 'DEF', string]> = [
-        ['ALL', '全区'],
-        ['ATT', '前场'],
-        ['MID', '中场'],
-        ['DEF', '后场'],
+        ['ALL', t('tactics.filter_z_all')],
+        ['ATT', t('tactics.zone_att')],
+        ['MID', t('tactics.zone_mid')],
+        ['DEF', t('tactics.zone_def')],
       ];
       zTabs.forEach(([zk, zlbl], zi) => {
         drawButton(ctx, hits, 422 + zi * 46, 350, 42, 28, zlbl, () => {
@@ -2546,9 +2608,9 @@ export class TacticsScreen {
         }, { active: this.zoneFilter === zk, fontSize: 12 });
       });
       const tTabs: Array<['ALL' | 'ATK' | 'DEF', string]> = [
-        ['ALL', '全'],
-        ['ATK', '攻'],
-        ['DEF', '守'],
+        ['ALL', t('tactics.filter_t_all')],
+        ['ATK', t('tactics.tend_atk')],
+        ['DEF', t('tactics.tend_def')],
       ];
       tTabs.forEach(([tk, tlbl], ti) => {
         drawButton(ctx, hits, 612 + ti * 38, 350, 34, 28, tlbl, () => {
@@ -2558,7 +2620,7 @@ export class TacticsScreen {
       });
     }
 
-    drawButton(ctx, hits, 732, 350, 104, 28, '去天赋解锁 ▶', () => {
+    drawButton(ctx, hits, 732, 350, 104, 28, t('tactics.go_meta'), () => {
       actions.onNavigate('meta');
     }, { variant: 'primary', fontSize: 12 });
 
@@ -2594,7 +2656,7 @@ export class TacticsScreen {
         const satCount = rogue.overclockedDirectives.includes(d.id) ? 3 : (ast.directiveSatellites[d.id]?.length ?? 0);
 
         drawPrintCard(ctx, cx, cy, cw, ch, { paper: true, radius: 7, shadowOffset: 2, strokeColor: isSel ? THEME.GOLD_LIGHT : isEq ? '#16A34A' : zc, lineWidth: isSel ? 2 : 1.4 });
-        const dImg = AssetLoader.get(getDirectiveAssetId({ source: d.source, style: d.style, system: d.defenseSystem, tendency: d.tendency, zone: d.zone }));
+        const dImg = AssetLoader.get(getDirectiveAssetId({ id: d.id, source: d.source, style: d.style, system: d.defenseSystem, tendency: d.tendency, zone: d.zone }));
         if (dImg && typeof ctx.drawImage === 'function') {
           ctx.save();
           ctx.beginPath();
@@ -2605,7 +2667,7 @@ export class TacticsScreen {
           drawRoundRect(ctx, cx + 8, cy + 8, 44, 44, 4, undefined, THEME.INK_LINE, 1.5);
         }
         const dOx = dImg ? 50 : 0;
-        drawBadge(ctx, cx + 8 + dOx, cy + 7, 48, 18, `${zLabel(d.zone)}·${d.tendency === 'ATK' ? '攻' : '守'}`, zc, '#FFFFFF');
+        drawBadge(ctx, cx + 8 + dOx, cy + 7, 48, 18, `${zLabel(d.zone)}·${d.tendency === 'ATK' ? t('tactics.tend_atk') : t('tactics.tend_def')}`, zc, '#FFFFFF');
         drawBadge(ctx, cx + 60 + dOx, cy + 7, 36, 18, `${d.tpCost}TP`, THEME.PAPER_INK, THEME.GOLD_LIGHT);
         drawText(ctx, fitText(ctx, `${d.name}${satCount > 0 ? ` ★${satCount}` : ''}${ench ? ' ✦' : ''}`, 152 - dOx, 13, true, true), cx + 100 + dOx, cy + 16, {
           size: 13,
@@ -2613,16 +2675,16 @@ export class TacticsScreen {
           color: THEME.PAPER_INK,
         });
         if (isGreen) {
-          drawText(ctx, '✓契合', cx + cw - 78, cy + 16, { size: 12, bold: true, color: '#166534', align: 'right' });
+          drawText(ctx, t('tactics.badge_syn_full'), cx + cw - 78, cy + 16, { size: 12, bold: true, color: '#166534', align: 'right' });
         }
         drawText(ctx, fitText(ctx, `+${d.benefitSummary}`, cw - 92 - dOx, 12, false, true), cx + 10 + dOx, cy + 40, { size: 12, color: '#166534' });
 
-        drawButton(ctx, hits, cx + cw - 72, cy + 15, 62, 30, isEq ? '已装 ✓' : '装配', () => {
+        drawButton(ctx, hits, cx + cw - 72, cy + 15, 62, 30, isEq ? t('tactics.btn_equipped') : t('tactics.btn_equip'), () => {
           this.inspectDirectiveId = d.id;
           const res = league.toggleV6CheckpointCard(activeSeg, d.id);
           if (!res.ok) {
             SoundEngine.playWarning();
-            this.loadoutToast = res.reason || '槽位已满';
+            this.loadoutToast = res.reason || t('tactics.toast_slots_full');
           } else {
             SoundEngine.playClick();
             actions.onSave();
@@ -2634,11 +2696,11 @@ export class TacticsScreen {
         });
       });
 
-      drawButton(ctx, hits, 332, 660, 78, 30, '◀ 上页', () => {
+      drawButton(ctx, hits, 332, 660, 78, 30, t('player.prev_page'), () => {
         this.libPage = Math.max(0, curPage - 1);
       }, { disabled: curPage === 0, fontSize: 12 });
-      drawText(ctx, `${curPage + 1} / ${totalPages} 页`, 472, 675, { size: 12.5, color: THEME.TX2, align: 'center' });
-      drawButton(ctx, hits, 536, 660, 78, 30, '下页 ▶', () => {
+      drawText(ctx, t('tactics.page_short', { cur: curPage + 1, total: totalPages }), 472, 675, { size: 12.5, color: THEME.TX2, align: 'center' });
+      drawButton(ctx, hits, 536, 660, 78, 30, t('player.next_page'), () => {
         this.libPage = Math.min(totalPages - 1, curPage + 1);
       }, { disabled: curPage >= totalPages - 1, fontSize: 12 });
     } else {
@@ -2671,18 +2733,18 @@ export class TacticsScreen {
           ctx.restore();
         }
         const sOx = skImg ? 48 : 0;
-        drawBadge(ctx, cx + 8 + sOx, cy + 7, 74, 18, `CD ${sk.cooldownMinutes}'·${sk.maxPerMatch}次`, '#082F49', '#7DD3FC');
+        drawBadge(ctx, cx + 8 + sOx, cy + 7, 74, 18, t('tactics.skill_cd', { cd: sk.cooldownMinutes, max: sk.maxPerMatch }), '#082F49', '#7DD3FC');
         drawText(ctx, fitText(ctx, sk.name, 176 - sOx, 13, true, true), cx + 86 + sOx, cy + 16, { size: 13, bold: true, color: THEME.PAPER_INK });
         drawText(ctx, fitText(ctx, `${sk.situationLabel} → ${sk.instantLabel}`, cw - 92 - sOx, 12, false, true), cx + 10 + sOx, cy + 40, {
           size: 12,
           color: '#1E3A8A',
         });
-        drawButton(ctx, hits, cx + cw - 72, cy + 15, 62, 30, isEq ? '已装 ✓' : '装备', () => {
+        drawButton(ctx, hits, cx + cw - 72, cy + 15, 62, 30, isEq ? t('tactics.btn_equipped') : t('tactics.btn_equip_skill'), () => {
           this.inspectSkillId = sk.id;
           const res = league.toggleV6EquippedSkill(sk.id);
           if (!res.ok) {
             SoundEngine.playWarning();
-            this.loadoutToast = res.reason || '主动技槽已满';
+            this.loadoutToast = res.reason || t('tactics.toast_skill_slots_full');
           } else {
             SoundEngine.playClick();
             actions.onSave();
@@ -2716,7 +2778,7 @@ export class TacticsScreen {
         const sats = isOc ? ['A', 'B', 'C'] : (ast.directiveSatellites[def.id] ?? []);
         const ench = rogue.directiveEnchants[def.id];
 
-        const dArtImg = AssetLoader.get(getDirectiveAssetId({ source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
+        const dArtImg = AssetLoader.get(getDirectiveAssetId({ id: def.id, source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
         if (dArtImg && typeof ctx.drawImage === 'function') {
           ctx.save();
           ctx.beginPath();
@@ -2727,25 +2789,31 @@ export class TacticsScreen {
           drawRoundRect(ctx, ix + 16, iy + 14, 62, 62, 6, undefined, THEME.BRASS, 2);
         }
         const headX = dArtImg ? ix + 88 : ix + 18;
-        drawBadge(ctx, headX, iy + 14, 66, 20, `${zLabel(def.zone)}·${def.tendency === 'ATK' ? '主攻' : '稳守'}`, zc, '#FFFFFF');
-        drawBadge(ctx, headX + 70, iy + 14, 46, 20, `${def.tpCost} TP`, THEME.PAPER_INK, THEME.GOLD_LIGHT);
+        drawBadge(ctx, headX, iy + 14, 66, 20, `${zLabel(def.zone)}·${def.tendency === 'ATK' ? t('tactics.tend_atk_full') : t('tactics.tend_def_full')}`, zc, '#FFFFFF');
+        drawBadge(ctx, headX + 70, iy + 14, 46, 20, t('tactics.tp_cost', { cost: def.tpCost }), THEME.PAPER_INK, THEME.GOLD_LIGHT);
         if (isGreen) {
-          drawBadge(ctx, headX + 120, iy + 14, 60, 20, '✓契合', '#14532D', THEME.LIME);
+          drawBadge(ctx, headX + 120, iy + 14, 60, 20, t('tactics.badge_syn_full'), '#14532D', THEME.LIME);
         }
-        drawText(ctx, fitText(ctx, `《${def.name}》`, iw - (headX - ix) - 18, 16, true, true), headX, iy + 48, { size: 16, bold: true, color: THEME.GOLD_LIGHT });
-        const srcTxt = def.source === 'fusion' ? '融合王牌' : def.formation ? `${def.formation}专属` : STYLE_LABELS[def.style ?? 'balanced'].name;
-        drawText(ctx, `${srcTxt} · 持续 ${def.durationMinutes} 分钟`, headX, iy + 68, { size: 12, color: THEME.TX2 });
+        drawText(ctx, fitText(ctx, isCJKLocale() ? `《${def.name}》` : def.name, iw - (headX - ix) - 18, 16, true, true), headX, iy + 48, { size: 16, bold: true, color: THEME.GOLD_LIGHT });
+        const srcTxt = def.source === 'fusion' ? t('tactics.src_fusion') : def.formation ? t('tactics.src_form', { form: def.formation }) : tStyleName(def.style ?? 'balanced');
+        drawText(ctx, t('tactics.dir_duration', { src: srcTxt, min: def.durationMinutes }), headX, iy + 68, { size: 12, color: THEME.TX2 });
 
         drawRoundRect(ctx, ix + 16, iy + 84, iw - 32, 42, 6, 'rgba(20, 83, 45, 0.35)', '#22C55E', 1);
         drawWrappedText(ctx, `+ ${def.benefitSummary}`, ix + 24, iy + 94, iw - 48, 16, { size: 12, bold: true, color: THEME.LIME, maxLines: 2 });
 
         drawRoundRect(ctx, ix + 16, iy + 132, iw - 32, 42, 6, 'rgba(127, 29, 29, 0.35)', THEME.RED_LIGHT, 1);
-        drawWrappedText(ctx, `- ${def.riskSummary}`, ix + 24, iy + 142, iw - 48, 16, { size: 12, color: '#FCA5A5', maxLines: 2 });
+        const inspectRiskSegs = getDirectiveRiskDisplaySegments(def.id, ast, club.style);
+        drawStrikeTextSegments(ctx, [{ text: '- ' }, ...inspectRiskSegs], ix + 24, iy + 142, iw - 48, 16, {
+          size: 12,
+          color: '#FCA5A5',
+          highlightColor: '#4ADE80',
+          maxLines: 2,
+        });
 
         if (ench) {
           const ei = V6_DIRECTIVE_ENCHANTS[ench];
           drawRoundRect(ctx, ix + 16, iy + 179, iw - 32, 28, 6, 'rgba(59, 31, 110, 0.45)', '#C084FC', 1);
-          drawText(ctx, fitText(ctx, `✦附魔【${ei.name}】：${ei.desc}`, iw - 48, 12), ix + 24, iy + 193, { size: 12, bold: true, color: '#E9D5FF' });
+          drawText(ctx, fitText(ctx, t('tactics.enchant_detail', { name: ei.name, desc: ei.desc }), iw - 48, 12), ix + 24, iy + 193, { size: 12, bold: true, color: '#E9D5FF' });
         }
 
         const satStartY = ench ? iy + 212 : iy + 182;
@@ -2754,7 +2822,7 @@ export class TacticsScreen {
           const lit = sats.includes(sk);
           const sy2 = satStartY + si * 33;
           drawRoundRect(ctx, ix + 16, sy2, iw - 32, 29, 6, lit ? 'rgba(120, 53, 15, 0.4)' : THEME.BG_DEEP, lit ? THEME.GOLD_LIGHT : THEME.BORDER, 1);
-          drawText(ctx, `${lit ? '★' : '☆'}卫星${sk}: ${fitText(ctx, sDef.desc, iw - 124, 12)}`, ix + 24, sy2 + 14.5, {
+          drawText(ctx, t('tactics.sat_line', { star: lit ? '★' : '☆', key: sk, desc: fitText(ctx, sDef.desc, iw - 124, 12) }), ix + 24, sy2 + 14.5, {
             size: 12,
             bold: lit,
             color: lit ? THEME.GOLD_LIGHT : THEME.TX2,
@@ -2767,12 +2835,13 @@ export class TacticsScreen {
                 actions.onSave();
               } else {
                 SoundEngine.playWarning();
-                this.loadoutToast = r.reason || '天赋点不足';
+                this.loadoutToast = r.reason || t('tactics.toast_no_pts');
               }
             }, { variant: 'ghost', fontSize: 12 });
           }
         });
 
+        const targetPoolLabel = ast.useUniversalPool ? t('tactics.uni_pool_name') : (V6_SEGMENTS.find(s => s.key === activeSeg)?.range ?? '');
         drawButton(
           ctx,
           hits,
@@ -2780,12 +2849,12 @@ export class TacticsScreen {
           iy + ih - 46,
           iw - 32,
           36,
-          isEq ? '从当前赛段槽位卸下' : `装配至 ${ast.useUniversalPool ? '通用四赛段池' : V6_SEGMENTS.find(s => s.key === activeSeg)?.range}`,
+          isEq ? t('tactics.btn_unequip_dir') : t('tactics.btn_equip_dir', { target: targetPoolLabel }),
           () => {
             const res = league.toggleV6CheckpointCard(activeSeg, def.id);
             if (!res.ok) {
               SoundEngine.playWarning();
-              this.loadoutToast = res.reason || '槽位已满';
+              this.loadoutToast = res.reason || t('tactics.toast_slots_full');
             } else {
               SoundEngine.playClick();
               actions.onSave();
@@ -2811,20 +2880,20 @@ export class TacticsScreen {
           ctx.restore();
         }
         const skHeadX = skArt ? ix + 88 : ix + 18;
-        drawBadge(ctx, skHeadX, iy + 16, 112, 22, `CD ${sk.cooldownMinutes}' · 限${sk.maxPerMatch}次`, '#082F49', '#7DD3FC');
+        drawBadge(ctx, skHeadX, iy + 16, 118, 22, t('tactics.skill_cd_full', { cd: sk.cooldownMinutes, max: sk.maxPerMatch }), '#082F49', '#7DD3FC');
         if (isOv) {
-          drawStamp(ctx, '双支过载', ix + iw - 54, iy + 28, THEME.VERMILION, -6, 0.72);
+          drawStamp(ctx, t('tactics.stamp_dual'), ix + iw - 54, iy + 28, THEME.VERMILION, -6, 0.72);
         }
-        drawText(ctx, fitText(ctx, `《${sk.name}》`, iw - (skHeadX - ix) - 18, 16.5, true, true), skHeadX, iy + 52, { size: 16.5, bold: true, color: '#7DD3FC' });
-        drawText(ctx, fitText(ctx, `触发窗口：${sk.situationLabel}`, iw - (skHeadX - ix) - 18, 12.5, true, true), skHeadX, iy + 74, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT });
-        drawWrappedText(ctx, `瞬时干预：${sk.instantLabel}（${sk.powerLabel}）`, ix + 18, iy + 96, iw - 36, 18, { size: 12, color: THEME.TX1, maxLines: 2 });
+        drawText(ctx, fitText(ctx, isCJKLocale() ? `《${sk.name}》` : sk.name, iw - (skHeadX - ix) - 18, 16.5, true, true), skHeadX, iy + 52, { size: 16.5, bold: true, color: '#7DD3FC' });
+        drawText(ctx, fitText(ctx, t('tactics.skill_trigger', { label: sk.situationLabel }), iw - (skHeadX - ix) - 18, 12.5, true, true), skHeadX, iy + 74, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT });
+        drawWrappedText(ctx, t('tactics.skill_instant', { label: sk.instantLabel, power: sk.powerLabel }), ix + 18, iy + 96, iw - 36, 18, { size: 12, color: THEME.TX1, maxLines: 2 });
 
         (['A', 'B'] as const).forEach((bk, bi) => {
           const bDef = bk === 'B' ? sk.branchB : sk.branchA;
           const act = isOv || curBr === bk;
           const by2 = iy + 148 + bi * 74;
           drawPrintCard(ctx, ix + 18, by2, iw - 36, 64, { paper: false, radius: 8, shadowOffset: 2, strokeColor: act ? '#38BDF8' : THEME.BORDER, lineWidth: 1.4 });
-          drawText(ctx, `分支 ${bk} · ${bDef.label} ${act ? '✓已激活' : ''}`, ix + 28, by2 + 18, { size: 13, bold: true, color: act ? '#7DD3FC' : THEME.TX2 });
+          drawText(ctx, t('tactics.branch_title', { key: bk, label: bDef.label, act: act ? t('tactics.branch_active') : '' }), ix + 28, by2 + 18, { size: 13, bold: true, color: act ? '#7DD3FC' : THEME.TX2 });
           drawWrappedText(ctx, bDef.desc, ix + 28, by2 + 38, iw - 56, 18, { size: 12, color: THEME.TX1, maxLines: 2 });
           hits.addTouchTarget(ix + 18, by2, iw - 36, 64, () => {
             league.setV6SkillBranch(sk.id, bk);
@@ -2833,11 +2902,11 @@ export class TacticsScreen {
           });
         });
 
-        drawButton(ctx, hits, ix + 18, iy + ih - 46, iw - 36, 36, isEq ? '从 F1–F4 绝技槽卸下' : '装备至 F1–F4 绝技槽', () => {
+        drawButton(ctx, hits, ix + 18, iy + ih - 46, iw - 36, 36, isEq ? t('tactics.btn_unequip_skill') : t('tactics.btn_equip_skill_slot'), () => {
           const res = league.toggleV6EquippedSkill(sk.id);
           if (!res.ok) {
             SoundEngine.playWarning();
-            this.loadoutToast = res.reason || '绝技槽已满';
+            this.loadoutToast = res.reason || t('tactics.toast_skill_slots_full');
           } else {
             SoundEngine.playClick();
             actions.onSave();
@@ -2873,9 +2942,9 @@ export class TacticsScreen {
     const v6Cfg = league.getV6MatchRuntimeConfig();
     const deckWarn = s1Entries.length < 4;
 
-    drawText(ctx, '战术保存中心 · 赛前 4 套预置战术 & V6 四赛段出战指令', mx + 28, my + 32, { size: 19, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(ctx, this.presetNotice, mx + 28, my + 56, { size: 12.5, color: THEME.TX2 });
-    drawButton(ctx, hits, mx + mw - 104, my + 18, 80, 32, '关闭', () => {
+    drawText(ctx, t('tactics.preset_modal_title'), mx + 28, my + 32, { size: 19, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, this.presetNotice || t('tactics.preset_default_notice'), mx + 28, my + 56, { size: 12.5, color: THEME.TX2 });
+    drawButton(ctx, hits, mx + mw - 104, my + 18, 80, 32, t('common.close'), () => {
       this.presetModalOpen = false;
     }, { variant: 'ghost', fontSize: 12.5, icon: 'close' });
 
@@ -2890,69 +2959,77 @@ export class TacticsScreen {
       const isCurrent = idx === activePrIdx;
 
       drawPrintCard(ctx, px, py, pw, ph, { paper: false, radius: 10, shadowOffset: 3, strokeColor: isCurrent ? THEME.LIME : THEME.BORDER_GOLD, lineWidth: isCurrent ? 1.8 : 1.2 });
-      drawBadge(ctx, px + 14, py + 12, 54, 22, `预案 ${idx + 1}`, THEME.BG_DEEP, THEME.GOLD_LIGHT);
+      drawBadge(ctx, px + 14, py + 12, 54, 22, t('tactics.preset_badge', { n: idx + 1 }), THEME.BG_DEEP, THEME.GOLD_LIGHT);
       drawText(ctx, pr.name, px + 76, py + 23, { size: 15, bold: true, color: THEME.TX1 });
       drawBadge(ctx, px + 210, py + 12, 72, 22, pr.formation, THEME.BG_DEEP, '#7DD3FC');
-      drawBadge(ctx, px + 288, py + 12, 82, 22, TACTICAL_PRESETS[pr.style].name, '#312E81', '#E9D5FF');
+      drawBadge(ctx, px + 288, py + 12, 82, 22, tStyleName(pr.style), '#312E81', '#E9D5FF');
       if (isCurrent) {
-        drawBadge(ctx, px + 380, py + 12, 98, 22, '当前已激活 ✓', '#14532D', THEME.LIME);
+        drawBadge(ctx, px + 380, py + 12, 98, 22, t('tactics.preset_active'), '#14532D', THEME.LIME);
       }
 
-      const starterNames = pr.starterIds.map(id => squadMap.get(id)?.name?.slice(0, 4)).filter(Boolean);
-      drawText(ctx, `首发11人: ${starterNames.slice(0, 6).join(' · ')}`, px + 14, py + 54, { size: 12, color: THEME.TX2 });
-      drawText(ctx, `          ${starterNames.slice(6, 11).join(' · ')}`, px + 14, py + 76, { size: 12, color: THEME.TX2 });
-      drawText(ctx, `当前配置: ${club.formation} · ${TACTICAL_PRESETS[club.style].name}`, px + 14, py + 98, { size: 12, color: THEME.TX3 });
+      const starterNames = pr.starterIds.map(id => { const pl = squadMap.get(id); return pl ? getPlayerDisplayName(pl).slice(0, 8) : ''; }).filter(Boolean);
+      drawText(ctx, fitText(ctx, t('tactics.preset_starters', { names: starterNames.slice(0, 6).join(' · ') }), pw - 28, 12), px + 14, py + 54, { size: 12, color: THEME.TX2 });
+      drawText(ctx, fitText(ctx, `          ${starterNames.slice(6, 11).join(' · ')}`, pw - 28, 12), px + 14, py + 76, { size: 12, color: THEME.TX2 });
+      drawText(ctx, t('tactics.preset_current', { form: club.formation, style: tStyleName(club.style) }), px + 14, py + 98, { size: 12, color: THEME.TX3 });
 
-      drawButton(ctx, hits, px + 14, py + 116, 174, 32, '保存当前阵容至此', () => {
+      drawButton(ctx, hits, px + 14, py + 116, 174, 32, t('tactics.preset_save_btn'), () => {
         SoundEngine.playClick();
         league.saveTacticalPreset(idx);
         actions.onSave();
-        this.presetNotice = `已将当前【${club.formation} · ${TACTICAL_PRESETS[club.style].name}】及 11 名首发保存至预案 ${idx + 1}！`;
+        this.presetNotice = t('tactics.preset_save_notice', { form: club.formation, style: tStyleName(club.style), n: idx + 1 });
       }, { variant: 'primary', fontSize: 12, icon: 'save' });
 
-      drawButton(ctx, hits, px + 198, py + 116, 140, 32, '▶ 载入此预案', () => {
+      drawButton(ctx, hits, px + 198, py + 116, 140, 32, t('tactics.preset_load_btn'), () => {
         SoundEngine.playClick();
         const res = league.applyTacticalPreset(idx);
         if (res.ok && res.preset) {
           this.activeSysTab = getDefenseSystem(res.preset.formation);
           this.selectedStarterIdx = null;
           actions.onSave();
-          this.presetNotice = `已载入预案 ${idx + 1}【${res.preset.name}】：${res.preset.formation} · ${TACTICAL_PRESETS[res.preset.style].name}`;
+          this.presetNotice = t('tactics.preset_load_notice', { n: idx + 1, name: res.preset.name, form: res.preset.formation, style: tStyleName(res.preset.style) });
         }
       }, { variant: 'gold', fontSize: 12 });
 
-      drawButton(ctx, hits, px + 348, py + 116, 132, 32, '以当前风格命名', () => {
+      drawButton(ctx, hits, px + 348, py + 116, 132, 32, t('tactics.preset_rename_btn'), () => {
         SoundEngine.playClick();
-        league.saveTacticalPreset(idx, `${club.formation} ${TACTICAL_PRESETS[club.style].name.slice(0, 2)}`);
+        league.saveTacticalPreset(idx, `${club.formation} ${tStyleName(club.style).slice(0, 6)}`);
         actions.onSave();
       }, { variant: 'ghost', fontSize: 12 });
     });
 
     drawPrintCard(ctx, mx + 28, my + 444, mw - 56, 144, { paper: false, radius: 10, shadowOffset: 3, strokeColor: deckWarn ? THEME.GOLD_LIGHT : THEME.BORDER, lineWidth: 1.4 });
-    const deckHead = `四赛段出战指令池 (${s1Entries.length}/4 张 · 每段 +${v6Cfg.checkpointTpBase} TP)${deckWarn ? ' · ⚠ 尚未配满 4 张指令' : ''}`;
+    const deckHead = t('tactics.deck_head', { n: s1Entries.length, tp: v6Cfg.checkpointTpBase, warn: deckWarn ? t('tactics.deck_warn') : '' });
     drawText(ctx, deckHead, mx + 44, my + 466, { size: 13, bold: true, color: deckWarn ? THEME.GOLD_LIGHT : THEME.LIME });
-    drawButton(ctx, hits, mx + mw - 356, my + 452, 156, 28, '⚡ 一键智能配齐', () => {
+    drawButton(ctx, hits, mx + mw - 356, my + 452, 156, 28, t('tactics.preset_autofill'), () => {
       const r = league.autoFillV6LoadoutForClub();
       SoundEngine.playRewardChime();
-      this.presetNotice = `已按当前阵型风格智能配齐 ${r.filledDirectives} 张指令 + ${r.filledSkills} 个绝技！`;
+      this.presetNotice = t('tactics.preset_autofill_notice', { dirs: r.filledDirectives, skills: r.filledSkills });
       actions.onSave();
     }, { variant: 'ghost', fontSize: 12 });
-    drawButton(ctx, hits, mx + mw - 190, my + 452, 148, 28, '调整指令与绝技 ▶', () => {
+    drawButton(ctx, hits, mx + mw - 190, my + 452, 148, 28, t('tactics.preset_edit_loadout'), () => {
       this.presetModalOpen = false;
       this.mainTab = 'loadout';
     }, { variant: deckWarn ? 'gold' : 'primary', fontSize: 12 });
 
+    const zShort = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? t('tactics.zone_att_short') : z === 'MID' ? t('tactics.zone_mid_short') : t('tactics.zone_def_short'));
     s1Entries.slice(0, 4).forEach((entry, ci) => {
       const { def, effectiveTpCost } = entry;
       const cx = mx + 44 + ci * 246;
       const cy = my + 490;
       const zc = def.zone === 'ATT' ? THEME.RED : def.zone === 'MID' ? '#2B6BE6' : '#16A34A';
       drawPrintCard(ctx, cx, cy, 234, 82, { paper: true, radius: 8, shadowOffset: 2, strokeColor: zc, lineWidth: 1.5 });
-      drawBadge(ctx, cx + 10, cy + 10, 46, 18, `${def.zone === 'ATT' ? '前' : def.zone === 'MID' ? '中' : '后'}·${def.tendency === 'ATK' ? '攻' : '守'}`, zc, '#FFFFFF');
-      drawBadge(ctx, cx + 60, cy + 10, 38, 18, `${effectiveTpCost}TP`, THEME.PAPER_INK, THEME.GOLD_LIGHT);
+      drawBadge(ctx, cx + 10, cy + 10, 46, 18, `${zShort(def.zone)}·${def.tendency === 'ATK' ? t('tactics.tend_atk') : t('tactics.tend_def')}`, zc, '#FFFFFF');
+      drawBadge(ctx, cx + 60, cy + 10, 38, 18, t('tactics.tp_cost', { cost: effectiveTpCost }), THEME.PAPER_INK, THEME.GOLD_LIGHT);
       drawText(ctx, fitText(ctx, def.name, 122, 13, true, true), cx + 104, cy + 19, { size: 13, bold: true, color: THEME.PAPER_INK });
       drawText(ctx, fitText(ctx, `+ ${def.benefitSummary}`, 214, 12, false, true), cx + 10, cy + 44, { size: 12, color: '#166534' });
-      drawText(ctx, fitText(ctx, `- ${def.riskSummary}`, 214, 12, false, true), cx + 10, cy + 64, { size: 12, color: '#B91C1C' });
+      const modalRiskSegs = getDirectiveRiskDisplaySegments(def.id, league.getV6Astrolabe(), league.getUserClub().style);
+      drawStrikeTextSegments(ctx, [{ text: '- ' }, ...modalRiskSegs], cx + 10, cy + 57, 214, 14, {
+        size: 12,
+        color: '#B91C1C',
+        highlightColor: '#15803D',
+        maxLines: 1,
+        rawSize: true,
+      });
     });
   }
 }

@@ -18,11 +18,13 @@ import {
   TeamSide,
 } from '../../../engine/src/types';
 import { LeagueManager } from '../../../core/src/LeagueManager';
+import { getPrologueCaptainName, t as tr, tStyleName, tTrait } from '../../../core/src/i18n';
 import { WEATHER_INFO } from '../../../core/src/Chronicles';
 import { TacticalPresetSlot } from '../../../core/src/types';
 import { CommandCard, evaluateAdjacencySynergy, evaluateCardEffectiveCost, formatCardHumanIntent, inferCardElement, STANCE_LABELS } from '../../../core/src/CommandCards';
 import {
   compileDirectiveToEffect,
+  getDirectiveRiskDisplaySegments,
   V6_DIRECTIVE_ENCHANTS,
   V6_SEGMENTS,
   type V6CheckpointKey,
@@ -30,7 +32,7 @@ import {
   type V6RelicId,
   type V6RelicLevel,
 } from '../../../core/src/v6';
-import { AssetLoader, getDirectiveAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
+import { type ArtAssetId, AssetLoader, drawTraitBadge, getDirectiveAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
 import { drawPlayerAvatar } from '../AvatarRenderer';
 import {
   drawBadge,
@@ -41,6 +43,7 @@ import {
   drawPrintCard,
   drawRoundRect,
   drawStamp,
+  drawStrikeTextSegments,
   drawText,
   drawWrappedText,
   fitText,
@@ -57,16 +60,17 @@ import { drawGameLogoEmblem, easeOutBack, easeOutCubic, MangaCutIn, StampSlam } 
 import { SoundEngine } from '../SoundEngine';
 import { resolveStadiumDecorConfig, StadiumBowlRenderer } from '../StadiumBowlRenderer';
 import { IS_MOBILE, RENDER_METRICS, THEME, VIEWPORT } from '../Theme';
+import { renderContextualGuideNote, TutorialAnchorRect, TutorialAnchors } from '../TutorialOverlay';
 import { drawIcon, drawSkillGlyph, IconName, SkillGlyphKind } from '../VectorIcons';
 
 const SYS_CYCLE: DefenseSystem[] = ['4-back', '3-back', '5-back'];
 const STYLES_SHORT: TacticalStyle[] = ['tiki_taka', 'gegenpress', 'balanced', 'wing_play', 'counter', 'park_bus'];
 const SHORT_LINE_MAP: Record<string, string> = {
-  GK: '门将',
-  DEF: '后卫',
-  MID: '中场',
-  ATT: '前锋',
-  ALL: '全队',
+  GK: 'md.line.GK',
+  DEF: 'md.line.DEF',
+  MID: 'md.line.MID',
+  ATT: 'md.line.ATT',
+  ALL: 'md.line.ALL',
 };
 
 export class MatchDayScreen {
@@ -77,6 +81,7 @@ export class MatchDayScreen {
   private replayBallTrail: Array<{ x: number; y: number }> = [];
   private tickAcc = 0;
   private renderPlayers = new Map<string, { x: number; y: number }>();
+  private renderFacing = new Map<string, number>();
   private renderBall = { x: 52.5, y: 34, z: 0 };
   private userSide: TeamSide = 'home';
 
@@ -89,6 +94,7 @@ export class MatchDayScreen {
   private halftimeNotified = false;
   private goalBanner: { text: string; timer: number; maxTimer: number; team: TeamSide; accent: string; subTag?: string } | null = null;
   private cardBanner: { text: string; color: string; timer: number } | null = null;
+  private matchComboStreak = 0;
   private lastEventCount = 0;
   private lastHiddenCount = 0;
   private handCards: CommandCard[] = [];
@@ -120,7 +126,9 @@ export class MatchDayScreen {
   private hitStopTimer = 0;
   private scoutCounterElements = new Set<string>();
   private scoutExploitLabel = '';
-  private exploitBannerTimer = 0;
+  private scoutCorridorTimer = 0;
+  private scoutTargetFlashMap = new Map<string, number>();
+  private chemGroundLinks: Array<{ x1: number; y1: number; x2: number; y2: number; timer: number; maxTimer: number; isGoldenPair?: boolean }> = [];
   private fullTimeTriggered = false;
   private fullTimeTimer = 0;
   private fullTimeDismissed = false;
@@ -146,7 +154,12 @@ export class MatchDayScreen {
   private modalSwapMode = false;
   private benchFilter: 'ALL' | 'MATCH' | 'STAR' | 'GK' | 'DEF' | 'MID' | 'ATT' = 'ALL';
   private benchPage = 0;
-  private modalBanner = '调整阵型/风格、点选场上球员换位/微调站位，或右侧换人；完成后点击保存并返回比赛';
+  private modalBanner = '';
+  private modalPitchBoxes: Array<{ id: string; name: string; role: string; shirtNumber: number; x: number; y: number; w: number; h: number; cx: number; cy: number }> = [];
+  private modalBenchBoxes: Array<{ id: string; name: string; role: string; shirtNumber: number; x: number; y: number; w: number; h: number }> = [];
+  private modalDrag: { kind: 'pitch' | 'bench'; id: string; name: string; role: string; shirtNumber: number; startX: number; startY: number; x: number; y: number; active: boolean } | null = null;
+  private modalSwapRipple: { x: number; y: number; startMs: number } | null = null;
+  private modalSuppressNextClick = false;
   private onGoalCallback?: (team: TeamSide) => void;
   private onImpactCallback?: (intensity: number, dur: number) => void;
   private ballTrail: Array<{ x: number; y: number }> = [];
@@ -156,7 +169,7 @@ export class MatchDayScreen {
   private goalFlashSide: 'left' | 'right' | null = null;
   private tacticGhostTargets = new Map<string, { x: number; y: number }>();
   private playerPulses: Array<{ playerId: string; color: string; timer: number; maxTimer: number }> = [];
-  private playerFloatTags: Array<{ playerId: string; text: string; color: string; timer: number; maxTimer: number }> = [];
+  private playerFloatTags: Array<{ playerId: string; text: string; color: string; timer: number; maxTimer: number; priority?: number; traitId?: string; traitTier?: 'gold' | 'silver' | 'hidden' }> = [];
   private pitchRipples: Array<{ x: number; y: number; color: string; timer: number; maxTimer: number; maxR: number }> = [];
   private storyTags = new Map<string, string>();
   private playerCaMap = new Map<string, number>();
@@ -190,6 +203,7 @@ export class MatchDayScreen {
   private v6HairdryerDiscountsLeft = 0;
   private v6ScoutDiscountZones = new Set<'ATT' | 'MID' | 'DEF'>();
   private v6ScoutBonusTp = 0;
+  private v6PerkStartTp = 0;
   private v6ScoutBannerNote = '';
   private v6Relics = new Set<V6RelicId>();
   private v6RelicLevels: Partial<Record<V6RelicId, V6RelicLevel>> = {};
@@ -210,6 +224,7 @@ export class MatchDayScreen {
     maxTimer: number;
   }> = [];
   private v6ActiveCapsules: Array<{
+    directiveId?: string;
     name: string;
     zone: 'ATT' | 'MID' | 'DEF';
     benefit: string;
@@ -224,6 +239,7 @@ export class MatchDayScreen {
     this.storyBeatBanner = null;
     this.onPrologueComplete = undefined;
     this.renderPlayers.clear();
+    this.renderFacing.clear();
     this.tacticGhostTargets.clear();
     this.storyTags.clear();
     this.playerCaMap.clear();
@@ -245,6 +261,7 @@ export class MatchDayScreen {
     this.v6HairdryerDiscountsLeft = 0;
     this.v6ScoutDiscountZones.clear();
     this.v6ScoutBonusTp = 0;
+    this.v6PerkStartTp = 0;
     this.v6ScoutBannerNote = '';
     this.v6Relics.clear();
     this.v6RelicLevels = {};
@@ -338,7 +355,7 @@ export class MatchDayScreen {
     if (!this.isPaused && this.speedRamp.getUserTargetSpeed() >= 4) {
       this.speedRamp.triggerSoftInterrupt({
         kind: 'tactic',
-        label: newForm ? `阵型 · ${newForm}` : '战术切换',
+        label: newForm ? tr('md.tactic_form_tag', { form: newForm }) : tr('md.tactic_switch_tag'),
         accent: '#38BDF8',
         focusSec: 1.4,
         minute: st.minute,
@@ -347,12 +364,12 @@ export class MatchDayScreen {
     }
 
     if (newForm) {
-      this.cardBanner = { text: `阵型切换 · ${newForm} (场上目标站位已更新)`, color: '#38BDF8', timer: 1.8 };
+      this.cardBanner = { text: tr('md.banner_form_switch', { form: newForm }), color: '#38BDF8', timer: 1.8 };
     } else if (newStyle) {
       const pr = TACTICAL_PRESETS[newStyle];
       const lh = pr.lineHeight >= 0 ? `+${pr.lineHeight}m` : `${pr.lineHeight}m`;
       this.cardBanner = {
-        text: `战术切换 · ${pr.name} (防线 ${lh} · 逼抢 ${Math.round(pr.pressIntensity * 100)}%)`,
+        text: tr('md.banner_style_switch', { name: tStyleName(newStyle), lh, press: Math.round(pr.pressIntensity * 100) }),
         color: THEME.GOLD_LIGHT,
         timer: 2.0,
       };
@@ -365,14 +382,14 @@ export class MatchDayScreen {
     const st = this.engine.getState();
     const targetLine = card.targetLine ?? 'ALL';
     const parts: string[] = [];
-    if (card.shootingDelta) parts.push(`+射${card.shootingDelta}`);
-    if (card.passingDelta) parts.push(`+传${card.passingDelta}`);
-    if (card.paceDelta) parts.push(`+速${card.paceDelta}`);
-    if (card.defendingDelta) parts.push(`+防${card.defendingDelta}`);
-    if (card.goalkeepingDelta) parts.push(`+扑${card.goalkeepingDelta}`);
-    if (card.composureDelta) parts.push(`+冷${card.composureDelta}`);
-    if (card.fitnessInstantDelta) parts.push(`+体${card.fitnessInstantDelta}%`);
-    const tagText = parts.slice(0, 2).join(' ') || '战术强化';
+    if (card.shootingDelta) parts.push(tr('md.float_sho', { n: card.shootingDelta }));
+    if (card.passingDelta) parts.push(tr('md.float_pas', { n: card.passingDelta }));
+    if (card.paceDelta) parts.push(tr('md.float_pac', { n: card.paceDelta }));
+    if (card.defendingDelta) parts.push(tr('md.float_def', { n: card.defendingDelta }));
+    if (card.goalkeepingDelta) parts.push(tr('md.float_gk', { n: card.goalkeepingDelta }));
+    if (card.composureDelta) parts.push(tr('md.float_cmp', { n: card.composureDelta }));
+    if (card.fitnessInstantDelta) parts.push(tr('md.float_fit', { n: card.fitnessInstantDelta }));
+    const tagText = parts.slice(0, 2).join(' ') || tr('md.float_boost_fallback');
     const tagColor = card.isCorrupted ? '#FCA5A5' : card.chainEffect ? '#C084FC' : THEME.GOLD_LIGHT;
 
     for (const p of st.players) {
@@ -383,7 +400,7 @@ export class MatchDayScreen {
         this.playerFloatTags.push({ playerId: p.id, text: tagText, color: tagColor, timer: 1.5, maxTimer: 1.5 });
       } else if (card.chainEffect?.type === 'spread_all') {
         this.playerPulses.push({ playerId: p.id, color: '#38BDF8', timer: 1.0, maxTimer: 1.0 });
-        this.playerFloatTags.push({ playerId: p.id, text: '+传4 +冷4', color: '#38BDF8', timer: 1.3, maxTimer: 1.3 });
+        this.playerFloatTags.push({ playerId: p.id, text: tr('md.float_spread_all'), color: '#38BDF8', timer: 1.3, maxTimer: 1.3 });
       }
     }
   }
@@ -395,18 +412,22 @@ export class MatchDayScreen {
     const carryOver = isFirst ? 0 : Math.min(this.v6MaxCarryTp, this.v6Tp);
     const richLv = this.v6RelicLevels.rich_budget ?? 0;
     const scoutStartTp = isFirst ? this.v6ScoutBonusTp : 0;
-    this.v6Tp = carryOver + this.v6TpBase + (isFirst && richLv === 2 ? 1 : 0) + scoutStartTp;
+    const perkStartTp = isFirst ? this.v6PerkStartTp : 0;
+    this.v6Tp = carryOver + this.v6TpBase + (isFirst && richLv === 2 ? 1 : 0) + scoutStartTp + perkStartTp;
     this.v6CurrentSegment = seg;
     this.v6CheckpointPlayedCount = 0;
     this.v6BonusPlayCap = 0;
     this.v6CheckpointUsedIds.clear();
+    if (this.scoutExploitLabel) {
+      this.scoutCorridorTimer = 3.2;
+    }
 
     if (seg === 's3' && this.v6Relics.has('hairdryer') && this.engine) {
       const hdLv = this.v6RelicLevels.hairdryer ?? 1;
       this.v6HairdryerDiscountsLeft = hdLv >= 3 ? 2 : 1;
       this.engine.applyCommandCard(this.userSide, {
         id: 'relic_hairdryer_heal',
-        name: `弗格森吹风机 Lv.${hdLv}`,
+        name: tr('md.relic_hairdryer_name', { lv: hdLv }),
         durationMinutes: hdLv >= 2 ? 12 : 2,
         targetLine: 'ALL',
         fitnessInstantDelta: hdLv >= 3 ? 14 : hdLv === 2 ? 10 : 6,
@@ -423,7 +444,7 @@ export class MatchDayScreen {
         const boost = ccLv >= 3 ? 14 : ccLv === 2 ? 12 : 8;
         this.engine.applyCommandCard(this.userSide, {
           id: 'relic_clutch_clock',
-          name: `压哨绝杀时钟 Lv.${ccLv}`,
+          name: tr('md.relic_clutch_clock_name', { lv: ccLv }),
           durationMinutes: 18,
           targetLine: 'ALL',
           shootingDelta: boost,
@@ -436,9 +457,9 @@ export class MatchDayScreen {
     if (!silent) {
       SoundEngine.playClick();
       const segInfo = V6_SEGMENTS.find(s => s.key === seg);
-      const carryTxt = carryOver > 0 ? `（含上段结转 +${carryOver} TP）` : '';
+      const carryTxt = carryOver > 0 ? tr('md.seg_carry', { n: carryOver }) : '';
       this.cardBanner = {
-        text: `⚡ 进入${segInfo?.title ?? '新赛段'} (${segInfo?.range ?? ''}) · 当前可用 ${this.v6Tp} TP${carryTxt}`,
+        text: tr('md.seg_enter_banner', { title: segInfo?.title ?? tr('md.seg_new_fallback'), range: segInfo?.range ?? '', tp: this.v6Tp, carry: carryTxt }),
         color: '#38BDF8',
         timer: 2.5,
       };
@@ -496,6 +517,7 @@ export class MatchDayScreen {
     this.v6Tp -= effCost;
     this.v6CheckpointPlayedCount += 1;
     this.v6CheckpointUsedIds.add(def.id);
+    this.leagueRef.markTutorialStep('match');
     this.selectedV6CardId = null;
     this.lastStampedV6Id = def.id;
     this.cardPlayStamp.trigger();
@@ -504,7 +526,7 @@ export class MatchDayScreen {
     this.v6ZoneCurtains.push({
       zone: def.zone,
       tendency: def.tendency,
-      label: `${def.name} (${def.zone === 'ATT' ? '前场' : def.zone === 'MID' ? '中场' : '后场'}·${def.tendency === 'ATK' ? '攻' : '守'})`,
+      label: `${def.name} (${def.zone === 'ATT' ? tr('md.zone_att') : def.zone === 'MID' ? tr('md.zone_mid') : tr('md.zone_def')}·${def.tendency === 'ATK' ? tr('md.tend_atk') : tr('md.tend_def')})`,
       lineShift: eff.tacticalMod?.lineShift,
       dualOverlap: eff.tacticalMod?.dualOverlap,
       timer: 2.2,
@@ -512,10 +534,11 @@ export class MatchDayScreen {
     });
     const riskZeroed = entry.enchant === 'zero_risk' || (entry.satellites.includes('A') && def.satellites.A.removeRisk);
     this.v6ActiveCapsules.push({
+      directiveId: riskZeroed ? undefined : def.id,
       name: def.name,
       zone: def.zone,
       benefit: def.benefitSummary,
-      risk: riskZeroed ? '已免疫副作用' : def.riskSummary,
+      risk: riskZeroed ? tr('md.risk_immune') : def.riskSummary,
       endMinute: stNow.minute + eff.durationMinutes,
     });
     if (this.v6ActiveCapsules.length > 3) this.v6ActiveCapsules.shift();
@@ -526,12 +549,27 @@ export class MatchDayScreen {
         this.playerFloatTags.push({ playerId: p.id, text: def.name.slice(0, 6), color: zCol, timer: 1.5, maxTimer: 1.5 });
       }
     }
+    const segPlaysNow = this.v6CheckpointPlayedCount;
+    if (segPlaysNow >= 2) {
+      this.matchComboStreak += 1;
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.025 + Math.min(3, this.matchComboStreak) * 0.012);
+      this.onImpactCallback?.(2.4 + Math.min(4, this.matchComboStreak) * 1.0, 0.16);
+      this.pitchRipples.push({
+        x: stNow.ball.pos.x,
+        y: stNow.ball.pos.y,
+        color: this.matchComboStreak >= 3 ? '#FDE047' : '#C084FC',
+        timer: 0.75,
+        maxTimer: 0.75,
+        maxR: 28 + Math.min(3, this.matchComboStreak) * 8,
+      });
+    }
+    const comboPrefix = segPlaysNow >= 2 ? tr('md.combo_prefix', { n: this.matchComboStreak }) : tr('md.zone_dir_prefix');
     this.cardBanner = {
-      text: `⚡ 三区指令生效 · 《${def.name}》(${eff.durationMinutes}') · 🟢${def.benefitSummary.slice(0, 20)}`,
-      color: zCol,
-      timer: 2.5,
+      text: `${comboPrefix}[${def.name}] (${eff.durationMinutes}') · 🟢${def.benefitSummary.slice(0, 20)}`,
+      color: segPlaysNow >= 2 ? (this.matchComboStreak >= 3 ? '#FDE047' : '#C084FC') : zCol,
+      timer: segPlaysNow >= 2 ? 2.8 : 2.5,
     };
-    SoundEngine.playCommandCard(def.route === 'gamble');
+    SoundEngine.playCommandCard(def.route === 'gamble', segPlaysNow >= 2 ? this.matchComboStreak : 0);
   }
 
   private playCommandCard(card: CommandCard): void {
@@ -557,7 +595,7 @@ export class MatchDayScreen {
     });
     if (!res.ok) {
       SoundEngine.playWarning();
-      this.cardBanner = { text: '当前还不到打出这张指挥卡的时机！', color: '#FBBF24', timer: 2.2 };
+      this.cardBanner = { text: tr('md.card_not_ready'), color: '#FBBF24', timer: 2.2 };
       return;
     }
     this.tacticalEnergy -= effCost;
@@ -565,6 +603,27 @@ export class MatchDayScreen {
     this.selectedCardId = null;
     if (this.isPrologueMode) {
       this.usedCardIds.add(card.id);
+      const pZone: 'ATT' | 'MID' | 'DEF' = card.targetLine === 'ATT' ? 'ATT' : card.targetLine === 'DEF' ? 'DEF' : 'MID';
+      this.lastStampedV6Id = card.id;
+      this.cardPlayStamp.trigger();
+      this.stadiumBowl.triggerZoneRipple(pZone === 'ATT' ? 'att' : pZone === 'DEF' ? 'def' : 'mid');
+      this.v6ZoneCurtains.push({
+        zone: pZone,
+        tendency: 'ATK',
+        label: `${card.name} (${pZone === 'ATT' ? tr('md.zone_att') : pZone === 'DEF' ? tr('md.zone_def') : tr('md.zone_mid')}·${tr('md.tend_atk')})`,
+        lineShift: 4,
+        dualOverlap: card.id === 'prologue_card_wing_stance',
+        timer: 2.2,
+        maxTimer: 2.2,
+      });
+      this.v6ActiveCapsules.push({
+        name: card.name,
+        zone: pZone,
+        benefit: card.summary.split('·')[0].trim(),
+        risk: tr('md.prologue_risk'),
+        endMinute: stNow.minute + card.durationMinutes,
+      });
+      if (this.v6ActiveCapsules.length > 2) this.v6ActiveCapsules.shift();
     } else {
       this.playedCardIds.push(card.id);
       const hIdx = this.handCards.findIndex(c => c.id === card.id);
@@ -588,21 +647,37 @@ export class MatchDayScreen {
     this.lastPlayedCard = card;
     if (res.energyRefund) this.tacticalEnergy = Math.min(5, this.tacticalEnergy + res.energyRefund);
     this.triggerCardFeedback(card);
-    const stanceTxt = card.stance ? ` · 切【${STANCE_LABELS[card.stance]}】` : '';
+    const stanceTxt = card.stance ? tr('md.stance_switch_suffix', { stance: STANCE_LABELS[card.stance] }) : '';
+    let comboTier = 0;
+    if (res.comboActivated) {
+      this.matchComboStreak += 1;
+      comboTier = this.matchComboStreak;
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.03 + Math.min(3, comboTier) * 0.014);
+      this.onImpactCallback?.(2.6 + Math.min(4, comboTier) * 1.1, 0.16);
+      this.pitchRipples.push({
+        x: stNow.ball.pos.x,
+        y: stNow.ball.pos.y,
+        color: comboTier >= 3 ? '#FDE047' : comboTier === 2 ? '#F472B6' : '#C084FC',
+        timer: 0.8,
+        maxTimer: 0.8,
+        maxR: 30 + Math.min(3, comboTier) * 8,
+      });
+    }
+    const comboColor = comboTier >= 3 ? '#FDE047' : comboTier === 2 ? '#F472B6' : '#C084FC';
     this.cardBanner = {
       text: res.comboActivated
-        ? `态势连击爆发！${card.name}${stanceTxt}`
+        ? tr('md.banner_combo', { n: comboTier, name: card.name, stance: stanceTxt })
         : evalCost.discounted && evalCost.reason
         ? `${evalCost.reason} · ${card.name}${stanceTxt}`
         : scoutResonant
-        ? `破绽共振指挥 · ${card.name} (-1费 · 持续+5分)`
+        ? tr('md.banner_scout_res', { name: card.name })
         : card.affix?.kind === 'negative'
-        ? `异变代价指挥 · ${card.name} (${card.affix.name})`
-        : `战术指挥生效 · ${card.name}${stanceTxt}`,
-      color: res.comboActivated ? '#C084FC' : evalCost.discounted ? '#4ADE80' : card.affix?.kind === 'negative' ? '#FCA5A5' : THEME.GOLD_LIGHT,
-      timer: 2.2,
+        ? tr('md.banner_affix_neg', { name: card.name, affix: card.affix.name })
+        : tr('md.banner_cmd_active', { name: card.name, stance: stanceTxt }),
+      color: res.comboActivated ? comboColor : evalCost.discounted ? '#4ADE80' : card.affix?.kind === 'negative' ? '#FCA5A5' : THEME.GOLD_LIGHT,
+      timer: res.comboActivated ? 2.6 : 2.2,
     };
-    SoundEngine.playCommandCard(!!card.isCorrupted);
+    SoundEngine.playCommandCard(!!card.isCorrupted, comboTier);
   }
 
   private activatePromptSkill(): void {
@@ -612,6 +687,7 @@ export class MatchDayScreen {
     const prm = stNow.activeSkillPrompt;
     const res = this.engine.triggerActiveSkill(this.userSide, prm.skillId);
     if (res.triggered) {
+      this.leagueRef?.markTutorialStep('match_skill');
       SoundEngine.playCommandCard(false);
       this.hitStopTimer = 0.045;
       this.onImpactCallback?.(4.2, 0.18);
@@ -681,14 +757,14 @@ export class MatchDayScreen {
       this.mangaCutIn.trigger({
         title: res.skillName,
         subtitle: res.instantSummary,
-        tag: res.isCardBoosted ? '基因共鸣绝技' : '招牌绝技',
+        tag: res.isCardBoosted ? tr('md.cutin_tag_boosted') : tr('md.cutin_tag_skill'),
         accent: res.vfxTheme === 'def' ? THEME.COBALT : THEME.VERMILION,
         artId: getSkillAssetId(prm.skillId, res.styleTag),
       });
       this.cardBanner = {
         text: res.isCardBoosted
-          ? `基因共鸣 · ${res.skillName} (R${res.effectiveRank}) · ${res.instantSummary}`
-          : `主动技觉醒 · ${res.skillName} (R${res.effectiveRank}) · ${res.instantSummary}`,
+          ? tr('md.banner_skill_boosted', { name: res.skillName, rank: res.effectiveRank, summary: res.instantSummary })
+          : tr('md.banner_skill_normal', { name: res.skillName, rank: res.effectiveRank, summary: res.instantSummary }),
         color: res.isCardBoosted ? THEME.GOLD_LIGHT : '#38BDF8',
         timer: 2.4,
       };
@@ -726,12 +802,26 @@ export class MatchDayScreen {
     else if (code === 'Digit2') this.speedRamp.setUserTargetSpeed(2);
     else if (code === 'Digit3') this.speedRamp.setUserTargetSpeed(4);
     else if (code === 'Digit4') this.speedRamp.setUserTargetSpeed(8);
-    else if (code === 'Tab' && !this.isPrologueMode) {
+    else if (code === 'Tab') {
       this.hudDataExpanded = !this.hudDataExpanded;
       SoundEngine.playClick();
     } else if (code === 'KeyF') {
       this.activatePromptSkill();
     }
+  }
+
+  /** 切后台或窗口失焦时显式暂停实时比赛，防止切回瞬间漏操作或丢球 */
+  public pauseForBackground(): boolean {
+    if (!this.engine) return false;
+    const st = this.engine.getState();
+    if (st.phase === 'full_time' || this.isPaused) return false;
+    this.isPaused = true;
+    this.cardBanner = {
+      text: tr('md.bg_paused'),
+      color: THEME.BRASS,
+      timer: 4.5,
+    };
+    return true;
   }
 
   public startPrologueMatch(
@@ -752,21 +842,31 @@ export class MatchDayScreen {
     this.replayBallTrail = [];
     this.tickAcc = 0;
     this.rightTab = 'stats';
+    this.hudDataExpanded = false;
+    this.v6ZoneCurtains = [];
+    this.v6ActiveCapsules = [];
+    this.v6HoveringCard = false;
+    this.v6HoveredZone = null;
+    this.lastStampedV6Id = null;
+    this.renderFacing.clear();
     this.selectedOutId = null;
     this.selectedBenchId = null;
     this.halftimeNotified = true;
     this.goalBanner = null;
     this.cardBanner = null;
+    this.matchComboStreak = 0;
     this.storyBeatBanner = {
-      speaker: '场边 · 生死决战',
-      text: "0:1 落后！唯有赢下今晚这场比赛，才能捧起超级联赛冠军奖杯！",
+      speaker: tr('md.pro_speaker_sideline'),
+      text: tr('md.pro_open_text'),
       color: THEME.GOLD_LIGHT,
       timer: 4.0,
       maxTimer: 4.0,
     };
     this.skillCutIn = null;
     this.hitStopTimer = 0;
-    this.exploitBannerTimer = 0;
+    this.scoutCorridorTimer = 0;
+    this.scoutTargetFlashMap.clear();
+    this.chemGroundLinks = [];
     this.fullTimeTriggered = false;
     this.fullTimeTimer = 0;
     this.fullTimeDismissed = false;
@@ -800,7 +900,7 @@ export class MatchDayScreen {
       {
         id: 'prologue_card_wing_stance',
         catalogId: 'b_wp_1',
-        name: '拉开宽度',
+        name: tr('md.pro_card1_name'),
         tier: 0,
         gene: 'wing',
         isBase: true,
@@ -813,12 +913,12 @@ export class MatchDayScreen {
         stance: 'wing_play',
         tacticalMod: { widthScaleDelta: 0.12, crossBias: 0.15 },
         mechanic: 'wing_overload',
-        summary: '切【两翼】态势 · 宽度+12% 传中+15% 边锋速+6',
+        summary: tr('md.pro_card1_sum'),
       },
       {
         id: 'prologue_card_wing_combo',
         catalogId: 's_wp_1',
-        name: '边路强突造角',
+        name: tr('md.pro_card2_name'),
         tier: 2,
         gene: 'wing',
         cost: 1,
@@ -830,15 +930,15 @@ export class MatchDayScreen {
         durationMinutes: 12,
         paceDelta: 10,
         shootingDelta: 8,
-        comboRule: { requiresStance: 'wing_play', energyRefund: 1, extraBoxCrash: 1, label: '两翼连击返1费+抢点' },
+        comboRule: { requiresStance: 'wing_play', energyRefund: 1, extraBoxCrash: 1, label: tr('md.pro_card2_combo') },
         tacticalMod: { cornerRateMul: 1.75 },
         mechanic: 'wing_overload',
-        summary: '造角球×1.75 · 【两翼】连击：返1费且抢点+1人',
+        summary: tr('md.pro_card2_sum'),
       },
       {
         id: 'prologue_card_captain_roar',
         catalogId: 'b_g_roar',
-        name: '老队长的怒吼',
+        name: tr('md.pro_card3_name'),
         tier: 0,
         gene: 'blitz',
         isBase: true,
@@ -854,7 +954,7 @@ export class MatchDayScreen {
         timingCondition: 'late_70_not_leading',
         timingDiscount: 1,
         mechanic: 'blood_frenzy',
-        summary: '全队冷+10 射+8 速+6 回体+10% · 70\'落后0费',
+        summary: tr('md.pro_card3_sum'),
       },
     ];
     this.matchPresets = league.getTacticalPresets().map(p => ({ ...p, starterIds: [...p.starterIds] }));
@@ -900,9 +1000,12 @@ export class MatchDayScreen {
     this.halftimeNotified = false;
     this.goalBanner = null;
     this.cardBanner = null;
+    this.matchComboStreak = 0;
     this.skillCutIn = null;
     this.hitStopTimer = 0;
-    this.exploitBannerTimer = 0;
+    this.scoutCorridorTimer = 0;
+    this.scoutTargetFlashMap.clear();
+    this.chemGroundLinks = [];
     this.fullTimeTriggered = false;
     this.fullTimeTimer = 0;
     this.fullTimeDismissed = false;
@@ -916,21 +1019,22 @@ export class MatchDayScreen {
     this.v6ScoutBannerNote = '';
     const intel = league.getInterMatchPrep()?.matchupIntel;
     if (intel?.spotCorrect) {
-      this.scoutExploitLabel = intel.activeDebuff?.label ?? '赛前推演命中';
+      this.scoutExploitLabel = intel.activeDebuff?.label ?? tr('md.scout_hit_fallback');
+      this.scoutCorridorTimer = 3.6;
       const parts: string[] = [];
       for (const z of intel.v6DiscountZones ?? []) {
         this.v6ScoutDiscountZones.add(z);
       }
       if (this.v6ScoutDiscountZones.size > 0) {
-        const zTxt = Array.from(this.v6ScoutDiscountZones).map(z => (z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场')).join('/');
-        parts.push(`${zTxt}指令 -1 TP`);
+        const zTxt = Array.from(this.v6ScoutDiscountZones).map(z => (z === 'ATT' ? tr('md.zone_att') : z === 'MID' ? tr('md.zone_mid') : tr('md.zone_def'))).join('/');
+        parts.push(tr('md.scout_zone_disc', { zones: zTxt }));
       }
       if ((intel.v6BonusStartTp ?? 0) > 0) {
         this.v6ScoutBonusTp = intel.v6BonusStartTp ?? 0;
-        parts.push(`开场 +${this.v6ScoutBonusTp} TP`);
+        parts.push(tr('md.scout_bonus_tp', { n: this.v6ScoutBonusTp }));
       }
       if (intel.v6SkillOverclock) {
-        parts.push('主动技超频 +1 Rank');
+        parts.push(tr('md.scout_skill_oc'));
       }
       if (parts.length > 0) {
         this.v6ScoutBannerNote = parts.join(' · ');
@@ -945,6 +1049,7 @@ export class MatchDayScreen {
     this.lastHiddenCount = 0;
     const perks = league.getUserClub().perks ?? [];
     const perkStartEnergy = perks.reduce((s, pk) => s + (pk.effect.startEnergyBonus ?? 0), 0);
+    this.v6PerkStartTp = perkStartEnergy;
     this.corruptedCardBoost = perks.reduce((s, pk) => s + (pk.effect.corruptedCardBoost ?? 0), 0);
     this.tacticalEnergy = Math.min(5, 2 + (league.getInterMatchPrep()?.nextMatchBuff?.energyBonus ?? 0) + perkStartEnergy);
     this.nextCardDiscount = 0;
@@ -1004,7 +1109,7 @@ export class MatchDayScreen {
     this.advanceV6Segment('s1', true);
     if (this.v6ScoutBannerNote) {
       this.cardBanner = {
-        text: `⚡ 赛前黑板推演生效 · ${this.v6ScoutBannerNote}`,
+        text: tr('md.scout_banner', { note: this.v6ScoutBannerNote }),
         color: THEME.LIME,
         timer: 3.6,
       };
@@ -1018,6 +1123,7 @@ export class MatchDayScreen {
       if (stTag) this.storyTags.set(pl.id, stTag);
     }
     this.renderPlayers.clear();
+    this.renderFacing.clear();
     const st = this.engine.getState();
     const homeClub = league.getState().clubs.find(c => c.name === st.homeName) ?? league.getUserClub();
     const mappedWeather = st.weather === 'rain' ? 'rain' : st.weather === 'heat' ? 'heat' : st.weather === 'wind' ? 'overcast' : 'sunny';
@@ -1051,8 +1157,8 @@ export class MatchDayScreen {
     if (!dctx) return;
     this.stadiumBowl.renderStaticBowl(
       dctx,
-      { x: 0, y: 0, w: THEME.W, h: THEME.H },
-      { x: 266, y: 96, w: 748, h: 440 }
+      { x: VIEWPORT.left, y: VIEWPORT.top, w: VIEWPORT.w, h: VIEWPORT.h },
+      { x: 266, y: 132, w: 748, h: 440 }
     );
   }
 
@@ -1073,8 +1179,8 @@ export class MatchDayScreen {
     ctx.translate(-THEME.W * 0.5, -THEME.H * 0.5);
     this.stadiumBowl.renderStaticBowl(
       ctx,
-      { x: 0, y: 0, w: THEME.W, h: THEME.H },
-      { x: 266, y: 96, w: 748, h: 440 }
+      { x: VIEWPORT.left, y: VIEWPORT.top, w: VIEWPORT.w, h: VIEWPORT.h },
+      { x: 266, y: 132, w: 748, h: 440 }
     );
     ctx.restore();
   }
@@ -1113,8 +1219,17 @@ export class MatchDayScreen {
       this.skillCutIn.timer -= dtSec;
       if (this.skillCutIn.timer <= 0) this.skillCutIn = null;
     }
-    if (this.exploitBannerTimer > 0) {
-      this.exploitBannerTimer = Math.max(0, this.exploitBannerTimer - dtSec);
+    if (this.scoutCorridorTimer > 0) {
+      this.scoutCorridorTimer = Math.max(0, this.scoutCorridorTimer - dtSec);
+    }
+    for (const [pid, t] of this.scoutTargetFlashMap.entries()) {
+      const next = t - dtSec;
+      if (next <= 0) this.scoutTargetFlashMap.delete(pid);
+      else this.scoutTargetFlashMap.set(pid, next);
+    }
+    for (let i = this.chemGroundLinks.length - 1; i >= 0; i--) {
+      this.chemGroundLinks[i].timer -= dtSec;
+      if (this.chemGroundLinks[i].timer <= 0) this.chemGroundLinks.splice(i, 1);
     }
     for (let i = this.pitchTacticalVfx.length - 1; i >= 0; i--) {
       this.pitchTacticalVfx[i].timer -= dtSec;
@@ -1158,7 +1273,7 @@ export class MatchDayScreen {
       this.lastHiddenCount = st.unlockedHiddenTraits.length;
       if (latest) {
         this.cardBanner = {
-          text: `隐藏特质觉醒 · ${latest.playerName} 解锁【${latest.trait}】`,
+          text: tr('md.hidden_trait_awake', { player: latest.playerName, trait: tTrait(latest.trait) }),
           color: '#38BDF8',
           timer: 2.6,
         };
@@ -1248,17 +1363,58 @@ export class MatchDayScreen {
     }
     const callouts = this.engine.consumeTacticalCallouts();
     for (const tc of callouts) {
-      if (this.playerFloatTags.some(ft => ft.playerId === tc.playerId && ft.timer > 0.7)) continue;
+      // 默契连线：普通默契 0.45s 淡蓝虚线；黄金搭档 0.85s 金色弧线光效
+      if (tc.kind === 'chemistry') {
+        if (tc.targetPos && this.chemGroundLinks.length < 4) {
+          const dur = tc.isGoldenPair ? 0.85 : 0.45;
+          this.chemGroundLinks.push({
+            x1: tc.pos.x,
+            y1: tc.pos.y,
+            x2: tc.targetPos.x,
+            y2: tc.targetPos.y,
+            timer: dur,
+            maxTimer: dur,
+            isGoldenPair: tc.isGoldenPair,
+          });
+        }
+        continue;
+      }
+      if (tc.kind === 'scout' && tc.targetPlayerId) {
+        this.scoutTargetFlashMap.set(tc.targetPlayerId, 1.15);
+        this.playerPulses.push({ playerId: tc.targetPlayerId, color: '#F87171', timer: 0.85, maxTimer: 0.85 });
+      }
+      if (this.playerFloatTags.some(ft => ft.playerId === tc.playerId && ft.timer > 0.55)) continue;
+      const prio = tc.kind === 'scout' ? 1 : tc.kind === 'trait' ? 2 : 3;
       const col =
-        tc.kind === 'trait' ? '#FACC15' :
-        tc.kind === 'chemistry' ? '#38BDF8' :
-        tc.kind === 'scout' ? '#F87171' : '#4ADE80';
+        tc.kind === 'scout' ? '#F87171' :
+        tc.kind === 'trait' ? (tc.traitTier === 'gold' ? '#FACC15' : tc.traitTier === 'hidden' ? '#C084FC' : '#E2E8F0') : '#4ADE80';
+      // 全局同屏头顶飘字最多保留 2 条，按优先级 破绽(1) > 特质(2) > 战术克制(3) 抢占
+      if (this.playerFloatTags.length >= 2) {
+        let worstIdx = -1;
+        let worstPrio = prio;
+        for (let fi = 0; fi < this.playerFloatTags.length; fi++) {
+          const fp = this.playerFloatTags[fi].priority ?? 4;
+          if (fp > worstPrio) {
+            worstPrio = fp;
+            worstIdx = fi;
+          }
+        }
+        if (worstIdx >= 0) {
+          this.playerFloatTags.splice(worstIdx, 1);
+        } else {
+          continue;
+        }
+      }
+      const dur = tc.kind === 'scout' ? 1.65 : tc.kind === 'trait' && tc.traitId ? 0.85 : 1.35;
       this.playerFloatTags.push({
         playerId: tc.playerId,
         text: tc.label,
         color: col,
-        timer: 1.45,
-        maxTimer: 1.45,
+        timer: dur,
+        maxTimer: dur,
+        priority: prio,
+        traitId: tc.traitId,
+        traitTier: tc.traitTier,
       });
     }
 
@@ -1275,15 +1431,15 @@ export class MatchDayScreen {
       const delta = st.events.length - this.lastEventCount;
       for (let i = this.lastEventCount; i < st.events.length; i++) {
         const ev = st.events[i];
-        if (ev.type === 'commentary' && ev.team === this.userSide && ev.text.includes('造越位陷阱成功')) {
+        if (ev.type === 'commentary' && ev.team === this.userSide && (ev.text.includes('\u9020\u8d8a\u4f4d\u9677\u9631\u6210\u529f') || ev.text.toLowerCase().includes('offside trap'))) {
           this.tacticalEnergy = Math.min(5, this.tacticalEnergy + 1);
           this.cardBanner = { text: ev.text, color: '#38BDF8', timer: 2.0 };
         }
         if (ev.type === 'goal') {
           const prefix =
-            ev.narrativeTag === 'HATTRICK' ? '帽子戏法 · ' :
-            ev.narrativeTag === 'LATE_WINNER' ? '读秒绝杀 · ' :
-            ev.narrativeTag === 'BRACE' ? '梅开二度 · ' : 'GOAL · ';
+            ev.narrativeTag === 'HATTRICK' ? tr('md.goal_hattrick') :
+            ev.narrativeTag === 'LATE_WINNER' ? tr('md.goal_late') :
+            ev.narrativeTag === 'BRACE' ? tr('md.goal_brace') : 'GOAL · ';
           const isMem =
             ev.narrativeTag === 'LATE_WINNER' ||
             ev.narrativeTag === 'HATTRICK' ||
@@ -1291,14 +1447,14 @@ export class MatchDayScreen {
           if (isMem) {
             this.memoryHighlightTimer = 2.8;
           }
+          const isDirectExploitGoal = ev.team === this.userSide && ev.narrativeTag === 'SCOUT_EXPLOIT';
           const hasExploit = ev.team === this.userSide && !!this.scoutExploitLabel;
-          if (hasExploit) {
-            this.exploitBannerTimer = 2.6;
-          }
           const subTag = isMem
-            ? '载入赛季记忆'
+            ? tr('md.goal_sub_mem')
+            : isDirectExploitGoal
+            ? tr('md.goal_sub_exploit', { label: this.scoutExploitLabel })
             : hasExploit
-            ? `破绽击穿·${this.scoutExploitLabel}`
+            ? tr('md.goal_sub_plan', { label: this.scoutExploitLabel })
             : undefined;
           this.goalBanner = {
             text: `${prefix}${ev.playerName} (${ev.minute}')`,
@@ -1319,7 +1475,7 @@ export class MatchDayScreen {
             this.mangaCutIn.trigger({
               title: 'GOAL!!',
               subtitle: `${ev.playerName} (${ev.minute}')`,
-              tag: prefix.replace(' · ', '') || '破门得分',
+              tag: prefix.replace(' · ', '') || tr('md.goal_tag_fallback'),
               accent: THEME.VERMILION,
             });
           }
@@ -1333,7 +1489,7 @@ export class MatchDayScreen {
               if (cgLv >= 2 && this.engine) {
                 this.engine.applyCommandCard(this.userSide, {
                   id: 'relic_comeback_gene_boost',
-                  name: `逆转基因 Lv.${cgLv}`,
+                  name: tr('md.relic_comeback_name', { lv: cgLv }),
                   durationMinutes: 12,
                   targetLine: 'ALL',
                   composureDelta: cgLv >= 3 ? 6 : 4,
@@ -1341,7 +1497,7 @@ export class MatchDayScreen {
                 });
               }
               this.cardBanner = {
-                text: `⚡ 传承《逆转基因 Lv.${cgLv}》触发 · 丢球落后额外获得 +${tpGain} TP 且绝技冷却缩减！`,
+                text: tr('md.relic_comeback_banner', { lv: cgLv, tp: tpGain }),
                 color: '#C084FC',
                 timer: 2.6,
               };
@@ -1352,7 +1508,7 @@ export class MatchDayScreen {
               scorerName: ev.playerName,
               minute: ev.minute,
               team: ev.team,
-              tag: prefix.replace(' · ', '') || '破门得分',
+              tag: prefix.replace(' · ', '') || tr('md.goal_tag_fallback'),
               homeScore: st.homeScore,
               awayScore: st.awayScore,
             });
@@ -1360,7 +1516,7 @@ export class MatchDayScreen {
           if (ev.minute >= 80 && Math.abs(st.homeScore - st.awayScore) <= 1 && !this.isPaused && this.speedRamp.getUserTargetSpeed() >= 4) {
             this.speedRamp.triggerSoftInterrupt({
               kind: 'climax_goal',
-              label: '关键进球',
+              label: tr('md.climax_goal_lbl'),
               accent: '#FACC15',
               focusSec: 1.4,
               minute: ev.minute,
@@ -1369,27 +1525,28 @@ export class MatchDayScreen {
           }
           this.onGoalCallback?.(ev.team);
           if (this.isPrologueMode) {
+            const capName = getPrologueCaptainName();
             if (ev.team === 'home') {
               if (st.homeScore === 1) {
                 this.storyBeatBanner = {
-                  speaker: '场边 · #19 陈小宇',
-                  text: '小宇破门后冲向替补席握拳！看台退场的球迷停下了脚步——希望还在！',
+                  speaker: tr('md.pro_beat1_spk'),
+                  text: tr('md.pro_beat1_txt'),
                   color: '#38BDF8',
                   timer: 3.6,
                   maxTimer: 3.6,
                 };
               } else if (st.homeScore === 2) {
                 this.storyBeatBanner = {
-                  speaker: '场边 · 替补席',
-                  text: '陈小宇梅开二度后小腿抽筋倒地！#10 梅利纳一把撕开了左膝冰袋……',
+                  speaker: tr('md.pro_beat2_spk'),
+                  text: tr('md.pro_beat2_txt', { captain: capName }),
                   color: '#FBBF24',
                   timer: 3.8,
                   maxTimer: 3.8,
                 };
               } else if (st.homeScore === 3) {
                 this.storyBeatBanner = {
-                  speaker: '解说席 · 绝平!!',
-                  text: '左膝在颤抖，脚感却滚烫——世界波直挂死角！3:3 扳平！！',
+                  speaker: tr('md.pro_beat3_spk'),
+                  text: tr('md.pro_beat3_txt'),
                   color: THEME.GOLD_LIGHT,
                   timer: 3.6,
                   maxTimer: 3.6,
@@ -1397,8 +1554,8 @@ export class MatchDayScreen {
                 this.onCelebrationBurst?.(640, 240, THEME.GOLD_LIGHT);
               } else if (st.homeScore >= 4) {
                 this.storyBeatBanner = {
-                  speaker: '绝杀夺冠!!',
-                  text: '职业生涯第 612 场最后一脚触球——读秒绝杀！！超级联赛冠军属于曙光竞技！！',
+                  speaker: tr('md.pro_beat4_spk'),
+                  text: tr('md.pro_beat4_txt'),
                   color: '#FEF08A',
                   timer: 4.8,
                   maxTimer: 4.8,
@@ -1409,16 +1566,16 @@ export class MatchDayScreen {
             } else {
               if (st.awayScore === 2) {
                 this.storyBeatBanner = {
-                  speaker: '解说席 · 危机',
-                  text: '刚刚燃起的希望遭遇当头一棒！铁幕联反击得手反超 1:2！',
+                  speaker: tr('md.pro_beat_opp2_spk'),
+                  text: tr('md.pro_beat_opp2_txt'),
                   color: '#FCA5A5',
                   timer: 3.2,
                   maxTimer: 3.2,
                 };
               } else if (st.awayScore >= 3) {
                 this.storyBeatBanner = {
-                  speaker: '解说席 · 绝境',
-                  text: '年轻防线连续失守，1:3 陷入绝境！只剩二十多分钟了！',
+                  speaker: tr('md.pro_beat_opp3_spk'),
+                  text: tr('md.pro_beat_opp3_txt'),
                   color: '#EF4444',
                   timer: 3.6,
                   maxTimer: 3.6,
@@ -1426,10 +1583,10 @@ export class MatchDayScreen {
               }
             }
           }
-        } else if (ev.type === 'substitution' && this.isPrologueMode && (ev.playerName.includes('梅利纳') || ev.playerName.includes('林锋'))) {
+        } else if (ev.type === 'substitution' && this.isPrologueMode && (ev.playerId === 'prologue_vet_10' || ev.playerName.includes('\u6885\u5229\u7eb3') || ev.playerName.includes('\u6797\u950b') || ev.playerName.toLowerCase().includes('meledona'))) {
           this.storyBeatBanner = {
-            speaker: '#10 梅利纳(老队长)',
-            text: '「老板，最后十分钟，交给我。」全场八万人起立高呼老队长的名字！',
+            speaker: tr('md.pro_sub_spk', { captain: getPrologueCaptainName() }),
+            text: tr('md.pro_sub_txt'),
             color: THEME.GOLD_LIGHT,
             timer: 3.8,
             maxTimer: 3.8,
@@ -1443,14 +1600,14 @@ export class MatchDayScreen {
               if (sbLv >= 2 && this.engine) {
                 this.engine.applyCommandCard(this.userSide, {
                   id: 'relic_super_bench_boost',
-                  name: `超级替补席 Lv.${sbLv}`,
+                  name: tr('md.relic_superbench_name', { lv: sbLv }),
                   durationMinutes: 10,
                   targetLine: 'ATT',
                   shootingDelta: 4,
                 });
               }
               this.cardBanner = {
-                text: `⚡ 传承《超级替补席 Lv.${sbLv}》触发 · 换人立即获得 +1 TP 并提速！`,
+                text: tr('md.relic_superbench_banner', { lv: sbLv }),
                 color: '#4ADE80',
                 timer: 2.2,
               };
@@ -1459,9 +1616,9 @@ export class MatchDayScreen {
         } else if (ev.type === 'shot') {
           this.pitchRipples.push({ x: ev.pos.x, y: ev.pos.y, color: '#FDE047', timer: 0.45, maxTimer: 0.45, maxR: 16 });
           this.onImpactCallback?.(2.0, 0.10);
-        } else if (ev.type === 'miss' && (ev.text.includes('门柱') || ev.text.includes('横梁') || ev.text.includes('门框'))) {
+        } else if (ev.type === 'miss' && (ev.text.includes('\u95e8\u67f1') || ev.text.includes('\u6a2a\u6881') || ev.text.includes('\u95e8\u6846') || ev.text.toLowerCase().includes('post') || ev.text.toLowerCase().includes('bar'))) {
           this.cardBanner = {
-            text: `击中门框！${ev.playerName} (${ev.minute}') 险些破门`,
+            text: tr('md.woodwork_banner', { player: ev.playerName, min: ev.minute }),
             color: '#FBBF24',
             timer: 2.0,
           };
@@ -1469,9 +1626,9 @@ export class MatchDayScreen {
           // V6 由引擎原子总线钩子统一处理门将扑救事件
           this.pitchRipples.push({ x: ev.pos.x, y: ev.pos.y, color: '#38BDF8', timer: 0.55, maxTimer: 0.55, maxR: 22 });
           this.onImpactCallback?.(3.2, 0.14);
-          if (ev.level === 'important' || ev.level === 'critical' || (ev.xG ?? 0) >= 0.25 || ev.text.includes('神扑') || ev.text.includes('点球')) {
+          if (ev.level === 'important' || ev.level === 'critical' || (ev.xG ?? 0) >= 0.25 || ev.text.includes('\u795e\u6251') || ev.text.includes('\u70b9\u7403') || ev.text.toLowerCase().includes('save') || ev.text.toLowerCase().includes('penalty')) {
             this.goalBanner = {
-              text: `神扑救险 · ${ev.playerName} (${ev.minute}')`,
+              text: tr('md.save_banner', { player: ev.playerName, min: ev.minute }),
               timer: 2.3,
               maxTimer: 2.3,
               team: ev.team,
@@ -1480,7 +1637,7 @@ export class MatchDayScreen {
           }
         } else if (ev.type === 'injury') {
           this.goalBanner = {
-            text: `伤退离场 · ${ev.playerName} (${ev.minute}')`,
+            text: tr('md.injury_banner', { player: ev.playerName, min: ev.minute }),
             timer: 2.5,
             maxTimer: 2.5,
             team: ev.team,
@@ -1498,7 +1655,7 @@ export class MatchDayScreen {
           if (ev.type === 'red_card') {
             this.onImpactCallback?.(4.5, 0.22);
             this.goalBanner = {
-              text: `红牌罚下 · ${ev.playerName} (${ev.minute}')`,
+              text: tr('md.red_banner', { player: ev.playerName, min: ev.minute }),
               timer: 2.8,
               maxTimer: 2.8,
               team: ev.team,
@@ -1507,7 +1664,7 @@ export class MatchDayScreen {
             if (!this.isPrologueMode && delta <= 6) {
               this.speedRamp.triggerSoftInterrupt({
                 kind: 'red_card',
-                label: '红牌罚下',
+                label: tr('md.red_lbl'),
                 accent: '#F87171',
                 focusSec: 1.5,
                 minute: ev.minute,
@@ -1607,9 +1764,9 @@ export class MatchDayScreen {
 
     // 1. 顶部左右分体式悬浮转播 HUD（中段 x=524..840 完全留空，完整露出北看台主看台与球场顶棚）
     const phaseShort =
-      st.phase === 'first_half' ? '上' :
-      st.phase === 'half_time' ? '中场' :
-      st.phase === 'second_half' ? '下' : '终场';
+      st.phase === 'first_half' ? tr('md.phase_1h') :
+      st.phase === 'half_time' ? tr('md.phase_ht') :
+      st.phase === 'second_half' ? tr('md.phase_2h') : tr('md.phase_ft');
 
     // 左上紧凑转播比分角标 (x: 14..544, y: 10..58)
     drawHudGlassPanel(ctx, 14, 10, 530, 48, { radius: 8, accentColor: THEME.LIME, deep: true });
@@ -1658,7 +1815,7 @@ export class MatchDayScreen {
     ctx.fillStyle = homeKit.primary;
     ctx.fillRect(172, 19, 4, 30);
     drawClubCrest(ctx, 190, 34, 12, homeClub);
-    const homeLabel = fitText(ctx, st.homeName + (this.userSide === 'home' ? '(我)' : ''), 92, 13.5, true, true);
+    const homeLabel = fitText(ctx, st.homeName + (this.userSide === 'home' ? tr('md.me_tag') : ''), 92, 13.5, true, true);
     drawText(ctx, homeLabel, 298, 34, {
       size: 13.5,
       bold: true,
@@ -1690,7 +1847,7 @@ export class MatchDayScreen {
     });
     ctx.restore();
 
-    const awayLabel = fitText(ctx, st.awayName + (this.userSide === 'away' ? '(我)' : ''), 92, 13.5, true, true);
+    const awayLabel = fitText(ctx, st.awayName + (this.userSide === 'away' ? tr('md.me_tag') : ''), 92, 13.5, true, true);
     drawText(ctx, awayLabel, 390, 34, {
       size: 13.5,
       bold: true,
@@ -1709,12 +1866,10 @@ export class MatchDayScreen {
     }, { variant: 'ghost', fontSize: 12, icon: SoundEngine.muted ? 'sound_off' : 'sound_on' });
 
     if (st.phase === 'full_time') {
-      if (!this.isPrologueMode) {
-        drawButton(ctx, hits, 924, 14, 72, 40, this.hudDataExpanded ? '收起' : '数据', () => {
-          this.hudDataExpanded = !this.hudDataExpanded;
-        }, { active: this.hudDataExpanded, variant: 'ghost', fontSize: 12.5 });
-      }
-      drawButton(ctx, hits, 1002, 14, 256, 40, this.isPrologueMode ? '捧起超级联赛冠军奖杯 ▶' : '比赛结束 · 进入复盘 ▶', () => {
+      drawButton(ctx, hits, 924, 14, 72, 40, this.hudDataExpanded ? tr('md.btn_collapse') : tr('md.btn_data'), () => {
+        this.hudDataExpanded = !this.hudDataExpanded;
+      }, { active: this.hudDataExpanded, variant: 'ghost', fontSize: 12.5 });
+      drawButton(ctx, hits, 1002, 14, 256, 40, this.isPrologueMode ? tr('md.btn_pro_trophy') : tr('md.btn_ft_recap'), () => {
         if (this.isPrologueMode) {
           this.prologueChampionModal = true;
           this.fullTimeDismissed = false;
@@ -1725,10 +1880,37 @@ export class MatchDayScreen {
         }
       }, { variant: 'gold', fontSize: 13.5 });
     } else if (this.isPrologueMode) {
-      drawButton(ctx, hits, 926, 14, 76, 40, this.isPaused ? '继续' : '暂停', () => {
+      const capX = 924;
+      const capY = 14;
+      const capW = 122;
+      const capH = 40;
+      drawRoundRect(ctx, capX, capY, capW, capH, 6, 'rgba(14, 32, 25, 0.85)', THEME.HUD_BORDER, 1.5);
+      const hovPause = hits.isHovered(capX, capY, 62, capH);
+      drawText(ctx, this.isPaused ? tr('md.btn_resume') : tr('md.btn_pause'), capX + 31, capY + 20, {
+        size: 12.5,
+        bold: true,
+        color: this.isPaused ? THEME.LIME : hovPause ? THEME.TX1 : THEME.PAPER_CREAM,
+        align: 'center',
+        rawSize: true,
+      });
+      ctx.fillStyle = THEME.HUD_BORDER;
+      ctx.fillRect(capX + 62, capY + 6, 1.5, capH - 12);
+      drawText(ctx, '2x', capX + 92, capY + 20, {
+        size: 13,
+        bold: true,
+        color: THEME.BRASS,
+        align: 'center',
+        mono: true,
+        rawSize: true,
+      });
+      hits.addTouchTarget(capX, capY, 62, capH, () => {
+        SoundEngine.playClick();
         this.isPaused = !this.isPaused;
-      }, { variant: this.isPaused ? 'lime' : 'ghost', fontSize: 13 });
-      drawBadge(ctx, 1012, 20, 158, 28, '2x 序章教学实况', THEME.BG_PITCH_ALT, THEME.LIME);
+      });
+      drawButton(ctx, hits, 1052, 14, 72, 40, this.hudDataExpanded ? tr('md.btn_collapse') : tr('md.btn_data'), () => {
+        this.hudDataExpanded = !this.hudDataExpanded;
+      }, { active: this.hudDataExpanded, variant: 'ghost', fontSize: 12.5 });
+      drawBadge(ctx, 1130, 20, 128, 28, tr('md.badge_pro_live'), THEME.BG_PITCH_ALT, THEME.LIME);
     } else {
       // 紧凑播控胶囊（暂停 | 倍速）
       const capX = 924;
@@ -1738,7 +1920,7 @@ export class MatchDayScreen {
       drawRoundRect(ctx, capX, capY, capW, capH, 6, 'rgba(14, 32, 25, 0.85)', THEME.HUD_BORDER, 1.5);
       const hovPause = hits.isHovered(capX, capY, 62, capH);
       const hovSpd = hits.isHovered(capX + 62, capY, 60, capH);
-      drawText(ctx, this.isPaused ? '▶继续' : '⏸暂停', capX + 31, capY + 20, {
+      drawText(ctx, this.isPaused ? tr('md.btn_resume') : tr('md.btn_pause'), capX + 31, capY + 20, {
         size: 12.5,
         bold: true,
         color: this.isPaused ? THEME.LIME : hovPause ? THEME.TX1 : THEME.PAPER_CREAM,
@@ -1775,12 +1957,12 @@ export class MatchDayScreen {
         this.speedRamp.cycleUserTargetSpeed();
       });
 
-      drawButton(ctx, hits, 1052, 14, 72, 40, this.hudDataExpanded ? '收起' : '数据', () => {
+      drawButton(ctx, hits, 1052, 14, 72, 40, this.hudDataExpanded ? tr('md.btn_collapse') : tr('md.btn_data'), () => {
         this.hudDataExpanded = !this.hudDataExpanded;
       }, { active: this.hudDataExpanded, variant: 'ghost', fontSize: 12.5 });
 
       // 覆盖 (1152, 42) 兼容自动化测试热区
-      drawButton(ctx, hits, 1130, 14, 128, 40, '快速完赛', () => {
+      drawButton(ctx, hits, 1130, 14, 128, 40, tr('md.btn_sim'), () => {
         this.goalReplay.skip();
         this.replayBallTrail = [];
         this.engine!.simulateMatch();
@@ -1789,7 +1971,7 @@ export class MatchDayScreen {
 
     // 2. 左侧文字直播（默认折叠为左下 2 行悬浮战报条，西看台 100% 透出；按 Tab 或点[数据]展开完整半透明抽屉）
     const nonPassEvents = st.events.filter(e => e.type !== 'pass');
-    if (this.hudDataExpanded || this.isPrologueMode) {
+    if (this.hudDataExpanded) {
       drawHudGlassPanel(ctx, 12, 66, 204, 642, { radius: 8, accentColor: THEME.BRASS, deep: true });
       ctx.save();
       ctx.fillStyle = st.phase === 'full_time' ? THEME.TX3 : THEME.VERMILION;
@@ -1798,12 +1980,10 @@ export class MatchDayScreen {
       ctx.arc(26, 86, 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      drawText(ctx, '实时文字直播', 38, 86, { size: 14, bold: true, color: THEME.BRASS, rawSize: true });
-      if (!this.isPrologueMode) {
-        drawButton(ctx, hits, 156, 74, 52, 24, '收起', () => {
-          this.hudDataExpanded = false;
-        }, { variant: 'ghost', fontSize: 12 });
-      }
+      drawText(ctx, tr('md.comm_title'), 38, 86, { size: 14, bold: true, color: THEME.BRASS, rawSize: true });
+      drawButton(ctx, hits, 156, 74, 52, 24, tr('md.btn_collapse'), () => {
+        this.hudDataExpanded = false;
+      }, { variant: 'ghost', fontSize: 12 });
 
       const events = nonPassEvents.slice(-9).reverse();
       const commLineH = 21;
@@ -1893,15 +2073,15 @@ export class MatchDayScreen {
       ctx.arc(26, 81, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      drawText(ctx, '实时战报', 36, 81, { size: 12.5, bold: true, color: THEME.BRASS, rawSize: true });
-      drawButton(ctx, hits, 162, 70, 74, 22, '展开 Tab', () => {
+      drawText(ctx, tr('md.comm_mini_title'), 36, 81, { size: 12.5, bold: true, color: THEME.BRASS, rawSize: true });
+      drawButton(ctx, hits, 162, 70, 74, 22, tr('md.btn_expand_tab'), () => {
         this.hudDataExpanded = true;
       }, { variant: 'ghost', fontSize: 12 });
 
       const miniEvents = nonPassEvents.slice(-2).reverse();
       let my = 97;
       if (miniEvents.length === 0) {
-        drawText(ctx, '双方列阵完毕，等待开场哨响…', 24, 120, { size: 12, color: THEME.TX2, rawSize: true });
+        drawText(ctx, tr('md.comm_waiting'), 24, 120, { size: 12, color: THEME.TX2, rawSize: true });
       } else {
         for (const ev of miniEvents) {
           const availLines = Math.floor((148 - my) / 15);
@@ -1938,7 +2118,7 @@ export class MatchDayScreen {
         const selP = st.players.find(pl => pl.id === this.selectedPitchPlayerId);
         if (selP && this.engine!.setPlayerPitchTarget(this.userSide, selP.id, pt.x, pt.y)) {
           this.cardBanner = {
-            text: `站位微调 · ${selP.name} (${selP.role}) 移动至新战术位置`,
+            text: tr('md.pos_nudge_banner', { name: selP.name, role: selP.role }),
             color: '#38BDF8',
             timer: 1.8,
           };
@@ -2046,8 +2226,8 @@ export class MatchDayScreen {
       ctx.restore();
     }
 
-    // V6 2D 球场三区战术光幕预览 & 2秒拍板光幕+阵型线箭头（紧贴草皮在圆点下方）
-    if (!this.isPrologueMode) {
+    // V6 2D 球场三区战术光幕预览 & 2秒拍板光幕+阵型线箭头（正式赛与序章共用）
+    {
       const uDir = this.userSide === 'home' ? st.homeAttackDir : (st.homeAttackDir === 1 ? -1 : 1);
       const getZoneRect = (z: 'ATT' | 'MID' | 'DEF') => {
         const thirdW = PITCH_RECT.w / 3;
@@ -2179,6 +2359,82 @@ export class MatchDayScreen {
       ctx.restore();
     }
 
+    // 赛前推演粉笔主攻走廊（仅开球与四赛段初段 3.2s 淡淡扫过，随后自动淡出）
+    if (!this.isPrologueMode && this.scoutCorridorTimer > 0 && st.scoutExploit?.targetFlank) {
+      const uDir = this.userSide === 'home' ? st.homeAttackDir : (st.homeAttackDir === 1 ? -1 : 1);
+      const alpha = Math.min(1, this.scoutCorridorTimer / 0.85) * 0.42;
+      const flank = st.scoutExploit.targetFlank;
+      const yTop = flank === 'left' ? 4 : flank === 'right' ? PITCH.WIDTH - 22 : PITCH.HALF_Y - 11;
+      const yBot = flank === 'left' ? 22 : flank === 'right' ? PITCH.WIDTH - 4 : PITCH.HALF_Y + 11;
+      const xStart = uDir === 1 ? 38 : PITCH.LENGTH - 38;
+      const xEnd = uDir === 1 ? PITCH.LENGTH - 12 : 12;
+      const pTL = toScreen(Math.min(xStart, xEnd), yTop);
+      const pBR = toScreen(Math.max(xStart, xEnd), yBot);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(248, 113, 113, 0.16)';
+      ctx.fillRect(pTL.x, pTL.y, pBR.x - pTL.x, pBR.y - pTL.y);
+      ctx.strokeStyle = 'rgba(254, 202, 202, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(pTL.x + 1, pTL.y + 1, pBR.x - pTL.x - 2, pBR.y - pTL.y - 2);
+      ctx.setLineDash([]);
+      const midY = (pTL.y + pBR.y) / 2;
+      const sweep = ((this.elapsedSec * 1.4) % 1);
+      for (let ci = 0; ci < 3; ci++) {
+        const frac = ((ci / 3) + sweep * 0.33) % 1;
+        const ax = uDir === 1 ? pTL.x + 20 + frac * (pBR.x - pTL.x - 40) : pBR.x - 20 - frac * (pBR.x - pTL.x - 40);
+        ctx.beginPath();
+        ctx.moveTo(ax - uDir * 8, midY - 7);
+        ctx.lineTo(ax, midY);
+        ctx.lineTo(ax - uDir * 8, midY + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 默契连线：普通默契淡蓝短虚线；黄金搭档金色弧线光效
+    for (const lk of this.chemGroundLinks) {
+      const a = toScreen(lk.x1, lk.y1);
+      const b = toScreen(lk.x2, lk.y2);
+      const ratio = Math.max(0, Math.min(1, lk.timer / lk.maxTimer));
+      ctx.save();
+      if (lk.isGoldenPair) {
+        const mx = (a.x + b.x) * 0.5;
+        const my = (a.y + b.y) * 0.5;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const curveLift = Math.min(28, dist * 0.22);
+        const cx = mx - (dy / dist) * curveLift;
+        const cy = my + (dx / dist) * curveLift;
+        ctx.globalAlpha = ratio * 0.38;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cx, cy, b.x, b.y);
+        ctx.stroke();
+        ctx.globalAlpha = ratio * 0.92;
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(cx, cy, b.x, b.y);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = ratio * 0.58;
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     const activeUserBuffs = (st.activeBuffs || []).filter(b => b.team === this.userSide);
 
     // 标准 FM 圆点双通道渲染：Pass 1 画圆点/光环/体能条，Pass 2 做位置标签碰撞避让
@@ -2212,6 +2468,7 @@ export class MatchDayScreen {
       return a.sp.y - b.sp.y;
     });
 
+    const weakTargetIds = !this.isPrologueMode && st.scoutExploit ? st.scoutExploit.targetPlayerIds : [];
     for (const { p, sp } of drawOrder) {
       const isPitchSel = this.selectedPitchPlayerId === p.id;
       if (isPitchSel) {
@@ -2222,6 +2479,32 @@ export class MatchDayScreen {
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, 16, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+      // 对手被推演锁定的薄弱球员：脚下克制红虚线靶环（平时 0.35 透明，持球/被击穿瞬间脉冲高亮，零常驻文字）
+      if (p.team !== this.userSide && weakTargetIds.includes(p.id)) {
+        const flashT = this.scoutTargetFlashMap.get(p.id) ?? 0;
+        const isHot = p.hasBall || flashT > 0;
+        const pulse = isHot ? 0.85 + 0.15 * Math.sin(this.elapsedSec * 14) : 0.35;
+        const ringR = isHot ? 15.5 + (flashT > 0 ? Math.sin(flashT * 10) * 1.5 : 0) : 14;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.strokeStyle = isHot ? '#F87171' : '#EF4444';
+        ctx.lineWidth = isHot ? 2.1 : 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (isHot) {
+          const tick = 4;
+          ctx.beginPath();
+          ctx.moveTo(sp.x - ringR - tick, sp.y); ctx.lineTo(sp.x - ringR + 1, sp.y);
+          ctx.moveTo(sp.x + ringR - 1, sp.y); ctx.lineTo(sp.x + ringR + tick, sp.y);
+          ctx.moveTo(sp.x, sp.y - ringR - tick); ctx.lineTo(sp.x, sp.y - ringR + 1);
+          ctx.moveTo(sp.x, sp.y + ringR - 1); ctx.lineTo(sp.x, sp.y + ringR + tick);
+          ctx.stroke();
+        }
         ctx.restore();
       }
       if (p.team === this.userSide && activeUserBuffs.length > 0) {
@@ -2287,11 +2570,18 @@ export class MatchDayScreen {
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // 朝向小三角与高速冲刺尾迹
+      // 朝向小三角与高速冲刺尾迹（带速度滞回死区与平滑角插值，彻底杜绝停球/等球时原地打转）
       const speedMag = Math.hypot(p.vel.x, p.vel.y);
-      const ang = speedMag > 0.4
+      const targetAng = speedMag > 0.85
         ? Math.atan2(p.vel.y, p.vel.x)
         : Math.atan2(st.ball.pos.y - p.pos.y, st.ball.pos.x - p.pos.x);
+      const prevAng = this.renderFacing.get(p.id);
+      let ang = targetAng;
+      if (prevAng !== undefined) {
+        const diff = Math.atan2(Math.sin(targetAng - prevAng), Math.cos(targetAng - prevAng));
+        ang = prevAng + diff * 0.22;
+      }
+      this.renderFacing.set(p.id, ang);
       if (speedMag > 4.2) {
         ctx.save();
         ctx.strokeStyle = trimColor;
@@ -2353,7 +2643,7 @@ export class MatchDayScreen {
             const prevP = st.players.find(x => x.id === this.selectedPitchPlayerId);
             if (prevP && this.engine!.swapPlayerSlots(this.userSide, prevP.id, p.id)) {
               this.cardBanner = {
-                text: `场上换位 · ${prevP.name} ⇄ ${p.name} (${p.role} / ${prevP.role})`,
+                text: tr('md.swap_banner', { a: prevP.name, b: p.name, ra: p.role, rb: prevP.role }),
                 color: '#38BDF8',
                 timer: 2.0,
               };
@@ -2447,17 +2737,28 @@ export class MatchDayScreen {
       if (!rp) continue;
       const sp = toScreen(rp.x, rp.y);
       const progress = 1 - ft.timer / ft.maxTimer;
-      const liftY = progress * 22;
-      const alpha = Math.max(0, Math.min(1, ft.timer / 0.5));
+      const liftY = progress * 20;
+      const alpha = Math.max(0, Math.min(1, ft.timer / 0.35));
       ctx.save();
       ctx.globalAlpha = alpha;
-      drawText(ctx, ft.text, sp.x, sp.y - 24 - liftY, {
-        size: 12,
-        bold: true,
-        color: ft.color,
-        align: 'center',
-        rawSize: true,
-      });
+      if (ft.traitId && ft.traitTier) {
+        drawTraitBadge(ctx, ft.traitId, ft.traitTier, sp.x, sp.y - 34 - liftY, 26);
+        drawText(ctx, ft.text, sp.x, sp.y - 16 - liftY, {
+          size: 10.5,
+          bold: true,
+          color: ft.color,
+          align: 'center',
+          rawSize: true,
+        });
+      } else {
+        drawText(ctx, ft.text, sp.x, sp.y - 24 - liftY, {
+          size: 12,
+          bold: true,
+          color: ft.color,
+          align: 'center',
+          rawSize: true,
+        });
+      }
       ctx.restore();
     }
 
@@ -2465,7 +2766,7 @@ export class MatchDayScreen {
       const selP = st.players.find(pl => pl.id === this.selectedPitchPlayerId);
       if (selP) {
         drawRoundRect(ctx, 380, 506, 520, 28, 6, THEME.BG_DEEP, '#38BDF8', 1.5);
-        drawText(ctx, `已选【${selP.name} · ${selP.role}】点击队友立即换位，或点击球场微调站位 (ESC取消)`, 640, 520, {
+        drawText(ctx, tr('md.pitch_sel_hint', { name: selP.name, role: selP.role }), 640, 520, {
           size: 12,
           bold: true,
           color: '#7DD3FC',
@@ -2482,9 +2783,9 @@ export class MatchDayScreen {
           const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 9);
           ctx.save();
           ctx.globalAlpha = pulse;
-          drawBadge(ctx, sp.x - 18, sp.y - 34, 36, 14, '抽筋!', '#7F1D1D', '#FCA5A5');
+          drawBadge(ctx, sp.x - 18, sp.y - 34, 36, 14, tr('md.cramp_badge'), '#7F1D1D', '#FCA5A5');
           ctx.restore();
-        } else if (p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋')) {
+        } else if (p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || p.name.includes('\u6885\u5229\u7eb3') || p.name.includes('\u6797\u950b') || p.name.toLowerCase().includes('meledona')) {
           ctx.save();
           const auraR = 17 + Math.sin(this.elapsedSec * 5) * 2.5;
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.82)';
@@ -2492,7 +2793,7 @@ export class MatchDayScreen {
           ctx.beginPath();
           ctx.arc(sp.x, sp.y, auraR, 0, Math.PI * 2);
           ctx.stroke();
-          drawBadge(ctx, sp.x - 26, sp.y - 34, 52, 14, '#10 梅利纳', '#78350F', THEME.GOLD_LIGHT);
+          drawBadge(ctx, sp.x - 26, sp.y - 34, 52, 14, `#10 ${getPrologueCaptainName()}`, '#78350F', THEME.GOLD_LIGHT);
           ctx.restore();
         }
       }
@@ -2555,12 +2856,12 @@ export class MatchDayScreen {
       const barX = rx + rw / 2 - 196;
       const barY = ry + rh - 52;
       drawHudGlassPanel(ctx, barX - 10, barY - 6, 404, 46, { radius: 8, accentColor: THEME.GOLD_LIGHT, deep: true });
-      drawText(ctx, `${replayFrame.meta.tag}回放`, barX, barY + 8, { size: 12, bold: true, color: THEME.TX1, rawSize: true });
+      drawText(ctx, tr('md.replay_tag', { tag: replayFrame.meta.tag }), barX, barY + 8, { size: 12, bold: true, color: THEME.TX1, rawSize: true });
       drawRoundRect(ctx, barX, barY + 22, barW, 7, 3, 'rgba(10, 22, 18, 0.9)', THEME.HUD_BORDER, 1);
       drawRoundRect(ctx, barX + 1, barY + 23, Math.max(4, Math.round((barW - 2) * replayFrame.progress)), 5, 2, THEME.GOLD_LIGHT);
       ctx.restore();
 
-      drawButton(ctx, hits, barX + barW + 14, barY - 4, 130, 44, '跳过回放 (Space)', () => {
+      drawButton(ctx, hits, barX + barW + 14, barY - 4, 130, 44, tr('md.replay_skip'), () => {
         this.goalReplay.skip();
         this.replayBallTrail = [];
         this.speedRamp.startSmoothRampFrom(1.0);
@@ -2572,10 +2873,10 @@ export class MatchDayScreen {
         const eff = this.speedRamp.getEffectiveSpeed();
         const tgt = this.speedRamp.getUserTargetSpeed();
         const pillTxt = activeInt.released
-          ? `平滑提速 ${eff.toFixed(1)}x → ${tgt}x`
+          ? tr('md.ramp_speed', { eff: eff.toFixed(1), tgt })
           : tgt > 1
-          ? `1.0x 聚焦 · ${activeInt.label}`
-          : `死球 · ${activeInt.label}`;
+          ? tr('md.focus_1x', { label: activeInt.label })
+          : tr('md.deadball_lbl', { label: activeInt.label });
         const pillW = 196;
         drawHudGlassPanel(ctx, PITCH_RECT.x + 10, PITCH_RECT.y + 10, pillW, 28, { radius: 6, accentColor: activeInt.accent, deep: true });
         ctx.save();
@@ -2713,8 +3014,9 @@ export class MatchDayScreen {
           align: 'center',
         });
         if (gb.subTag) {
-          const tagBg = gb.subTag.includes('破绽') ? '#14532D' : '#78350F';
-          const tagCol = gb.subTag.includes('破绽') ? '#4ADE80' : '#FEF08A';
+          const isExpTag = gb.subTag.includes('\u7834\u7efd') || gb.subTag.toLowerCase().includes('exploit');
+          const tagBg = isExpTag ? '#14532D' : '#78350F';
+          const tagCol = isExpTag ? '#4ADE80' : '#FEF08A';
           drawBadge(ctx, bx + bw - 148, by + 9, 128, 22, gb.subTag, tagBg, tagCol);
         }
         ctx.restore();
@@ -2734,7 +3036,7 @@ export class MatchDayScreen {
         const sr = st.skillResolution;
         const col = sr.isPositive ? THEME.GREEN : THEME.GOLD_LIGHT;
         drawTranslucentBroadcastBar(340, 80, 600, 32, col, 0.95);
-        drawText(ctx, `⚡ 【${sr.skillName}】${sr.outcomeText}`, 640, 96, { size: 12.5, bold: true, color: col, align: 'center' });
+        drawText(ctx, `⚡ [${sr.skillName}] ${sr.outcomeText}`, 640, 96, { size: 12.5, bold: true, color: col, align: 'center' });
       }
     }
 
@@ -2768,8 +3070,8 @@ export class MatchDayScreen {
       const bx = 294;
       const bw = 692;
       const bh = 48;
-      const isMerinaSpeaker = sbData.speaker.includes('梅利纳') || sbData.speaker.includes('林锋');
-      const isChenSpeaker = sbData.speaker.includes('陈小宇');
+      const isMerinaSpeaker = sbData.speaker.includes('\u6885\u5229\u7eb3') || sbData.speaker.includes('\u6797\u950b') || sbData.speaker.toLowerCase().includes('meledona');
+      const isChenSpeaker = sbData.speaker.includes('\u9648\u5c0f\u5b87') || sbData.speaker.toLowerCase().includes('chen');
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       drawPrintCard(ctx, bx, by, bw, bh, { paper: false, topBandColor: sbData.color, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
@@ -2782,8 +3084,8 @@ export class MatchDayScreen {
           32,
           34,
           isMerinaSpeaker
-            ? { id: 'captain_lin_feng', name: '梅利纳', age: 38, role: 'ST', tier: 'S', isCaptain: true }
-            : { id: 'prologue_st_19', name: '陈小宇', age: 21, role: 'ST', tier: 'A' },
+            ? { id: 'captain_lin_feng', name: getPrologueCaptainName(), age: 38, role: 'ST', tier: 'S', isCaptain: true }
+            : { id: 'prologue_st_19', name: tr('md.pro_chen_name'), age: 21, role: 'ST', tier: 'A' },
           homeClub,
           { radius: 5, showFrame: true }
         );
@@ -2801,7 +3103,7 @@ export class MatchDayScreen {
     // 中场休息浮层提示
     if (st.phase === 'half_time' && this.isPaused) {
       drawPrintCard(ctx, 390, 240, 500, 152, { paper: false, topBandColor: THEME.BRASS, radius: 10, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-      drawText(ctx, `中场休息 · ${st.homeScore} : ${st.awayScore}`, 640, 274, {
+      drawText(ctx, tr('md.ht_title', { h: st.homeScore, a: st.awayScore }), 640, 274, {
         size: 20,
         bold: true,
         color: THEME.GOLD_LIGHT,
@@ -2815,30 +3117,30 @@ export class MatchDayScreen {
       drawText(
         ctx,
         tiredPlayer
-          ? `体能最低：${tiredPlayer.name} (${Math.round(tiredPlayer.fitness)}%)，可快捷换人或调整战术`
-          : '可在右侧切至“临场换人”或调整下方阵型战术，准备好后开始下半场',
+          ? tr('md.ht_tired', { name: tiredPlayer.name, fit: Math.round(tiredPlayer.fitness) })
+          : tr('md.ht_default'),
         640,
         306,
         { size: 12, color: THEME.TX2, align: 'center' }
       );
       if (tiredPlayer && availSubs.length > 0 && subsUsedNow < 5) {
         const bestSub = availSubs[0];
-        drawButton(ctx, hits, 416, 338, 240, 36, `换下 ${tiredPlayer.name.slice(0, 4)} → ${bestSub.name.slice(0, 4)}`, () => {
+        drawButton(ctx, hits, 416, 338, 240, 36, tr('md.ht_quick_sub', { out: tiredPlayer.name.slice(0, 4), in: bestSub.name.slice(0, 4) }), () => {
           this.engine!.substitute(this.userSide, tiredPlayer.id, bestSub.id);
           this.stadiumBowl.triggerSubBoard(`#${tiredPlayer.shirtNumber}`, tiredPlayer.name, `#${bestSub.shirtNumber}`, bestSub.name);
         }, { variant: 'primary', fontSize: 12, icon: 'refresh' });
-        drawButton(ctx, hits, 672, 338, 192, 36, '开始下半场 ▶', () => {
+        drawButton(ctx, hits, 672, 338, 192, 36, tr('md.ht_start_2h'), () => {
           this.isPaused = false;
         }, { variant: 'gold', fontSize: 13 });
       } else {
-        drawButton(ctx, hits, 550, 338, 180, 36, '开始下半场 ▶', () => {
+        drawButton(ctx, hits, 550, 338, 180, 36, tr('md.ht_start_2h'), () => {
           this.isPaused = false;
         }, { variant: 'gold' });
       }
     }
 
-    // 场上生效中的三区双刃剑指令胶囊（与进球/拍板/绝技横幅互斥，杜绝双条重叠）
-    if (!this.isPrologueMode && this.v6ActiveCapsules.length > 0 && !this.goalBanner && !this.cardBanner && !st.skillResolution) {
+    // 场上生效中的三区双刃剑指令胶囊（正式赛与序章统一，与进球/拍板/绝技横幅互斥，杜绝双条重叠）
+    if (this.v6ActiveCapsules.length > 0 && !this.goalBanner && !this.cardBanner && !st.skillResolution) {
       this.v6ActiveCapsules.slice(0, 2).forEach((cap, ci) => {
         const bx = 274 + ci * 368;
         const rem = Math.max(1, cap.endMinute - st.minute);
@@ -2848,7 +3150,16 @@ export class MatchDayScreen {
         ctx.fillRect(bx + 2, 92, 4, 20);
         drawText(ctx, `${cap.name} ${rem}'`, bx + 12, 102, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
         drawText(ctx, fitText(ctx, `+${cap.benefit}`, 120, 12), bx + 114, 102, { size: 12, bold: true, color: THEME.LIME });
-        drawText(ctx, fitText(ctx, `-${cap.risk}`, 112, 12), bx + 240, 102, { size: 12, color: '#FCA5A5' });
+        const capRiskSegs =
+          cap.directiveId && this.leagueRef
+            ? [{ text: '-' }, ...getDirectiveRiskDisplaySegments(cap.directiveId, this.leagueRef.getV6Astrolabe(), this.leagueRef.getUserClub().style)]
+            : [{ text: `-${cap.risk}` }];
+        drawStrikeTextSegments(ctx, capRiskSegs, bx + 240, 95, 114, 14, {
+          size: 12,
+          color: '#FCA5A5',
+          highlightColor: '#4ADE80',
+          maxLines: 1,
+        });
       });
     } else if (!this.goalBanner && !this.cardBanner && !st.skillResolution) {
       const userBuffs = (st.activeBuffs || []).filter(b => b.team === this.userSide);
@@ -2892,15 +3203,15 @@ export class MatchDayScreen {
     if (!this.goalBanner && !this.cardBanner && !st.skillResolution && (aspCount > 0 || (aspStacks?.shieldCharges ?? 0) > 0 || (aspStacks?.counterCharges ?? 0) > 0)) {
       let ax = 672;
       if (aspCount > 0) {
-        drawBadge(ctx, ax, 92, 92, 24, `★ 威能 ×${aspCount}`, 'rgba(120, 53, 15, 0.88)', THEME.GOLD_LIGHT);
+        drawBadge(ctx, ax, 92, 92, 24, tr('md.asp_power', { n: aspCount }), 'rgba(120, 53, 15, 0.88)', THEME.GOLD_LIGHT);
         ax += 98;
       }
       if ((aspStacks?.shieldCharges ?? 0) > 0) {
-        drawBadge(ctx, ax, 92, 92, 24, `护盾 ×${aspStacks!.shieldCharges}`, 'rgba(6, 78, 59, 0.90)', '#34D399');
+        drawBadge(ctx, ax, 92, 92, 24, tr('md.asp_shield', { n: aspStacks!.shieldCharges }), 'rgba(6, 78, 59, 0.90)', '#34D399');
         ax += 98;
       }
       if ((aspStacks?.counterCharges ?? 0) > 0) {
-        drawBadge(ctx, ax, 92, 92, 24, `反击 ×${aspStacks!.counterCharges}`, 'rgba(124, 45, 18, 0.90)', '#FB923C');
+        drawBadge(ctx, ax, 92, 92, 24, tr('md.asp_counter', { n: aspStacks!.counterCharges }), 'rgba(124, 45, 18, 0.90)', '#FB923C');
       }
     }
 
@@ -2995,10 +3306,13 @@ export class MatchDayScreen {
       const by = 462;
       const bw = 624;
       const bh = 80;
+      if (!this.isPrologueMode && !this.tacticalModalOpen) {
+        TutorialAnchors.set('match_skill', { x: bx - 4, y: by - 4, w: bw + 8, h: bh + 8, prefer: 'top' });
+      }
       if (this.isPrologueMode) {
-        const skTip = '90\' 平局拿不到冠军！点击【立即释放 (F)】轰出绝杀球，4:3 逆转捧杯！';
+        const skTip = tr('md.pro_skill_tip');
         drawPrintCard(ctx, 326, 404, 628, 48, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-        drawBadge(ctx, 338, 417, 84, 22, '绝杀时刻', '#78350F', THEME.GOLD_LIGHT);
+        drawBadge(ctx, 338, 417, 84, 22, tr('md.pro_skill_badge'), '#78350F', THEME.GOLD_LIGHT);
         drawText(ctx, skTip, 432, 428, { size: 12, bold: true, color: '#FEF08A' });
       }
       drawPrintCard(ctx, bx, by, bw, bh, { paper: false, radius: 10, shadowOffset: 5, topBandColor: prm.isCardBoosted ? THEME.BRASS : THEME.COBALT, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
@@ -3011,7 +3325,7 @@ export class MatchDayScreen {
         ctx.drawImage(prmSkImg, -26, -26, 52, 52);
         ctx.restore();
       }
-      drawBadge(ctx, bx + 12 + skOffX, by + 10, 94, 20, '0.25x 子弹时间', THEME.BG_DEEP, THEME.LIME);
+      drawBadge(ctx, bx + 12 + skOffX, by + 10, 94, 20, tr('md.bullet_time'), THEME.BG_DEEP, THEME.LIME);
       let tagX = bx + 112 + skOffX;
       drawBadge(ctx, tagX, by + 10, 34, 20, `R${prm.effectiveRank ?? 1}`, THEME.BG_PANEL, THEME.GOLD_LIGHT);
       tagX += 40;
@@ -3019,25 +3333,25 @@ export class MatchDayScreen {
         drawBadge(ctx, tagX, by + 10, 86, 20, prm.mutationLabel.slice(0, 7), '#065F46', '#6EE7B7');
         tagX += 92;
       } else {
-        drawBadge(ctx, tagX, by + 10, 54, 20, '免费释放', '#14532D', THEME.LIME);
+        drawBadge(ctx, tagX, by + 10, 54, 20, tr('md.skill_free'), '#14532D', THEME.LIME);
         tagX += 60;
       }
       if (prm.isCardBoosted) {
-        drawBadge(ctx, tagX, by + 10, 78, 20, '基因过载!', '#78350F', THEME.GOLD_LIGHT);
+        drawBadge(ctx, tagX, by + 10, 78, 20, tr('md.skill_gene_dual'), '#78350F', THEME.GOLD_LIGHT);
         tagX += 84;
       }
       const maxNameW = Math.max(60, bx + bw - 204 - tagX);
       drawText(ctx, fitText(ctx, prm.name, maxNameW, 14, true), tagX, by + 20, { size: 14, bold: true, color: THEME.GOLD_LIGHT });
-      drawText(ctx, fitText(ctx, `瞬发效果：${prm.instantLabel ?? prm.situationLabel}`, bw - 216 - skOffX, 12, true), bx + 14 + skOffX, by + 40, { size: 12, bold: true, color: THEME.PAPER_CREAM });
+      drawText(ctx, fitText(ctx, tr('md.skill_instant', { text: prm.instantLabel ?? prm.situationLabel }), bw - 216 - skOffX, 12, true), bx + 14 + skOffX, by + 40, { size: 12, bold: true, color: THEME.PAPER_CREAM });
       drawText(ctx, fitText(ctx, `${prm.situationLabel} · ${prm.powerLabel}`, bw - 216 - skOffX, 12, false), bx + 14 + skOffX, by + 56, { size: 12, color: THEME.TX2 });
 
       drawRoundRect(ctx, bx + 14, by + 69, bw - 28, 4, 2, THEME.BG_DEEP);
       drawRoundRect(ctx, bx + 14, by + 69, Math.round((bw - 28) * ratio), 4, 2, prm.isCardBoosted ? THEME.BRASS : THEME.LIME);
 
-      drawButton(ctx, hits, bx + bw - 196, by + 18, 122, 38, '立即释放 (F)', () => {
+      drawButton(ctx, hits, bx + bw - 196, by + 18, 122, 38, tr('md.btn_trigger_f'), () => {
         this.activatePromptSkill();
       }, { variant: 'gold', fontSize: 12, icon: 'bolt' });
-      drawButton(ctx, hits, bx + bw - 68, by + 18, 54, 38, '跳过', () => {
+      drawButton(ctx, hits, bx + bw - 68, by + 18, 54, 38, tr('md.btn_skip'), () => {
         this.engine!.dismissActiveSkillPrompt();
       }, { variant: 'ghost', fontSize: 12 });
     }
@@ -3045,32 +3359,45 @@ export class MatchDayScreen {
     // 渲染球场碗动态叠加层（三区拍板粉笔波纹、进球看台光浪闪光、雨丝、第四官员发光电子换人牌）
     this.stadiumBowl.renderDynamicOverlays(ctx, FULL_BOWL_RECT, PITCH_RECT, this.elapsedSec);
 
-    // 4. 底部悬浮指挥 HUD（移除厚重不透明底盒，让南看台与教练席从手牌与按钮缝隙间清晰透出）
+    // 4. 底部悬浮指挥 HUD（序章与正式赛统一为左侧 214×116 玻璃胶囊 + 右侧 V6 悬浮手牌扇面）
     const curForm = this.userSide === 'home' ? st.homeFormation : st.awayFormation;
     const curStyle = this.userSide === 'home' ? st.homeStyle : st.awayStyle;
     if (this.isPrologueMode) {
-      drawHudGlassPanel(ctx, 266, 582, 342, 124, { radius: 8, accentColor: THEME.BRASS, deep: true });
-      drawBadge(ctx, 278, 590, 86, 22, '决战目标', THEME.BG_PITCH_ALT, THEME.BRASS);
-      drawText(ctx, `${curForm} · ${TACTICAL_PRESETS[curStyle].name}`, 596, 601, { size: 12, color: THEME.LIME, align: 'right', rawSize: true });
-      drawText(ctx, '唯有赢下今晚决战，才能捧起超级联赛冠军奖杯', 278, 626, { size: 13, bold: true, color: THEME.TX1, rawSize: true });
+      drawHudGlassPanel(ctx, 266, 590, 214, 116, { radius: 8, accentColor: THEME.BRASS });
+      const pHdr = fitText(ctx, `${curForm}·${tStyleName(curStyle)}`, 128, 12, true, true);
+      drawText(ctx, pHdr, 276, 606, { size: 12, rawSize: true, bold: true, color: THEME.BRASS });
+      drawBadge(ctx, 412, 596, 60, 20, tr('md.pro_badge_finale'), THEME.BG_PITCH_ALT, THEME.LIME);
       const stageHint = st.homeScore < 1
-        ? '观察右侧手牌时机 · 抓准空当打响反攻'
+        ? tr('md.pro_hint_1')
         : st.awayScore >= 3 && st.homeScore < 2
-        ? '1:3 绝境！准备打出【绝地总攻】搏命一击'
+        ? tr('md.pro_hint_2')
         : st.homeScore === 2
-        ? '留意 #19 陈小宇体能 · 随时准备换上老队长'
+        ? tr('md.pro_hint_3')
         : st.homeScore === 3
-        ? '3:3 平局无法夺冠！等待最后绝杀机会'
-        : '保持领先优势，守住冠军奖杯！';
-      drawRoundRect(ctx, 278, 646, 318, 48, 6, 'rgba(14, 32, 25, 0.72)', THEME.HUD_BORDER, 1.5);
-      drawText(ctx, stageHint, 437, 670, { size: 13, bold: true, color: THEME.BRASS, align: 'center', rawSize: true });
+        ? tr('md.pro_hint_4')
+        : tr('md.pro_hint_5');
+      drawRoundRect(ctx, 274, 622, 198, 48, 6, 'rgba(14, 32, 25, 0.72)', THEME.HUD_BORDER, 1.2);
+      drawWrappedText(ctx, stageHint, 282, 628, 182, 18, { size: 12, bold: true, color: THEME.PAPER_CREAM, maxLines: 2 });
+      const chenNow = st.players.find(p => p.team === this.userSide && p.id === 'prologue_st_19');
+      const vetNow = st.players.find(p => p.team === this.userSide && (p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || p.name.includes('\u6885\u5229\u7eb3') || p.name.toLowerCase().includes('meledona')));
+      const focusLine = vetNow
+        ? tr('md.pro_focus_vet', { captain: getPrologueCaptainName() })
+        : chenNow && chenNow.fitness <= 35
+        ? tr('md.pro_focus_cramp')
+        : tr('md.pro_focus_fit', { fit: Math.round(chenNow?.fitness ?? 85) });
+      drawText(ctx, focusLine, 276, 688, {
+        size: 12,
+        rawSize: true,
+        bold: true,
+        color: vetNow ? THEME.GOLD_LIGHT : chenNow && chenNow.fitness <= 35 ? '#FCA5A5' : THEME.LIME,
+      });
     } else {
       // 底部左侧紧凑悬浮预案玻璃胶囊 (x: 266..480, y: 590..706)
       drawHudGlassPanel(ctx, 266, 590, 214, 116, { radius: 8, accentColor: THEME.BRASS });
-      const presetHdr = fitText(ctx, `${curForm}·${TACTICAL_PRESETS[curStyle].name}`, 118, 12, true, true);
+      const presetHdr = fitText(ctx, `${curForm}·${tStyleName(curStyle)}`, 118, 12, true, true);
       drawText(ctx, presetHdr, 276, 606, { size: 12, rawSize: true, bold: true, color: THEME.BRASS });
       if (st.phase !== 'full_time') {
-        drawButton(ctx, hits, 400, 594, 72, 24, '微调', () => {
+        drawButton(ctx, hits, 400, 594, 72, 24, tr('md.btn_tweak'), () => {
           this.openTacticalModal(st);
         }, { variant: 'primary', fontSize: 12, icon: 'gear' });
       }
@@ -3085,7 +3412,7 @@ export class MatchDayScreen {
         drawButton(ctx, hits, bx, by, 96, 36, label, () => {
           this.engine!.setTactics(this.userSide, pr.formation, pr.style);
           this.triggerTacticsFeedback(pr.formation, pr.style);
-          this.cardBanner = { text: `预案切换 · ${pr.name} (${pr.formation} · ${TACTICAL_PRESETS[pr.style].name})`, color: '#38BDF8', timer: 2.0 };
+          this.cardBanner = { text: tr('md.preset_switch', { name: pr.name, form: pr.formation, style: tStyleName(pr.style) }), color: '#38BDF8', timer: 2.0 };
         }, { active: isAct, variant: isAct ? 'primary' : 'ghost', fontSize: 12 });
       });
     }
@@ -3100,33 +3427,22 @@ export class MatchDayScreen {
       ? this.handCards.find(c => c.id === targetPrologueCardId && !this.usedCardIds.has(c.id)) ?? null
       : null;
     const firstPlayableCardId = firstPlayableCard?.id ?? null;
-    if (prologueTut?.waitingForCard && st.phase !== 'full_time') {
-      const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 6);
-      const cardBadge = prologueTut.waitingForCard === 1 ? '场外指挥' : '绝境反扑';
-      drawPrintCard(ctx, 326, 464, 628, 52, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-      drawBadge(ctx, 340, 479, 86, 22, cardBadge, '#78350F', THEME.GOLD_LIGHT);
-      const tipMsg = prologueTut.waitingForCard === 1
-        ? `0:1 落后！点击下方【${firstPlayableCard?.name ?? '拉开宽度'}】撕开防线！`
-        : `1:3 陷入绝境！打出【${firstPlayableCard?.name ?? '边路强突造角'}】搏命反扑！`;
-      drawText(ctx, tipMsg, 438, 490, { size: 12.5, bold: true, color: '#FEF08A' });
-      ctx.save();
-      ctx.globalAlpha = pulse;
-      const waitHint = this.prologueWaitTimer >= 25
-        ? '⏱ 比赛正等待你出牌：请点击下方闪烁的金色手牌继续'
-        : '▼ 直接点击下方高亮进攻手牌即可打出';
-      drawText(ctx, waitHint, 715, 566, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
-      ctx.restore();
-    }
 
-    // 竖版实体教练手牌槽：直接悬浮于南看台之上，无厚重黑底盒遮挡
+    // 竖版实体教练手牌槽：序章与正式赛统一悬浮于南看台之上，无厚重黑底盒遮挡
     this.v6HoveredZone = null;
     this.v6HoveringCard = false;
     const cmdBackImg = AssetLoader.get('command_card_back');
-    if (this.isPrologueMode) {
-      drawHudGlassPanel(ctx, 616, 582, 398, 124, { radius: 8, accentColor: THEME.GOLD_LIGHT, deep: true });
-    }
     const curStance = st.teamStance?.[this.userSide] ?? curStyle;
     if (!this.isPrologueMode) {
+      if (
+        st.phase !== 'full_time' &&
+        !this.tacticalModalOpen &&
+        this.kickoffIntroTimer <= 0 &&
+        !this.mangaCutIn.isActive() &&
+        !st.activeSkillPrompt
+      ) {
+        TutorialAnchors.set('match_hand', { x: 492, y: 570, w: 522, h: 142, prefer: 'top' });
+      }
       const curSeg = this.v6CurrentSegment;
       const segInfo = V6_SEGMENTS.find(s => s.key === curSeg) ?? V6_SEGMENTS[0];
       const cpCards = this.v6Checkpoints[curSeg] ?? [];
@@ -3150,7 +3466,7 @@ export class MatchDayScreen {
           isCur ? THEME.PAPER_INK : isPast ? THEME.TX3 : THEME.TX2
         );
       });
-      drawText(ctx, `TP ${this.v6Tp} · 本段${this.v6CheckpointPlayedCount}/${maxPlays}`, 754, 584, {
+      drawText(ctx, tr('md.tp_bar', { tp: this.v6Tp, used: this.v6CheckpointPlayedCount, max: maxPlays }), 754, 584, {
         size: 12.5,
         rawSize: true,
         bold: true,
@@ -3158,13 +3474,13 @@ export class MatchDayScreen {
         mono: true,
       });
       if (this.v6HasEmergencyCall && !this.v6EmergencyUsed && st.phase !== 'full_time') {
-        drawButton(ctx, hits, 916, 572, 90, 24, '爆发+2TP', () => {
+        drawButton(ctx, hits, 916, 572, 90, 24, tr('md.btn_burst_tp'), () => {
           this.v6EmergencyUsed = true;
           this.v6Tp += 2;
           this.v6BonusPlayCap += 1;
           SoundEngine.playRewardChime();
           this.cardBanner = {
-            text: `⚡ 宗师印【应急拍板】发动 · 立即补充 +2 TP 且本段可多拍 1 张牌！`,
+            text: tr('md.emergency_banner'),
             color: THEME.BRASS,
             timer: 2.5,
           };
@@ -3229,23 +3545,23 @@ export class MatchDayScreen {
           cyL + 9,
           52,
           19,
-          `${def.zone === 'ATT' ? '前' : def.zone === 'MID' ? '中' : '后'}·${def.tendency === 'ATK' ? '攻' : '守'}`,
+          `${def.zone === 'ATT' ? tr('md.zone_att_short') : def.zone === 'MID' ? tr('md.zone_mid_short') : tr('md.zone_def_short')}·${def.tendency === 'ATK' ? tr('md.tend_atk') : tr('md.tend_def')}`,
           used ? THEME.BG_DEEP : THEME.BG_PANEL,
           used ? THEME.TX3 : THEME.LIME
         );
         const isScoutDisc = !used && this.v6ScoutDiscountZones.has(def.zone) && effCost < def.tpCost;
         drawBadge(
           ctx,
-          cx + cw - (isScoutDisc ? 56 : 48),
+          cx + cw - (isScoutDisc ? 62 : 48),
           cyL + 9,
-          isScoutDisc ? 50 : 42,
+          isScoutDisc ? 56 : 42,
           19,
-          isScoutDisc ? `破${effCost}TP` : `${effCost}TP`,
+          isScoutDisc ? tr('md.cost_scout_tp', { n: effCost }) : tr('md.cost_tp', { n: effCost }),
           used ? THEME.BG_DEEP : isDisc ? '#15803D' : canPlay ? THEME.VERMILION : THEME.PAPER_WARM,
           used ? THEME.TX3 : isScoutDisc ? THEME.LIME : canPlay ? THEME.PAPER_CREAM : THEME.PAPER_MUTED
         );
 
-        const dirArtImg = AssetLoader.get(getDirectiveAssetId({ source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
+        const dirArtImg = AssetLoader.get(getDirectiveAssetId({ id: def.id, source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
         if (dirArtImg && typeof ctx.drawImage === 'function') {
           ctx.save();
           ctx.beginPath();
@@ -3270,9 +3586,9 @@ export class MatchDayScreen {
         if (enchInfo) {
           drawBadge(ctx, cx + 8, cyL + 70, cw - 16, 18, `✦${enchInfo.shortTag}`, THEME.VIOLET, THEME.PAPER_CREAM);
         } else if (satCount > 0) {
-          drawBadge(ctx, cx + 10, cyL + 70, cw - 20, 18, `${'★'.repeat(satCount)}${entry.isOverclocked ? '超频' : '改造'}`, THEME.BRASS, THEME.PAPER_INK);
+          drawBadge(ctx, cx + 10, cyL + 70, cw - 20, 18, `${'★'.repeat(satCount)}${entry.isOverclocked ? tr('md.sat_overclock') : tr('md.sat_mod')}`, THEME.BRASS, THEME.PAPER_INK);
         } else {
-          const routeTag = def.source === 'fusion' ? '招牌王牌' : def.source === 'formation' ? '阵型专属' : def.route === 'gamble' ? '高赔豪赌' : '稳健指令';
+          const routeTag = def.source === 'fusion' ? tr('md.route_fusion') : def.source === 'formation' ? tr('md.route_form') : def.route === 'gamble' ? tr('md.route_gamble') : tr('md.route_safe');
           drawText(ctx, routeTag, cx + cw / 2, cyL + 79, {
             size: 12,
             rawSize: true,
@@ -3283,14 +3599,14 @@ export class MatchDayScreen {
         }
 
         const statusTxt = used
-          ? '本段已执行'
+          ? tr('md.card_used')
           : isSel
-          ? '再点拍板!'
+          ? tr('md.card_confirm_tap')
           : playCapFull
-          ? '本段满额'
+          ? tr('md.card_cap_full')
           : canPlay
-          ? '点选预览'
-          : `需 ${effCost} TP`;
+          ? tr('md.card_preview')
+          : tr('md.card_need_tp', { n: effCost });
         drawText(ctx, statusTxt, cx + cw / 2, cyL + 94, {
           size: 12,
           rawSize: true,
@@ -3304,7 +3620,7 @@ export class MatchDayScreen {
           const stTf = this.lastStampedV6Id === def.id ? this.cardPlayStamp.getTransform() : { scale: 1, alpha: 0.96 };
           ctx.save();
           ctx.globalAlpha = Math.max(0.2, stTf.alpha);
-          drawStamp(ctx, '已拍板', cx + cw / 2, cyL + ch / 2 + 4, THEME.VERMILION, -10, stTf.scale * 0.88);
+          drawStamp(ctx, tr('md.stamp_played'), cx + cw / 2, cyL + ch / 2 + 4, THEME.VERMILION, -10, stTf.scale * 0.88);
           ctx.restore();
         }
         ctx.restore();
@@ -3343,12 +3659,12 @@ export class MatchDayScreen {
           ty + 14,
           72,
           22,
-          `${def.zone === 'ATT' ? '前场' : def.zone === 'MID' ? '中场' : '后场'}·${def.tendency === 'ATK' ? '攻' : '守'}`,
+          `${def.zone === 'ATT' ? tr('md.zone_att') : def.zone === 'MID' ? tr('md.zone_mid') : tr('md.zone_def')}·${def.tendency === 'ATK' ? tr('md.tend_atk') : tr('md.tend_def')}`,
           THEME.BG_PANEL,
           THEME.LIME
         );
-        drawText(ctx, `《${def.name}》`, tx + 90, ty + 25, { size: 15, bold: true, color: THEME.PAPER_INK, rawSize: true });
-        drawText(ctx, `${effCost}TP · ${effect.durationMinutes}'`, tx + fw - 14, ty + 25, {
+        drawText(ctx, def.name, tx + 90, ty + 25, { size: 15, bold: true, color: THEME.PAPER_INK, rawSize: true });
+        drawText(ctx, `${tr('md.cost_tp', { n: effCost })} · ${effect.durationMinutes}'`, tx + fw - 14, ty + 25, {
           size: 13,
           bold: true,
           color: effCost < def.tpCost ? '#15803D' : THEME.PAPER_INK,
@@ -3356,7 +3672,7 @@ export class MatchDayScreen {
           mono: true,
           rawSize: true,
         });
-        const hoverDirImg = AssetLoader.get(getDirectiveAssetId({ source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
+        const hoverDirImg = AssetLoader.get(getDirectiveAssetId({ id: def.id, source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
         const hOx = hoverDirImg ? 64 : 0;
         if (hoverDirImg && typeof ctx.drawImage === 'function') {
           ctx.save();
@@ -3367,23 +3683,38 @@ export class MatchDayScreen {
           ctx.restore();
           drawRoundRect(ctx, tx + 12, ty + 42, 54, 54, 4, undefined, THEME.INK_LINE, 1.5);
         }
-        drawText(ctx, fitText(ctx, `收益：${def.benefitSummary}`, fw - 28 - hOx, 13.5, true, true), tx + 14 + hOx, ty + 54, {
+        drawText(ctx, fitText(ctx, tr('md.benefit_prefix', { text: def.benefitSummary }), fw - 28 - hOx, 13.5, true, true), tx + 14 + hOx, ty + 54, {
           size: 13.5,
           bold: true,
           color: '#15803D',
           rawSize: true,
         });
         const riskZeroed = entry.enchant === 'zero_risk' || (entry.satellites.includes('A') && def.satellites.A.removeRisk);
-        drawText(
-          ctx,
-          fitText(ctx, riskZeroed ? '代价：已被卫星/词条免疫清除' : `代价：${def.riskSummary}`, fw - 28 - hOx, 13, false, true),
-          tx + 14 + hOx,
-          ty + 78,
-          { size: 13, color: riskZeroed ? THEME.COBALT : THEME.VERMILION, rawSize: true }
-        );
+        if (riskZeroed) {
+          drawText(
+            ctx,
+            fitText(ctx, tr('md.risk_cleared'), fw - 28 - hOx, 13, false, true),
+            tx + 14 + hOx,
+            ty + 78,
+            { size: 13, color: THEME.COBALT, rawSize: true }
+          );
+        } else {
+          const hRiskSegs = this.leagueRef
+            ? getDirectiveRiskDisplaySegments(def.id, this.leagueRef.getV6Astrolabe(), this.leagueRef.getUserClub().style)
+            : [{ text: def.riskSummary }];
+          drawStrikeTextSegments(
+            ctx,
+            [{ text: tr('md.risk_prefix') }, ...hRiskSegs],
+            tx + 14 + hOx,
+            ty + 71,
+            fw - 28 - hOx,
+            16,
+            { size: 13, color: THEME.VERMILION, highlightColor: '#15803D', maxLines: 1, rawSize: true }
+          );
+        }
         if (entry.enchant || entry.satellites.length > 0) {
           const enchTxt = entry.enchant ? `✦${V6_DIRECTIVE_ENCHANTS[entry.enchant].name}` : '';
-          const satTxt = entry.satellites.length > 0 ? `★卫星${entry.satellites.join('+')}` : '';
+          const satTxt = entry.satellites.length > 0 ? tr('md.sat_var_prefix', { sats: entry.satellites.join('+') }) : '';
           drawText(ctx, fitText(ctx, [enchTxt, satTxt].filter(Boolean).join(' · '), fw - 140, 12, true, true), tx + 14, ty + 102, {
             size: 12,
             bold: true,
@@ -3392,11 +3723,11 @@ export class MatchDayScreen {
           });
         }
         if (this.selectedV6CardId === def.id && canPlay) {
-          drawButton(ctx, hits, tx + fw - 118, ty + fh - 46, 106, 38, '确认拍板', () => {
+          drawButton(ctx, hits, tx + fw - 118, ty + fh - 46, 106, 38, tr('md.btn_confirm_play'), () => {
             this.playV6Directive(entry);
           }, { variant: 'primary', fontSize: 13 });
         } else {
-          drawText(ctx, `${segInfo.title} · 0.25x 预览中`, tx + fw - 14, ty + fh - 16, {
+          drawText(ctx, tr('md.seg_previewing', { title: segInfo.title }), tx + fw - 14, ty + fh - 16, {
             size: 12,
             color: THEME.PAPER_MUTED,
             align: 'right',
@@ -3405,233 +3736,280 @@ export class MatchDayScreen {
         }
       }
     } else {
-    if (this.isPrologueMode) {
-      drawText(ctx, '教练手牌 · 悬停预览', 628, 574, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
-    } else {
-      drawBadge(ctx, 624, 565, 76, 18, `态势:${STANCE_LABELS[curStance]}`, '#0C4A6E', '#7DD3FC');
-      drawText(ctx, `牌库 ${this.drawPile.length} · 弃 ${this.discardPile.length}`, 706, 574, { size: 12, bold: true, color: '#94A3B8', mono: true });
-    }
-    if (this.nextCardDiscount > 0) {
-      drawBadge(ctx, 792, 565, 68, 18, `下卡-${this.nextCardDiscount}费`, '#065F46', '#6EE7B7');
-    }
-    // 能量宝石显示 (最多5格)
-    for (let ei = 0; ei < 5; ei++) {
-      const lit = ei < this.tacticalEnergy;
-      ctx.fillStyle = lit ? THEME.GOLD_LIGHT : '#1E293B';
-      ctx.beginPath();
-      ctx.arc(876 + ei * 14, 574, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      if (lit) {
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
-    drawText(ctx, `能量 ${this.tacticalEnergy}`, 1004, 574, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right', mono: true });
-
-    let previewCard: { card: CommandCard; x: number; y: number; canPlay: boolean; effCost: number } | null = null;
-    if (this.handCards.length === 0 && !this.isPrologueMode) {
-      drawText(ctx, '手牌已打空 · 每 15 分钟/中场/关键事件自动补牌', 815, 646, { size: 12, color: THEME.TX3, align: 'center' });
-    }
-    this.handCards.slice(0, 4).forEach((card, ci) => {
-      const cx = 625 + ci * 97;
-      const cy = 596;
-      const cw = 90;
-      const ch = 100;
-      const used = this.usedCardIds.has(card.id);
-      const scoutRes = this.isScoutResonantCard(card);
-      const evalCost = evaluateCardEffectiveCost(card, st, this.userSide, scoutRes);
-      const effCost = Math.max(0, evalCost.cost - this.nextCardDiscount);
-      const isComboReady = !!card.comboRule && (card.comboRule.anyStance || curStance === card.comboRule.requiresStance || !!card.affix?.anyStanceCombo);
-      const isTimingZero = !used && evalCost.discounted && effCost === 0;
-      const isTutTarget = firstPlayableCardId === card.id;
-      const prologueLocked = this.isPrologueMode && !used && !isTutTarget;
-      const canPlay = !used && st.phase !== 'full_time' && this.tacticalEnergy >= effCost && !prologueLocked;
-      const isSelected = this.selectedCardId === card.id;
-      const isHovered = hits.isHovered(cx, cy - 8, cw, ch + 8);
-      if (isSelected || (isHovered && !used && !this.selectedCardId && !st.activeSkillPrompt)) {
-        previewCard = { card, x: cx, y: cy, canPlay, effCost };
-      }
-      const lift = isSelected || isTutTarget ? -10 : (isHovered && canPlay) ? -8 : (isHovered && !used) ? -4 : 0;
-      const cyL = cy + lift;
-      const tier = card.tier ?? (card.isBase ? 0 : 1);
-      const borderCol = isSelected
-        ? THEME.GREEN
-        : isTutTarget
-        ? '#FACC15'
-        : used || !canPlay
-        ? THEME.BORDER
-        : isTimingZero
-        ? '#4ADE80'
-        : isComboReady
-        ? '#C084FC'
-        : card.affix?.kind === 'negative'
-        ? THEME.RED_LIGHT
-        : tier >= 3
-        ? THEME.GOLD_LIGHT
-        : tier === 2
-        ? '#C084FC'
-        : tier === 1
-        ? '#38BDF8'
-        : '#94A3B8';
-      const cardBg = used ? '#0B111E' : isSelected ? '#172E4E' : (isHovered && canPlay) ? '#1B2D4F' : THEME.BG_CARD;
-
-      ctx.save();
-      drawPrintCard(ctx, cx, cyL, cw, ch, {
-        paper: !used,
-        topBandColor: isSelected ? THEME.LIME : borderCol,
-        radius: 7,
-        shadowOffset: isSelected ? 5 : 3,
-        strokeColor: isSelected ? THEME.LIME : THEME.INK_LINE,
-        lineWidth: isSelected ? 3 : 2.2,
+      // 序章统一采用 V6 悬浮四赛段条 + 扇形暖纸拍板手牌（与正式赛 1:1 视觉语言一致）
+      const pCurSeg: V6CheckpointKey = st.minute >= 71 ? 's4' : 's3';
+      const pSegInfo = V6_SEGMENTS.find(s => s.key === pCurSeg) ?? V6_SEGMENTS[2];
+      drawHudGlassPanel(ctx, 494, 572, 518, 24, { radius: 6, deep: true });
+      V6_SEGMENTS.forEach((seg, si) => {
+        const isCur = seg.key === pCurSeg;
+        const isPast = seg.key === 's1' || seg.key === 's2' || (pCurSeg === 's4' && seg.key === 's3');
+        const sx = 500 + si * 62;
+        const segTxt = seg.shortLabel.replace('+', '');
+        drawBadge(
+          ctx,
+          sx,
+          574,
+          58,
+          20,
+          segTxt,
+          isCur ? THEME.BRASS : isPast ? 'rgba(10, 22, 18, 0.72)' : 'rgba(17, 41, 32, 0.75)',
+          isCur ? THEME.PAPER_INK : isPast ? THEME.TX3 : THEME.TX2
+        );
       });
-      ctx.restore();
-
-      // 卡面插画窗口（优先使用新版 PITCH PRINT 战术插画）
-      const printArtId = card.id === 'prologue_card_wing_stance'
-        ? 'dir_wp_atk'
-        : card.id === 'prologue_card_wing_combo'
-        ? 'dir_fu_setpiece_clutch'
-        : card.id === 'prologue_card_captain_roar'
-        ? 'dir_gp_atk'
-        : getCommandCardArtId(card);
-      const artImg = AssetLoader.get(printArtId) ?? cmdBackImg;
-      if (artImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cx + 3, cyL + 6, cw - 6, 44);
-        ctx.clip();
-        ctx.globalAlpha = used ? 0.22 : canPlay ? 0.96 : 0.62;
-        ctx.drawImage(artImg, cx + 3, cyL + 6, cw - 6, 44);
-        ctx.restore();
-        ctx.strokeStyle = THEME.INK_LINE;
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(cx + 3, cyL + 6, cw - 6, 44);
-      }
-
-      // 费用宝石 + 时机/连击徽标
-      const isDiscounted = !used && effCost < card.cost;
-      drawBadge(
-        ctx,
-        cx + 5,
-        cyL + 8,
-        26,
-        16,
-        `E${effCost}`,
-        isDiscounted ? '#15803D' : canPlay ? THEME.BG_DEEP : THEME.BG_PANEL,
-        isDiscounted ? THEME.LIME : canPlay ? THEME.LIME : THEME.TX3
-      );
-      if (isTimingZero) {
-        drawBadge(ctx, cx + 33, cyL + 8, 36, 16, '时机0', '#15803D', THEME.LIME);
-      } else if (isComboReady) {
-        drawBadge(ctx, cx + 33, cyL + 8, 36, 16, '连击!', THEME.VIOLET, THEME.PAPER_CREAM);
-      } else if (scoutRes && !used) {
-        drawBadge(ctx, cx + 33, cyL + 8, 36, 16, '减费', THEME.BRASS, THEME.PAPER_INK);
-      }
-
-      const cardTitle = fitText(ctx, card.name, cw - 8, 12, true, true);
-      drawText(ctx, cardTitle, cx + cw / 2, cyL + 59, {
-        size: 12,
-        rawSize: true,
-        bold: true,
-        color: used ? THEME.TX3 : card.affix?.kind === 'negative' ? THEME.VERMILION : THEME.PAPER_INK,
-        align: 'center',
-      });
-      const shortLine = SHORT_LINE_MAP[card.targetLine ?? 'ALL'] ?? '全队';
-      const usesTag = card.isBase || card.id === 'card_captain_roar' ? '常备' : card.remainingUses !== undefined ? `剩${card.remainingUses}次` : `${card.durationMinutes}分`;
-      drawText(ctx, scoutRes ? `破绽共振 +5分` : `${usesTag}·${shortLine}`, cx + cw / 2, cyL + 74, {
-        size: 11.5,
-        rawSize: true,
-        bold: true,
-        color: used ? THEME.TX3 : scoutRes ? '#9A6B12' : THEME.COBALT,
-        align: 'center',
-      });
-      const roleHint = card.stance
-        ? (card.stance === curStance ? `强化·${STANCE_LABELS[card.stance]}` : `起手·切${STANCE_LABELS[card.stance]}`)
-        : card.comboRule?.requiresStance && !isComboReady
-        ? `先切${STANCE_LABELS[card.comboRule.requiresStance]}再打`
-        : '点选预览';
-      const footText = used ? '已打出' : prologueLocked ? '等待时机' : isTutTarget ? '点击打出!' : isSelected ? '再点打出' : !canPlay ? '能量不足' : isTimingZero ? '0费白嫖!' : isComboReady ? '连击! 可出' : roleHint;
-      const footCol = used ? THEME.TX3 : prologueLocked ? THEME.PAPER_MUTED : (isTutTarget || isSelected || isTimingZero) ? '#15803D' : isComboReady ? THEME.VIOLET : !canPlay ? THEME.VERMILION : THEME.PAPER_INK;
-      drawText(ctx, footText, cx + cw / 2, cyL + 89, {
-        size: 11.5,
-        rawSize: true,
-        bold: true,
-        color: footCol,
-        align: 'center',
-      });
-
-      if (used) {
-        ctx.fillStyle = 'rgba(10, 26, 20, 0.45)';
-        ctx.fillRect(cx + 2, cyL + 2, cw - 4, ch - 4);
-      }
-
-      if (isTutTarget) {
-        ctx.save();
-        const glowAlpha = 0.55 + 0.45 * Math.sin(this.elapsedSec * 7);
-        ctx.strokeStyle = `rgba(250, 204, 21, ${glowAlpha.toFixed(2)})`;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(cx - 3, cyL - 3, cw + 6, ch + 6);
-        ctx.restore();
-      }
-
-      if (canPlay) {
-        hits.add(cx, cy - 8, cw, ch + 8, () => {
-          if (isTutTarget || this.selectedCardId === card.id) {
-            this.playCommandCard(card);
-          } else {
-            this.selectedCardId = card.id;
-          }
-        });
-      } else if (prologueLocked && st.phase !== 'full_time') {
-        hits.add(cx, cy - 8, cw, ch + 8, () => {
-          SoundEngine.playWarning();
-          this.cardBanner = {
-            text: '还不到时机！先观察场上局势，等教学高亮提示亮起再打出这张进攻卡！',
-            color: '#FBBF24',
-            timer: 2.4,
-          };
-        });
-      }
-    });
-
-    if (previewCard) {
-      const { card, x, y, canPlay, effCost } = previewCard as { card: CommandCard; x: number; y: number; canPlay: boolean; effCost: number };
-      const lift = this.selectedCardId === card.id ? -10 : -8;
-      const tx = Math.min(720, Math.max(616, x - 95));
-      const ty = y + lift - 94;
-      drawChamferPanel(ctx, tx, ty, 290, 86, 8, 'rgba(8,12,20,0.97)', this.selectedCardId === card.id ? THEME.GREEN : THEME.GOLD_LIGHT, 1.5);
-      const popArt = AssetLoader.get(getCommandCardArtId(card)) ?? cmdBackImg;
-      if (popArt && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(tx + 2, ty + 2, 286, 82);
-        ctx.clip();
-        ctx.globalAlpha = 0.22;
-        ctx.drawImage(popArt, tx, ty - 14, 290, 114);
-        ctx.restore();
-      }
-      const pElemImg = AssetLoader.get(`elem_${getCommandCardElemId(card)}`);
-      if (pElemImg && typeof ctx.drawImage === 'function') {
-        ctx.drawImage(pElemImg, tx + 10, ty + 10, 22, 22);
-      }
-      const costDesc = effCost < card.cost ? `能量 ${effCost} 原${card.cost}` : `能量 ${effCost}`;
-      drawText(ctx, `Lv.${card.level ?? 1} ${card.name} (${costDesc})`, tx + (pElemImg ? 36 : 12), ty + 20, {
+      drawText(ctx, tr('md.pro_tp_bar', { tp: this.tacticalEnergy }), 754, 584, {
         size: 12.5,
+        rawSize: true,
         bold: true,
-        color: card.isCorrupted ? '#FCA5A5' : THEME.GOLD_LIGHT,
+        color: this.tacticalEnergy > 0 ? THEME.LIME : THEME.TX2,
+        mono: true,
       });
-      drawWrappedText(ctx, `${formatCardHumanIntent(card)}（${card.summary}）`, tx + 12, ty + 36, 266, 14.5, {
-        size: 12,
-        color: THEME.TX1,
-        maxLines: 2,
+
+      let previewPrologue: { card: CommandCard; x: number; effCost: number; canPlay: boolean; zone: 'ATT' | 'MID' | 'DEF'; artId: ArtAssetId } | null = null;
+      let prologueTutCardAnchor: TutorialAnchorRect | null = null;
+      const fanAngles = [-1.8, 0, 1.8, 2.2];
+      const fanArcY = [2, 0, 2, 4];
+      this.handCards.slice(0, 4).forEach((card, ci) => {
+        const cx = 500 + ci * 128;
+        const cy = 608 + (fanArcY[ci] ?? 0);
+        const cw = 120;
+        const ch = 102;
+        const used = this.usedCardIds.has(card.id);
+        const evalCost = evaluateCardEffectiveCost(card, st, this.userSide, false);
+        const effCost = Math.max(0, evalCost.cost - this.nextCardDiscount);
+        const isTutTarget = firstPlayableCardId === card.id;
+        const prologueLocked = !used && !isTutTarget;
+        const canPlay = !used && st.phase !== 'full_time' && this.tacticalEnergy >= effCost && !prologueLocked;
+        const isSel = (this.selectedCardId === card.id && canPlay) || isTutTarget;
+        const isHov = hits.isHovered(cx, cy - 16, cw, ch + 16);
+        const pZone: 'ATT' | 'MID' | 'DEF' = card.targetLine === 'ATT' ? 'ATT' : card.targetLine === 'DEF' ? 'DEF' : 'MID';
+        const printArtId: ArtAssetId = card.id === 'prologue_card_wing_stance'
+          ? 'dir_wp_atk'
+          : card.id === 'prologue_card_wing_combo'
+          ? 'dir_fu_setpiece_clutch'
+          : card.id === 'prologue_card_captain_roar'
+          ? 'dir_gp_atk'
+          : getCommandCardArtId(card);
+        if (isHov || (this.selectedCardId === card.id && canPlay)) {
+          this.v6HoveredZone = pZone;
+          if (!used && st.phase !== 'full_time') this.v6HoveringCard = true;
+          previewPrologue = { card, x: cx, effCost, canPlay, zone: pZone, artId: printArtId };
+        }
+        const zCol = pZone === 'ATT' ? THEME.VERMILION : pZone === 'MID' ? THEME.COBALT : '#15803D';
+        const liftY = isSel ? -10 : isHov && canPlay ? -6 : isHov ? -3 : 0;
+        const cyL = cy + liftY;
+        const isSignature = card.id === 'prologue_card_wing_combo';
+
+        ctx.save();
+        const tiltDeg = isSel ? 0 : (fanAngles[ci] ?? 0);
+        ctx.translate(cx + cw / 2, cyL + ch / 2);
+        ctx.rotate((tiltDeg * Math.PI) / 180);
+        ctx.translate(-(cx + cw / 2), -(cyL + ch / 2));
+
+        if (used) {
+          drawPrintCard(ctx, cx, cyL, cw, ch, { paper: false, glass: true, radius: 7, shadowOffset: 2, strokeColor: THEME.HUD_BORDER, lineWidth: 1.5 });
+        } else {
+          drawPrintCard(ctx, cx, cyL, cw, ch, {
+            paper: true,
+            topBandColor: isTutTarget ? THEME.BRASS : isSignature ? THEME.BRASS : zCol,
+            radius: 7,
+            shadowOffset: isSel ? 6 : 4,
+            strokeColor: isTutTarget ? '#FACC15' : isSel ? THEME.LIME : THEME.INK_LINE,
+            lineWidth: isSel ? 3 : 2.5,
+          });
+          if (isSignature || isTutTarget) {
+            ctx.fillStyle = 'rgba(216, 168, 66, 0.20)';
+            ctx.fillRect(cx + 3, cyL + 7, cw - 6, ch - 10);
+          }
+        }
+
+        ctx.save();
+        if (used) ctx.globalAlpha = 0.24;
+        else if (prologueLocked) ctx.globalAlpha = 0.78;
+        drawBadge(
+          ctx,
+          cx + 6,
+          cyL + 9,
+          52,
+          19,
+          `${pZone === 'ATT' ? tr('md.zone_att_short') : pZone === 'MID' ? tr('md.zone_mid_short') : tr('md.zone_def_short')}·${tr('md.tend_atk')}`,
+          used ? THEME.BG_DEEP : THEME.BG_PANEL,
+          used ? THEME.TX3 : THEME.LIME
+        );
+        drawBadge(
+          ctx,
+          cx + cw - 48,
+          cyL + 9,
+          42,
+          19,
+          tr('md.cost_tp', { n: effCost }),
+          used ? THEME.BG_DEEP : canPlay ? THEME.VERMILION : THEME.PAPER_WARM,
+          used ? THEME.TX3 : canPlay ? THEME.PAPER_CREAM : THEME.PAPER_MUTED
+        );
+
+        const dirArtImg = AssetLoader.get(printArtId) ?? cmdBackImg;
+        if (dirArtImg && typeof ctx.drawImage === 'function') {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(cx + 6, cyL + 32, 34, 34, 3);
+          ctx.clip();
+          ctx.drawImage(dirArtImg, cx + 6, cyL + 32, 34, 34);
+          ctx.restore();
+          drawRoundRect(ctx, cx + 6, cyL + 32, 34, 34, 3, undefined, THEME.INK_LINE, 1.5);
+        }
+        const dirTitleX = dirArtImg ? cx + 44 : cx + 8;
+        const dirTitleW = dirArtImg ? cw - 50 : cw - 16;
+        drawWrappedText(ctx, card.name, dirTitleX, cyL + 32, dirTitleW, 16, {
+          size: 12.5,
+          rawSize: true,
+          bold: true,
+          color: used ? THEME.TX3 : THEME.PAPER_INK,
+          maxLines: 2,
+        });
+
+        const routeTag = card.id === 'prologue_card_wing_combo' ? tr('md.route_fusion') : card.id === 'prologue_card_captain_roar' ? tr('md.pro_route_roar') : tr('md.pro_route_wing');
+        drawText(ctx, routeTag, cx + cw / 2, cyL + 79, {
+          size: 12,
+          rawSize: true,
+          bold: true,
+          color: used ? THEME.TX3 : THEME.PAPER_MUTED,
+          align: 'center',
+        });
+
+        const statusTxt = used
+          ? tr('md.card_used')
+          : isTutTarget
+          ? tr('md.card_tap_play')
+          : prologueLocked
+          ? tr('md.card_wait_timing')
+          : tr('md.card_preview');
+        drawText(ctx, statusTxt, cx + cw / 2, cyL + 94, {
+          size: 12,
+          rawSize: true,
+          bold: true,
+          color: used ? THEME.TX3 : isTutTarget ? THEME.VERMILION : THEME.PAPER_MUTED,
+          align: 'center',
+        });
+        ctx.restore();
+
+        if (used) {
+          const stTf = this.lastStampedV6Id === card.id ? this.cardPlayStamp.getTransform() : { scale: 1, alpha: 0.96 };
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.2, stTf.alpha);
+          drawStamp(ctx, tr('md.stamp_played'), cx + cw / 2, cyL + ch / 2 + 4, THEME.VERMILION, -10, stTf.scale * 0.88);
+          ctx.restore();
+        }
+        if (isTutTarget) {
+          prologueTutCardAnchor = { x: cx - 4, y: cyL - 4, w: cw + 8, h: ch + 8, prefer: 'top' };
+        }
+        ctx.restore();
+
+        if (canPlay) {
+          hits.addTouchTarget(cx, cy - 24, cw, ch + 24, () => {
+            if (isTutTarget || this.selectedCardId === card.id) {
+              this.playCommandCard(card);
+            } else {
+              SoundEngine.playClick();
+              this.selectedCardId = card.id;
+            }
+          });
+        } else if (prologueLocked && st.phase !== 'full_time') {
+          hits.addTouchTarget(cx, cy - 24, cw, ch + 24, () => {
+            SoundEngine.playWarning();
+            this.cardBanner = {
+              text: tr('md.pro_wait_warn'),
+              color: '#FBBF24',
+              timer: 2.4,
+            };
+          });
+        }
       });
-      if (this.selectedCardId === card.id && canPlay) {
-        drawButton(ctx, hits, tx + 188, ty + 10, 90, 24, '确认打出', () => {
-          this.playCommandCard(card);
-        }, { variant: 'green', fontSize: 12, icon: 'check' });
+
+      if (prologueTut?.waitingForCard && prologueTutCardAnchor && st.phase !== 'full_time' && !this.tacticalModalOpen) {
+        const cardBadge = prologueTut.waitingForCard === 1 ? tr('md.pro_tut_badge1') : tr('md.pro_tut_badge2');
+        const tipMsg = prologueTut.waitingForCard === 1
+          ? tr('md.pro_tut_tip1', { card: firstPlayableCard?.name ?? tr('md.pro_card1_name') })
+          : tr('md.pro_tut_tip2', { card: firstPlayableCard?.name ?? tr('md.pro_card2_name') });
+        renderContextualGuideNote(ctx, prologueTutCardAnchor, {
+          badge: cardBadge,
+          title: this.prologueWaitTimer >= 25 ? tr('md.pro_tut_nudge', { card: firstPlayableCard?.name ?? tr('md.pro_card_fallback') }) : tipMsg,
+          accent: THEME.BRASS,
+          compactStrip: true,
+          elapsedSec: this.elapsedSec,
+          stripMaxY: 562,
+        });
       }
-    }
+
+      if (previewPrologue && !st.activeSkillPrompt) {
+        const { card, x, effCost, canPlay, zone, artId } = previewPrologue as {
+          card: CommandCard;
+          x: number;
+          effCost: number;
+          canPlay: boolean;
+          zone: 'ATT' | 'MID' | 'DEF';
+          artId: ArtAssetId;
+        };
+        const zCol = zone === 'ATT' ? THEME.VERMILION : zone === 'MID' ? THEME.COBALT : '#15803D';
+        const fw = 388;
+        const fh = 122;
+        const tx = Math.min(626, Math.max(492, x - 90));
+        const ty = 570 - fh;
+        drawPrintCard(ctx, tx, ty, fw, fh, { paper: true, topBandColor: zCol, radius: 8, shadowOffset: 5 });
+        drawBadge(
+          ctx,
+          tx + 12,
+          ty + 14,
+          72,
+          22,
+          `${zone === 'ATT' ? tr('md.zone_att') : zone === 'MID' ? tr('md.zone_mid') : tr('md.zone_def')}·${tr('md.tend_atk')}`,
+          THEME.BG_PANEL,
+          THEME.LIME
+        );
+        drawText(ctx, card.name, tx + 90, ty + 25, { size: 15, bold: true, color: THEME.PAPER_INK, rawSize: true });
+        drawText(ctx, `${tr('md.cost_tp', { n: effCost })} · ${card.durationMinutes}'`, tx + fw - 14, ty + 25, {
+          size: 13,
+          bold: true,
+          color: THEME.PAPER_INK,
+          align: 'right',
+          mono: true,
+          rawSize: true,
+        });
+        const hoverDirImg = AssetLoader.get(artId) ?? cmdBackImg;
+        const hOx = hoverDirImg ? 64 : 0;
+        if (hoverDirImg && typeof ctx.drawImage === 'function') {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(tx + 12, ty + 42, 54, 54, 4);
+          ctx.clip();
+          ctx.drawImage(hoverDirImg, tx + 12, ty + 42, 54, 54);
+          ctx.restore();
+          drawRoundRect(ctx, tx + 12, ty + 42, 54, 54, 4, undefined, THEME.INK_LINE, 1.5);
+        }
+        drawText(ctx, fitText(ctx, tr('md.benefit_prefix', { text: card.summary }), fw - 28 - hOx, 13.5, true, true), tx + 14 + hOx, ty + 54, {
+          size: 13.5,
+          bold: true,
+          color: '#15803D',
+          rawSize: true,
+        });
+        drawText(
+          ctx,
+          fitText(ctx, tr('md.intent_prefix', { text: formatCardHumanIntent(card) }), fw - 28 - hOx, 13, false, true),
+          tx + 14 + hOx,
+          ty + 78,
+          { size: 13, color: THEME.COBALT, rawSize: true }
+        );
+        if (canPlay) {
+          drawButton(ctx, hits, tx + fw - 118, ty + fh - 46, 106, 38, tr('md.btn_confirm_play'), () => {
+            this.playCommandCard(card);
+          }, { variant: 'primary', fontSize: 13 });
+        } else {
+          drawText(ctx, tr('md.seg_waiting', { title: pSegInfo.title }), tx + fw - 14, ty + fh - 16, {
+            size: 12,
+            color: THEME.PAPER_MUTED,
+            align: 'right',
+            rawSize: true,
+          });
+        }
+      }
     }
 
     // 5. 右侧面板（默认折叠为右上紧凑迷你统计胶囊，东看台 100% 透出；按 Tab 或点[详细统计]展开完整半透明抽屉）
@@ -3641,11 +4019,11 @@ export class MatchDayScreen {
     const totTicksMini = hStat.possessionTicks + aStat.possessionTicks || 1;
     const hPossMini = Math.round((hStat.possessionTicks / totTicksMini) * 100);
 
-    if (!this.hudDataExpanded && !this.isPrologueMode) {
+    if (!this.hudDataExpanded) {
       // 默认沉浸态：右上迷你数据 + 换人胶囊 (x: 1036..1266, y: 66..152)
       drawHudGlassPanel(ctx, 1036, 66, 230, 86, { radius: 8, accentColor: THEME.COBALT });
-      drawText(ctx, `控球 ${hPossMini}:${100 - hPossMini}`, 1048, 82, { size: 12, bold: true, color: THEME.TX1, mono: true, rawSize: true });
-      drawText(ctx, `射 ${hStat.shots}:${aStat.shots}`, 1148, 82, { size: 12, bold: true, color: THEME.LIME, align: 'center', mono: true, rawSize: true });
+      drawText(ctx, tr('md.mini_poss', { h: hPossMini, a: 100 - hPossMini }), 1048, 82, { size: 12, bold: true, color: THEME.TX1, mono: true, rawSize: true });
+      drawText(ctx, tr('md.mini_shots', { h: hStat.shots, a: aStat.shots }), 1148, 82, { size: 12, bold: true, color: THEME.LIME, align: 'center', mono: true, rawSize: true });
       drawText(ctx, `xG ${hStat.xG.toFixed(1)}:${aStat.xG.toFixed(1)}`, 1254, 82, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right', mono: true, rawSize: true });
 
       const possRatio = Math.max(0.08, Math.min(0.92, hPossMini / 100));
@@ -3653,13 +4031,14 @@ export class MatchDayScreen {
       drawRoundRect(ctx, 1049, 97, 204 * possRatio, 4, 2, homeKit.primary);
       drawRoundRect(ctx, 1049 + 204 * possRatio, 97, 204 * (1 - possRatio), 4, 2, awayKit.primary);
 
-      drawButton(ctx, hits, 1046, 110, 102, 34, '详细统计', () => {
+      drawButton(ctx, hits, 1046, 110, 102, 34, tr('md.btn_full_stats'), () => {
         this.hudDataExpanded = true;
         this.rightTab = 'stats';
       }, { variant: 'ghost', fontSize: 12 });
-      drawButton(ctx, hits, 1154, 110, 102, 34, `换人(${subsUsed}/5)`, () => {
-        if (st.phase !== 'full_time') this.openTacticalModal(st);
-      }, { variant: 'primary', disabled: st.phase === 'full_time', fontSize: 12 });
+      const canCompactSub = !this.isPrologueMode || !!prologueTut?.waitingForSub;
+      drawButton(ctx, hits, 1154, 110, 102, 34, tr('md.btn_subs_count', { used: subsUsed }), () => {
+        if (st.phase !== 'full_time' && canCompactSub) this.openTacticalModal(st);
+      }, { variant: canCompactSub ? 'primary' : 'ghost', disabled: st.phase === 'full_time' || !canCompactSub, fontSize: 12 });
     } else {
     drawHudGlassPanel(ctx, 1064, 66, 204, 642, { radius: 8, accentColor: THEME.COBALT, deep: true });
     if (this.isPrologueMode) {
@@ -3671,46 +4050,46 @@ export class MatchDayScreen {
         80,
         186,
         40,
-        canPrologueSub ? `换人 / 战术 (${subsUsed}/5)` : `换人 / 战术 (等待时机)`,
+        canPrologueSub ? tr('md.btn_sub_tactics', { used: subsUsed }) : tr('md.btn_sub_wait'),
         () => {
           if (st.phase !== 'full_time' && canPrologueSub) this.openTacticalModal(st);
         },
         { variant: canPrologueSub ? 'gold' : 'primary', disabled: st.phase === 'full_time' || !canPrologueSub, fontSize: 12 }
       );
 
-      drawText(ctx, '本场关键焦点', 1076, 138, { size: 13.5, bold: true, color: THEME.BRASS, rawSize: true });
+      drawText(ctx, tr('md.pro_focus_title'), 1076, 138, { size: 13.5, bold: true, color: THEME.BRASS, rawSize: true });
       const chen = st.players.find(p => p.team === this.userSide && p.id === 'prologue_st_19');
-      const linOnPitch = st.players.find(p => p.team === this.userSide && (p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋')));
-      const linSub = (this.userSide === 'home' ? st.homeSubs : st.awaySubs).find(p => p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋'));
+      const linOnPitch = st.players.find(p => p.team === this.userSide && (p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || p.name.includes('\u6885\u5229\u7eb3') || p.name.includes('\u6797\u950b') || p.name.toLowerCase().includes('meledona')));
+      const linSub = (this.userSide === 'home' ? st.homeSubs : st.awaySubs).find(p => p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || p.name.includes('\u6885\u5229\u7eb3') || p.name.includes('\u6797\u950b') || p.name.toLowerCase().includes('meledona'));
       const linObj = linOnPitch ?? linSub;
       if (chen) {
         const fit = Math.round(chen.fitness);
         const isCramped = fit <= 35;
         drawRoundRect(ctx, 1074, 156, 186, 94, 6, THEME.BG_CARD_DARK, isCramped ? THEME.VERMILION : THEME.INK_LINE, 2);
-        drawPlayerAvatar(ctx, 1080, 164, 38, 42, { id: 'prologue_st_19', name: '陈小宇', age: 21, role: 'ST', tier: 'A' }, homeClub, { radius: 6 });
-        drawText(ctx, '#19 陈小宇', 1124, 174, { size: 12.5, bold: true, color: THEME.TX1, rawSize: true });
-        drawText(ctx, isCramped ? '抽筋!' : `体能 ${fit}%`, 1252, 196, { size: 11.5, bold: true, color: isCramped ? '#FCA5A5' : THEME.LIME, align: 'right', rawSize: true });
-        drawText(ctx, `进球 ${chen.matchStats.goals}`, 1124, 196, { size: 11.5, color: '#93C5FD', rawSize: true });
-        drawText(ctx, isCramped ? '拼尽全力，急需换下' : '全队头号锋线尖刀', 1082, 228, { size: 11.5, color: isCramped ? '#FCA5A5' : THEME.TX2, rawSize: true });
+        drawPlayerAvatar(ctx, 1080, 164, 38, 42, { id: 'prologue_st_19', name: tr('md.pro_chen_name'), age: 21, role: 'ST', tier: 'A' }, homeClub, { radius: 6 });
+        drawText(ctx, `#19 ${tr('md.pro_chen_name')}`, 1124, 174, { size: 12.5, bold: true, color: THEME.TX1, rawSize: true });
+        drawText(ctx, isCramped ? tr('md.cramp_badge') : tr('md.fit_pct', { fit }), 1252, 196, { size: 11.5, bold: true, color: isCramped ? '#FCA5A5' : THEME.LIME, align: 'right', rawSize: true });
+        drawText(ctx, tr('md.goals_cnt', { n: chen.matchStats.goals }), 1124, 196, { size: 11.5, color: '#93C5FD', rawSize: true });
+        drawText(ctx, isCramped ? tr('md.pro_chen_cramp_desc') : tr('md.pro_chen_desc'), 1082, 228, { size: 11.5, color: isCramped ? '#FCA5A5' : THEME.TX2, rawSize: true });
       }
       if (linObj) {
         drawRoundRect(ctx, 1074, 262, 186, 102, 6, THEME.BG_CARD_DARK, linOnPitch ? THEME.BRASS : THEME.INK_LINE, 2);
-        drawPlayerAvatar(ctx, 1080, 270, 40, 44, { id: 'prologue_vet_10', name: '梅利纳', age: 37, role: 'ST', tier: 'S', isCaptain: true }, homeClub, { radius: 6 });
-        drawText(ctx, '#10 梅利纳', 1126, 282, { size: 12.5, bold: true, color: THEME.BRASS, rawSize: true });
-        drawText(ctx, linOnPitch ? '已登场' : '替补待命', 1126, 304, { size: 11.5, bold: true, color: linOnPitch ? THEME.LIME : THEME.BRASS, rawSize: true });
-        drawText(ctx, '37岁传奇老队长 · 最后一舞', 1082, 332, { size: 11.5, color: THEME.TX1, rawSize: true });
-        drawText(ctx, linOnPitch ? '带伤出战 · 寻觅绝杀' : '替补席随时准备上场', 1082, 350, { size: 11.5, color: THEME.BRASS, rawSize: true });
+        drawPlayerAvatar(ctx, 1080, 270, 40, 44, { id: 'prologue_vet_10', name: getPrologueCaptainName(), age: 37, role: 'ST', tier: 'S', isCaptain: true }, homeClub, { radius: 6 });
+        drawText(ctx, `#10 ${getPrologueCaptainName()}`, 1126, 282, { size: 12.5, bold: true, color: THEME.BRASS, rawSize: true });
+        drawText(ctx, linOnPitch ? tr('md.pro_vet_on') : tr('md.pro_vet_bench'), 1126, 304, { size: 11.5, bold: true, color: linOnPitch ? THEME.LIME : THEME.BRASS, rawSize: true });
+        drawText(ctx, tr('md.pro_vet_role'), 1082, 332, { size: 11.5, color: THEME.TX1, rawSize: true });
+        drawText(ctx, linOnPitch ? tr('md.pro_vet_on_desc') : tr('md.pro_vet_bench_desc'), 1082, 350, { size: 11.5, color: THEME.BRASS, rawSize: true });
       }
       const totShotsH = st.stats.home.shots;
       const totShotsA = st.stats.away.shots;
       drawRoundRect(ctx, 1074, 378, 186, 70, 6, THEME.BG_CARD_DARK, THEME.INK_LINE, 2);
-      drawText(ctx, '简报', 1084, 394, { size: 12, bold: true, color: THEME.TX2, rawSize: true });
-      drawText(ctx, `射 ${totShotsH}:${totShotsA} | xG ${st.stats.home.xG.toFixed(1)}:${st.stats.away.xG.toFixed(1)}`, 1167, 424, { size: 12, bold: true, color: THEME.LIME, align: 'center', mono: true, rawSize: true });
+      drawText(ctx, tr('md.brief_title'), 1084, 394, { size: 12, bold: true, color: THEME.TX2, rawSize: true });
+      drawText(ctx, `${tr('md.mini_shots', { h: totShotsH, a: totShotsA })} | xG ${st.stats.home.xG.toFixed(1)}:${st.stats.away.xG.toFixed(1)}`, 1167, 424, { size: 12, bold: true, color: THEME.LIME, align: 'center', mono: true, rawSize: true });
     } else {
-      drawButton(ctx, hits, 1072, 76, 88, 36, '实时统计', () => {
+      drawButton(ctx, hits, 1072, 76, 88, 36, tr('md.btn_live_stats'), () => {
         this.rightTab = 'stats';
       }, { active: this.rightTab === 'stats', fontSize: 12 });
-      drawButton(ctx, hits, 1166, 76, 94, 36, `换人(${subsUsed}/5)`, () => {
+      drawButton(ctx, hits, 1166, 76, 94, 36, tr('md.btn_subs_count', { used: subsUsed }), () => {
         if (st.phase !== 'full_time') this.openTacticalModal(st);
       }, { variant: 'primary', disabled: st.phase === 'full_time', fontSize: 12 });
 
@@ -3723,15 +4102,15 @@ export class MatchDayScreen {
         const aAcc = a.passes > 0 ? Math.round((a.passesSuccess / a.passes) * 100) : 0;
 
         const rows: Array<[string, string, string, number]> = [
-          ['控球率', `${hPoss}%`, `${100 - hPoss}%`, hPoss / 100],
-          ['射门(射正)', `${h.shots}(${h.shotsOnTarget})`, `${a.shots}(${a.shotsOnTarget})`, h.shots / Math.max(1, h.shots + a.shots)],
-          ['预期进球 xG', h.xG.toFixed(2), a.xG.toFixed(2), h.xG / Math.max(0.01, h.xG + a.xG)],
-          ['传球成功率', `${h.passes}(${hAcc}%)`, `${a.passes}(${aAcc}%)`, h.passes / Math.max(1, h.passes + a.passes)],
-          ['抢断', `${h.tackles}`, `${a.tackles}`, h.tackles / Math.max(1, h.tackles + a.tackles)],
-          ['拦截', `${h.interceptions}`, `${a.interceptions}`, h.interceptions / Math.max(1, h.interceptions + a.interceptions)],
-          ['扑救', `${h.saves}`, `${a.saves}`, h.saves / Math.max(1, h.saves + a.saves)],
-          ['角球', `${h.corners}`, `${a.corners}`, h.corners / Math.max(1, h.corners + a.corners)],
-          ['犯规(黄牌)', `${h.fouls}(${h.yellowCards})`, `${a.fouls}(${a.yellowCards})`, h.fouls / Math.max(1, h.fouls + a.fouls)],
+          [tr('md.st_poss'), `${hPoss}%`, `${100 - hPoss}%`, hPoss / 100],
+          [tr('md.st_shots'), `${h.shots}(${h.shotsOnTarget})`, `${a.shots}(${a.shotsOnTarget})`, h.shots / Math.max(1, h.shots + a.shots)],
+          [tr('md.st_xg'), h.xG.toFixed(2), a.xG.toFixed(2), h.xG / Math.max(0.01, h.xG + a.xG)],
+          [tr('md.st_pass'), `${h.passes}(${hAcc}%)`, `${a.passes}(${aAcc}%)`, h.passes / Math.max(1, h.passes + a.passes)],
+          [tr('md.st_tackles'), `${h.tackles}`, `${a.tackles}`, h.tackles / Math.max(1, h.tackles + a.tackles)],
+          [tr('md.st_int'), `${h.interceptions}`, `${a.interceptions}`, h.interceptions / Math.max(1, h.interceptions + a.interceptions)],
+          [tr('md.st_saves'), `${h.saves}`, `${a.saves}`, h.saves / Math.max(1, h.saves + a.saves)],
+          [tr('md.st_corners'), `${h.corners}`, `${a.corners}`, h.corners / Math.max(1, h.corners + a.corners)],
+          [tr('md.st_fouls'), `${h.fouls}(${h.yellowCards})`, `${a.fouls}(${a.yellowCards})`, h.fouls / Math.max(1, h.fouls + a.fouls)],
         ];
 
         let ry = 136;
@@ -3746,7 +4125,7 @@ export class MatchDayScreen {
           ry += 60;
         }
       } else {
-        drawText(ctx, 'DUGOUT BENCH · 点选换下', 1076, 134, { size: 11.5, bold: true, color: THEME.GOLD_LIGHT });
+        drawText(ctx, tr('md.dugout_pick_out'), 1076, 134, { size: 11.5, bold: true, color: THEME.GOLD_LIGHT });
         const onPitch = st.players
           .filter(p => p.team === this.userSide && !p.redCard)
           .sort((a, b) => a.fitness - b.fitness);
@@ -3769,7 +4148,7 @@ export class MatchDayScreen {
           });
         });
 
-        drawText(ctx, this.selectedOutId ? '2. 点击替补登场' : '2. 替补席 (先选换下人)', 1076, 472, {
+        drawText(ctx, this.selectedOutId ? tr('md.dugout_pick_in') : tr('md.dugout_wait_out'), 1076, 472, {
           size: 11.5,
           color: this.selectedOutId ? THEME.GREEN : THEME.TX2,
         });
@@ -3780,7 +4159,7 @@ export class MatchDayScreen {
           drawRoundRect(ctx, 1074, sy, 186, 32, 5, THEME.BG_CARD, canSub ? THEME.GREEN : THEME.BORDER);
           drawBadge(ctx, 1078, sy + 7, 28, 18, sub.role, '#1E293B', THEME.TX2);
           drawText(ctx, sub.name.slice(0, 5), 1112, sy + 16, { size: 11.5, bold: true });
-          drawText(ctx, `${sub.traits?.[0] || ''}`, 1254, sy + 16, { size: 11, color: '#60A5FA', align: 'right' });
+          drawText(ctx, `${sub.traits?.[0] ? tTrait(sub.traits[0]) : ''}`, 1254, sy + 16, { size: 11, color: '#60A5FA', align: 'right' });
           if (canSub) {
             hits.addTouchTarget(1074, sy, 186, 32, () => {
               const outP = onPitch.find(x => x.id === this.selectedOutId);
@@ -3795,21 +4174,18 @@ export class MatchDayScreen {
     }
 
     if (prologueTut?.waitingForSub && st.phase !== 'full_time' && !this.tacticalModalOpen) {
-      const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 7);
       const subsUsedNow = this.userSide === 'home' ? st.homeSubsUsed : st.awaySubsUsed;
-      ctx.save();
-      drawRoundRect(ctx, 1036, 90, 222, 44, 8, THEME.BG_DEEP, THEME.GOLD_LIGHT, 2.4);
-      drawButton(ctx, hits, 1042, 96, 210, 32, `换人 / 战术 (${subsUsedNow}/5)`, () => {
+      drawRoundRect(ctx, 1036, 90, 222, 44, 8, THEME.BG_DEEP, THEME.GOLD_LIGHT, 2.2);
+      drawButton(ctx, hits, 1042, 96, 210, 32, tr('md.btn_sub_tactics', { used: subsUsedNow }), () => {
         if (st.phase !== 'full_time') this.openTacticalModal(st);
       }, { variant: 'gold', fontSize: 12 });
-      ctx.strokeStyle = `rgba(216, 168, 66, ${pulse.toFixed(2)})`;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1036, 90, 222, 44);
-
-      drawPrintCard(ctx, 666, 84, 358, 54, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 4, radius: 8, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-      drawBadge(ctx, 678, 100, 72, 22, '80\' 换人', '#78350F', THEME.GOLD_LIGHT);
-      drawText(ctx, '陈小宇抽筋！点右侧按钮换上老队长 ▶', 758, 111, { size: 12, bold: true, color: '#FEF08A' });
-      ctx.restore();
+      renderContextualGuideNote(ctx, { x: 1036, y: 90, w: 222, h: 44, prefer: 'left' }, {
+        badge: tr('md.pro_sub_badge'),
+        title: tr('md.pro_sub_guide_title'),
+        body: tr('md.pro_sub_guide_body'),
+        accent: THEME.BRASS,
+        elapsedSec: this.elapsedSec,
+      });
     }
 
     if (this.kickoffIntroTimer > 0) {
@@ -3830,6 +4206,98 @@ export class MatchDayScreen {
     }
   }
 
+  public onPointerDown(x: number, y: number): void {
+    if (!this.tacticalModalOpen || !this.engine) return;
+    this.modalSuppressNextClick = false;
+    const st = this.engine.getState();
+    const subsUsed = this.userSide === 'home' ? st.homeSubsUsed : st.awaySubsUsed;
+    for (const pb of this.modalPitchBoxes) {
+      if (x >= pb.x && x <= pb.x + pb.w && y >= pb.y && y <= pb.y + pb.h) {
+        this.modalDrag = { kind: 'pitch', id: pb.id, name: pb.name, role: pb.role, shirtNumber: pb.shirtNumber, startX: x, startY: y, x, y, active: false };
+        return;
+      }
+    }
+    if (subsUsed < 5) {
+      for (const bb of this.modalBenchBoxes) {
+        if (x >= bb.x && x <= bb.x + bb.w && y >= bb.y && y <= bb.y + bb.h) {
+          this.modalDrag = { kind: 'bench', id: bb.id, name: bb.name, role: bb.role, shirtNumber: bb.shirtNumber, startX: x, startY: y, x, y, active: false };
+          return;
+        }
+      }
+    }
+  }
+
+  public onPointerMove(x: number, y: number): void {
+    if (!this.modalDrag) return;
+    this.modalDrag.x = x;
+    this.modalDrag.y = y;
+    if (!this.modalDrag.active && Math.hypot(x - this.modalDrag.startX, y - this.modalDrag.startY) >= 8) {
+      this.modalDrag.active = true;
+      this.modalSuppressNextClick = true;
+    }
+  }
+
+  public onPointerUp(x: number, y: number): void {
+    const drag = this.modalDrag;
+    this.modalDrag = null;
+    if (!drag || !drag.active || !this.tacticalModalOpen || !this.engine) return;
+    const st = this.engine.getState();
+    const subsUsed = this.userSide === 'home' ? st.homeSubsUsed : st.awaySubsUsed;
+    const testPts: Array<[number, number]> = [[x, y], [x, y - 28]];
+
+    if (drag.kind === 'bench' && subsUsed < 5) {
+      for (const [tx, ty] of testPts) {
+        const target = this.modalPitchBoxes.find(pb => tx >= pb.x && tx <= pb.x + pb.w && ty >= pb.y && ty <= pb.y + pb.h);
+        if (target) {
+          const res = this.engine.substitute(this.userSide, target.id, drag.id);
+          if (res.ok) {
+            SoundEngine.playClick();
+            this.stadiumBowl.triggerSubBoard(`#${target.shirtNumber}`, target.name, `#${drag.shirtNumber}`, drag.name);
+            this.modalSwapRipple = { x: target.cx, y: target.cy, startMs: performance.now() };
+            this.modalBanner = tr('md.modal_sub_done', { out: target.name, in: drag.name });
+            this.selectedOutId = null;
+            this.selectedBenchId = null;
+            this.modalSelectedPitchId = null;
+            this.modalSwapMode = false;
+          }
+          return;
+        }
+      }
+    } else if (drag.kind === 'pitch') {
+      for (const [tx, ty] of testPts) {
+        const targetPitch = this.modalPitchBoxes.find(pb => pb.id !== drag.id && tx >= pb.x && tx <= pb.x + pb.w && ty >= pb.y && ty <= pb.y + pb.h);
+        if (targetPitch) {
+          if (this.engine.swapPlayerSlots(this.userSide, drag.id, targetPitch.id)) {
+            SoundEngine.playClick();
+            this.modalSwapRipple = { x: targetPitch.cx, y: targetPitch.cy, startMs: performance.now() };
+            this.modalBanner = tr('md.modal_swap_done', { a: drag.name, b: targetPitch.name });
+            this.selectedOutId = null;
+            this.modalSelectedPitchId = null;
+            this.modalSwapMode = false;
+          }
+          return;
+        }
+        if (subsUsed < 5) {
+          const targetBench = this.modalBenchBoxes.find(bb => tx >= bb.x && tx <= bb.x + bb.w && ty >= bb.y && ty <= bb.y + bb.h);
+          if (targetBench) {
+            const res = this.engine.substitute(this.userSide, drag.id, targetBench.id);
+            if (res.ok) {
+              SoundEngine.playClick();
+              this.stadiumBowl.triggerSubBoard(`#${drag.shirtNumber}`, drag.name, `#${targetBench.shirtNumber}`, targetBench.name);
+              this.modalSwapRipple = { x: targetBench.x + targetBench.w / 2, y: targetBench.y + targetBench.h / 2, startMs: performance.now() };
+              this.modalBanner = tr('md.modal_sub_done', { out: drag.name, in: targetBench.name });
+              this.selectedOutId = null;
+              this.selectedBenchId = null;
+              this.modalSelectedPitchId = null;
+              this.modalSwapMode = false;
+            }
+            return;
+          }
+        }
+      }
+    }
+  }
+
   private openTacticalModal(st: MatchState): void {
     this.wasPausedBeforeModal = this.isPaused;
     this.isPaused = true;
@@ -3840,9 +4308,11 @@ export class MatchDayScreen {
     this.modalSwapMode = false;
     this.selectedOutId = null;
     this.selectedBenchId = null;
+    this.modalDrag = null;
+    this.modalSuppressNextClick = false;
     this.benchFilter = 'ALL';
     this.benchPage = 0;
-    this.modalBanner = '调整阵型/风格、点选场上球员换位/微调站位，或右侧换人；完成后点击「保存并返回比赛」';
+    this.modalBanner = tr('md.modal_banner_default');
     this.tacticalModalOpen = true;
     SoundEngine.playClick();
   }
@@ -3851,6 +4321,8 @@ export class MatchDayScreen {
     ctx.fillStyle = 'rgba(7, 16, 12, 0.88)';
     ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
     hits.clear();
+    this.modalPitchBoxes = [];
+    this.modalBenchBoxes = [];
 
     const mx = 24;
     const my = 18;
@@ -3859,28 +4331,31 @@ export class MatchDayScreen {
     drawPrintCard(ctx, mx, my, mw, mh, { paper: false, topBandColor: THEME.BRASS, radius: 12, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
 
     const modalPrologueTut = this.isPrologueMode && this.engine ? this.engine.getPrologueTutorialState() : null;
-    const vetOnPitch = this.isPrologueMode && st.players.some(p => p.team === this.userSide && (p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋')));
+    const vetOnPitch = this.isPrologueMode && st.players.some(p => p.team === this.userSide && (p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || p.name.includes('\u6885\u5229\u7eb3') || p.name.includes('\u6797\u950b') || p.name.toLowerCase().includes('meledona')));
+    const capName = getPrologueCaptainName();
     const modalSubTip = modalPrologueTut?.waitingForSub
       ? !this.selectedOutId
-        ? '请先点击中间球场上的【#19 陈小宇】将他换下！'
-        : '再点击右侧「替补席」中的【#10 梅利纳】球员卡片完成换人！'
+        ? tr('md.modal_pro_tip1', { captain: capName })
+        : tr('md.modal_pro_tip2', { captain: capName })
       : vetOnPitch
-      ? '老队长已披挂上阵！点击右上角【保存并返回比赛 ▶】继续决战！'
-      : this.modalBanner;
+      ? tr('md.modal_pro_tip_done')
+      : (this.modalBanner || tr('md.modal_banner_default'));
 
-    drawText(ctx, `场内细致战术与换人调整 · 第 ${st.minute}' 分钟`, mx + 24, my + 28, { size: 19, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, tr('md.modal_title', { min: st.minute }), mx + 24, my + 28, { size: 19, bold: true, color: THEME.GOLD_LIGHT });
     drawText(ctx, modalSubTip, mx + 24, my + 52, {
       size: 12,
       bold: !!(modalPrologueTut?.waitingForSub || vetOnPitch),
-      color: (modalPrologueTut?.waitingForSub || vetOnPitch) ? '#FEF08A' : '#7DD3FC',
+      color: (modalPrologueTut?.waitingForSub || vetOnPitch) ? '#FEF08A' : THEME.LIME,
     });
 
-    drawButton(ctx, hits, mx + mw - 300, my + 16, 92, 34, '取消', () => {
+    drawButton(ctx, hits, mx + mw - 300, my + 16, 92, 34, tr('md.btn_cancel'), () => {
       this.tacticalModalOpen = false;
+      this.modalDrag = null;
       this.isPaused = this.wasPausedBeforeModal;
     }, { variant: 'ghost', fontSize: 12 });
 
-    drawButton(ctx, hits, mx + mw - 196, my + 16, 174, 34, '保存并返回比赛 ▶', () => {
+    const saveBtnRect = { x: mx + mw - 196, y: my + 16, w: 174, h: 34 };
+    drawButton(ctx, hits, saveBtnRect.x, saveBtnRect.y, saveBtnRect.w, saveBtnRect.h, tr('md.btn_save_resume'), () => {
       const prevForm = this.userSide === 'home' ? st.homeFormation : st.awayFormation;
       const prevStyle = this.userSide === 'home' ? st.homeStyle : st.awayStyle;
       const changedForm = prevForm !== this.draftForm ? this.draftForm : undefined;
@@ -3890,29 +4365,24 @@ export class MatchDayScreen {
         this.triggerTacticsFeedback(changedForm, changedStyle);
       }
       this.tacticalModalOpen = false;
+      this.modalDrag = null;
       this.isPaused = false;
       SoundEngine.playClick();
     }, { variant: 'gold', fontSize: 12, icon: 'save' });
+    let modalGuideAnchor: { rect: TutorialAnchorRect; badge: string; title: string; body: string } | null = null;
     if (vetOnPitch && !modalPrologueTut?.waitingForSub) {
-      ctx.save();
-      const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 7);
-      ctx.strokeStyle = `rgba(250, 204, 21, ${pulse.toFixed(2)})`;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(mx + mw - 199, my + 13, 180, 40);
-      drawChamferPanel(ctx, mx + mw - 278, my + 56, 256, 36, 8, 'rgba(8, 15, 32, 0.98)', THEME.GOLD_LIGHT, 2);
-      drawText(ctx, '▲ 点此保存并返回球场决战', mx + mw - 150, my + 74, {
-        size: 12,
-        bold: true,
-        color: '#FEF08A',
-        align: 'center',
-      });
-      ctx.restore();
+      modalGuideAnchor = {
+        rect: { x: saveBtnRect.x - 3, y: saveBtnRect.y - 3, w: saveBtnRect.w + 6, h: saveBtnRect.h + 6, prefer: 'bottom' },
+        badge: tr('md.pro_sub_badge'),
+        title: tr('md.modal_pro_done_title'),
+        body: tr('md.modal_pro_done_body'),
+      };
     }
 
     drawChamferPanel(ctx, 40, 82, 304, 604, 10, THEME.BG_CARD, THEME.BORDER);
-    drawText(ctx, '1. 阵型体系 (4/3/5后卫)', 56, 102, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, tr('md.modal_sec1'), 56, 102, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
     SYS_CYCLE.forEach((sys, si) => {
-      const lbl = sys === '4-back' ? '四后卫(8)' : sys === '3-back' ? '三后卫(4)' : '五后卫(4)';
+      const lbl = sys === '4-back' ? tr('md.sys_4') : sys === '3-back' ? tr('md.sys_3') : tr('md.sys_5');
       drawButton(ctx, hits, 56 + si * 92, 118, 86, 24, lbl, () => {
         this.modalSysTab = sys;
       }, { active: this.modalSysTab === sys, fontSize: 12 });
@@ -3927,22 +4397,22 @@ export class MatchDayScreen {
       }, { active: this.draftForm === f, fontSize: 12 });
     });
 
-    drawText(ctx, '2. 战术风格', 56, 272, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, tr('md.modal_sec2'), 56, 272, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
     STYLES_SHORT.forEach((s, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      drawButton(ctx, hits, 56 + col * 138, 288 + row * 34, 130, 28, TACTICAL_PRESETS[s].name, () => {
+      drawButton(ctx, hits, 56 + col * 138, 288 + row * 34, 130, 28, tStyleName(s), () => {
         this.draftStyle = s;
       }, { active: this.draftStyle === s, fontSize: 12 });
     });
 
     const pr = TACTICAL_PRESETS[this.draftStyle];
     drawRoundRect(ctx, 56, 398, 272, 92, 8, 'rgba(11, 17, 30, 0.85)', THEME.BORDER_GOLD);
-    drawText(ctx, `${this.draftForm} · ${pr.name}`, 68, 414, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(ctx, `防线 ${pr.lineHeight >= 0 ? '+' : ''}${pr.lineHeight}m · 逼抢 ${Math.round(pr.pressIntensity * 100)}%`, 68, 438, { size: 12, color: '#38BDF8', mono: true });
-    drawText(ctx, `节奏 ${pr.tempo.toFixed(2)}x · 直传倾角 ${Math.round(pr.directness * 100)}%`, 68, 460, { size: 12, color: THEME.GREEN, mono: true });
+    drawText(ctx, `${this.draftForm} · ${tStyleName(this.draftStyle)}`, 68, 414, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, tr('md.modal_style_l1', { lh: `${pr.lineHeight >= 0 ? '+' : ''}${pr.lineHeight}`, press: Math.round(pr.pressIntensity * 100) }), 68, 438, { size: 12, color: '#38BDF8', mono: true });
+    drawText(ctx, tr('md.modal_style_l2', { tempo: pr.tempo.toFixed(2), dir: Math.round(pr.directness * 100) }), 68, 460, { size: 12, color: THEME.GREEN, mono: true });
 
-    drawText(ctx, '3. 快速套用赛前预案', 56, 510, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, tr('md.modal_sec3'), 56, 510, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
     this.matchPresets.slice(0, 4).forEach((pre, pi) => {
       const col = pi % 2;
       const row = Math.floor(pi / 2);
@@ -3950,17 +4420,17 @@ export class MatchDayScreen {
         this.draftForm = pre.formation;
         this.draftStyle = pre.style;
         this.modalSysTab = getDefenseSystem(pre.formation);
-        this.modalBanner = `已套用预案【${pre.name}】：${pre.formation} · ${TACTICAL_PRESETS[pre.style].name}`;
+        this.modalBanner = tr('md.modal_preset_applied', { name: pre.name, form: pre.formation, style: tStyleName(pre.style) });
       }, { active: this.draftForm === pre.formation && this.draftStyle === pre.style, fontSize: 12 });
     });
 
     const px = 356, py = 82, pw = 514, ph = 604;
     drawChamferPanel(ctx, px, py, pw, ph, 10, '#0B1810', THEME.BORDER);
-    drawText(ctx, '场上 11 人调整（点选球员后点「场上换位」互换，点空位微调）', px + 16, py + 20, { size: 12, bold: true, color: this.modalSelectedPitchId ? THEME.GREEN : THEME.GOLD_LIGHT });
-    drawButton(ctx, hits, px + pw - 96, py + 8, 84, 24, '重置默认站位', () => {
+    drawText(ctx, tr('md.modal_pitch_hdr'), px + 16, py + 20, { size: 12, bold: true, color: this.modalSelectedPitchId ? THEME.GREEN : THEME.GOLD_LIGHT });
+    drawButton(ctx, hits, px + pw - 96, py + 8, 84, 24, tr('md.btn_reset_pos'), () => {
       this.engine!.resetPlayerOffsets(this.userSide);
       this.modalSelectedPitchId = null;
-      this.modalBanner = '已重置全队场上站位为当前阵型默认坐标';
+      this.modalBanner = tr('md.modal_reset_done');
     }, { variant: 'ghost', fontSize: 12 });
 
     const pitchX = px + 20, pitchY = py + 42, pitchW = pw - 40, pitchH = ph - 58;
@@ -4002,7 +4472,7 @@ export class MatchDayScreen {
         const pt = toModalPitch(hits.hoverX, hits.hoverY);
         const selP = st.players.find(pl => pl.id === this.modalSelectedPitchId);
         if (selP && this.engine!.setPlayerPitchTarget(this.userSide, selP.id, pt.x, pt.y)) {
-          this.modalBanner = `站位微调成功：${selP.name} 已移动至新战术区域`;
+          this.modalBanner = tr('md.modal_pos_moved', { name: selP.name });
           SoundEngine.playClick();
         }
         this.modalSelectedPitchId = null;
@@ -4019,19 +4489,36 @@ export class MatchDayScreen {
       const sy = pitchY + (1 - Math.max(4, Math.min(PITCH.LENGTH - 4, slot.baseX + offX)) / PITCH.LENGTH) * pitchH;
       const isSel = this.modalSelectedPitchId === p.id || this.selectedOutId === p.id;
       const isTutOutPitch = !!modalPrologueTut?.waitingForSub && !this.selectedOutId && (p.id === 'prologue_st_19' || p.role === 'ST');
-      const fitCol = p.fitness < 50 ? THEME.RED_LIGHT : p.fitness < 70 ? THEME.GOLD_LIGHT : THEME.GREEN;
+      const isDragTarget = !!(this.modalDrag?.active && (this.modalDrag.kind === 'bench' || this.modalDrag.id !== p.id));
+      const isBeingDragged = !!(this.modalDrag?.active && this.modalDrag.kind === 'pitch' && this.modalDrag.id === p.id);
+      const fitCol = p.fitness < 50 ? THEME.RED_LIGHT : p.fitness < 70 ? THEME.GOLD_LIGHT : THEME.LIME;
 
-      drawRoundRect(ctx, sx - 38, sy - 26, 76, 52, 7, isSel ? '#1E3A5F' : isTutOutPitch ? 'rgba(120, 53, 15, 0.52)' : 'rgba(14, 22, 40, 0.92)', isSel ? '#38BDF8' : isTutOutPitch ? THEME.GOLD_LIGHT : p.customOffset ? '#38BDF8' : THEME.GOLD, isSel || isTutOutPitch ? 2.2 : 1);
+      this.modalPitchBoxes.push({ id: p.id, name: p.name, role: slot.role, shirtNumber: p.shirtNumber, x: sx - 38, y: sy - 26, w: 76, h: 52, cx: sx, cy: sy });
+
+      ctx.save();
+      if (isBeingDragged) ctx.globalAlpha = 0.35;
+      drawRoundRect(
+        ctx,
+        sx - 38,
+        sy - 26,
+        76,
+        52,
+        7,
+        isSel ? 'rgba(22, 62, 46, 0.96)' : isTutOutPitch ? 'rgba(120, 53, 15, 0.58)' : 'rgba(16, 36, 28, 0.92)',
+        isSel ? THEME.LIME : isDragTarget ? THEME.LIME : isTutOutPitch ? THEME.BRASS : p.customOffset ? '#38BDF8' : THEME.BRASS,
+        isSel || isTutOutPitch || isDragTarget ? 2.2 : 1.4
+      );
       drawText(ctx, `${slot.role} #${p.shirtNumber}`, sx, sy - 14, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
       if (p.isCaptain) {
         drawBadge(ctx, sx + 22, sy - 25, 14, 12, 'C', '#FACC15', '#080C14');
       }
       drawText(ctx, p.name.slice(0, 5), sx, sy + 1, { size: 12, bold: true, color: THEME.TX1, align: 'center' });
-      drawRoundRect(ctx, sx - 26, sy + 13, 52, 5, 2, '#1E293B');
+      drawRoundRect(ctx, sx - 26, sy + 13, 52, 5, 2, 'rgba(10, 22, 18, 0.85)');
       drawRoundRect(ctx, sx - 26, sy + 13, Math.round(52 * Math.max(0.1, p.fitness / 100)), 5, 2, fitCol);
+      ctx.restore();
       if (isSel) {
         ctx.save();
-        ctx.strokeStyle = THEME.GOLD_LIGHT;
+        ctx.strokeStyle = THEME.LIME;
         ctx.lineWidth = 2;
         ctx.strokeRect(sx - 41, sy - 29, 82, 58);
         ctx.restore();
@@ -4042,17 +4529,17 @@ export class MatchDayScreen {
         ctx.lineWidth = 2.2;
         ctx.strokeRect(sx - 41, sy - 29, 82, 58);
         ctx.restore();
-      } else if (isTutOutPitch) {
-        const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 7);
-        ctx.save();
-        ctx.strokeStyle = `rgba(250, 204, 21, ${pulse.toFixed(2)})`;
-        ctx.lineWidth = 2.6;
-        ctx.strokeRect(sx - 41, sy - 29, 82, 58);
-        drawBadge(ctx, sx - 36, sy - 46, 72, 16, '点此换下', '#78350F', THEME.GOLD_LIGHT);
-        ctx.restore();
+      } else if (isTutOutPitch && !modalGuideAnchor) {
+        modalGuideAnchor = {
+          rect: { x: sx - 41, y: sy - 29, w: 82, h: 58, prefer: 'bottom' },
+          badge: tr('md.pro_sub_badge'),
+          title: tr('md.modal_pro_pick_chen_title'),
+          body: tr('md.modal_pro_pick_chen_body', { captain: capName }),
+        };
       }
 
       hits.add(sx - 38, sy - 26, 76, 52, () => {
+        if (this.modalSuppressNextClick) { this.modalSuppressNextClick = false; return; }
         SoundEngine.playClick();
         const subsUsedNow = this.userSide === 'home' ? st.homeSubsUsed : st.awaySubsUsed;
         if (this.selectedBenchId && subsUsedNow < 5) {
@@ -4060,7 +4547,7 @@ export class MatchDayScreen {
           const res = this.engine!.substitute(this.userSide, p.id, this.selectedBenchId);
           if (res.ok && inSub) {
             this.stadiumBowl.triggerSubBoard(`#${p.shirtNumber}`, p.name, `#${inSub.shirtNumber}`, inSub.name);
-            this.modalBanner = `换人完成：${p.name} ↓ 换上 ${inSub.name} ↑`;
+            this.modalBanner = tr('md.modal_sub_done', { out: p.name, in: inSub.name });
           }
           this.selectedBenchId = null;
           this.selectedOutId = null;
@@ -4074,7 +4561,7 @@ export class MatchDayScreen {
           } else {
             const prevP = onPitch.find(x => x.id === this.modalSelectedPitchId);
             if (prevP && this.engine!.swapPlayerSlots(this.userSide, prevP.id, p.id)) {
-              this.modalBanner = `场上换位完成：${prevP.name} ⇄ ${p.name}`;
+              this.modalBanner = tr('md.modal_swap_done', { a: prevP.name, b: p.name });
             }
             this.modalSelectedPitchId = null;
             this.selectedOutId = null;
@@ -4090,7 +4577,7 @@ export class MatchDayScreen {
           this.modalSelectedPitchId = p.id;
           this.selectedOutId = p.id;
           this.modalSwapMode = false;
-          this.modalBanner = `已选中【${p.name}】：点浮层「换位」可与队友互换，点球场空位微调站位，或点右侧替补换下`;
+          this.modalBanner = tr('md.modal_sel_pitch', { name: p.name });
         }
       });
     });
@@ -4109,13 +4596,13 @@ export class MatchDayScreen {
         const popY = sy + 32 + popH > pitchY + pitchH - 4 ? Math.round(sy - 32 - popH) : Math.round(sy + 32);
         drawRoundRect(ctx, popX, popY, popW, popH, 7, 'rgba(9, 15, 29, 0.96)', this.modalSwapMode ? THEME.GREEN : THEME.GOLD_LIGHT, 1.4);
         hits.add(popX, popY, popW, popH, () => {});
-        drawButton(ctx, hits, popX + 5, popY + 4, 92, 26, this.modalSwapMode ? '取消换位' : '场上换位', () => {
+        drawButton(ctx, hits, popX + 5, popY + 4, 92, 26, this.modalSwapMode ? tr('md.btn_cancel_swap') : tr('md.btn_swap_pitch'), () => {
           this.modalSwapMode = !this.modalSwapMode;
           this.modalBanner = this.modalSwapMode
-            ? `换位模式【${selP.name}】：请点击场上队友完成位置互换`
-            : `已选中【${selP.name}】：点球场空位微调站位，或点右侧替补换下`;
+            ? tr('md.modal_swap_mode', { name: selP.name })
+            : tr('md.modal_swap_off', { name: selP.name });
         }, { variant: this.modalSwapMode ? 'green' : 'primary', fontSize: 12 });
-        drawButton(ctx, hits, popX + 102, popY + 4, 58, 26, '取消', () => {
+        drawButton(ctx, hits, popX + 102, popY + 4, 58, 26, tr('md.btn_cancel'), () => {
           this.modalSelectedPitchId = null;
           this.selectedOutId = null;
           this.modalSwapMode = false;
@@ -4125,7 +4612,7 @@ export class MatchDayScreen {
 
     const subsUsed = this.userSide === 'home' ? st.homeSubsUsed : st.awaySubsUsed;
     drawChamferPanel(ctx, 884, 82, 356, 604, 10, THEME.BG_CARD, THEME.BORDER);
-    drawText(ctx, `替补席球员卡 (${subsUsed}/5 换人名额)`, 900, 102, { size: 13.5, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, tr('md.bench_hdr', { used: subsUsed }), 900, 102, { size: 13.5, bold: true, color: THEME.GOLD_LIGHT });
     const selectedPitchPlayer = this.selectedOutId ? onPitch.find(x => x.id === this.selectedOutId) : null;
     const selectedBenchPlayer = this.selectedBenchId
       ? (this.userSide === 'home' ? st.homeSubs : st.awaySubs).find(x => x.id === this.selectedBenchId)
@@ -4133,10 +4620,10 @@ export class MatchDayScreen {
     drawText(
       ctx,
       selectedPitchPlayer
-        ? `已选换下【${selectedPitchPlayer.name}】· 点击下方替补卡片上场`
+        ? tr('md.bench_hint_out', { name: selectedPitchPlayer.name })
         : selectedBenchPlayer
-        ? `已选替补【${selectedBenchPlayer.name}】· 点击左侧首发将其换上`
-        : '可先点首发再点替补，或先点替补再点首发（双向换人）',
+        ? tr('md.bench_hint_in', { name: selectedBenchPlayer.name })
+        : tr('md.bench_hint_both'),
       900,
       124,
       { size: 12, bold: !!(selectedPitchPlayer || selectedBenchPlayer), color: (selectedPitchPlayer || selectedBenchPlayer) ? THEME.GREEN : THEME.TX2 }
@@ -4172,13 +4659,13 @@ export class MatchDayScreen {
       });
 
     const bFilters: Array<['ALL' | 'MATCH' | 'STAR' | 'ATT' | 'MID' | 'DEF' | 'GK', string]> = [
-      ['ALL', '全部'],
-      ['MATCH', '对位'],
-      ['STAR', '★常用'],
-      ['ATT', '锋'],
-      ['MID', '中'],
-      ['DEF', '卫'],
-      ['GK', '门'],
+      ['ALL', tr('md.flt_all')],
+      ['MATCH', tr('md.flt_match')],
+      ['STAR', tr('md.flt_star')],
+      ['ATT', tr('md.flt_att')],
+      ['MID', tr('md.flt_mid')],
+      ['DEF', tr('md.flt_def')],
+      ['GK', tr('md.flt_gk')],
     ];
     bFilters.forEach(([fk, fl], fi) => {
       drawButton(ctx, hits, 896 + fi * 48, 142, 45, 24, fl, () => {
@@ -4194,7 +4681,7 @@ export class MatchDayScreen {
 
     if (visibleSubs.length === 0) {
       drawRoundRect(ctx, 898, 180, 328, 110, 10, 'rgba(11, 17, 30, 0.72)', THEME.BORDER);
-      drawText(ctx, '当前筛选下暂无可用替补球员', 1062, 235, { size: 12, color: THEME.TX3, align: 'center' });
+      drawText(ctx, tr('md.bench_empty'), 1062, 235, { size: 12, color: THEME.TX3, align: 'center' });
     }
 
     visibleSubs.forEach((sub, i) => {
@@ -4215,7 +4702,7 @@ export class MatchDayScreen {
       const fitColor = fitVal < 55 ? THEME.RED_LIGHT : fitVal < 75 ? THEME.GOLD_LIGHT : THEME.GREEN;
       const isNaturalMatch = !!outRole && sub.role === outRole;
       const isSecMatch = !!outRole && !isNaturalMatch && (sub.secondaryRoles?.includes(outRole) ?? false);
-      const isTutInTarget = !!modalPrologueTut?.waitingForSub && !!this.selectedOutId && (sub.id === 'prologue_vet_10' || sub.name.includes('梅利纳') || sub.name.includes('林锋'));
+      const isTutInTarget = !!modalPrologueTut?.waitingForSub && !!this.selectedOutId && (sub.id === 'prologue_vet_10' || sub.id === 'captain_lin_feng' || sub.name.includes('\u6885\u5229\u7eb3') || sub.name.includes('\u6797\u950b') || sub.name.toLowerCase().includes('meledona'));
 
       const borderCol = isBenchSelected ? THEME.GREEN : isTutInTarget ? THEME.GOLD_LIGHT : isNaturalMatch ? THEME.GREEN : isSecMatch ? '#38BDF8' : canSubWithPitch ? 'rgba(74,222,128,0.45)' : THEME.BORDER;
       const bgCol = isBenchSelected ? 'rgba(20, 83, 45, 0.50)' : isTutInTarget ? 'rgba(120, 53, 15, 0.44)' : canSubWithPitch ? 'rgba(14, 28, 46, 0.94)' : 'rgba(11, 17, 30, 0.88)';
@@ -4224,9 +4711,9 @@ export class MatchDayScreen {
       const roleW = Math.min(40, Math.max(30, sub.role.length * 7 + 8));
       drawBadge(ctx, sx + 5, sy + 5, roleW, 15, sub.role, '#1E3A5F', THEME.TX1);
       if (isNaturalMatch) {
-        drawBadge(ctx, sx + 5 + roleW + 3, sy + 5, 30, 15, '对位', '#14532D', THEME.GREEN);
+        drawBadge(ctx, sx + 5 + roleW + 3, sy + 5, 30, 15, tr('md.badge_match'), '#14532D', THEME.GREEN);
       } else if (isSecMatch) {
-        drawBadge(ctx, sx + 5 + roleW + 3, sy + 5, 30, 15, '兼任', '#0C4A6E', '#7DD3FC');
+        drawBadge(ctx, sx + 5 + roleW + 3, sy + 5, 30, 15, tr('md.badge_sec'), '#0C4A6E', '#7DD3FC');
       } else if (sub.isStarred) {
         drawBadge(ctx, sx + 5 + roleW + 3, sy + 5, 20, 15, '★', '#78350F', THEME.GOLD_LIGHT);
       }
@@ -4247,9 +4734,9 @@ export class MatchDayScreen {
         {
           id: sub.id,
           name: sub.name,
-          age: (sub.id === 'prologue_vet_10' || sub.name.includes('梅利纳')) ? 38 : 24,
+          age: (sub.id === 'prologue_vet_10' || sub.name.includes('\u6885\u5229\u7eb3') || sub.name.toLowerCase().includes('meledona')) ? 38 : 24,
           role: sub.role,
-          tier: (sub.id === 'prologue_vet_10' || sub.name.includes('梅利纳') || (subCa ?? 75) >= 82) ? 'S' : (subCa ?? 75) >= 72 ? 'A' : 'B',
+          tier: (sub.id === 'prologue_vet_10' || sub.name.includes('\u6885\u5229\u7eb3') || sub.name.toLowerCase().includes('meledona') || (subCa ?? 75) >= 82) ? 'S' : (subCa ?? 75) >= 72 ? 'A' : 'B',
           isCaptain: sub.shirtNumber === 10,
         },
         undefined,
@@ -4260,15 +4747,15 @@ export class MatchDayScreen {
         bold: true,
         color: isTutInTarget ? THEME.GOLD_LIGHT : THEME.TX1,
       });
-      const secTxt = sub.secondaryRoles && sub.secondaryRoles.length > 0 ? `兼:${sub.secondaryRoles.slice(0, 2).join('/')}` : '专职';
+      const secTxt = sub.secondaryRoles && sub.secondaryRoles.length > 0 ? tr('md.sec_roles', { roles: sub.secondaryRoles.slice(0, 2).join('/') }) : tr('md.role_spec');
       drawText(ctx, `${sub.isStarred ? '★' : ''}#${sub.shirtNumber} · ${secTxt}`, sx + 38, sy + 48, {
         size: 12,
         color: sub.secondaryRoles?.length ? '#7DD3FC' : THEME.TX2,
       });
 
       const attrLine = sub.role === 'GK'
-        ? `扑${a.goalkeeping} 站${a.positioning} 冷${a.composure}`
-        : `速${a.pace} 射${a.shooting} 传${a.passing} 防${a.defending}`;
+        ? tr('md.mini_gk_3', { gk: a.goalkeeping, pos: a.positioning, cmp: a.composure })
+        : tr('pm.mini_out', { pac: a.pace, sho: a.shooting, pas: a.passing, def: a.defending });
       drawText(ctx, attrLine, sx + 7, sy + 64, {
         size: 12,
         color: '#93C5FD',
@@ -4276,18 +4763,18 @@ export class MatchDayScreen {
       });
 
       const benchFooterLabel = isBenchSelected
-        ? '已选中替补 ✓'
+        ? tr('md.bench_sel_ok')
         : canSubWithPitch
-        ? '点击换上 ▶'
+        ? tr('md.bench_tap_in')
         : subsUsed < 5
-        ? '点击选为替补'
-        : '换人已满';
+        ? tr('md.bench_tap_sel')
+        : tr('md.bench_full');
       drawText(ctx, benchFooterLabel, sx + 7, sy + ch - 10, {
         size: 12,
         bold: canSubWithPitch || isBenchSelected,
         color: isBenchSelected ? THEME.GOLD_LIGHT : canSubWithPitch ? THEME.GREEN : THEME.TX3,
       });
-      drawText(ctx, `体${fitVal}%`, sx + cw - 7, sy + ch - 10, {
+      drawText(ctx, tr('md.fit_short', { fit: fitVal }), sx + cw - 7, sy + ch - 10, {
         size: 12,
         bold: true,
         color: fitColor,
@@ -4295,29 +4782,25 @@ export class MatchDayScreen {
         mono: true,
       });
 
-      if (isTutInTarget) {
-        const pulse = 0.55 + 0.45 * Math.sin(this.elapsedSec * 7);
-        ctx.save();
-        ctx.strokeStyle = `rgba(250, 204, 21, ${pulse.toFixed(2)})`;
-        ctx.lineWidth = 2.6;
-        ctx.strokeRect(sx - 2, sy - 2, cw + 4, ch + 4);
-        drawChamferPanel(ctx, 560, sy + 24, 326, 40, 8, 'rgba(8, 15, 32, 0.98)', THEME.GOLD_LIGHT, 2);
-        drawText(ctx, '点这里派上【#10 梅利纳】 ▶', 723, sy + 44, {
-          size: 12,
-          bold: true,
-          color: '#FEF08A',
-          align: 'center',
-        });
-        ctx.restore();
+      this.modalBenchBoxes.push({ id: sub.id, name: sub.name, role: sub.role, shirtNumber: sub.shirtNumber, x: sx, y: sy, w: cw, h: ch });
+      if (isTutInTarget && !modalGuideAnchor) {
+        modalGuideAnchor = {
+          rect: { x: sx - 3, y: sy - 3, w: cw + 6, h: ch + 6, prefer: 'left' },
+          badge: tr('md.pro_sub_badge'),
+          title: tr('md.modal_pro_sub_vet_title', { captain: capName }),
+          body: tr('md.modal_pro_sub_vet_body'),
+        };
       }
       if (canSub) {
         hits.add(sx, sy, cw, ch, () => {
+          if (this.modalSuppressNextClick) { this.modalSuppressNextClick = false; return; }
           if (this.selectedOutId) {
             const outP = onPitch.find(x => x.id === this.selectedOutId);
             const res = this.engine!.substitute(this.userSide, this.selectedOutId, sub.id);
             if (res.ok) {
               this.stadiumBowl.triggerSubBoard(outP ? `#${outP.shirtNumber}` : '', outP?.name || '', `#${sub.shirtNumber}`, sub.name);
-              this.modalBanner = `换人完成：${outP?.name || ''} ↓ 换上 ${sub.name} ↑`;
+              this.modalSwapRipple = { x: sx + cw / 2, y: sy + ch / 2, startMs: performance.now() };
+              this.modalBanner = tr('md.modal_sub_done', { out: outP?.name || '', in: sub.name });
               SoundEngine.playClick();
             }
             this.selectedOutId = null;
@@ -4326,8 +4809,8 @@ export class MatchDayScreen {
           } else {
             this.selectedBenchId = this.selectedBenchId === sub.id ? null : sub.id;
             this.modalBanner = this.selectedBenchId
-              ? `已选中替补【${sub.name}】：请在中间球场点击要替换下场的首发球员！`
-              : '已取消选中替补，可重新选人换人';
+              ? tr('md.modal_bench_sel', { name: sub.name })
+              : tr('md.modal_bench_unsel');
             SoundEngine.playClick();
           }
         });
@@ -4335,13 +4818,75 @@ export class MatchDayScreen {
     });
 
     if (bTotalPages > 1) {
-      drawButton(ctx, hits, 898, 650, 86, 26, '上一页', () => {
+      drawButton(ctx, hits, 898, 650, 86, 26, tr('pm.page_prev_full'), () => {
         this.benchPage = Math.max(0, this.benchPage - 1);
       }, { disabled: this.benchPage === 0, fontSize: 12 });
-      drawText(ctx, `${this.benchPage + 1} / ${bTotalPages} 页`, 1062, 663, { size: 12, color: THEME.TX2, align: 'center' });
-      drawButton(ctx, hits, 1140, 650, 86, 26, '下一页', () => {
+      drawText(ctx, tr('md.page_short', { cur: this.benchPage + 1, total: bTotalPages }), 1062, 663, { size: 12, color: THEME.TX2, align: 'center' });
+      drawButton(ctx, hits, 1140, 650, 86, 26, tr('pm.page_next_full'), () => {
         this.benchPage = Math.min(bTotalPages - 1, this.benchPage + 1);
       }, { disabled: this.benchPage >= bTotalPages - 1, fontSize: 12 });
+    }
+
+    // 换人/换位成功扩散涟漪（与战术室视觉一致）
+    if (this.modalSwapRipple) {
+      const elapsed = performance.now() - this.modalSwapRipple.startMs;
+      if (elapsed < 420) {
+        const p = elapsed / 420;
+        const rad = 18 + p * 44;
+        ctx.save();
+        ctx.globalAlpha = (1 - p) * 0.85;
+        ctx.strokeStyle = THEME.LIME;
+        ctx.lineWidth = 3 * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.arc(this.modalSwapRipple.x, this.modalSwapRipple.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        this.modalSwapRipple = null;
+      }
+    }
+
+    // 拖拽幽灵暖纸卡（与战术室 1:1 手感）
+    if (this.modalDrag?.active) {
+      const gW = 112;
+      const gH = 58;
+      const gx = this.modalDrag.x - gW / 2;
+      const gy = this.modalDrag.y - gH / 2 - 28;
+      ctx.save();
+      ctx.globalAlpha = 0.94;
+      drawPrintCard(ctx, gx, gy, gW, gH, {
+        paper: true,
+        topBandColor: this.modalDrag.kind === 'bench' ? THEME.LIME : THEME.BRASS,
+        topBandHeight: 4,
+        radius: 6,
+        shadowOffset: 6,
+        strokeColor: THEME.INK_LINE,
+        lineWidth: 2,
+      });
+      drawText(ctx, `${this.modalDrag.role} #${this.modalDrag.shirtNumber}`, gx + gW / 2, gy + 21, {
+        size: 12,
+        bold: true,
+        color: THEME.PAPER_MUTED,
+        align: 'center',
+      });
+      drawText(ctx, this.modalDrag.name.slice(0, 6), gx + gW / 2, gy + 41, {
+        size: 13,
+        bold: true,
+        color: THEME.PAPER_INK,
+        align: 'center',
+      });
+      ctx.restore();
+    }
+
+    // 统一暖纸序章换人引导便签（置顶渲染，不遮挡目标）
+    if (modalGuideAnchor) {
+      renderContextualGuideNote(ctx, modalGuideAnchor.rect, {
+        badge: modalGuideAnchor.badge,
+        title: modalGuideAnchor.title,
+        body: modalGuideAnchor.body,
+        accent: THEME.BRASS,
+        elapsedSec: this.elapsedSec,
+      });
     }
   }
 
@@ -4368,14 +4913,14 @@ export class MatchDayScreen {
 
     const wInfo = WEATHER_INFO[st.weather ?? 'sunny'];
     drawGameLogoEmblem(ctx, cx, cy - 214, 68, this.elapsedSec, 'showcase');
-    drawText(ctx, 'MATCHDAY BROADCAST · 赛前入场仪式', cx, cy - 98, {
+    drawText(ctx, tr('md.ko_kicker'), cx, cy - 98, {
       size: 12.5,
       bold: true,
       color: THEME.GOLD_LIGHT,
       align: 'center',
       mono: true,
     });
-    drawBadge(ctx, cx - 64, cy - 78, 128, 24, `${wInfo.label} · 哨响即战`, THEME.BG_DEEP, wInfo.color);
+    drawBadge(ctx, cx - 64, cy - 78, 128, 24, tr('md.ko_weather', { weather: wInfo.label }), THEME.BG_DEEP, wInfo.color);
 
     const cardW = 360;
     const cardH = 148;
@@ -4391,13 +4936,13 @@ export class MatchDayScreen {
       lineWidth: 2.5,
     });
     drawClubCrest(ctx, hx + 66, cy + 32, 36, homeClub);
-    drawText(ctx, this.userSide === 'home' ? '主场出战 (我方)' : '主场作战', hx + 118, cy - 4, {
+    drawText(ctx, this.userSide === 'home' ? tr('md.ko_home_you') : tr('md.ko_home'), hx + 118, cy - 4, {
       size: 12,
       bold: true,
       color: this.userSide === 'home' ? THEME.VERMILION : THEME.PAPER_MUTED,
     });
     drawText(ctx, st.homeName, hx + 118, cy + 26, { size: 22, bold: true, color: THEME.PAPER_INK });
-    drawText(ctx, `${st.homeFormation} · ${TACTICAL_PRESETS[st.homeStyle].name}`, hx + 118, cy + 58, {
+    drawText(ctx, `${st.homeFormation} · ${tStyleName(st.homeStyle)}`, hx + 118, cy + 58, {
       size: 13,
       bold: true,
       color: THEME.PAPER_MUTED,
@@ -4413,7 +4958,7 @@ export class MatchDayScreen {
       lineWidth: 2.5,
     });
     drawClubCrest(ctx, ax + cardW - 66, cy + 32, 36, awayClub);
-    drawText(ctx, this.userSide === 'away' ? '客场出战 (我方)' : '客场挑战', ax + cardW - 118, cy - 4, {
+    drawText(ctx, this.userSide === 'away' ? tr('md.ko_away_you') : tr('md.ko_away'), ax + cardW - 118, cy - 4, {
       size: 12,
       bold: true,
       color: this.userSide === 'away' ? THEME.VERMILION : THEME.PAPER_MUTED,
@@ -4425,7 +4970,7 @@ export class MatchDayScreen {
       color: THEME.PAPER_INK,
       align: 'right',
     });
-    drawText(ctx, `${st.awayFormation} · ${TACTICAL_PRESETS[st.awayStyle].name}`, ax + cardW - 118, cy + 58, {
+    drawText(ctx, `${st.awayFormation} · ${tStyleName(st.awayStyle)}`, ax + cardW - 118, cy + 58, {
       size: 13,
       bold: true,
       color: THEME.PAPER_MUTED,
@@ -4442,7 +4987,7 @@ export class MatchDayScreen {
     drawText(ctx, 'KICK OFF', 0, 20, { size: 12, bold: true, color: THEME.PAPER_CREAM, align: 'center', mono: true });
     ctx.restore();
 
-    drawText(ctx, '点击任意位置或按 空格/回车 立即开哨', cx, cy + 168, {
+    drawText(ctx, tr('md.ko_skip_hint'), cx, cy + 168, {
       size: 12.5,
       color: THEME.TX2,
       align: 'center',
@@ -4496,13 +5041,13 @@ export class MatchDayScreen {
         drawRoundRect(ctx, mx + 22, my + 24, mw - 44, 244, 10, undefined, THEME.INK_LINE, 2.5);
       }
       drawBadge(ctx, 510, my + 34, 260, 26, 'SUPER LEAGUE CHAMPIONS', THEME.BG_DEEP, THEME.LIME);
-      drawStamp(ctx, '绝境捧杯', mx + mw - 88, my + 228, THEME.VERMILION, -10, 0.92);
-      drawText(ctx, '超级联赛冠军加冕 · 4:3 史诗逆转！', 640, my + 304, { size: 28, bold: true, color: THEME.PAPER_INK, align: 'center' });
-      drawText(ctx, '曙光竞技 4 : 3 铁幕联  |  0:1 → 1:1 → 1:3 → 4:3 绝境捧杯', 640, my + 336, { size: 15, bold: true, color: THEME.VERMILION, align: 'center' });
+      drawStamp(ctx, tr('md.pro_stamp_champ'), mx + mw - 88, my + 228, THEME.VERMILION, -10, 0.92);
+      drawText(ctx, tr('md.pro_champ_title'), 640, my + 304, { size: 28, bold: true, color: THEME.PAPER_INK, align: 'center' });
+      drawText(ctx, tr('md.pro_champ_score'), 640, my + 336, { size: 15, bold: true, color: THEME.VERMILION, align: 'center' });
       drawPrintCard(ctx, mx + 64, my + 362, mw - 128, 98, { paper: false, topBandColor: THEME.LIME, topBandHeight: 4, radius: 10, shadowOffset: 4, strokeColor: THEME.INK_LINE, lineWidth: 2 });
-      drawText(ctx, '37岁队长 #10 梅利纳 80\' 替补登场 · 85\' 远射绝平 · 90\' 读秒绝杀', 640, my + 394, { size: 15, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
-      drawText(ctx, '雨夜的金色纸屑落下，你摘下浸满汗水的队长袖标，独自走回寂静的更衣室……', 640, my + 428, { size: 13.5, color: THEME.TX2, align: 'center' });
-      drawButton(ctx, hits, 450, my + mh - 74, 380, 50, '捧杯之后 · 回到更衣室 ▶', () => {
+      drawText(ctx, tr('md.pro_champ_line1', { captain: getPrologueCaptainName() }), 640, my + 394, { size: 15, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
+      drawText(ctx, tr('md.pro_champ_line2'), 640, my + 428, { size: 13.5, color: THEME.TX2, align: 'center' });
+      drawButton(ctx, hits, 450, my + mh - 74, 380, 50, tr('md.pro_champ_cta'), () => {
         SoundEngine.playClick();
         this.isPrologueMode = false;
         this.prologueChampionModal = false;
@@ -4595,19 +5140,19 @@ export class MatchDayScreen {
 
     const accentCol = isWin ? THEME.LIME : isDraw ? THEME.BRASS : THEME.VERMILION;
     const outcomeKicker = isWin ? 'FULL TIME · VICTORY' : isDraw ? 'FULL TIME · DRAW' : 'FULL TIME · DEFEAT';
-    const outcomeTitle = isWin ? '终场哨响 · 胜利收入囊中！' : isDraw ? '终场哨响 · 各取一分握手言和' : '终场哨响 · 虽败犹荣整装再战';
+    const outcomeTitle = isWin ? tr('md.ft_win') : isDraw ? tr('md.ft_draw') : tr('md.ft_loss');
 
     const userGoals = st.events.filter(e => e.type === 'goal' && e.team === this.userSide);
     const hasLateWin = isWin && userGoals.some(g => g.minute >= 85) && myG - opG <= 1;
     const narrativeTag = hasLateWin
-      ? '读秒绝杀高光夜!'
+      ? tr('md.ft_tag_late')
       : isWin && opG === 0
-      ? '铁闸零封完胜!'
+      ? tr('md.ft_tag_cs')
       : isWin && myG - opG >= 3
-      ? '火力全开大胜横扫!'
+      ? tr('md.ft_tag_rout')
       : isDraw
-      ? '焦灼鏖战 · 寸土必争'
-      : '赛后复盘 · 领取补强盲盒';
+      ? tr('md.ft_tag_draw')
+      : tr('md.ft_tag_default');
 
     drawPrintCard(ctx, mx, my, mw, mh, {
       paper: true,
@@ -4667,7 +5212,7 @@ export class MatchDayScreen {
     const totTicks = hs.possessionTicks + as.possessionTicks || 1;
     const hp = Math.round((hs.possessionTicks / totTicks) * 100);
     drawRoundRect(ctx, mx + 56, my + 196, mw - 112, 24, 6, THEME.BG_DEEP, THEME.INK_LINE, 1.4);
-    const ftSummary = `控球 ${hp}% : ${100 - hp}%   |   射门(正) ${hs.shots}(${hs.shotsOnTarget}) : ${as.shots}(${as.shotsOnTarget})   |   xG ${hs.xG.toFixed(2)} : ${as.xG.toFixed(2)}`;
+    const ftSummary = tr('md.ft_summary', { hp, ap: 100 - hp, hs: hs.shots, hst: hs.shotsOnTarget, as: as.shots, ast: as.shotsOnTarget, hxg: hs.xG.toFixed(2), axg: as.xG.toFixed(2) });
     drawText(
       ctx,
       fitText(ctx, ftSummary, mw - 128, 12, false, true),
@@ -4676,13 +5221,23 @@ export class MatchDayScreen {
       { size: 12, color: THEME.LIME, align: 'center', mono: true }
     );
     const ts = st.tacticalStats;
+    const es = st.scoutExploitStats;
     if (ts && (ts.traitTriggers + ts.chemPasses + ts.scoutCounters) > 0) {
+      const scoutDetailParts: string[] = [];
+      if (es?.targetedBeatDefenders) scoutDetailParts.push(tr('md.sc_beat', { n: es.targetedBeatDefenders }));
+      if (es?.targetedTackles) scoutDetailParts.push(tr('md.sc_tackle', { n: es.targetedTackles }));
+      if (es?.targetedPasses) scoutDetailParts.push(tr('md.sc_pass', { n: es.targetedPasses }));
+      if (es?.targetedShots) scoutDetailParts.push(tr('md.sc_shot', { n: es.targetedShots }));
+      if (es && es.exploitGoals > 0) scoutDetailParts.push(tr('md.sc_goal', { n: es.exploitGoals }));
+      const scoutText = scoutDetailParts.length > 0
+        ? tr('md.ft_scout_hit', { cnt: ts.scoutCounters, details: scoutDetailParts.slice(0, 3).join(' · '), tr: ts.traitTriggers, ch: ts.chemPasses })
+        : tr('md.ft_scout_sum', { tr: ts.traitTriggers, ch: ts.chemPasses, cnt: ts.scoutCounters });
       drawText(
         ctx,
-        `策略收益：特质触发 ${ts.traitTriggers} 次 · 默契连线 ${ts.chemPasses} 次 · 破绽压制 ${ts.scoutCounters} 次`,
+        fitText(ctx, scoutText, mw - 112, 12, true),
         cx,
         my + 232,
-        { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' }
+        { size: 12, bold: true, color: scoutDetailParts.length > 0 ? THEME.LIME : THEME.GOLD_LIGHT, align: 'center' }
       );
     }
 
@@ -4712,7 +5267,7 @@ export class MatchDayScreen {
       strokeColor: THEME.INK_LINE,
       lineWidth: 2.2,
     });
-    drawBadge(ctx, mx + 54, my + 274, 152, 24, '全场最佳 · MVP', THEME.BG_DEEP, THEME.LIME);
+    drawBadge(ctx, mx + 54, my + 274, 152, 24, tr('pm.mvp_badge'), THEME.BG_DEEP, THEME.LIME);
     if (mvpEntry) {
       const mvp = mvpEntry.p;
       const userClubObj = league.getUserClub();
@@ -4728,24 +5283,24 @@ export class MatchDayScreen {
 
       const statSegs: string[] = [];
       const ms = mvp.matchStats;
-      if (ms.goals > 0) statSegs.push(`${ms.goals} 粒进球`);
-      if (ms.assists > 0) statSegs.push(`${ms.assists} 次助攻`);
-      if (mvp.role === 'GK') statSegs.push(`${ms.saves} 次扑救`);
-      else statSegs.push(`成功传球 ${ms.passesSuccess}`);
-      if (ms.tackles + ms.interceptions > 0) statSegs.push(`抢断拦截 ${ms.tackles + ms.interceptions}`);
+      if (ms.goals > 0) statSegs.push(tr('md.mvp_goals', { n: ms.goals }));
+      if (ms.assists > 0) statSegs.push(tr('md.mvp_assists', { n: ms.assists }));
+      if (mvp.role === 'GK') statSegs.push(tr('md.mvp_saves', { n: ms.saves }));
+      else statSegs.push(tr('md.mvp_passes', { n: ms.passesSuccess }));
+      if (ms.tackles + ms.interceptions > 0) statSegs.push(tr('md.mvp_def', { n: ms.tackles + ms.interceptions }));
       drawText(ctx, statSegs.join('  ·  '), mx + 138, my + 360, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
 
       drawRoundRect(ctx, mx + mw - 184, my + 294, 128, 84, 10, THEME.BG_DEEP, THEME.INK_LINE, 2);
-      drawText(ctx, '全场评分', mx + mw - 120, my + 314, { size: 12, color: THEME.TX2, align: 'center' });
+      drawText(ctx, tr('md.mvp_rating_lbl'), mx + mw - 120, my + 314, { size: 12, color: THEME.TX2, align: 'center' });
       drawText(ctx, mvpEntry.rating.toFixed(1), mx + mw - 120, my + 348, { size: 30, bold: true, italic: true, color: THEME.LIME, align: 'center', mono: true });
     }
 
     // 底部主要去向按钮
-    drawButton(ctx, hits, mx + 36, my + mh - 74, 250, 48, '留在本页查看全场数据', () => {
+    drawButton(ctx, hits, mx + 36, my + mh - 74, 250, 48, tr('md.ft_stay_btn'), () => {
       this.fullTimeDismissed = true;
       SoundEngine.playClick();
     }, { variant: 'ghost', fontSize: 13 });
-    drawButton(ctx, hits, mx + 304, my + mh - 74, mw - 340, 48, this.isPrologueMode ? '捧起超级联赛冠军奖杯 ▶' : '查看完整复盘与开箱领奖 ▶', () => {
+    drawButton(ctx, hits, mx + 304, my + mh - 74, mw - 340, 48, this.isPrologueMode ? tr('md.btn_pro_trophy') : tr('md.ft_recap_btn'), () => {
       SoundEngine.playClick();
       if (this.isPrologueMode) {
         this.prologueChampionModal = true;

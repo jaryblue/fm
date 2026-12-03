@@ -3,6 +3,8 @@
  * 零平台依赖，适用于 Node / 浏览器 / Steam / 微信小游戏
  */
 
+import { et } from './i18nBridge';
+
 export const PITCH = {
   LENGTH: 105,
   WIDTH: 68,
@@ -108,6 +110,15 @@ export interface ScoutExploitConfig {
   potency: number; // 默认 1.0，可随了解度与命中数上浮至 1.3
 }
 
+export interface ScoutExploitStats {
+  targetedTackles: number;
+  targetedBeatDefenders: number;
+  targetedPasses: number;
+  targetedShots: number;
+  exploitGoals: number;
+  exploitXG: number;
+}
+
 export interface TacticalMods {
   overlapDepthBonus?: number; // 0..12 m 边卫/翼卫套上深度加成
   dualOverlap?: boolean;      // 允许双侧边卫同时前插
@@ -125,6 +136,15 @@ export interface TacticalMods {
   cornerRateMul?: number;     // 定位球/角球制造倍率（圣遗物等常驻加成）
   freeKickRateMul?: number;   // 前场任意球制造倍率（圣遗物等常驻加成）
   blockBonus?: number;        // 门前封堵成功率加成
+  tempoMul?: number;          // 比赛节奏倍率
+  foulRateMul?: number;       // 犯规率倍率
+  oppShotXgPenalty?: number;  // 压制对手禁区射门xG
+  oppThroughPassBonus?: number; // 对手直塞威胁修正（负值=压制对手直塞）
+  interceptRangeBonus?: number; // 拦截半径加成
+  interceptProbBonus?: number;  // 拦截成功率加成
+  oppLongShotBonus?: number;    // 对手远射威胁修正
+  offsideTrapBonus?: number;    // 造越位成功率加成
+  oppStaminaDrainPerMin?: number; // 每分钟额外消耗对手体能
   bypassOffside?: boolean;    // 运行时反越位免死窗口激活标记
   scoutExploit?: ScoutExploitConfig; // 运行时赛前侦查弱点行为倾斜
 }
@@ -335,6 +355,10 @@ export interface TeamSetup {
   hiddenAttrCap?: number;
   v6StartingShields?: number;
   v6MaxCounterStacks?: number;
+  // Step 4: 黄金搭档与体系适配度
+  goldenPairs?: string[];
+  leagueTier?: number;
+  styleFitDeltas?: Record<string, { delta: number; keyAttrs: Array<keyof PlayerAttributes> }>;
 }
 
 export interface PlayerState {
@@ -440,7 +464,7 @@ export interface MatchEvent {
   xG?: number;
   text: string;
   level?: 'critical' | 'important' | 'normal' | 'minor' | 'phase';
-  narrativeTag?: 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
+  narrativeTag?: 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL' | 'SCOUT_EXPLOIT';
 }
 
 export interface TacticalCallout {
@@ -451,6 +475,11 @@ export interface TacticalCallout {
   label: string;
   kind: 'trait' | 'chemistry' | 'scout' | 'tactic';
   pos: Vec2;
+  targetPlayerId?: string;
+  targetPos?: Vec2;
+  traitId?: string;
+  traitTier?: 'gold' | 'silver' | 'hidden';
+  isGoldenPair?: boolean;
 }
 
 export interface TeamMatchStats {
@@ -696,6 +725,8 @@ export interface MatchState {
     chemPasses: number;
     scoutCounters: number;
   };
+  scoutExploit?: ScoutExploitConfig | null;
+  scoutExploitStats?: ScoutExploitStats;
   skillResolution?: {
     skillName: string;
     outcomeText: string;
@@ -747,7 +778,7 @@ export interface TacticalStyleConfig {
 
 export const TACTICAL_PRESETS: Record<TacticalStyle, TacticalStyleConfig> = {
   balanced: {
-    name: '均衡阵地',
+    get name() { return et('style.balanced', 'Balanced'); },
     lineHeight: 2,
     widthScale: 1.0,
     directness: 0.50,
@@ -757,7 +788,7 @@ export const TACTICAL_PRESETS: Record<TacticalStyle, TacticalStyleConfig> = {
     shootBias: 1.02,
   },
   tiki_taka: {
-    name: '传控渗透',
+    get name() { return et('style.tiki_taka', 'Tiki-Taka'); },
     lineHeight: 4,
     widthScale: 0.90,
     directness: 0.46,
@@ -767,7 +798,7 @@ export const TACTICAL_PRESETS: Record<TacticalStyle, TacticalStyleConfig> = {
     shootBias: 1.12,
   },
   gegenpress: {
-    name: '高位逼抢',
+    get name() { return et('style.gegenpress', 'Gegenpress'); },
     lineHeight: 6,
     widthScale: 1.02,
     directness: 0.60,
@@ -777,33 +808,33 @@ export const TACTICAL_PRESETS: Record<TacticalStyle, TacticalStyleConfig> = {
     shootBias: 1.12,
   },
   counter: {
-    name: '快速反击',
-    lineHeight: -6,
+    get name() { return et('style.counter', 'Counter'); },
+    lineHeight: -4,
     widthScale: 0.96,
-    directness: 0.82,
+    directness: 0.72,
     tempo: 1.10,
-    pressDistance: 11,
+    pressDistance: 12,
     pressIntensity: 0.95,
     shootBias: 1.16,
   },
   wing_play: {
-    name: '两翼齐飞',
+    get name() { return et('style.wing_play', 'Wing Play'); },
     lineHeight: 4,
     widthScale: 1.07,
     directness: 0.57,
-    tempo: 1.04,
+    tempo: 1.07,
     pressDistance: 14,
     pressIntensity: 1.04,
-    shootBias: 1.02,
+    shootBias: 1.08,
   },
   park_bus: {
-    name: '铁桶防反',
+    get name() { return et('style.park_bus', 'Park the Bus'); },
     lineHeight: -6,
     widthScale: 0.90,
     directness: 0.78,
     tempo: 1.04,
     pressDistance: 11,
     pressIntensity: 0.95,
-    shootBias: 1.08,
+    shootBias: 1.03,
   },
 };
