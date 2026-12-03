@@ -944,8 +944,16 @@ export class TacticsScreen {
       align: 'right',
       mono: true,
     });
-    // 替补卡片底部边线叠压特质徽章（与主力磁贴统一语言，最多 2 常规 + 1 隐藏）
-    drawEdgeTraitBadges(24, 22, x + w * 0.44, y + h - 1);
+    // 替补大卡片：徽章内嵌在体力条前方、与底行齐平，不做压线
+    if (edgeBadges.length > 0) {
+      const bSize = 20;
+      const bStep = 21;
+      const rightMostCx = x + w - 112;
+      edgeBadges.forEach((b, bi) => {
+        const cx = rightMostCx - (edgeBadges.length - 1 - bi) * bStep;
+        drawTraitBadge(ctx, b.id, b.tier, cx, botY, bSize);
+      });
+    }
   }
 
   /**
