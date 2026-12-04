@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet">
+  <title>品牌 VI 规范 02 — 色彩、字体与视觉质感规范</title>
+  
+  <defs>
+    <linearGradient id="vi_goldBevel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6DC88"/>
+      <stop offset="45%" stop-color="#D5A43F"/>
+      <stop offset="100%" stop-color="#9A6B1D"/>
+    </linearGradient>
+    <linearGradient id="vi_goldStripe" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ECC564"/>
+      <stop offset="50%" stop-color="#C9922F"/>
+      <stop offset="100%" stop-color="#E3B852"/>
+    </linearGradient>
+    <linearGradient id="vi_crimson" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CC3026"/>
+      <stop offset="100%" stop-color="#941C16"/>
+    </linearGradient>
+    <linearGradient id="vi_creamText" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDF6DA"/>
+      <stop offset="58%" stop-color="#F2E2AA"/>
+      <stop offset="100%" stop-color="#E0C374"/>
+    </linearGradient>
+    <linearGradient id="vi_plaqueBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#192520"/>
+      <stop offset="55%" stop-color="#121B17"/>
+      <stop offset="100%" stop-color="#0D1512"/>
+    </linearGradient>
+    <radialGradient id="vi_ballShade" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="65%" stop-color="#EFE6CE"/>
+      <stop offset="100%" stop-color="#C8BA99"/>
+    </radialGradient>
+    <pattern id="vi_halftoneDark" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#050807" opacity="0.55"/>
+      <circle cx="6" cy="6" r="1.2" fill="#050807" opacity="0.55"/>
+    </pattern>
+    <pattern id="vi_halftoneLight" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2.5" cy="2.5" r="1.1" fill="#F4EFE4" opacity="0.055"/>
+      <circle cx="7.5" cy="7.5" r="1.1" fill="#F4EFE4" opacity="0.055"/>
+    </pattern>
+    <clipPath id="vi_shieldClip">
+      <path d="M 104,72 C 74,84 48,91 34,94 L 34,166 C 34,212 62,240 104,257 C 146,240 174,212 174,166 L 174,94 C 160,91 134,84 104,72 Z"/>
+    </clipPath>
+    <clipPath id="vi_ballClip">
+      <circle cx="104" cy="164" r="43"/>
+    </clipPath>
+    <clipPath id="vi_plaqueClip">
+      <polygon points="145,42 1171,42 1107.5,296 81.5,296"/>
+    </clipPath>
+  </defs>
+  
+  <rect x="0" y="0" width="1920" height="1080" fill="#0A1A14"/>
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#vi_halftoneLight)"/>
+  <rect x="0" y="0" width="1920" height="84" fill="#112920"/>
+  <rect x="0" y="82" width="1920" height="2" fill="#D4A33E" opacity="0.65"/>
+  <rect x="48" y="22" width="8" height="40" rx="2" fill="#C8F230"/>
+  <text x="72" y="40" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="23" font-weight="800" fill="#F4EFE4">色彩系统、字体层级与视觉质感</text>
+  <text x="72" y="65" dominant-baseline="central" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13.5" font-weight="700" letter-spacing="2.2" fill="#ECC96E">PITCH PRINT 70/20/10 COLOR SYSTEM · TYPOGRAPHY · TEXTURE LANGUAGE</text>
+  <text x="1772" y="34" text-anchor="end" dominant-baseline="central" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" letter-spacing="2" fill="#9AB0A3">PITCH PRINT v1.0 · BRAND IDENTITY</text>
+  <text x="1772" y="58" text-anchor="end" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13.5" fill="#6E8578">再开一局 · ONE MORE MATCH</text>
+  <rect x="1796" y="19" width="76" height="46" rx="6" fill="#0A1A14" stroke="#D4A33E" stroke-width="1.5"/>
+  <text x="1834" y="43" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="22" font-weight="700" fill="#C8F230">02</text>
+  <line x1="48" y1="1038" x2="1872" y2="1038" stroke="#F4EFE4" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="48" y="1060" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" fill="#6E8578">© 再开一局 / ONE MORE MATCH · A FOOTBALL ROGUELITE · 纯几何贝塞尔品牌视觉识别规范 (SVG)</text>
+  <text x="1872" y="1060" text-anchor="end" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" fill="#6E8578">1920 × 1080 · PURE BÉZIER VECTOR</text>
+
+  
+  <rect x="48" y="108" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="63" y="119" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">01</text>
+  <text x="90" y="119" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">PITCH PRINT 70 / 20 / 10 色彩比例法则  Color Proportion</text>
+  <g transform="translate(48, 146)">
+    <rect x="0" y="0" width="1276" height="54" rx="6" fill="#112920" stroke="#D4A33E" stroke-opacity="0.5" stroke-width="1.5"/>
+    <text x="20" y="27" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">70% · L0 深松柏绿战术底（#0A1A14 / #112920 / #141E1A）</text>
+    <rect x="1286" y="0" width="364" height="54" rx="6" fill="#F4EFE4" stroke="#0C100E" stroke-width="1.5"/>
+    <text x="1304" y="27" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="800" fill="#0C100E">20% · L1 暖象牙档案纸与墨线</text>
+    <rect x="1660" y="0" width="164" height="54" rx="6" fill="#BA2B23" stroke="#0C100E" stroke-width="1.5"/>
+    <rect x="1715" y="0" width="55" height="54" fill="#D4A33E"/>
+    <rect x="1770" y="0" width="54" height="54" rx="4" fill="#C8F230"/>
+    <text x="1742" y="27" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="14" font-weight="900" fill="#0C100E">10% L2</text>
+  </g>
+
+  
+  <rect x="48" y="224" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="63" y="235" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">02</text>
+  <text x="90" y="235" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">品牌标准色卡  Official Color Swatches</text>
+  
+    <g>
+      <rect x="48" y="262" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="58" y="272" width="272" height="72" rx="6" fill="#0A1A14" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="66" y="280" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="99" y="290" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L0 战术底</text>
+      <text x="320" y="330" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#0A1A14</text>
+      <text x="62" y="366" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">深松柏绿</text>
+      <text x="326" y="366" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Deep Pine</text>
+      <text x="62" y="388" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (10, 26, 20)</text>
+      <text x="62" y="406" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">全局主底 / 战术板底</text>
+    </g>
+    <g>
+      <rect x="356" y="262" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="366" y="272" width="272" height="72" rx="6" fill="#112920" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="374" y="280" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="407" y="290" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L0 战术底</text>
+      <text x="628" y="330" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#112920</text>
+      <text x="370" y="366" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">球场深绿</text>
+      <text x="634" y="366" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Pitch Panel</text>
+      <text x="370" y="388" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (17, 41, 32)</text>
+      <text x="370" y="406" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">面板底 / 副标飘带</text>
+    </g>
+    <g>
+      <rect x="664" y="262" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="674" y="272" width="272" height="72" rx="6" fill="#141E1A" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="682" y="280" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="715" y="290" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L0 战术底</text>
+      <text x="936" y="330" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#141E1A</text>
+      <text x="678" y="366" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">炭绿底板</text>
+      <text x="942" y="366" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Plaque Charcoal</text>
+      <text x="678" y="388" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (20, 30, 26)</text>
+      <text x="678" y="406" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">Logo 底板 / 暗卡</text>
+    </g>
+    <g>
+      <rect x="972" y="262" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="982" y="272" width="272" height="72" rx="6" fill="#F4EFE4" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="990" y="280" width="66" height="20" rx="4" fill="rgba(17,20,18,0.14)"/>
+      <text x="1023" y="290" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#111412">L1 实体纸</text>
+      <text x="1244" y="330" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111412">#F4EFE4</text>
+      <text x="986" y="366" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">暖象牙纸</text>
+      <text x="1250" y="366" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Paper Cream</text>
+      <text x="986" y="388" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (244, 239, 228)</text>
+      <text x="986" y="406" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">实体档案卡 / 字面高光</text>
+    </g>
+    <g>
+      <rect x="1280" y="262" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="1290" y="272" width="272" height="72" rx="6" fill="#E7DEC9" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="1298" y="280" width="66" height="20" rx="4" fill="rgba(17,20,18,0.14)"/>
+      <text x="1331" y="290" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#111412">L1 实体纸</text>
+      <text x="1552" y="330" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111412">#E7DEC9</text>
+      <text x="1294" y="366" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">复古羊皮</text>
+      <text x="1558" y="366" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Paper Warm</text>
+      <text x="1294" y="388" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (231, 222, 201)</text>
+      <text x="1294" y="406" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">次级纸面 / 徽章底</text>
+    </g>
+    <g>
+      <rect x="1588" y="262" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="1598" y="272" width="272" height="72" rx="6" fill="#0C100E" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="1606" y="280" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="1639" y="290" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L1 墨线影</text>
+      <text x="1860" y="330" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#0C100E</text>
+      <text x="1602" y="366" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">浓墨描边</text>
+      <text x="1866" y="366" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Ink Line</text>
+      <text x="1602" y="388" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (12, 16, 14)</text>
+      <text x="1602" y="406" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">2px 硬边描边 / 印刷黑</text>
+    </g>
+    <g>
+      <rect x="48" y="434" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="58" y="444" width="272" height="72" rx="6" fill="#D4A33E" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="66" y="452" width="66" height="20" rx="4" fill="rgba(17,20,18,0.14)"/>
+      <text x="99" y="462" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#111412">L2 信号色</text>
+      <text x="320" y="502" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111412">#D4A33E</text>
+      <text x="62" y="538" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">冠军黄铜金</text>
+      <text x="326" y="538" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Championship Gold</text>
+      <text x="62" y="560" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (212, 163, 62)</text>
+      <text x="62" y="578" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">盾徽金边 / 荣誉 / 金特质</text>
+    </g>
+    <g>
+      <rect x="356" y="434" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="366" y="444" width="272" height="72" rx="6" fill="#F7EECA" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="374" y="452" width="66" height="20" rx="4" fill="rgba(17,20,18,0.14)"/>
+      <text x="407" y="462" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#111412">L2 信号色</text>
+      <text x="628" y="502" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111412">#F7EECA</text>
+      <text x="370" y="538" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">暖耀金光</text>
+      <text x="634" y="538" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Gold Light</text>
+      <text x="370" y="560" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (247, 238, 202)</text>
+      <text x="370" y="578" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">主标字面 / 副标题文字</text>
+    </g>
+    <g>
+      <rect x="664" y="434" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="674" y="444" width="272" height="72" rx="6" fill="#BA2B23" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="682" y="452" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="715" y="462" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L2 信号色</text>
+      <text x="936" y="502" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#BA2B23</text>
+      <text x="678" y="538" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">朱砂热血红</text>
+      <text x="942" y="538" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Vermilion Red</text>
+      <text x="678" y="560" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (186, 43, 35)</text>
+      <text x="678" y="578" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">盾徽红底 / 立体投影 / 警示</text>
+    </g>
+    <g>
+      <rect x="972" y="434" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="982" y="444" width="272" height="72" rx="6" fill="#C8F230" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="990" y="452" width="66" height="20" rx="4" fill="rgba(17,20,18,0.14)"/>
+      <text x="1023" y="462" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#111412">L2 信号色</text>
+      <text x="1244" y="502" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111412">#C8F230</text>
+      <text x="986" y="538" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">电光青柠</text>
+      <text x="1250" y="538" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Electric Lime</text>
+      <text x="986" y="560" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (200, 242, 48)</text>
+      <text x="986" y="578" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">焦点选中 / 关键行动信号</text>
+    </g>
+    <g>
+      <rect x="1280" y="434" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="1290" y="444" width="272" height="72" rx="6" fill="#2B6BE6" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="1298" y="452" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="1331" y="462" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L2 信号色</text>
+      <text x="1552" y="502" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#2B6BE6</text>
+      <text x="1294" y="538" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">战术钴蓝</text>
+      <text x="1558" y="538" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Tactical Cobalt</text>
+      <text x="1294" y="560" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (43, 107, 230)</text>
+      <text x="1294" y="578" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">潜力 PA / 租借 / 信息</text>
+    </g>
+    <g>
+      <rect x="1588" y="434" width="292" height="156" rx="8" fill="#112920" stroke="#F4EFE4" stroke-opacity="0.16" stroke-width="1.2"/>
+      <rect x="1598" y="444" width="272" height="72" rx="6" fill="#7C3AED" stroke="#0C100E" stroke-width="1.5"/>
+      <rect x="1606" y="452" width="66" height="20" rx="4" fill="rgba(244,239,228,0.16)"/>
+      <text x="1639" y="462" text-anchor="middle" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="700" fill="#F4EFE4">L2 信号色</text>
+      <text x="1860" y="502" text-anchor="end" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#F4EFE4">#7C3AED</text>
+      <text x="1602" y="538" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">传奇紫罗兰</text>
+      <text x="1866" y="538" text-anchor="end" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ECC96E">Legend Violet</text>
+      <text x="1602" y="560" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" fill="#9AB0A3">RGB (124, 58, 237)</text>
+      <text x="1602" y="578" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" fill="#6E8578">稀有事件 / 隐藏特质</text>
+    </g>
+
+  
+  <rect x="48" y="628" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="63" y="639" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">03</text>
+  <text x="90" y="639" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">品牌字体层级规范  Typography Hierarchy</text>
+  <rect x="48" y="666" width="940" height="346" rx="10" fill="#112920" stroke="#D4A33E" stroke-opacity="0.35" stroke-width="1.5"/>
+  <text x="74" y="700" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#ECC96E">中文展示主标 · 定制几何重黑斜体（纯矢量轮廓）</text>
+  <g transform="translate(224, 738) skewX(-10) scale(0.3505) translate(-408.0, -94)" fill="#F4EFE4">
+    <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+    <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+    <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+    <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+  </g>
+  <line x1="74" y1="774" x2="962" y2="774" stroke="#F4EFE4" stroke-opacity="0.12"/>
+  <text x="74" y="800" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#ECC96E">英文浓缩主标 · 定制运动块体（纯矢量轮廓）</text>
+  <g transform="translate(466, 838) skewX(-10) scale(0.3027, 0.2297) translate(-1272.0, -74)" fill="#F7EECA">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(1076,0)" fill-rule="evenodd" d="M 7,62 L 19,62 L 19,86 L 7,86 Z"/>
+<path transform="translate(1140,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(1252,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(1324,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(1406,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(1488,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1566,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(1646,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(1730,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1800,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1898,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(1978,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(2060,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(2142,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(2222,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(2296,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(2366,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(2402,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(2480,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+  <line x1="74" y1="868" x2="962" y2="868" stroke="#F4EFE4" stroke-opacity="0.12"/>
+  <text x="74" y="896" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#ECC96E">战术数据数字 · DIN Alternate Bold</text>
+  <text x="74" y="942" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="40" font-weight="700" italic="true" fill="#C8F230">CA 83 / PA 92  ·  4-3-3  ·  ¥393万</text>
+  <text x="74" y="986" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="14.5" fill="#9AB0A3">正文与界面说明：PingFang SC / SF Pro Text Regular &amp; Semibold（字号 12–16px，行高 1.45）</text>
+
+  
+  <rect x="1012" y="628" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="1027" y="639" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">04</text>
+  <text x="1054" y="639" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">图形质感与实体印刷语言  Texture &amp; Motif System</text>
+  <rect x="1012" y="666" width="860" height="346" rx="10" fill="#112920" stroke="#D4A33E" stroke-opacity="0.35" stroke-width="1.5"/>
+  <rect x="1044" y="700" width="250" height="130" rx="8" fill="#050807"/>
+  <rect x="1038" y="694" width="250" height="130" rx="8" fill="#F4EFE4" stroke="#0C100E" stroke-width="2.5"/>
+  <rect x="1038" y="694" width="250" height="10" rx="4" fill="#C8F230"/>
+  <text x="1056" y="738" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#0C100E">实体印刷卡 + 硬阴影</text>
+  <text x="1056" y="762" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#556159">2px 浓墨描边 (#0C100E)</text>
+  <text x="1056" y="782" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#556159">偏移硬影 (+4,+4) · 零模糊</text>
+  <text x="1056" y="806" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" font-weight="700" fill="#BA2B23">PITCH PRINT CARD</text>
+
+  <rect x="1316" y="694" width="250" height="130" rx="8" fill="#141E1A" stroke="#D4A33E" stroke-width="2"/>
+  <rect x="1322" y="700" width="238" height="118" rx="5" fill="url(#vi_halftoneDark)"/>
+  <text x="1336" y="738" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#F7EECA">复古网点印刷底纹</text>
+  <text x="1336" y="764" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#9AB0A3">45° 错位细网点 (8px 节距)</text>
+  <text x="1336" y="786" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#9AB0A3">用于深色底板边缘层次过渡</text>
+
+  <rect x="1594" y="694" width="250" height="130" rx="8" fill="#0A1A14" stroke="#F4EFE4" stroke-opacity="0.2" stroke-width="1.5"/>
+  <polygon points="1634,720 1824,720 1806,768 1616,768" fill="#BA2B23" stroke="#0C100E" stroke-width="2.5"/>
+  <polygon points="1642,712 1830,712 1812,758 1624,758" fill="#0E3624" stroke="#0C100E" stroke-width="2.5"/>
+  <g transform="translate(1726, 736) skewX(-10) scale(0.1708, 0.1081) translate(-445.0, -74)" fill="#F7EECA">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(162,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(232,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(268,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,126 L 78,140 L 60,154 L 48,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(352,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(432,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(534,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(632,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(714,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(792,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(828,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+  </g>
+  <text x="1612" y="796" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#9AB0A3">统一 -0.25 斜率速度感飘带</text>
+  <text x="1612" y="814" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#6E8578">红黑双层叠影增强竞技张力</text>
+
+  <rect x="1038" y="848" width="806" height="140" rx="8" fill="#0A1A14" stroke="#D4A33E" stroke-width="1.8"/>
+  <rect x="1048" y="858" width="786" height="120" rx="4" fill="none" stroke="#F4EFE4" stroke-opacity="0.32" stroke-width="1.2"/>
+  <text x="1072" y="894" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#ECC96E">辅助图形组合规范 · Double Rule &amp; Crest Watermark</text>
+  <text x="1072" y="924" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#9AB0A3">所有宣发海报、Steam 胶囊图与赛事通告统一采用「外框浓墨 + 内框黄铜金双线 + 斜切标签 + 右下角副标飘带」构成。</text>
+  <text x="1072" y="952" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#C8F230">禁止使用廉价霓虹发光、重度高斯模糊或高饱和塑料渐变，确保全端保持「复古足球刊物 × 现代战术黑板」质感。</text>
+</svg>

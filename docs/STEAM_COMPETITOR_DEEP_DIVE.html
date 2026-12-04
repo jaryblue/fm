@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>《再开一局》Steam 竞品深度调研 · 2026-12-02</title>
+<style>
+  :root{
+    --ink:#1a1a1a; --ink2:#4a4a4a; --ink3:#757575;
+    --line:#e2e0d8; --paper:#fbfaf6; --card:#ffffff;
+    --accent:#534ab7; --accent-bg:#eeedfe;
+    --red:#a32d2d; --red-bg:#fcebeb;
+    --green:#0f6e56; --green-bg:#e1f5ee;
+    --amber:#854f0b; --amber-bg:#faeeda;
+    --blue:#185fa5; --blue-bg:#e6f1fb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.7}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px 80px}
+  header{padding:44px 0 26px;border-bottom:2px solid var(--ink)}
+  h1{font-size:30px;margin:0 0 8px;letter-spacing:-.5px;font-weight:700}
+  .sub{color:var(--ink3);font-size:13px}
+  .verdict{background:var(--accent-bg);border-left:4px solid var(--accent);padding:18px 22px;margin:26px 0 8px;font-size:16px;line-height:1.75}
+  .verdict b{color:var(--accent)}
+  nav{position:sticky;top:0;background:rgba(251,250,246,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:28px;z-index:10}
+  nav a{display:inline-block;margin-right:18px;color:var(--ink2);text-decoration:none;font-size:12px;white-space:nowrap}
+  nav a:hover{color:var(--accent)}
+  h2{font-size:21px;margin:46px 0 16px;padding-bottom:8px;border-bottom:1px solid var(--line);font-weight:700}
+  h3{font-size:16px;margin:26px 0 10px;font-weight:700}
+  h4{font-size:14px;margin:18px 0 8px;color:var(--ink2);font-weight:700}
+  p{margin:8px 0}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+  .kpi .num{font-size:26px;font-weight:700;line-height:1.2;color:var(--accent)}
+  .kpi .lab{font-size:12px;color:var(--ink3);margin-top:6px}
+  table{width:100%;border-collapse:collapse;margin:14px 0;background:var(--card);font-size:13px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f4f2ec;font-weight:700;white-space:nowrap}
+  td b{font-weight:700}
+  .tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:700;white-space:nowrap}
+  .t-red{background:var(--red-bg);color:var(--red)}
+  .t-green{background:var(--green-bg);color:var(--green)}
+  .t-amber{background:var(--amber-bg);color:var(--amber)}
+  .t-blue{background:var(--blue-bg);color:var(--blue)}
+  .t-purple{background:var(--accent-bg);color:var(--accent)}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin:16px 0}
+  .box.warn{border-left:4px solid var(--red);background:#fffafa}
+  .box.good{border-left:4px solid var(--green);background:#f8fdfb}
+  .box.info{border-left:4px solid var(--blue);background:#f8fbff}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  ul,ol{margin:8px 0 8px 20px;padding:0}
+  li{margin:5px 0}
+  .small{font-size:12px;color:var(--ink3)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:16px 0}
+  .flow .step{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);padding:12px 14px;position:relative}
+  .flow .step+.step{border-left:none}
+  .flow .step .n{font-size:11px;color:var(--accent);font-weight:700}
+  .flow .step .t{font-weight:700;font-size:13px;margin:3px 0}
+  .flow .step .d{font-size:11px;color:var(--ink3);line-height:1.5}
+  .bar{height:9px;background:#eceae3;border-radius:5px;overflow:hidden;min-width:90px}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .bar.r i{background:#d85a30}
+  .src{font-size:11px;color:var(--ink3);margin-top:6px;font-style:italic}
+  .num-col{text-align:right;font-variant-numeric:tabular-nums}
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:12px;color:var(--ink3)}
+  @media(max-width:800px){.kpis,.grid2,.grid3{grid-template-columns:1fr}nav{overflow-x:auto}}
+  @media print{nav{display:none}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>《再开一局》Steam 竞品深度调研</h1>
+  <div class="sub">调研日期 2026-12-02 · 数据来源 Steam 商店 / SteamDB / VG Insights / Gamalytic / PlayTracker / SteamData / 官方公告 / 项目内部设计文档 · 销量均为第三方估算非官方财报</div>
+</header>
+
+<div class="verdict">
+<b>一句话结论：</b>足球肉鸽是一个「已验证需求、未出现赢家」的空白赛道——三款直接竞品合计估算持有量不足 1.1 万份、评测合计不足 200 条、历史峰值在线最高仅 171 人。这不是红海，是无人区。你的内容体量（97 张卡 + 2240+ 组合 + 20 条事件链 + 7 级联赛 + 18 流派星盘）在一个数量级以上碾压三款竞品；<b>真正决定成败的不是内容量，而是「3 秒钩子的可见性」和「主播/EA 的发行执行」</b>——这两项三款竞品全部失分，也恰好是你现在能抢的。
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="num">≤ 1.1 万</div><div class="lab">三款竞品合计估算持有量上限</div></div>
+  <div class="kpi"><div class="num">191 条</div><div class="lab">三款竞品 Steam 评测总数</div></div>
+  <div class="kpi"><div class="num">171 人</div><div class="lab">赛道历史最高同时在线（Squiggle）</div></div>
+  <div class="kpi"><div class="num">0 / 3</div><div class="lab">走过 EA 或跑出主播破圈的竞品数</div></div>
+</div>
+
+<nav>
+  <a href="#s1">1 赛道全景</a>
+  <a href="#s2">2 竞品逐款拆解</a>
+  <a href="#s3">3 标杆方法论</a>
+  <a href="#s4">4 1:1 能力对标</a>
+  <a href="#s5">5 差评与风险</a>
+  <a href="#s6">6 定位与行动</a>
+  <a href="#s7">7 数据口径</a>
+  <a href="#s8">8 大巴扎案例</a>
+</nav>
+
+<h2 id="s1">一、赛道全景：三款产品，三条互不相交的路线</h2>
+
+<table>
+<thead><tr><th>指标</th><th>RULEBALL</th><th>Squiggle Football</th><th>Studs Up!</th></tr></thead>
+<tbody>
+<tr><td>AppID / 发售</td><td class="mono">5362580<br>2026-10-19</td><td class="mono">1543960<br>2025-08-14</td><td class="mono">4923370<br>2026-11-01</td></tr>
+<tr><td>团队</td><td>Tinkerburst Studio（单人/极小组）</td><td>Max Barry / NationStates Pty Ltd（澳大利亚小说家个人公司）</td><td>Dextra Games（小团队）</td></tr>
+<tr><td>品类定位</td><td>足球 Roguelite × 卡牌 × 自走棋</td><td>澳式橄榄球 × 牌组构筑 × 俱乐部经营</td><td>第一人称物理足球 × 联机 × 肉鸽（第二模式）</td></tr>
+<tr><td>核心动词</td><td><b>改规则</b>——选一张对双方同等生效的规则卡，然后看模拟引擎踢完</td><td><b>搭配阵容</b>——球员×教练×战术×文化组合出协同，看数据结算</td><td><b>用鼠标控制双脚</b>——无预设动画决定球路</td></tr>
+<tr><td>能否操控比赛</td><td><span class="tag t-red">否 · 纯模拟</span></td><td><span class="tag t-red">否 · 纯文本数据</span></td><td><span class="tag t-green">是 · 第一人称</span></td></tr>
+<tr><td>多人</td><td>无（仅异步排行榜）</td><td>无</td><td>1v1–5v5 + 专属裁判位</td></tr>
+<tr><td>原价（国区 / 美区）</td><td>¥36 / $8.99</td><td><b>¥66</b> / $16.99（€16.49 起）</td><td>¥19 / $5.99</td></tr>
+<tr><td>当前价（2026-12-02）</td><td>¥18（-50%）/ $4.49</td><td>¥49.50（-25%）/ $12.74</td><td>¥19 / $5.99</td></tr>
+<tr><td>史低</td><td>¥18（-50%）</td><td>¥33（-50%，2026-10-01）</td><td>¥15.20（-20%）</td></tr>
+<tr><td>Steam 评测</td><td><b>1–2 条</b>（口径不一）</td><td><b>146 条 / 93.8% 好评</b></td><td><b>43 条 / 93% 好评</b>（近 30 天 86%）</td></tr>
+<tr><td>关注者</td><td><b>6 人</b></td><td>284 人</td><td>106 人</td></tr>
+<tr><td>历史峰值在线</td><td><b>1 人</b>（2026-10-20）</td><td><b>171 人</b>（发售日）</td><td>57 人（2026-11-13）</td></tr>
+<tr><td>估算持有量</td><td>无有效估算</td><td>1.9k（VG Insights）～ 4.0k（PlayTracker）</td><td>1.3k（Gamalytic）～ 3.2k（VG Insights）</td></tr>
+<tr><td>Twitch 历史峰值</td><td>无记录</td><td><b>9 人</b></td><td>342 人</td></tr>
+<tr><td>简中支持</td><td><span class="tag t-green">支持（10 语种）</span></td><td><span class="tag t-red">不支持</span></td><td><span class="tag t-red">不支持</span></td></tr>
+<tr><td>平台</td><td>Win / Linux</td><td>Win / macOS / Linux（Electron 容器，包体 2.96GB）</td><td>Win / macOS / Linux</td></tr>
+<tr><td>Demo</td><td>有</td><td>有（Alpha Preview + Early Look 两支预告）</td><td>有（独立商店页）</td></tr>
+<tr><td>EA 阶段</td><td><span class="tag t-red">无</span></td><td><span class="tag t-red">无</span></td><td><span class="tag t-red">无</span></td></tr>
+</tbody>
+</table>
+<div class="src">数据来源：SteamDB 各 App 页面（2026-12-01/02 更新）、Steam 商店页、KingsPrice、SteamRecs。评测口径差异：RULEBALL 在 SteamDB 显示 2 条 100% 好评但评分标为 64.08%（样本不足），Steam 商店页显示 1 条——唯一确定的是样本个位数。</div>
+
+<div class="box good">
+<b>赛道判断：</b>三条路线互不重叠——RULEBALL 占「规则设计权」（桌游/卡牌肉鸽的纯粹策略），Squiggle 占「管理深度 + 数据拟真」（Football Manager 玩家），Studs Up! 占「手感 + 联机社交」（Party/Sports 品类）。<b>品类尚未收敛出标准答案，意味着现在进入仍有定义品类的窗口</b>；但也意味着没有成功模板可抄，必须自己把钩子跑通。
+</div>
+
+<h2 id="s2">二、竞品逐款深度拆解</h2>
+
+<h3>2.1 RULEBALL —— 设计最聪明，发行最失败</h3>
+<div class="box">
+<h4>玩法机制（可借鉴的设计巧思）</h4>
+<ul>
+<li><b>规则即卡牌</b>：28 张规则卡 × 12 个球员特质。规则对双方同等生效——例：Barn Doors 让双方球门宽度翻倍，从而削弱对手 Snipers 的精准优势。优势来自「选对更适合自己阵容的规则」这一判断，而非单纯数值叠加。</li>
+<li><b>协同提示来自模拟结果</b>，不是主观标注——这解决了构筑类游戏"玩家不知道什么强"的新手墙问题。</li>
+<li><b>赛季结构</b>：Sunday / Pro / Legend 三个联赛，每联赛 5 场；15 个对手各有主场规则；每场间有转会窗；全胜通关 15 场。</li>
+<li><b>反构筑 BOSS</b>（全场最亮的设计）：终局 BOSS 会「读你的规则书，否决对他伤害最大的那一条」。这是把 Roguelike 的「Build 被针对」做成叙事行为，比纯数值 BOSS 高级。</li>
+<li><b>元进度</b>：夺冠后可从已拥有的规则卡/球员中带一项进下一阶段；首个冠军解锁额外 8 张规则池；Legend 通关后进「再战杯赛」，可选更强对手/更少预算/一败即淘汰。</li>
+<li><b>长尾内容三件套</b>：Daily Cup（全球同规则同对手，Steam 排行榜 + 分享码）、Weekly Challenge（每周一 00:00 UTC 更新）、Rule Lab（摩擦力/弹跳/球大小/球门宽度/射门力量/速度/球数/门将共 8 组滑杆，自定义规则生成分享码）。</li>
+<li><b>广播化呈现</b>：Goal cam、慢动作回放、观众唱队歌、赛后报纸头版、决定性进球 GIF 可分享。</li>
+</ul>
+<h4>合规与透明度</h4>
+<p>页面有 AI 生成内容披露：使用 Anthropic Claude 辅助代码、矢量美术、文本翻译、合成音乐音效，运行时无 AI 生成。这在当前 Steam 生态是更安全的做法，但会影响一部分玩家观感。</p>
+<h4>发行结果</h4>
+<p>自研自发 + Demo，无发行商，无新品节爆发记录。SteamDB 首次出现 2026-09-30，10-19 上线，<b>关注者 6 人、历史峰值在线 1 人</b>——意味着几乎零自然流量。当前已打到 -50%（¥18），说明上线一个多月即进入降价求量阶段。</p>
+</div>
+<div class="box warn">
+<b>失败归因（不是游戏差，是没人知道）：</b>① 零主播播种——Twitch 无记录；② 无 EA 预热，直接正式发售，没有"每次更新发一条预告"的内容事件；③ 10 语种本地化做得比谁都全，但没有流量基数，本地化等于白做。<b>这是「本地化 ≠ 曝光」的教科书反例。</b>
+</div>
+
+<h3>2.2 Squiggle Football —— 完成度最高，但天花板已见顶</h3>
+<div class="box">
+<h4>玩法机制</h4>
+<ul>
+<li><b>题材要说清</b>：Australian Rules Football（AFL 澳式橄榄球），不是英式足球。这是它受众窄的结构性原因。</li>
+<li><b>核心循环</b>：组建球队 → 招募/交易/裁员 → 球员 × 教练 × gameplan × 团队文化组合出 synergies → 基于 AFL 真实数据分析的模拟引擎结算 → 董事会实时打分施压 → 冲击 National League。</li>
+<li><b>内容量</b>：850+ 名独立运动员、三种角色轴近无限组合；<b>无动态比赛画面，纯文本/数据呈现</b>——这是它最被诟病也最省成本的设计。</li>
+<li><b>长尾杠杆</b>：2026-08-06 发布「2026 球员更新」，数据同步至 AFL 2026 赛季第 21 轮。体育题材独有的低成本续命方式。</li>
+</ul>
+<h4>定价与商业化</h4>
+<p>国区原价 ¥66（本组最高），当前 -25% ¥49.50，史低 ¥33。单一 DLC「Modern Eras」（2025-09-17 发售）。€16.49 的定价越过冲动购买带，又没有视觉钩子支撑——这是它在三款里最危险的价格位置。</p>
+<h4>真实体量（关键修正）</h4>
+<table>
+<tr><th>指标</th><th>数值</th><th>来源</th></tr>
+<tr><td>估算持有量</td><td>~1.9k / ~3.0k / ~4.0k</td><td>VG Insights / Gamalytic / PlayTracker</td></tr>
+<tr><td>历史峰值在线</td><td>171 人（发售日 2025-08-14）</td><td>SteamDB</td></tr>
+<tr><td>当前在线</td><td>0 人（24h 峰值 2 人）</td><td>SteamDB</td></tr>
+<tr><td>评测</td><td>146 条 / 93.8%（137 正 / 9 负）</td><td>SteamDB</td></tr>
+<tr><td>Twitch 历史峰值</td><td>9 人</td><td>SteamDB</td></tr>
+</table>
+<p class="small">SteamDB 首次记录 2021-02-02 → 2025-08 发售，开发周期约 4 年半。两支预告片分别录制于 2024-08 和 2025-04。即便如此，一年多后估算持有量仍只有几千份、在线归零。</p>
+</div>
+<div class="box warn">
+<b>天花板诊断：</b>93.8% 好评说明"买的人满意"，171 峰值和 4k 持有量说明"没多少人知道"。<b>高好评 + 低销量 = 发行失败，不是产品失败。</b>它证明了纯数据呈现 + 窄题材 + 无中文 + 高价 + 零主播的组合，能把一款好游戏锁死在小众圈层。
+</div>
+
+<h3>2.3 Studs Up! —— 有手感，但肉鸽只是附赠</h3>
+<div class="box">
+<h4>玩法机制</h4>
+<ul>
+<li><b>技术卖点</b>：第一人称物理足球，鼠标完全操控双脚，无预设动画决定球路——三款里唯一「玩法即操作」的。</li>
+<li><b>联机</b>：1v1–5v5 在线匹配，可扮演前锋/门将，<b>甚至有专门的裁判位</b>（好友扮演），MLS 式点球大战、VAR 回放、红黄牌、滑铲、角色自定义、技能小游戏、统计追踪。</li>
+<li><b>肉鸽部分</b>：「Cup Run」杯赛征程——组建阵容、升级球员、挑强化打淘汰赛。<b>是第二模式，不是主菜。</b></li>
+<li><b>无障碍</b>：Custom Volume Controls、Playable without Timed Input。</li>
+</ul>
+<h4>发行路径</h4>
+<p>Dextra Games 自研自发，有独立 Demo 商店页，社媒布局 Discord / Instagram / <b>TikTok</b>（@dextragames）。首次出现在 SteamDB 是 2026-07-02 —— <b>从首次记录到发售仅 4 个月</b>，是三款里开发最快的。走的是「低价 + Demo + 联机 UGC」路线，希望靠赛局剪辑传播。</p>
+<h4>真实体量</h4>
+<p>估算持有量 1.3k（Gamalytic）～ 3.2k（VG Insights）；历史峰值在线 57 人，当前 8 人；评测 43 条 / 93% 好评（近 30 天降至 86%）。<b>Twitch 历史峰值 342 人，是三款里最高</b>——这是联机品类天然的主播友好性，但并未转化成销量爆发。</p>
+</div>
+<div class="box warn">
+<b>关键启示：</b>Studs Up! 证明了「有手感 ≠ 有留存」。30 天峰值在线从 57 掉到 21，说明联机没有形成稳定社群。它的肉鸽是附赠品，深度不足——<b>这恰恰是你的机会：把「即时手感」和「 Roguelike 深度」真正合到一款游戏里，赛道里目前没人做过。</b>
+</div>
+
+<h2 id="s3">三、四个肉鸽标杆：真正该抄的方法论</h2>
+
+<table>
+<thead><tr><th>标杆</th><th>核心内核</th><th>本体定价</th><th>体量（第三方估算）</th><th>关键转折</th></tr></thead>
+<tbody>
+<tr>
+<td><b>Slay the Spire</b><br><span class="small">Mega Crit · 3人<br>EA 2017-11 → 1.0 2019-01</span></td>
+<td>卡牌构筑 × 爬塔。4 角色机制轴完全不同；单局 30–60 分钟；350+ 卡、200+ 遗物、20 级进阶。设计哲学：<b>每个选择都短，但后果很长</b>。</td>
+<td>$24.99<br>¥88<br><span class="small">仅原声带 DLC · 零内购</span></td>
+<td>~750 万持有<br>20 万+评测 97%<br>Metacritic 89</td>
+<td><b>中国主播王老菊一条百万播放引爆</b>，中国区一度占销量约 30%；EA 期每周更新近两年；续作《杀戮尖塔 2》2026-03 EA 首周 300 万份、48h 峰值 57.3 万在线，反向给初代导流。</td>
+</tr>
+<tr>
+<td><b>Hades</b><br><span class="small">Supergiant · 20人<br>EA 2018-12 → 1.0 2020-09</span></td>
+<td>5 武器 × 诸神祝福构筑。<b>核心创新是「死亡即叙事」</b>——每次失败回家推进对白、关系、解锁，把肉鸽最大挫败感转化为叙事驱动力。100% 全程配音。</td>
+<td>$24.99<br>¥90<br><span class="small">促销常至 ¥23</span></td>
+<td>Steam 8.62M 份<br>毛收 $2.04 亿<br>299k 评测 97.85%</td>
+<td>Epic 独占换现金 → Steam EA 打磨 → 全平台扩张。1.0 上线 4 天卖 30 万；TGA 2020 最佳动作+最佳独立；2021 首部获雨果奖的电子游戏。续作 Hades II EA 峰值 10.3 万在线。</td>
+</tr>
+<tr>
+<td><b>Dead Cells</b><br><span class="small">Motion Twin → Evil Empire<br>EA 2017-05 → 1.0 2018-08</span></td>
+<td>自称 RogueVania。无存档点，死亡回原点但永久解锁保留。50+ 武器，武器被设计为「引导玩家形成特定玩法」而非单纯数值升级。</td>
+<td>$24.99<br>¥80<br><span class="small">多部付费 DLC</span></td>
+<td>1000 万+（移动端 500 万）<br>156,945 评测 97%<br>Metacritic 89</td>
+<td>团队最初目标「3 个月卖 1–2 万份回本」。2019 年把内容更新与运营交给 Evil Empire（约 70 人），Motion Twin 回归 7–9 人合作社做新 IP。<b>35 个重大更新</b>，2024-02 宣布最后内容更新。</td>
+</tr>
+<tr>
+<td><b>Vampire Survivors</b><br><span class="small">poncle / Luca Galante<br>itch 2021-03 → Steam EA 2021-12 → 1.0 2022-10</span></td>
+<td>反向弹幕「Bullet Heaven」——<b>你只负责移动，武器自动攻击</b>。把怪拉成队列、穿缝捡经验、养成清屏超武。30 分钟一局。灵感来自手游 Magic Survival。</td>
+<td><b>$2.99 → $5</b><br>¥13.5 → ¥25<br><span class="small">DLC $1.99–2.99 · 手游免费看广告</span></td>
+<td>2700 万玩家<br>124k 评测 98%<br>Steam 毛收约 $5,720 万</td>
+<td>开发仅约 300 小时（100h 框架 + 200h 手感），成本约 €1000。itch 冷启 → Steam EA 低价 → <b>2022 初被主播连续直播触发人传人</b>。作者本职手机老虎机程序员，借鉴博彩反馈节奏。后自建 poncle 发行品牌。</td>
+</tr>
+</tbody>
+</table>
+<div class="src">数据来源：SteamData、维基百科、官方公告、Edgepedia、18183 访谈、Qiit 案例库。销量为第三方估算非官方财报。</div>
+
+<h3>3.1 五条可复用规律（附证据链）</h3>
+<table>
+<thead><tr><th style="width:22%">规律</th><th>证据</th><th style="width:30%">对《再开一局》的执行含义</th></tr></thead>
+<tbody>
+<tr><td><b>1. 没有一例靠 Steam 自然流量起家</b></td><td>Slay 靠中国主播、Hades 靠 Twitch 长尾、VS 靠 SplatterCat 等连续直播。反面：RULEBALL 关注者 6 人、Squiggle Twitch 峰值 9 人。</td><td>把「主播播种」当成与开发并行的 P0 工作流，不是发售后再补的动作。目标 20–30 位 roguelite × 足球双垂类腰部创作者。</td></tr>
+<tr><td><b>2. EA 是把补丁做成内容事件</b></td><td>Slay/Hades/Dead Cells 都经历 1.5–2 年 EA 且每周/每月大版本更新；VS 只用 10 个月。三款足球肉鸽全部跳过 EA。</td><td>走 EA 而非直接 1.0。把 7 级联赛解锁、20 条事件链、新战术卡包拆成 6–10 次「可发预告的更新」。</td></tr>
+<tr><td><b>3. 「死亡即在推进」是留存核心</b></td><td>Hades 用叙事、Dead Cells 用永久解锁与路线分支、Slay 用每局重建牌组。三款足球肉鸽元进度都偏纯数值解锁。</td><td>你的「从草根到王朝 + PT 继承 + 历史荣誉室 + 绿茵快报」天然适配。要把失败局也做成「报纸爆冷头条」式叙事推进。</td></tr>
+<tr><td><b>4. 体育题材有独有内容杠杆</b></td><td>Squiggle 用「更新到 AFL 第 21 轮」续命；Studs 用 5v5 + 裁判位造 UGC；RULEBALL 用 Daily Cup + Rule Lab 分享码。</td><td>你已有虚构联赛，可做「每周焦点轮」（每周固定种子 + 排行榜 + 分享码），把 RULEBALL 的好设计抄过来，成本很低。</td></tr>
+<tr><td><b>5. 零微交易本身能变卖点</b></td><td>《杀戮尖塔 2》2026-03 EA 主打「永远零微交易」，首周末 65 万套登顶 Steam；上线博文 4 万次转发、十余种语言翻译。</td><td>支持我上一轮的判断：买断制 + 免费 Demo + 大额内容 DLC，不做免费本体 + 内购/拆玩法。</td></tr>
+</tbody>
+</table>
+
+<h2 id="s4">四、1:1 能力对标：《再开一局》vs 三款竞品</h2>
+<div class="box info">
+以下「我方」数据来自项目内部设计文档（V5_CARD_SYSTEM_DESIGN.md / POSTMATCH_3CHOOSE1_OVERHAUL_DESIGN.md / PROMO_VIDEO_PRODUCTION_PLAN.md / GAME_PIPELINE.md），非推测。
+</div>
+
+<table>
+<thead><tr><th>能力维度</th><th>RULEBALL</th><th>Squiggle</th><th>Studs Up!</th><th>《再开一局》我方</th><th>判定</th></tr></thead>
+<tbody>
+<tr><td>核心构筑单元</td><td>28 规则卡 × 12 特质</td><td>850+ 球员 × 教练/战术/文化</td><td>杯赛 roster 升级</td><td><b>97 张卡 + 15 条异变词条 + 5 大基因色标</b></td><td><span class="tag t-green">我方领先</span></td></tr>
+<tr><td>有效组合空间</td><td>未公布</td><td>近无限（球员组合）</td><td>有限</td><td><b>~2,240+ 不重复卡池组合</b>（6 大模块正交）</td><td><span class="tag t-green">我方领先</span></td></tr>
+<tr><td>局内即时操作</td><td>无（选完规则看模拟）</td><td>无（纯文本数据）</td><td><b>有（第一人称物理）</b></td><td><b>有（10Hz 模拟 + 手牌临场拍板 + 绝技）</b></td><td><span class="tag t-green">我方与 Studs 并列</span></td></tr>
+<tr><td>赛季/长线结构</td><td>3 联赛 × 5 场 + 再战杯赛</td><td>完整联赛经营</td><td>杯赛淘汰</td><td><b>7 级联赛（T7 业余 → T1 顶超）+ 稀有度概率阶梯</b></td><td><span class="tag t-green">我方领先</span></td></tr>
+<tr><td>叙事/失败推进</td><td>终局 BOSS 否决规则（单点巧思）</td><td>董事会施压</td><td>无</td><td><b>20 条跨轮次 A/B/C 足球名梗事件链（~420 种）+ 绿茵快报 + 历史荣誉室 + PT 继承，跨赛季记忆</b></td><td><span class="tag t-green">我方显著领先</span></td></tr>
+<tr><td>战术系统深度</td><td>规则卡即战术</td><td>gameplan 搭配</td><td>无</td><td><b>双环八卦星盘 18 流派（五后卫×高压）+ 6 种球队态势 + 3~4 套预设卡组</b></td><td><span class="tag t-green">我方领先</span></td></tr>
+<tr><td>视听表现</td><td>Goal cam / 慢放 / 报纸头版</td><td><b>无动态画面（最大短板）</b></td><td>3D 第一人称</td><td><b>493 张 webp + 28 首电台 m4a（550ms 交叉淡入）+ 印刷海报风格 + 全屏庆祝演出</b></td><td><span class="tag t-green">我方领先</span></td></tr>
+<tr><td>每日/每周内容</td><td><b>Daily Cup + Weekly Challenge + Rule Lab 分享码</b></td><td>真实赛季数据更新</td><td>无</td><td>无（<b>缺口</b>）</td><td><span class="tag t-red">我方落后 RULEBALL</span></td></tr>
+<tr><td>本地化</td><td><b>10 语种含简中</b></td><td>仅英语</td><td>仅英语</td><td>已有 I18N 设计文档（I18N_AND_REGION_GENERATOR_DESIGN.md，24KB）</td><td><span class="tag t-amber">文档就绪，需落地</span></td></tr>
+<tr><td>宣发素材</td><td>Demo + 3 类长尾系统</td><td>Demo + 2 支预告</td><td>Demo + TikTok</td><td><b>双支宣发片完整分镜脚本已写好（22s 玩法反转篇 + 20s 草根封神篇，横竖双版）</b>，但尚未拍摄</td><td><span class="tag t-amber">脚本就绪，未执行</span></td></tr>
+<tr><td>EA / 主播播种</td><td>无 / 无</td><td>无 / 无</td><td>无 / 弱</td><td>尚未开始</td><td><span class="tag t-red">全赛道共同空白 = 你的机会</span></td></tr>
+</tbody>
+</table>
+
+<div class="box good">
+<b>对标结论：</b>在「内容深度 × 视听表现 × 叙事推进」三个维度，你一款未发售的游戏在纸面上已经超过三款已发售竞品。<b>但纸面优势会在两个地方归零</b>：① 没有 3 秒可传播的钩子画面（宣发片脚本写了却没拍）；② 没有 EA 和主播执行（竞品都没做，但你不做就同样沉没）。<b>你的敌人不是竞品的功能，是整个赛道共有的"无人知道"。</b>
+</div>
+
+<h2 id="s5">五、差评与风险点：能确认的与不能确认的</h2>
+
+<div class="box warn">
+<b>数据诚信声明：</b>Steam 商店页与 SteamDB 均不向公开抓取提供单条评测正文。三次抓取（Squiggle 负评筛选页、两家商店页）均只返回汇总评分，<b>无法取得玩家差评原文</b>。因此下表「结构性弱点」是从产品形态与可确认数据推导的风险，<b>不是玩家原话，不应当作差评引用</b>。若需真实差评原文，需人工登录 Steam 页面逐条阅读。
+</div>
+
+<table>
+<thead><tr><th>产品</th><th>可确认的负面信号</th><th>结构性弱点（推导，非玩家评论）</th></tr></thead>
+<tbody>
+<tr><td>RULEBALL</td><td>当前 -50% 降价；关注者 6；峰值在线 1；评测样本个位数且评分口径混乱</td><td>纯「选规则→看模拟」缺乏即时反馈；规则对双方同等生效的认知门槛高；无 EA 导致上线即定生死</td></tr>
+<tr><td>Squiggle Football</td><td>146 条中 9 条负评（6.2%）；当前在线 0；Twitch 峰值 9；不支持中文</td><td>纯文本数据呈现无动态比赛画面；AFL 题材受众窄；€16.49 越过冲动带又无视觉钩子；无中文导致中国区基本放弃</td></tr>
+<tr><td>Studs Up!</td><td>近 30 天好评从 93% 降至 86%；峰值在线 57 → 24h 21；估算持有量仅 1.3k–3.2k</td><td>肉鸽是第二模式深度不足；联机需要玩家基数，冷启动下形同虚设；无中文</td></tr>
+</tbody>
+</table>
+
+<h3>5.1 你自己项目的发布前风险（来自 GAME_PIPELINE.md 2026-12-01 QA）</h3>
+<table>
+<tr><th>风险项</th><th>状态</th><th>对发行的具体影响</th></tr>
+<tr><td>整体 QA 结论</td><td><span class="tag t-red">不可发布</span>（3 项不通过 + 2 项漏项）</td><td>Demo 提审前必须收口，否则新品节 Demo 品质直接决定转化率</td></tr>
+<tr><td>阶段 3 风格与 UI</td><td><span class="tag t-red">不通过</span>：1428 处硬编码 hex、禁色未清、3 处 &lt;12px 小字</td><td>印刷海报风格是你对竞品的核心视觉优势，色板不收口等于放弃这项优势</td></tr>
+<tr><td>阶段 4 庆祝演出</td><td><span class="tag t-red">不通过</span>：连击无递增反馈、结算页无分数滚动/破纪录徽章</td><td>直接影响「3 秒钩子」能否兑现——这是你唯一能对标 VS 即时多巴胺的地方</td></tr>
+<tr><td>阶段 7 动画原则</td><td><span class="tag t-red">不通过</span>：12 条中 8 条仅部分符合</td><td>影响录屏宣传片的观感与完播率</td></tr>
+<tr><td>失焦暂停</td><td><span class="tag t-red">不通过</span>：blur 无显式暂停比赛时钟</td><td>主播直播/多任务场景下的体验事故</td></tr>
+<tr><td>UI 全量回归</td><td><span class="tag t-amber">11/16 PASS</span>（5 项失败为脚本热区失配）</td><td>e2e 8/8 PASS 证明本体可走通；但需修脚本才能完整取证</td></tr>
+</table>
+
+<h2 id="s6">六、定位结论与可执行行动</h2>
+
+<h3>6.1 差异化定位（四方向评估）</h3>
+<table>
+<thead><tr><th>方向</th><th>竞品占位</th><th>你的空位</th><th>可行性</th><th>验收标准</th></tr></thead>
+<tbody>
+<tr><td><b>玩法</b></td><td>RULEBALL「改规则」、Squiggle「经营深度」、Studs「操作手感」</td><td><b>手牌临场决策 + 实时球赛演出 + 赛季构筑</b>的结合部，三家都没做</td><td><span class="tag t-green">高</span></td><td>Demo 中玩家能在 30 秒内完成一次「拍板→进球→3选1」闭环并复述规则</td></tr>
+<tr><td><b>美术</b></td><td>三家均为读表/极简 2D（Squiggle 甚至无动态画面）</td><td>印刷海报风格 + 全屏庆祝演出 + 28 首电台音乐</td><td><span class="tag t-green">高</span></td><td>色板收口、禁色清零、无 &lt;12px 字；剪影可分验收通过</td></tr>
+<tr><td><b>题材</b></td><td>Squiggle 是澳式橄榄球、另两家泛足球</td><td>英式足球 + 草根到王朝（受众更大众）</td><td><span class="tag t-amber">中</span></td><td>简中+英语双语商店页上线；目标语区定价按官方推荐表</td></tr>
+<tr><td><b>叙事</b></td><td>全部薄弱，RULEBALL 仅单点 BOSS 巧思</td><td>20 条名梗事件链 + 跨赛季记忆 + 绿茵快报 = 真正的「死亡即在推进」</td><td><span class="tag t-green">高</span></td><td>真人盲测中至少 60% 玩家能说出一条「上局没遇到但这局遇到的事件」</td></tr>
+</tbody>
+</table>
+
+<h3>6.2 P0 行动清单（按依赖顺序）</h3>
+<div class="flow">
+  <div class="step"><div class="n">STEP 1</div><div class="t">QA 收口</div><div class="d">色板 / 庆祝演出 / 动画细节 / 失焦暂停</div></div>
+  <div class="step"><div class="n">STEP 2</div><div class="t">拍宣发双片</div><div class="d">按现成分镜脚本录 4 段实机 → 横竖双版</div></div>
+  <div class="step"><div class="n">STEP 3</div><div class="t">Demo 垂直切片</div><div class="d">15–30 分钟，前 3 分钟塞满钩子</div></div>
+  <div class="step"><div class="n">STEP 4</div><div class="t">主播播种</div><div class="d">20–30 位腰部创作者，Demo 期开始对接</div></div>
+  <div class="step"><div class="n">STEP 5</div><div class="t">EA 上线</div><div class="d">¥36 / $9.99，首发 -15%，更新拆成内容事件</div></div>
+</div>
+
+<table>
+<thead><tr><th>动作</th><th>具体执行</th><th>验收标准</th><th>周期预估</th><th>风险提示</th></tr></thead>
+<tbody>
+<tr><td><b>P0-1 QA 四项收口</b></td><td>按 GAME_PIPELINE.md 修复清单 2/5/6/7 项：禁色替换 THEME token、连击递增反馈与破纪录徽章、体积守恒/输入缓冲/弧线飘字、blur 显式暂停</td><td>阶段 3/4/7 与基础项「失焦」转为通过；UI 回归 16/16</td><td>取决于开发排期</td><td>未收口就推 Demo，会浪费唯一一次新品节曝光</td></tr>
+<tr><td><b>P0-2 拍两支宣传片</b></td><td>按 PROMO_VIDEO_PRODUCTION_PLAN.md 现有脚本：4 段实机录屏 → 22s 玩法反转篇 + 20s 草根封神篇，1920×1080 中心裁切 1080×1920</td><td>两支成片在信息流中 3 秒内可读懂「足球 + 手牌 + 反转」；核心字幕落在 608×1080 安全区</td><td>脚本已就绪，1–2 周可出片</td><td>深蓝旧 UI 在信息流偏暗；建议等新 UI 落地后重录，或先出测试版素材做预热</td></tr>
+<tr><td><b>P0-3 Demo 钩子</b></td><td>前置一个 3 分钟「一球定胜负」教学局，把拍板→进球→3 选 1 压到最短闭环；结尾引导愿望单</td><td>不看说明的测试玩家 3 分钟内能独立完成一次拍板并复述核心卖点</td><td>新品节前至少 2 个月完成（行业参考值）</td><td>Squiggle/RULEBALL 的失败证明「深度足够但钩子太慢」是致命的</td></tr>
+<tr><td><b>P0-4 主播播种</b></td><td>列出 roguelite × 足球双垂类腰部创作者（1k–10w 粉）20–30 位；Demo 期寄 Key + 30s 短片素材；不找头部</td><td>新品节期间至少 8 位实际直播/发帖；愿望单有可归因增长</td><td>持续 6–8 周</td><td>不要等发售日才开始；RULEBALL 关注者 6 人就是反面教材</td></tr>
+<tr><td><b>P0-5 EA + 定价</b></td><td>国区 ¥36 / 美区 $9.99，首发 -15%；按官方推荐价表设置各区；零内购、零拆玩法 DLC</td><td>定价落在冲动带；首次打折安排在发售后 4–8 周 -10%~-20%</td><td>商店页公开越早越好</td><td>前 6 个月不跌破 ¥18；Squiggle 国区原价 ¥66 仍只有几千份，证明高价不是问题、曝光才是</td></tr>
+<tr><td><b>P1 补每日/每周内容</b></td><td>抄 RULEBALL 的 Daily Cup + 分享码：每周固定种子、Steam 排行榜、赛果 GIF 分享</td><td>上线后 4 周内 DAU 有可测量的回流峰值</td><td>EA 后 1–2 个月</td><td>没有玩家基数时形同虚设（RULEBALL 的教训），必须在主播播种之后做</td></tr>
+</tbody>
+</table>
+
+<h2 id="s7">七、数据口径与局限</h2>
+<div class="box">
+<ul>
+<li><b>销量数据</b>：Hades 8.62M/$204M、Dead Cells 1000 万、VS 2700 万/约 $5,720 万、Slay ~750 万、Squiggle 1.9k–4k、Studs 1.3k–3.2k 均为第三方估算平台或媒体报道，<b>非发行商官方财报</b>。</li>
+<li><b>评测口径</b>：RULEBALL 在 SteamDB 显示 2 条 100% 好评但评分标 64.08%（样本不足），Steam 商店页显示 1 条；Squiggle 在 Steam 商店页显示 144 条 93%、SteamDB 显示 146 条 93.8%——差异为快照时点不同。</li>
+<li><b>差评原文</b>：公开抓取无法获得单条评测正文，本报告第五节的「结构性弱点」为产品形态推导，<b>非玩家原话</b>。</li>
+<li><b>时效性</b>：三款竞品均上线不足两年（Studs Up! 不足一个月），价格与在线人数随时变化；本报告数据截至 2026-12-02。</li>
+<li><b>时效与效果</b>：以上为行业通用方法论参考，具体销量、评价、收入受产品品质、市场环境、执行力度多重因素影响，<b>不做结果承诺</b>。</li>
+</ul>
+</div>
+
+<h2 id="s8">八、补充案例：《The Bazaar》（大巴扎）的可迁移设计</h2>
+<div class="box info">
+<b>来源：</b><a href="https://www.zhihu.com/question/1898513145691113394/answer/2020839789310613309">知乎回答《如何评价自走棋游戏〈The Bazaar〉？》</a>（作者「昨天的边缘」，含开发者视角分析 + 二次转载的安利长文）+ SteamDB / Raijin / PureGameStats / TapTap 数据核验。回答原文质量高，但部分观点属玩家主观评价，已在下表标注推导边界。
+</div>
+
+<h3>8.1 案例关键数据（核验后）</h3>
+<table>
+<tr><th>项目</th><th>数据</th><th>来源</th></tr>
+<tr><td>产品</td><td>The Bazaar / 大巴扎，Tempo（Reynad，炉石动物园牌组创始人），2025-08-13 Steam 上线</td><td>SteamDB</td></tr>
+<tr><td>核心玩法</td><td>背包管理（10 格）+ 卡牌构筑 + 异步 PvP 自走棋。大/中/小卡占不同格数，卡牌 CD 触发制；每天分多个小时，随机三选一事件；对战对手为同天数玩家留下的「残影」，无排队等待</td><td>知乎回答</td></tr>
+<tr><td>估算持有量</td><td>~37.0 万（Raijin）/ ~36.7 万（PureGameStats，高置信度）</td><td>第三方估算</td></tr>
+<tr><td>评测 / 好评</td><td>16k 条 / <b>68.63%</b>（SteamDB 68.63%、Raijin 69%、PureGameStats 69.4%）——「多半好评」区间</td><td>SteamDB 等</td></tr>
+<tr><td>在线</td><td>历史峰值 17,136；2026-11 日均约 4,530、当前约 6,500</td><td>Raijin</td></tr>
+<tr><td>商业模式变迁</td><td>国区原价 ¥76 → <b>2026-11-12 改免费客户端</b>，新玩家仅可用 1 个英雄，一次性 $29.99 解锁全部；老玩家无需再付、账号与手游打通。此前新英雄以 DLC 单卖（如 The Dragons HK$115，后宣布未来免费开放）</td><td>TapTap / 商店页 / 官方公告</td></tr>
+<tr><td>差评集中点</td><td>无局内怪物图鉴、附魔效果不透明、战斗/回放无加速、动画不可跳过、无历史对局记录、服务器质量；作者自述「国内玩家差评大多来自这些」</td><td>知乎回答</td></tr>
+</table>
+<div class="src">销量为第三方估算非官方财报。知乎回答含大量主观评价，本报告只采信其中可与其他来源交叉验证的设计描述与数据。</div>
+
+<h3>8.2 九条可迁移启发（逐条对照我方现状）</h3>
+<table>
+<thead><tr><th style="width:17%">启发</th><th style="width:25%">大巴扎的做法</th><th style="width:29%">《再开一局》现状</th><th>可执行动作与验收标准</th><th style="width:8%">优先级</th></tr></thead>
+<tbody>
+<tr>
+<td><b>1. 格子是稀缺资源</b></td>
+<td>10 格上限，大卡占 3 格、小卡占 1 格。玩家无法无脑堆强卡，前期青铜小卡能一路升级——构筑灵活性来自成本约束，而非稀有度</td>
+<td>V5 体系 97 张卡，每套预设 8–12 张，0 阶常备 4 张强制携带，<b>没有「占用成本」维度</b>。同稀有度下容易出现最优解收敛</td>
+<td>给每张卡加「战术位成本」1–3 点，卡组总成本上限固定（如 10 点）。验收：测试玩家能说出「我带 2 张大牌还是 6 张小牌」的真实权衡</td>
+<td><span class="tag t-red">P0</span></td>
+</tr>
+<tr>
+<td><b>2. 把最强卡给最弱风格</b></td>
+<td>设计师把某机制最强的卡给这方面最弱的英雄（如把冰山给海盗），制造小概率跨职业 1+1&gt;2 爆炸组合。作者称「小概率 + 大收益是卡牌游戏的体验核心」</td>
+<td>已有 5 大基因色标 + 12 张化学神卡 + 18 流派星盘 + 跨界奇点借用，具备基础但未做「刻意错配投放」</td>
+<td>把每个基因色最强的神卡，投放到该基因最弱的流派卡池，让跨界奇点借用成为真实的高光时刻。验收：真人测试中至少出现一次「没想到这两张能这样配」的自发讨论</td>
+<td><span class="tag t-amber">P1</span></td>
+</tr>
+<tr>
+<td><b>3. 每场胜利都算数</b></td>
+<td>「10 胜结算」取代扣血淘汰：前期胜利和后期胜利等价，避免前期摆烂憋大招</td>
+<td>7 级联赛、每级 5 场、连胜推进，与 RULEBALL 结构相同；赛季评价主要看最终排名</td>
+<td>增加独立的「赛季总胜场」奖励轴，让弱队时期的小胜利也有长期积累价值。验收：连败玩家仍能明确说出「我这局还有目标」</td>
+<td><span class="tag t-amber">P1</span></td>
+</tr>
+<tr>
+<td><b>4. 触底翻盘要有演出</b></td>
+<td>声望首次归零保留 1 点，给三选一：全卡升金 / 附魔二选一 / 大量金钱经验。绝境反转做成独立高光时刻</td>
+<td>已有「连败 ≥ 2 保底 Rare+ 且必含 1 张救火卡」——机制等价，但缺乏独立呈现</td>
+<td>把保底救火升级成「绝境三选一」的全屏演出，接「绿茵快报爆冷头条」叙事。这是加呈现不是加机制，成本极低</td>
+<td><span class="tag t-amber">P1</span></td>
+</tr>
+<tr>
+<td><b>5. 信息透明防差评</b></td>
+<td>缺局内怪物图鉴、附魔说明、战斗加速、历史记录，是差评主要来源；玩家被迫去第三方网站 bazaardb.gg 查数据</td>
+<td>2240+ 卡池、20 条事件链、15 条异变词条；QA 仍有 3 处 &lt;12px 小字、失焦暂停不通过。<b>没有局内图鉴/检索</b></td>
+<td>局内图鉴 + 词条说明 + 卡池检索列为发布前基础设施，不是锦上添花。验收：不看外部资料能查到任意卡/词条的效果与来源。<b>单人团队没有社区答疑余量，游戏必须自解释</b></td>
+<td><span class="tag t-red">P0</span></td>
+</tr>
+<tr>
+<td><b>6. 异步残影的低成本博弈</b></td>
+<td>匹配同天数玩家留下的阵容数据，无实时排队，体验接近单机但对手是真人构筑</td>
+<td>纯单机 PvE，15 个对手各有主场规则；有 server/ 目录但未见异步对战设计</td>
+<td>记入 P2 路线图：若赛季数据可导出/分享，可做「每周最佳阵容残影挑战」。<b>现在不做</b>——先验证单机核心，别为联网重构架构</td>
+<td><span class="tag t-blue">P2</span></td>
+</tr>
+<tr>
+<td><b>7. 更新频率会反噬</b></td>
+<td>作者玩 300 小时、排名 1 万仍称「没入门」；明确批评更新太快，「刚玩透海盗，一个更新全变了」</td>
+<td>EA 计划把 7 级联赛 / 20 事件链 / 新卡包拆成 6–10 次更新</td>
+<td>大平衡更新低频化，每次只大调 1 个流派；「新内容」与「平衡改动」分开推送。验收：玩家不需要每次更新后重学整套体系</td>
+<td><span class="tag t-amber">P1</span></td>
+</tr>
+<tr>
+<td><b>8. 商业模式踩坑的教训</b></td>
+<td>拆英雄单卖（DLC HK$115）引发不满，后宣布未来免费开放，最终 2026-11 整体改免费客户端 + 一次性解锁。好评率仅 68.63%</td>
+<td>已定买断 ¥36 / $9.99，不拆玩法 DLC、不做内购</td>
+<td><b>不要误读为「免费更好」</b>：大巴扎有异步 PvP 需要玩家基数（网络效应），你是单机，免费化只有转化损失没有基数收益。它的教训是「拆玩法卖惹恼玩家、回头成本极高」——正支持你的买断路线</td>
+<td><span class="tag t-green">已验证</span></td>
+</tr>
+<tr>
+<td><b>9. 攻略生态即宣发</b></td>
+<td>作者指出攻略匮乏是痛点，并给出结构：先列后期阵容 + 配合逻辑 + 替代方案，再列前期阵容与转型期</td>
+<td>双支宣发片脚本已写好但未拍摄；无系统性攻略内容</td>
+<td>把「阵容运转逻辑 + 替代方案」做成官方结构化攻略，既是新手引导，又是 UP 主可直接引用的素材，降低他人创作门槛</td>
+<td><span class="tag t-amber">P1</span></td>
+</tr>
+</tbody>
+</table>
+
+<div class="box warn">
+<b>最重要的两条（P0）：</b>① <b>给卡加成本约束</b>——大巴扎证明了「稀有度 + 格子成本」双轴比单一稀有度更能撑起构筑空间，你的 97 张卡目前只有稀有度和耐久两轴；② <b>局内信息透明</b>——它 16k 评测只有 68.63%，差评主要不是玩法问题而是「查不到信息」，而你 2240+ 卡池的复杂度更高、团队更小，这个坑只会更深。
+</div>
+
+<div class="box good">
+<b>一个反向确认：</b>大巴扎的异步残影、格子成本、错配投放、10 胜制这四个设计，本质都是在回答同一个问题——<b>「怎么让玩家每 30 秒都有一个新判断要做，而且判断后果能延续到后面」</b>。你的手牌临场拍板 + 10Hz 球赛模拟已经在做这件事，方向是对的；缺的是把「判断的代价」显性化（成本约束）和把「判断的结果」可查询（图鉴/数据面板）。
+</div>
+
+<footer>
+《再开一局》Steam 竞品深度调研 · 生成于 2026-12-02 · 项目内设计文档引用：GAME_PIPELINE.md / V5_CARD_SYSTEM_DESIGN.md / POSTMATCH_3CHOOSE1_OVERHAUL_DESIGN.md / PROMO_VIDEO_PRODUCTION_PLAN.md · 第八章补充来源：知乎回答（The Bazaar）+ SteamDB / Raijin / PureGameStats 数据核验
+</footer>
+</div>
+</body>
+</html>

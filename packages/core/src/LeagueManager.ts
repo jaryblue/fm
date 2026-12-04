@@ -225,6 +225,7 @@ import {
   FixtureMatch,
   GambleOutcomeTier,
   HallOfFameData,
+  HonorBoardCategory,
   HonorBoardItem,
   HonorBoardPage,
   HonorBoardState,
@@ -263,6 +264,7 @@ import {
   TrophyShelfRecord,
   TutorialProgress,
   YouthAcademyState,
+  YouthAcademyTargetConfig,
 } from './types';
 import { getClubDisplayName, getPlayerDisplayName } from './regions';
 
@@ -299,6 +301,8 @@ export interface PlayerMatchGrowth {
   famGain: number;
   chemGain: number;
   caGain?: number;
+  paGain?: number;
+  isAcademyBreakthrough?: boolean;
   bestPartner?: string;
   unlockedTrait?: string;
   isCaptain?: boolean;
@@ -313,10 +317,20 @@ export interface LastMatchSummary {
   totalTeams: number;
 }
 
+/** P6-4 单场破纪录反馈（R3 队史单场纪录 / R2 本赛季单场新高） */
+export interface MatchRecordBreak {
+  kind: 'club_history' | 'season_high';
+  goals: number;
+  previousBest: number;
+  oppName?: string;
+  scoreText?: string;
+}
+
 export class LeagueManager {
   private state: LeagueSaveState;
   private lastMatchGrowth: Record<string, PlayerMatchGrowth> = {};
   private lastMatchSummary: LastMatchSummary | null = null;
+  private lastMatchRecordBreak: MatchRecordBreak | null = null;
   private aiDifficultyPct = 100;
 
   public getAiDifficultyPct(): number {
@@ -447,6 +461,7 @@ export class LeagueManager {
       for (const p of c.squad) {
         if (!p.secondaryRoles) p.secondaryRoles = rollSecondaryRoles(p.role, p.tier);
         if (p.pa === undefined) p.pa = computeInitialPA(p.ca, p.age ?? 24, (p.age ?? 24) <= 19);
+        p.pa = Math.max(p.pa, p.ca);
         if (p.scoutFogLevel === undefined) p.scoutFogLevel = 2;
         if (p.marketValue === undefined) p.marketValue = calcTransferValue(p);
       }
@@ -454,6 +469,7 @@ export class LeagueManager {
     for (const p of this.state.clubRoster ?? []) {
       if (!p.secondaryRoles) p.secondaryRoles = rollSecondaryRoles(p.role, p.tier);
       if (p.pa === undefined) p.pa = computeInitialPA(p.ca, p.age ?? 24, (p.age ?? 24) <= 19);
+      p.pa = Math.max(p.pa, p.ca);
       if (p.scoutFogLevel === undefined) p.scoutFogLevel = 2;
       if (p.marketValue === undefined) p.marketValue = calcTransferValue(p);
     }
@@ -700,6 +716,23 @@ export class LeagueManager {
     if (!hof.pinnedShowcase) hof.pinnedShowcase = [];
     this.syncHallOfFameCollections();
     return hof;
+  }
+
+  /** 获取上一场刚触发的单场破纪录信息（R3 队史单场 / R2 本赛季单场新高） */
+  public getLastMatchRecordBreak(): MatchRecordBreak | null {
+    return this.lastMatchRecordBreak;
+  }
+
+  /** 实时从本赛季已赛 fixtures 计算 R2（本赛季单场最高进球），无需额外存档字段 */
+  public getSeasonBestSingleMatchGoals(): number {
+    let best = 0;
+    const uid = this.state.userClubId;
+    for (const fx of this.state.fixtures) {
+      if (!fx.played) continue;
+      if (fx.homeClubId === uid) best = Math.max(best, fx.homeGoals);
+      else if (fx.awayClubId === uid) best = Math.max(best, fx.awayGoals);
+    }
+    return best;
   }
 
   private formatRealDate(d = new Date()): string {
@@ -971,8 +1004,9 @@ export class LeagueManager {
         defaultItems.push({ kind: 'trophy', id: ent.tid, instanceId: ent.instanceId, x: sl.x, y: sl.y, scale: 1.0, rotDeg: sl.rot, pinStyle: 'pin' });
       });
       const firstPage: HonorBoardPage = {
-        id: 'board_1',
-        name: HONOR_BOARD_PRESETS[0].name,
+        id: 'board_main_1',
+        name: t('trophy.cat_tab.main'),
+        category: 'main',
         theme: 'chalkboard',
         items: defaultItems,
       };
@@ -984,17 +1018,21 @@ export class LeagueManager {
         activeBoardIndex: 0,
       };
     } else {
-      // 旧存档迁移至多黑板结构
+      // 旧存档迁移至主题分馆结构
       if (!hof.honorBoard.boards || hof.honorBoard.boards.length === 0) {
         hof.honorBoard.boards = [
           {
-            id: 'board_1',
-            name: HONOR_BOARD_PRESETS[0].name,
+            id: 'board_main_1',
+            name: t('trophy.cat_tab.main'),
+            category: 'main',
             theme: hof.honorBoard.theme || 'chalkboard',
             items: Array.isArray(hof.honorBoard.items) ? hof.honorBoard.items : [],
           },
         ];
         hof.honorBoard.activeBoardIndex = 0;
+      }
+      for (const page of hof.honorBoard.boards) {
+        if (!page.category) page.category = 'main';
       }
       const activeIdx = Math.max(0, Math.min(hof.honorBoard.boards.length - 1, hof.honorBoard.activeBoardIndex ?? 0));
       hof.honorBoard.activeBoardIndex = activeIdx;
@@ -1011,6 +1049,147 @@ export class LeagueManager {
       hof.honorBoard.items = activePage.items;
     }
     return hof.honorBoard;
+  }
+
+  public getActiveHonorCategory(): HonorBoardCategory {
+    const board = this.getHonorBoard();
+    const boards = board.boards ?? [];
+    const active = boards[board.activeBoardIndex ?? 0];
+    return active?.category ?? 'main';
+  }
+
+  public isHonorCategoryUnlocked(_category: HonorBoardCategory): { unlocked: boolean; hint: string } {
+    // 6 大主题展馆首面全部默认免费开放，避免误解或卡住藏品整理；仅各馆第 2 面起支持按类付费加建
+    return { unlocked: true, hint: '' };
+  }
+
+  public getHonorCategoryConfig(category: HonorBoardCategory): {
+    defaultTheme: HonorBoardTheme;
+    maxBoards: number;
+    expandCosts: number[];
+  } {
+    switch (category) {
+      case 'main':
+        return { defaultTheme: 'chalkboard', maxBoards: 3, expandCosts: [0, 200, 350] };
+      case 'trophies':
+        return { defaultTheme: 'chalkboard', maxBoards: 3, expandCosts: [0, 200, 350] };
+      case 'infra':
+        return { defaultTheme: 'corkboard', maxBoards: 4, expandCosts: [0, 200, 350, 500] };
+      case 'clipping':
+        return { defaultTheme: 'newsprint', maxBoards: 4, expandCosts: [0, 200, 350, 500] };
+      case 'skills':
+        return { defaultTheme: 'chalkboard', maxBoards: 4, expandCosts: [0, 200, 350, 500] };
+      case 'directives':
+        return { defaultTheme: 'newsprint', maxBoards: 5, expandCosts: [0, 200, 350, 500, 700] };
+    }
+  }
+
+  public getHonorCategoryBoards(category: HonorBoardCategory): {
+    category: HonorBoardCategory;
+    unlocked: boolean;
+    hint: string;
+    pages: Array<{ page: HonorBoardPage; globalIndex: number; subIndex: number }>;
+    activeSubIndex: number;
+    maxBoards: number;
+    nextExpandCost: number | null;
+  } {
+    const board = this.getHonorBoard();
+    const boards = board.boards ?? [];
+    const { unlocked, hint } = this.isHonorCategoryUnlocked(category);
+    const cfg = this.getHonorCategoryConfig(category);
+    const pages: Array<{ page: HonorBoardPage; globalIndex: number; subIndex: number }> = [];
+    boards.forEach((pg, gi) => {
+      if ((pg.category ?? 'main') === category) {
+        pages.push({ page: pg, globalIndex: gi, subIndex: pages.length });
+      }
+    });
+    const activeGlobal = board.activeBoardIndex ?? 0;
+    const foundSub = pages.findIndex(p => p.globalIndex === activeGlobal);
+    const nextSub = Math.max(1, pages.length);
+    const nextExpandCost = unlocked && nextSub < cfg.maxBoards ? (cfg.expandCosts[nextSub] ?? 350) : null;
+    return {
+      category,
+      unlocked,
+      hint,
+      pages,
+      activeSubIndex: foundSub >= 0 ? foundSub : 0,
+      maxBoards: cfg.maxBoards,
+      nextExpandCost,
+    };
+  }
+
+  public switchHonorCategory(
+    category: HonorBoardCategory,
+    subIndex = 0
+  ): { ok: boolean; reason?: string; activeIndex: number } {
+    const { unlocked, hint } = this.isHonorCategoryUnlocked(category);
+    const board = this.getHonorBoard();
+    const boards = (board.boards ??= []);
+    if (!unlocked) {
+      return { ok: false, reason: hint, activeIndex: board.activeBoardIndex ?? 0 };
+    }
+    let catPages = boards
+      .map((pg, gi) => ({ pg, gi }))
+      .filter(x => (x.pg.category ?? 'main') === category);
+    if (catPages.length === 0) {
+      const cfg = this.getHonorCategoryConfig(category);
+      const newPage: HonorBoardPage = {
+        id: `board_${category}_1`,
+        name: t(`trophy.cat_tab.${category}`),
+        category,
+        theme: cfg.defaultTheme,
+        items: [],
+      };
+      boards.push(newPage);
+      catPages = [{ pg: newPage, gi: boards.length - 1 }];
+    }
+    const picked = catPages[Math.max(0, Math.min(catPages.length - 1, subIndex))];
+    board.activeBoardIndex = picked.gi;
+    board.theme = picked.pg.theme;
+    board.items = picked.pg.items;
+    return { ok: true, activeIndex: picked.gi };
+  }
+
+  public expandHonorCategoryBoard(category: HonorBoardCategory): {
+    ok: boolean;
+    board?: HonorBoardPage;
+    index?: number;
+    cost?: number;
+    reason?: string;
+  } {
+    const { unlocked, hint } = this.isHonorCategoryUnlocked(category);
+    if (!unlocked) return { ok: false, reason: hint };
+    const board = this.getHonorBoard();
+    const boards = (board.boards ??= []);
+    const cfg = this.getHonorCategoryConfig(category);
+    const existingCount = boards.filter(pg => (pg.category ?? 'main') === category).length;
+    if (existingCount === 0) {
+      this.switchHonorCategory(category, 0);
+      return { ok: true, index: board.activeBoardIndex ?? 0, cost: 0 };
+    }
+    if (existingCount >= cfg.maxBoards) {
+      return { ok: false, reason: t('lm.board.err_max', { max: cfg.maxBoards }) };
+    }
+    const cost = cfg.expandCosts[existingCount] ?? 350;
+    const curFunds = this.getClubFunds();
+    if (curFunds < cost) {
+      return { ok: false, cost, reason: t('lm.board.err_funds', { need: formatAmount(cost), cur: formatAmount(curFunds) }) };
+    }
+    this.spendClubFunds(cost);
+    const nextNum = existingCount + 1;
+    const newPage: HonorBoardPage = {
+      id: `board_${category}_${nextNum}`,
+      name: `${t(`trophy.cat_tab.${category}`)} #${nextNum}`,
+      category,
+      theme: cfg.defaultTheme,
+      items: [],
+    };
+    boards.push(newPage);
+    const idx = boards.length - 1;
+    board.activeBoardIndex = idx;
+    board.theme = newPage.theme;
+    board.items = newPage.items;
+    return { ok: true, board: newPage, index: idx, cost };
   }
 
   public getHonorBoardsInfo(): {
@@ -1129,12 +1308,16 @@ export class LeagueManager {
     const board = this.getHonorBoard();
     const activePage = board.boards?.[board.activeBoardIndex ?? 0];
     const items = activePage ? activePage.items : board.items;
+    const safeX = Number.isFinite(item.x) ? item.x : 0.5;
+    const safeY = Number.isFinite(item.y) ? item.y : 0.5;
+    const safeScale = Number.isFinite(item.scale) ? item.scale : 1.0;
+    const safeRot = Number.isFinite(item.rotDeg) ? item.rotDeg : 0;
     const clamped: HonorBoardItem = {
       ...item,
-      x: Math.max(0.07, Math.min(0.93, item.x)),
-      y: Math.max(0.12, Math.min(0.88, item.y)),
-      scale: Math.max(0.75, Math.min(1.32, item.scale)),
-      rotDeg: Math.max(-24, Math.min(24, item.rotDeg)),
+      x: Math.max(0.07, Math.min(0.93, safeX)),
+      y: Math.max(0.12, Math.min(0.88, safeY)),
+      scale: Math.max(0.75, Math.min(1.32, safeScale)),
+      rotDeg: Math.max(-24, Math.min(24, safeRot)),
     };
     const targetInst = clamped.instanceId ?? '';
     const idx = items.findIndex(
@@ -1182,10 +1365,10 @@ export class LeagueManager {
     const activePage = board.boards?.[board.activeBoardIndex ?? 0];
     const next = items.slice(0, 24).map(it => ({
       ...it,
-      x: Math.max(0.07, Math.min(0.93, it.x)),
-      y: Math.max(0.12, Math.min(0.88, it.y)),
-      scale: Math.max(0.75, Math.min(1.32, it.scale)),
-      rotDeg: Math.max(-24, Math.min(24, it.rotDeg)),
+      x: Math.max(0.07, Math.min(0.93, Number.isFinite(it.x) ? it.x : 0.5)),
+      y: Math.max(0.12, Math.min(0.88, Number.isFinite(it.y) ? it.y : 0.5)),
+      scale: Math.max(0.75, Math.min(1.32, Number.isFinite(it.scale) ? it.scale : 1.0)),
+      rotDeg: Math.max(-24, Math.min(24, Number.isFinite(it.rotDeg) ? it.rotDeg : 0)),
     }));
     if (activePage) activePage.items = next;
     board.items = next;
@@ -1355,11 +1538,13 @@ export class LeagueManager {
   }
 
   public addClubFunds(amount: number): number {
+    if (!Number.isFinite(amount)) return this.getClubFunds();
     this.state.clubFunds = Math.max(0, Math.round(this.getClubFunds() + amount));
     return this.state.clubFunds;
   }
 
   public spendClubFunds(amount: number): boolean {
+    if (!Number.isFinite(amount) || amount < 0) return false;
     const cur = this.getClubFunds();
     if (cur < amount) return false;
     this.state.clubFunds = Math.round(cur - amount);
@@ -1689,10 +1874,12 @@ export class LeagueManager {
   }
 
   public rotateV6Astrolabe(ring: 'outer' | 'inner', delta: number): { ok: boolean; reason?: string } {
+    if (!Number.isFinite(delta)) return { ok: false };
+    const step = Math.round(delta);
     const ast = this.getV6Astrolabe();
     if (ast.locked) return { ok: false, reason: t('lm.v6.err_locked') };
-    if (ring === 'outer') ast.outerRingStep = ((ast.outerRingStep + delta) % 6 + 6) % 6;
-    else ast.innerRingStep = ((ast.innerRingStep + delta) % 3 + 3) % 3;
+    if (ring === 'outer') ast.outerRingStep = ((ast.outerRingStep + step) % 6 + 6) % 6;
+    else ast.innerRingStep = ((ast.innerRingStep + step) % 3 + 3) % 3;
     return { ok: true };
   }
 
@@ -2098,7 +2285,13 @@ export class LeagueManager {
     const ast = this.getV6Astrolabe();
     const rogue = this.getV6SeasonRogue();
     const club = this.getUserClub();
-    const ids = ast.useUniversalPool ? ast.checkpointPools.s1 : ast.checkpointPools[checkpoint];
+    let ids = ast.useUniversalPool ? ast.checkpointPools.s1 : ast.checkpointPools[checkpoint];
+    if ((!ids || ids.length === 0) && ast.unlockedDirectives.length === 0) {
+      ids = V6_DIRECTIVES
+        .filter(d => d.source === 'style' && d.style === club.style && d.route === 'steady')
+        .slice(0, 2)
+        .map(d => d.id);
+    }
     const out: V6CompiledDirectiveEntry[] = [];
     for (const id of (ids ?? []).slice(0, 4)) {
       const def = V6_DIRECTIVE_MAP[id];
@@ -2393,7 +2586,7 @@ export class LeagueManager {
             round: 1,
             badge: t('lm.reunion.badge'),
             title: t('lm.reunion.title'),
-            body: t('lm.reunion.body', { club: dawnClub.name, num: xiaoyu.shirtNumber, ca: xiaoyu.ca }),
+            body: t('lm.reunion.body', { club: getClubDisplayName(dawnClub), num: xiaoyu.shirtNumber, ca: xiaoyu.ca }),
             artId: 'portrait_xiaoyu',
             options: [
               { id: 'reunion_ack', label: t('lm.reunion.opt_lbl'), effectDesc: t('lm.reunion.opt_desc'), effect: { composureBonus: 1 } },
@@ -3249,6 +3442,10 @@ export class LeagueManager {
   private finishInitialDraft(): void {
     const club = this.getUserClub();
     club.starterIds = autoSelectStarters(club.squad, club.formation);
+    const ast = this.getV6Astrolabe();
+    if (ast.checkpointPools.s1.length === 0 || ast.equippedSkills.length === 0) {
+      this.autoFillV6LoadoutForClub();
+    }
     this.state.phase = 'REGULAR_SEASON';
     this.state.currentRound = 1;
     ensureChronicles(this.state);
@@ -3261,7 +3458,7 @@ export class LeagueManager {
     this.state.interMatchPrep = createInterMatchPrep(this.state, club);
     tryUnlockAchievement(this.state, 'ach_first_draft');
     if (this.state.storyline) {
-      this.state.pendingStoryEvent = createOpeningBriefing(this.state.storyline, club.name);
+      this.state.pendingStoryEvent = createOpeningBriefing(this.state.storyline, getClubDisplayName(club));
     }
   }
 
@@ -3707,6 +3904,7 @@ export class LeagueManager {
   }
 
   public setPlayerShirtNumber(playerId: string, rawNumber: number): { ok: boolean; msg: string } {
+    if (!Number.isFinite(rawNumber)) return { ok: false, msg: t('lm.squad.err_no_player') };
     const club = this.getUserClub();
     const p = club.squad.find(x => x.id === playerId);
     if (!p) return { ok: false, msg: t('lm.squad.err_no_player') };
@@ -5056,7 +5254,9 @@ export class LeagueManager {
         const cp = checkpoints[cpIdx++];
         const rawPool = ast.checkpointPools?.[cp.key]?.length
           ? ast.checkpointPools[cp.key]
-          : ast.unlockedDirectives.slice(0, 4);
+          : ast.unlockedDirectives.length > 0
+            ? ast.unlockedDirectives.slice(0, 4)
+            : this.getV6CheckpointDirectives(cp.key).map(entry => entry.def.id);
         const pool = rawPool.filter(id => !!V6_DIRECTIVE_MAP[id]);
         if (pool.length > 0) {
           const myScore = userSide === 'home' ? st.homeScore : st.awayScore;
@@ -5256,6 +5456,65 @@ export class LeagueManager {
     });
     const hof = this.getHallOfFame();
     hof.totalGoals += myGoals;
+    // P6-4 R3（队史单场最高进球）+ R2（本赛季单场新高）判定，含旧存档冷启动保护
+    {
+      const uid = this.state.userClubId;
+      let prevSeasonBest = 0;
+      let priorSeasonCount = 0;
+      for (const fx of this.state.fixtures) {
+        if (!fx.played || fx === userFixture) continue;
+        if (fx.homeClubId === uid) {
+          priorSeasonCount++;
+          prevSeasonBest = Math.max(prevSeasonBest, fx.homeGoals);
+        } else if (fx.awayClubId === uid) {
+          priorSeasonCount++;
+          prevSeasonBest = Math.max(prevSeasonBest, fx.awayGoals);
+        }
+      }
+      const isLegacyColdStart = hof.bestSingleMatchGoals === undefined && hof.seasonsPlayed > 0;
+      const prevClubBest = hof.bestSingleMatchGoals ?? 0;
+      const scoreText = `${myGoals}:${oppGoals}`;
+      if (myGoals > prevClubBest) {
+        hof.bestSingleMatchGoals = myGoals;
+        hof.bestSingleMatchMeta = {
+          season: this.state.seasonNumber,
+          oppName: oppClubForReview ?? '',
+          scoreText,
+        };
+        const shouldCelebrateClubRecord =
+          (!isLegacyColdStart && prevClubBest > 0) ||
+          (prevClubBest === 0 && myGoals >= 3);
+        if (shouldCelebrateClubRecord) {
+          this.lastMatchRecordBreak = {
+            kind: 'club_history',
+            goals: myGoals,
+            previousBest: prevClubBest,
+            oppName: oppClubForReview,
+            scoreText,
+          };
+        } else if (priorSeasonCount > 0 && myGoals > prevSeasonBest && myGoals >= 2) {
+          this.lastMatchRecordBreak = {
+            kind: 'season_high',
+            goals: myGoals,
+            previousBest: prevSeasonBest,
+            oppName: oppClubForReview,
+            scoreText,
+          };
+        } else {
+          this.lastMatchRecordBreak = null;
+        }
+      } else if (priorSeasonCount > 0 && myGoals > prevSeasonBest && myGoals >= 2) {
+        this.lastMatchRecordBreak = {
+          kind: 'season_high',
+          goals: myGoals,
+          previousBest: prevSeasonBest,
+          oppName: oppClubForReview,
+          scoreText,
+        };
+      } else {
+        this.lastMatchRecordBreak = null;
+      }
+    }
     if (userWon) {
       hof.totalWins += 1;
       tryUnlockAchievement(this.state, 'ach_first_win');
@@ -5333,9 +5592,8 @@ export class LeagueManager {
     const finMul = 1 + (finBonusRates[metaNow.finance ?? 0] ?? 0);
     const fundsEarned = Math.round(baseMatchFunds * tierFundScale * homeMul * finMul);
     this.addClubFunds(fundsEarned);
-    // V6 Meta 永久星盘点稳定产出（胜 +2pt / 平 +1pt / 负 0pt，拉长星盘成型曲线）
-    const v6MetaGain = userWon ? 2 : myGoals === oppGoals ? 1 : 0;
-    this.state.metaPointsTotal += v6MetaGain;
+    // 已移除单场胜平 PT 产出，天赋点改由赛季末结算、成就及赛后事件投放
+    const v6MetaGain = 0;
     const rankAfter = this.getStandings().findIndex(r => r.isUser) + 1;
     this.lastMatchSummary = {
       roundNumber: userFixture.round,
@@ -5408,6 +5666,78 @@ export class LeagueManager {
           }
         }
       }
+      // 青训破限（动态 PA + 首破升金特质）：仅限 isAcademy、年龄 <=23、每季最多 1 次、生涯最多 3 次
+      let paGainThisMatch = 0;
+      let isAcademyBreakthrough = false;
+      const btCount = p.paBreakthroughCount ?? 0;
+      if (
+        isStarter &&
+        p.isAcademy &&
+        (p.age ?? 24) <= 23 &&
+        btCount < 3 &&
+        p.paBreakthroughSeason !== this.state.seasonNumber
+      ) {
+        const appsNow = p.seasonStats?.appearances ?? 0;
+        const ratingMatches = p.seasonStats?.ratingMatches ?? 0;
+        const avgRating = ratingMatches > 0 ? (p.seasonStats?.ratingSum ?? 0) / ratingMatches : 0;
+        if (appsNow >= 6 && avgRating >= 7.2) {
+          const prevPa = p.pa ?? p.ca;
+          const nextPa = Math.min(95, prevPa + 5);
+          paGainThisMatch = Math.max(0, nextPa - prevPa);
+          p.pa = nextPa;
+          p.paEstMin = nextPa;
+          p.paEstMax = nextPa;
+          p.paBreakthroughCount = btCount + 1;
+          p.paBreakthroughSeason = this.state.seasonNumber;
+          isAcademyBreakthrough = true;
+
+          // 破限即刻兑现 +2 CA 核心属性转化
+          const beforeCaBt = p.ca;
+          for (let step = 0; step < 2 && p.ca < nextPa; step++) {
+            for (const k of this.getRoleWeightedKeys(p.role)) {
+              p.attributes[k] = Math.min(99, p.attributes[k] + 1);
+            }
+            p.ca = Math.min(nextPa, computeWeightedCA(p.role, p.attributes));
+          }
+          caGainThisMatch += Math.max(0, p.ca - beforeCaBt);
+
+          // 首次破限：将 1 个银特质直接升格为金特质（无银特质则按位置觉醒 1 个金特质）
+          if (btCount === 0) {
+            p.silverTraits = p.silverTraits ?? [];
+            p.goldTraits = p.goldTraits ?? [];
+            p.traits = p.traits ?? [];
+            let promotedTrait: string | undefined;
+            if (p.silverTraits.length > 0 && p.goldTraits.length < 3) {
+              promotedTrait = p.silverTraits.shift()!;
+              if (!p.goldTraits.includes(promotedTrait)) p.goldTraits.push(promotedTrait);
+            } else if (p.goldTraits.length < 3) {
+              const roleGold =
+                p.role === 'GK'
+                  ? TRAIT_ID.SHOT_STOPPER
+                  : ['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(p.role)
+                    ? TRAIT_ID.SLIDE_TACKLE
+                    : ['CM', 'CAM'].includes(p.role)
+                      ? TRAIT_ID.METRONOME
+                      : ['LW', 'RW', 'LM', 'RM'].includes(p.role)
+                        ? TRAIT_ID.FAST_STARTER
+                        : TRAIT_ID.FOX_IN_BOX;
+              if (!p.goldTraits.includes(roleGold)) {
+                p.goldTraits.push(roleGold);
+                promotedTrait = roleGold;
+              }
+            }
+            if (promotedTrait) {
+              if (!p.traits.includes(promotedTrait)) p.traits.push(promotedTrait);
+              unlockedTraitMap.set(p.id, promotedTrait);
+              awakenedTraitKindMap.set(p.id, 'gold');
+              recordBioEvent(this.state, p, this.state.seasonNumber, userFixture.round, BIO_EVENT.TRAIT_GOLD, undefined, p.ca, 0, promotedTrait);
+            }
+          }
+          p.marketValue = calcTransferValue(p);
+          recordBioValuePoint(p, this.state.seasonNumber, userFixture.round, p.marketValue, p.ca, BIO_VAL_TAG.AWAKEN);
+        }
+      }
+
       if (userFixture.round === this.getMidSeasonRound() || caGainThisMatch > 0) {
         recordBioValuePoint(
           p,
@@ -5423,6 +5753,14 @@ export class LeagueManager {
         if (rp) {
           rp.attributes = { ...p.attributes };
           rp.ca = p.ca;
+          rp.pa = p.pa;
+          rp.paEstMin = p.paEstMin;
+          rp.paEstMax = p.paEstMax;
+          rp.paBreakthroughCount = p.paBreakthroughCount;
+          rp.paBreakthroughSeason = p.paBreakthroughSeason;
+          rp.silverTraits = p.silverTraits ? [...p.silverTraits] : rp.silverTraits;
+          rp.goldTraits = p.goldTraits ? [...p.goldTraits] : rp.goldTraits;
+          rp.traits = p.traits ? [...p.traits] : rp.traits;
           rp.marketValue = p.marketValue;
           rp.seasonGrowthXp = p.seasonGrowthXp;
           rp.seasonAttrGained = p.seasonAttrGained;
@@ -5434,6 +5772,8 @@ export class LeagueManager {
         famGain: Math.max(0, nextFam - curFam),
         chemGain: 0,
         caGain: caGainThisMatch > 0 ? caGainThisMatch : undefined,
+        paGain: paGainThisMatch > 0 ? paGainThisMatch : undefined,
+        isAcademyBreakthrough: isAcademyBreakthrough || undefined,
         unlockedTrait: unlockedTraitMap.get(p.id),
       };
     }
@@ -5504,9 +5844,9 @@ export class LeagueManager {
         if (this.lastMatchGrowth[b.id]) this.lastMatchGrowth[b.id].chemGain += actualDelta;
         const pairWeight = mPasses + mAssists * 10 + actualDelta;
         const prevA = bestPartnerDelta.get(a.id);
-        if (!prevA || pairWeight > prevA.score) bestPartnerDelta.set(a.id, { name: b.name, score: pairWeight });
+        if (!prevA || pairWeight > prevA.score) bestPartnerDelta.set(a.id, { name: getPlayerDisplayName(b), score: pairWeight });
         const prevB = bestPartnerDelta.get(b.id);
-        if (!prevB || pairWeight > prevB.score) bestPartnerDelta.set(b.id, { name: a.name, score: pairWeight });
+        if (!prevB || pairWeight > prevB.score) bestPartnerDelta.set(b.id, { name: getPlayerDisplayName(a), score: pairWeight });
         if (lk.score >= 85 || lk.assists >= 3) {
           lk.title = t('lm.post.gold_link');
         }
@@ -5739,14 +6079,14 @@ export class LeagueManager {
           rogue.seasonRelicLevels[anyUp] = nextLv;
           return t('lm.helper.relic_up', { name: V6_RELICS[anyUp].name, lv: nextLv });
         }
-        this.state.metaPointsTotal += 3;
+        this.addClubFunds(80);
         return t('lm.helper.relic_full');
       },
       grantRandomEnchant: (): string => {
         const pool = Array.from(new Set([...ast.checkpointPools.s1, ...ast.unlockedDirectives])).filter(id => !!V6_DIRECTIVE_MAP[id]);
         const targetId = pool.find(id => !rogue.directiveEnchants[id]) ?? pool[0];
         if (!targetId) {
-          this.state.metaPointsTotal += 2;
+          this.addClubFunds(50);
           return t('lm.helper.meta_fallback');
         }
         const eIds = Object.keys(V6_DIRECTIVE_ENCHANTS) as V6DirectiveEnchantId[];
@@ -5758,7 +6098,7 @@ export class LeagueManager {
         const pool = Array.from(new Set([...ast.checkpointPools.s1, ...ast.unlockedDirectives])).filter(id => !!V6_DIRECTIVE_MAP[id]);
         const targetId = pool.find(id => !rogue.overclockedDirectives.includes(id)) ?? pool[0];
         if (!targetId) {
-          this.state.metaPointsTotal += 2;
+          this.addClubFunds(50);
           return t('lm.helper.meta_fallback');
         }
         if (!rogue.overclockedDirectives.includes(targetId)) rogue.overclockedDirectives.push(targetId);
@@ -5767,7 +6107,7 @@ export class LeagueManager {
       grantRandomSkillOverload: (): string => {
         const sid = ast.equippedSkills.find(id => !rogue.overloadedSkills.includes(id)) ?? ast.equippedSkills[0];
         if (!sid || !V6_ACTIVE_SKILL_MAP[sid]) {
-          this.state.metaPointsTotal += 2;
+          this.addClubFunds(50);
           return t('lm.helper.meta_fallback');
         }
         if (!rogue.overloadedSkills.includes(sid)) rogue.overloadedSkills.push(sid);
@@ -5983,11 +6323,8 @@ export class LeagueManager {
     const scoutWireLv = rogue.seasonRelics.includes('scout_wire') ? getRelicLevel(rogue, 'scout_wire') : 0;
     if (scoutWireLv >= 3 && (rw.rerollsLeft ?? 0) >= 3) {
       costLabel = t('lm.rw.cost_scout3');
-    } else if (this.state.interMatchPrep && this.state.interMatchPrep.actionsLeft > 0) {
-      this.state.interMatchPrep.actionsLeft -= 1;
-      costLabel = t('lm.rw.cost_prep');
-    } else if (this.state.metaPointsTotal >= 4) {
-      this.state.metaPointsTotal -= 4;
+    } else if (this.state.metaPointsTotal >= 2) {
+      this.state.metaPointsTotal -= 2;
       costLabel = t('lm.rw.cost_meta');
     } else {
       return { ok: false, reason: t('lm.rw.err_reroll_cost') };
@@ -7099,7 +7436,7 @@ export class LeagueManager {
         kind: 'COMEBACK',
         badge: won ? t('lm.mem.cb_win_badge') : t('lm.mem.cb_draw_badge'),
         title: won ? t('lm.mem.cb_win_title', { d: maxUserDeficit, opp: oppName }) : t('lm.mem.cb_draw_title', { d: maxUserDeficit, opp: oppName }),
-        summary: t('lm.mem.cb_sum', { r: round, d: maxUserDeficit, club: userClub.name, form: userFormation, score: scoreText }),
+        summary: t('lm.mem.cb_sum', { r: round, d: maxUserDeficit, club: getClubDisplayName(userClub), form: userFormation, score: scoreText }),
         scoreText,
         oppName,
         ...baseMeta,
@@ -7133,7 +7470,7 @@ export class LeagueManager {
           kind: 'UPSET',
           badge: t('lm.mem.upset_badge'),
           title: t('lm.mem.upset_title', { ur: userRank, or: oppRank, opp: oppName }),
-          summary: t('lm.mem.upset_sum', { r: round, club: userClub.name, form: userFormation, score: scoreText, or: oppRank, opp: oppName }),
+          summary: t('lm.mem.upset_sum', { r: round, club: getClubDisplayName(userClub), form: userFormation, score: scoreText, or: oppRank, opp: oppName }),
           scoreText,
           oppName,
           ...baseMeta,
@@ -7148,7 +7485,7 @@ export class LeagueManager {
           kind: 'UPSET',
           badge: t('lm.mem.shock_badge'),
           title: t('lm.mem.shock_title', { or: oppRank, opp: oppName }),
-          summary: t('lm.mem.shock_sum', { r: round, club: userClub.name, score: scoreText, opp: oppName, oppPart: oppPlayerLabel ? `(${oppPlayerLabel})` : '' }),
+          summary: t('lm.mem.shock_sum', { r: round, club: getClubDisplayName(userClub), score: scoreText, opp: oppName, oppPart: oppPlayerLabel ? `(${oppPlayerLabel})` : '' }),
           scoreText,
           oppName,
           ...baseMeta,
@@ -8265,11 +8602,12 @@ export class LeagueManager {
   public getTopScorers(limit = 5): Array<{ playerName: string; clubName: string; goals: number; assists: number }> {
     const all: Array<{ playerName: string; clubName: string; goals: number; assists: number }> = [];
     for (const c of this.state.clubs) {
+      const cName = getClubDisplayName(c);
       for (const p of c.squad) {
         if (p.seasonStats.goals > 0 || p.seasonStats.assists > 0) {
           all.push({
-            playerName: p.name,
-            clubName: c.name,
+            playerName: getPlayerDisplayName(p),
+            clubName: cName,
             goals: p.seasonStats.goals,
             assists: p.seasonStats.assists,
           });
@@ -8284,11 +8622,12 @@ export class LeagueManager {
   public getTopAssisters(limit = 5): Array<{ playerName: string; clubName: string; assists: number; goals: number }> {
     const all: Array<{ playerName: string; clubName: string; assists: number; goals: number }> = [];
     for (const c of this.state.clubs) {
+      const cName = getClubDisplayName(c);
       for (const p of c.squad) {
         if (p.seasonStats.assists > 0 || p.seasonStats.goals > 0) {
           all.push({
-            playerName: p.name,
-            clubName: c.name,
+            playerName: getPlayerDisplayName(p),
+            clubName: cName,
             assists: p.seasonStats.assists,
             goals: p.seasonStats.goals,
           });
@@ -8555,12 +8894,13 @@ export class LeagueManager {
     const clampAttr = (v: number) => Math.max(20, Math.min(99, v));
 
     // 计算金手套与队内赛季 MVP
+    const userClubDisplayName = getClubDisplayName(userClub);
     let goldenGlove: { name: string; clubName: string; cleanSheets: number } | null = null;
     for (const c of this.state.clubs) {
       for (const gp of c.squad) {
         if (gp.role !== 'GK') continue;
         if (!goldenGlove || gp.seasonStats.cleanSheets > goldenGlove.cleanSheets) {
-          goldenGlove = { name: gp.name, clubName: c.name, cleanSheets: gp.seasonStats.cleanSheets };
+          goldenGlove = { name: getPlayerDisplayName(gp), clubName: getClubDisplayName(c), cleanSheets: gp.seasonStats.cleanSheets };
         }
       }
     }
@@ -8571,19 +8911,19 @@ export class LeagueManager {
     })[0];
 
     if (finalRank === 1) {
-      this.recordTrophyWin(`league_t${tier}`, this.state.seasonNumber, userClub.name, t('lm.hof.tier_champ', { s: this.state.seasonNumber, tier }));
+      this.recordTrophyWin(`league_t${tier}`, this.state.seasonNumber, userClubDisplayName, t('lm.hof.tier_champ', { s: this.state.seasonNumber, tier }));
       if (mvpPlayer) {
-        this.recordTrophyWin('golden_ball', this.state.seasonNumber, userClub.name, t('lm.hof.mvp_note', { name: mvpPlayer.name }));
+        this.recordTrophyWin('golden_ball', this.state.seasonNumber, userClubDisplayName, t('lm.hof.mvp_note', { name: getPlayerDisplayName(mvpPlayer) }));
       }
     }
     if (regularRank === 1) {
-      this.recordTrophyWin('salver_plate', this.state.seasonNumber, userClub.name, t('lm.hof.salver_pts', { pts: userRow?.points ?? 0 }));
+      this.recordTrophyWin('salver_plate', this.state.seasonNumber, userClubDisplayName, t('lm.hof.salver_pts', { pts: userRow?.points ?? 0 }));
     }
-    if (top && top.clubName === userClub.name && top.goals > 0) {
-      this.recordTrophyWin('golden_boot', this.state.seasonNumber, userClub.name, t('lm.hof.boot_note', { name: top.playerName, goals: top.goals }));
+    if (top && top.clubName === userClubDisplayName && top.goals > 0) {
+      this.recordTrophyWin('golden_boot', this.state.seasonNumber, userClubDisplayName, t('lm.hof.boot_note', { name: top.playerName, goals: top.goals }));
     }
-    if (goldenGlove && goldenGlove.clubName === userClub.name && goldenGlove.cleanSheets > 0) {
-      this.recordTrophyWin('golden_glove', this.state.seasonNumber, userClub.name, t('lm.hof.glove_note', { name: goldenGlove.name, cs: goldenGlove.cleanSheets }));
+    if (goldenGlove && goldenGlove.clubName === userClubDisplayName && goldenGlove.cleanSheets > 0) {
+      this.recordTrophyWin('golden_glove', this.state.seasonNumber, userClubDisplayName, t('lm.hof.glove_note', { name: goldenGlove.name, cs: goldenGlove.cleanSheets }));
     }
     this.syncHallOfFameCollections();
 
@@ -8650,13 +8990,10 @@ export class LeagueManager {
         for (const k of roleWeightedKeys(p.role)) {
           p.attributes[k] = clampAttr(p.attributes[k] - techDrop);
         }
-        p.ca = computeWeightedCA(p.role, p.attributes);
+        p.ca = Math.min(pa, computeWeightedCA(p.role, p.attributes));
         p.pa = Math.min(pa, p.ca);
       } else {
-        p.ca = computeWeightedCA(p.role, p.attributes);
-        if (p.ca > pa && p.ca > oldCa) {
-          p.ca = pa;
-        }
+        p.ca = Math.min(pa, computeWeightedCA(p.role, p.attributes));
       }
       p.marketValue = calcTransferValue(p);
       p.lastCaDelta = p.ca - oldCa;
@@ -8785,7 +9122,7 @@ export class LeagueManager {
     const capEntity = capIdx >= 0 ? userClub.squad[capIdx] : rosterCapIdx >= 0 ? roster[rosterCapIdx] : null;
     if (capEntity) {
       retiredLegend = {
-        name: capEntity.name,
+        name: getPlayerDisplayName(capEntity),
         age: Math.max(38, capEntity.age),
         appearances: capEntity.seasonStats.appearances,
         goals: capEntity.seasonStats.goals,
@@ -8846,7 +9183,7 @@ export class LeagueManager {
       if (candidates.length > 0) {
         captainSuccessor = {
           pending: true,
-          captainName: capEntity.name,
+          captainName: getPlayerDisplayName(capEntity),
           candidateIds: candidates.map(c => c.id),
         };
       }
@@ -8864,10 +9201,14 @@ export class LeagueManager {
     if (sl) {
       const isGlory = finalRank === 1 || promotionStatus === 'promoted';
       const isSolid = !isGlory && finalRank <= Math.ceil(this.state.clubs.length / 2);
-      const starName = mvpPlayer?.name ?? top?.playerName ?? t('lm.end.star_fb');
-      const leadVet = userClub.squad.filter(p => p.age >= 28).sort((a, b) => b.ca - a.ca)[0]?.name ?? retiredLegend?.name ?? t('lm.end.vet_fb');
-      const leadU23 = userClub.squad.filter(p => p.age <= 23).sort((a, b) => (b.pa ?? b.ca) - (a.pa ?? a.ca))[0]?.name ?? starName;
-      const rivalName = sl.rivalClubName ?? t('lm.end.rival_fb');
+      const starName = (mvpPlayer ? getPlayerDisplayName(mvpPlayer) : undefined) ?? top?.playerName ?? t('lm.end.star_fb');
+      const vetPlayer = userClub.squad.filter(p => p.age >= 28).sort((a, b) => b.ca - a.ca)[0];
+      const leadVet = (vetPlayer ? getPlayerDisplayName(vetPlayer) : undefined) ?? (retiredLegend ? getPlayerDisplayName(retiredLegend) : undefined) ?? t('lm.end.vet_fb');
+      const u23Player = userClub.squad.filter(p => p.age <= 23).sort((a, b) => (b.pa ?? b.ca) - (a.pa ?? a.ca))[0];
+      const leadU23 = (u23Player ? getPlayerDisplayName(u23Player) : undefined) ?? starName;
+      const rivalClub = sl.rivalClubId ? this.state.clubs.find(c => c.id === sl.rivalClubId) : undefined;
+      const rivalName = (rivalClub ? getClubDisplayName(rivalClub) : undefined) ?? sl.rivalClubName ?? t('lm.end.rival_fb');
+      const userClubDisplay = getClubDisplayName(userClub);
       const verdictBadge =
         storyAct >= 3 && isGlory ? t('lm.end.badge_epic') :
         isGlory ? t('lm.end.badge_glory') :
@@ -8883,22 +9224,22 @@ export class LeagueManager {
 
       const verdictByStory: Record<typeof sl.id, string> = {
         underdog: isGlory
-          ? t('lm.end.v_ud_g', { club: userClub.name, pts: userRow?.points ?? 0, gf: userRow?.gf ?? 0, rank: finalRank, star: starName })
+          ? t('lm.end.v_ud_g', { club: userClubDisplay, pts: userRow?.points ?? 0, gf: userRow?.gf ?? 0, rank: finalRank, star: starName })
           : isSolid
-          ? t('lm.end.v_ud_s', { act: storyAct, club: userClub.name, rank: finalRank })
-          : t('lm.end.v_ud_l', { club: userClub.name, rank: finalRank }),
+          ? t('lm.end.v_ud_s', { act: storyAct, club: userClubDisplay, rank: finalRank })
+          : t('lm.end.v_ud_l', { club: userClubDisplay, rank: finalRank }),
         revenge: isGlory
-          ? t('lm.end.v_rev_g', { rival: rivalName, club: userClub.name, rank: finalRank, pts: userRow?.points ?? 0 })
+          ? t('lm.end.v_rev_g', { rival: rivalName, club: userClubDisplay, rank: finalRank, pts: userRow?.points ?? 0 })
           : ss?.rivalFirstMatchWon
           ? t('lm.end.v_rev_s', { rank: finalRank, rival: rivalName })
           : t('lm.end.v_rev_l', { rival: rivalName, rank: finalRank }),
         veteran: isGlory
-          ? t('lm.end.v_vet_g', { vet: leadVet, club: userClub.name, rank: finalRank })
+          ? t('lm.end.v_vet_g', { vet: leadVet, club: userClubDisplay, rank: finalRank })
           : isSolid
           ? t('lm.end.v_vet_s', { vet: leadVet, act: storyAct, rank: finalRank })
           : t('lm.end.v_vet_l', { rank: finalRank }),
         wonderkid: isGlory
-          ? t('lm.end.v_wk_g', { u23: leadU23, pts: userRow?.points ?? 0, rank: finalRank, club: userClub.name })
+          ? t('lm.end.v_wk_g', { u23: leadU23, pts: userRow?.points ?? 0, rank: finalRank, club: userClubDisplay })
           : isSolid
           ? t('lm.end.v_wk_s', { u23: leadU23, act: storyAct, rank: finalRank })
           : t('lm.end.v_wk_l', { rank: finalRank }),
@@ -9116,13 +9457,62 @@ export class LeagueManager {
     return this.state.youthAcademy;
   }
 
+  public getYouthTargetConfig(): YouthAcademyTargetConfig {
+    const ya = this.getYouthAcademyState();
+    if (!ya.targetConfig) {
+      ya.targetConfig = { positionGroup: 'ALL', formation: 'AUTO', style: 'AUTO' };
+    }
+    return ya.targetConfig;
+  }
+
+  public setYouthTargetConfig(patch: Partial<YouthAcademyTargetConfig>): YouthAcademyTargetConfig {
+    const ya = this.getYouthAcademyState();
+    const cur = ya.targetConfig ?? { positionGroup: 'ALL', formation: 'AUTO', style: 'AUTO' };
+    ya.targetConfig = { ...cur, ...patch };
+    return ya.targetConfig;
+  }
+
+  private resolveYouthTarget(cfg?: YouthAcademyTargetConfig): {
+    allowedRoles: DraftPlayer['role'][];
+    resolvedFormation: FormationName;
+    resolvedStyle: TacticalStyle;
+  } {
+    const uc = this.getUserClub();
+    const effective = cfg ?? this.state.youthAcademy?.targetConfig ?? { positionGroup: 'ALL', formation: 'AUTO', style: 'AUTO' };
+    const resolvedFormation: FormationName = effective.formation === 'AUTO' ? uc.formation : effective.formation;
+    const resolvedStyle: TacticalStyle = effective.style === 'AUTO' ? uc.style : effective.style;
+    const formRoles = Array.from(new Set((FORMATIONS[resolvedFormation] ?? FORMATIONS['4-4-2']).map(s => s.role)));
+
+    const groupMap: Record<'GK' | 'DEF' | 'MID' | 'ATT', DraftPlayer['role'][]> = {
+      GK: ['GK'],
+      DEF: ['CB', 'LB', 'RB', 'LWB', 'RWB'],
+      MID: ['CDM', 'CM', 'CAM', 'LM', 'RM'],
+      ATT: ['LW', 'RW', 'ST'],
+    };
+
+    if (effective.positionGroup === 'ALL') {
+      return { allowedRoles: formRoles, resolvedFormation, resolvedStyle };
+    }
+    const groupRoles = groupMap[effective.positionGroup];
+    const intersected = formRoles.filter(r => groupRoles.includes(r));
+    return {
+      allowedRoles: intersected.length > 0 ? intersected : groupRoles,
+      resolvedFormation,
+      resolvedStyle,
+    };
+  }
+
   private generateYouthPool(acaLv: number, tier: number, scoutLv: number, count = 6): DraftPlayer[] {
     const caps = getTierProgressionCaps(tier);
     const regionalSlots = acaLv >= 5 ? 3 : acaLv >= 2 ? 2 : 1;
+    const target = this.resolveYouthTarget();
     const list: DraftPlayer[] = [];
     for (let i = 0; i < count; i++) {
       const ticketTier = i < regionalSlots ? 'regional' : 'local';
-      const p = generateYouthProspect(acaLv, tier, scoutLv, acaLv >= 2 ? 1 : 0, ticketTier);
+      const p = generateYouthProspect(acaLv, tier, scoutLv, acaLv >= 2 ? 1 : 0, ticketTier, {
+        allowedRoles: target.allowedRoles,
+        targetStyle: target.resolvedStyle,
+      });
       if (acaLv >= 6 && (p.traits?.length ?? 0) === 0) {
         p.traits = [TRAIT_ID.METRONOME];
         p.silverTraits = [TRAIT_ID.METRONOME];
@@ -9252,7 +9642,7 @@ export class LeagueManager {
       ya.candidates = this.generateYouthPool(acaLv, tier, scoutLv, 6);
       return { ok: true, cost: 0 };
     }
-    const rawCost = 60 + ya.paidRefreshesUsed * 40;
+    const rawCost = 60 * Math.pow(2, ya.paidRefreshesUsed);
     const discount = scoutLv >= 8 ? 0.5 : scoutLv >= 5 ? 0.65 : scoutLv >= 4 ? 0.8 : 1.0;
     const cost = Math.round(rawCost * discount);
     if (!this.spendClubFunds(cost)) {
@@ -9343,16 +9733,8 @@ export class LeagueManager {
     return Math.max(15, Math.round(base * rarityMul));
   }
 
-  public sellYouthProspect(playerId: string): { ok: boolean; revenue?: number; playerName?: string; reason?: string } {
-    const ya = this.getYouthAcademyState();
-    const idx = ya.candidates.findIndex(c => c.id === playerId);
-    if (idx < 0) return { ok: false, reason: t('lm.ya.err_no_player') };
-    const p = ya.candidates[idx];
-    if (!p.youthScratched) return { ok: false, reason: t('lm.ya.err_need_scratch') };
-    const revenue = this.getYouthCompensationFee(p);
-    ya.candidates.splice(idx, 1);
-    this.addClubFunds(revenue);
-    return { ok: true, revenue, playerName: getPlayerDisplayName(p) };
+  public sellYouthProspect(_playerId: string): { ok: boolean; revenue?: number; playerName?: string; reason?: string } {
+    return { ok: false, reason: t('lm.ya.err_no_direct_sell') };
   }
 
   public signYouthProspect(playerId: string): { ok: boolean; player?: DraftPlayer; cost?: number; reason?: string } {
@@ -9382,8 +9764,12 @@ export class LeagueManager {
     p.isNewSigning = true;
     p.isAcademy = true;
     const uc = this.getUserClub();
+    const { resolvedFormation } = this.resolveYouthTarget();
     const initFam = 65 + (tgLv >= 7 ? 25 : tgLv >= 5 ? 10 : 0);
-    p.formationFamiliarity = { [uc.formation]: Math.min(95, initFam) };
+    p.formationFamiliarity = {
+      [uc.formation]: Math.min(95, initFam),
+      [resolvedFormation]: Math.min(95, initFam + 10),
+    };
     ensurePlayerBioSeeded(this.state, p, uc.name, 'academy', signCost);
     roster.push(JSON.parse(JSON.stringify(p)));
     if (this.state.phase === 'SUMMER_WINDOW' || this.state.phase === 'WINTER_WINDOW') {
@@ -10699,12 +11085,52 @@ export class LeagueManager {
       offerPrice,
       round,
       status: 'pending' as const,
+      isAcademy: !!target.isAcademy,
+      forcePoachRisk: 0,
     };
+    poach.forcePoachRisk = this.computePoachForceRisk(poach, target);
     this.state.pendingPoachOffers.push(poach);
     return [poach];
   }
 
-  public respondToPoachOffer(poachId: string, decision: 'reject' | 'accept' | 'defer'): { ok: boolean; note: string } {
+  /**
+   * 计算豪门报价拒绝后的明牌强挖风险（0..35%）：
+   * - 仅跨级豪门且报价 >= 1.85x 身价时触发；阵容<=18人/唯一门将/序章老队长恒为 0
+   * - 青训提拔球员享有 75% 忠诚减免（低于 5% 直接归 0）
+   */
+  public computePoachForceRisk(
+    poach: Pick<NonNullable<LeagueSaveState['pendingPoachOffers']>[number], 'playerId' | 'clubTier' | 'offerPrice' | 'marketValue' | 'isAcademy'>,
+    player?: DraftPlayer
+  ): number {
+    const roster = this.getClubRoster();
+    const club = this.getUserClub();
+    const p = player ?? club.squad.find(x => x.id === poach.playerId) ?? roster.find(x => x.id === poach.playerId);
+    if (roster.length <= 18) return 0;
+    if (p?.role === 'GK' && roster.filter(x => x.role === 'GK').length <= 1) return 0;
+    if (p?.isPrologueCaptain || p?.id === 'captain_lin_feng') return 0;
+
+    const curTier = this.state.currentTier ?? 7;
+    const tierGap = curTier - poach.clubTier;
+    const ratio = poach.offerPrice / Math.max(1, poach.marketValue);
+    if (tierGap <= 0 || ratio < 1.85) return 0;
+
+    let risk = tierGap >= 2 ? 16 : 8;
+    if (ratio >= 2.05) risk += 8;
+    if (p?.morale === 'low') risk += 12;
+
+    const userRank = this.getStandings().findIndex(r => r.isUser) + 1;
+    if (userRank > 0 && userRank <= 3) risk -= 6;
+    if (p && this.getCaptainId(club) === p.id) risk -= 10;
+
+    risk = Math.max(0, Math.min(35, risk));
+    if (p?.isAcademy || poach.isAcademy) {
+      risk = Math.round(risk * 0.25);
+      if (risk < 5) risk = 0;
+    }
+    return risk;
+  }
+
+  public respondToPoachOffer(poachId: string, decision: 'reject' | 'accept' | 'defer'): { ok: boolean; note: string; forced?: boolean } {
     const list = this.state.pendingPoachOffers ?? [];
     const item = list.find(o => o.id === poachId);
     if (!item) return { ok: false, note: t('lm.poach.err_not_found') };
@@ -10712,14 +11138,70 @@ export class LeagueManager {
     const club = this.getUserClub();
     const p = club.squad.find(x => x.id === item.playerId) ?? roster.find(x => x.id === item.playerId);
 
+    const finalizeDeparture = (forced: boolean): { ok: boolean; note: string; forced?: boolean } => {
+      item.status = 'accepted';
+      const rIdx = roster.findIndex(x => x.id === item.playerId);
+      if (rIdx >= 0) roster.splice(rIdx, 1);
+      const sIdx = club.squad.findIndex(x => x.id === item.playerId);
+      if (sIdx >= 0) {
+        club.squad.splice(sIdx, 1);
+        club.starterIds = autoSelectStarters(club.squad, club.formation);
+      }
+      this.state.rosterSelectedIds = (this.state.rosterSelectedIds ?? []).filter(id => id !== item.playerId);
+      this.addClubFunds(item.offerPrice);
+      if (p) {
+        recordBioEvent(this.state, p, this.state.seasonNumber, this.state.currentRound, BIO_EVENT.SOLD_OUT, item.clubName, item.offerPrice, item.clubTier);
+        recordBioValuePoint(p, this.state.seasonNumber, this.state.currentRound, item.offerPrice, p.ca, BIO_VAL_TAG.TRANSFER);
+        placeSoldUserPlayerInPyramid(this.state, p, item.clubName, item.clubTier);
+        const wc = ensureWorldChronicle(this.state);
+        wc.alumniWatch.unshift({
+          playerId: p.id,
+          name: p.name,
+          role: p.role,
+          age: p.age,
+          soldPrice: item.offerPrice,
+          soldSeason: this.state.seasonNumber,
+          soldCA: p.ca,
+          destClub: item.clubName,
+          destTier: item.clubTier,
+          simCA: p.ca,
+          simValue: item.offerPrice,
+          simGoals: 0,
+          simAssists: 0,
+        });
+        wc.alumniWatch = wc.alumniWatch.slice(0, 8);
+      }
+      return {
+        ok: true,
+        forced,
+        note: forced
+          ? t('lm.poach.forced_out', { club: item.clubName, player: item.playerName, amt: formatAmount(item.offerPrice) })
+          : t('lm.poach.accepted', { player: item.playerName, amt: formatAmount(item.offerPrice), club: item.clubName }),
+      };
+    };
+
     if (decision === 'reject') {
+      const risk = this.computePoachForceRisk(item, p);
+      if (risk > 0 && Math.random() * 100 < risk) {
+        return finalizeDeparture(true);
+      }
       item.status = 'rejected';
       if (p) {
-        p.morale = 'high';
-        p.attributes.composure = Math.min(99, p.attributes.composure + 2);
+        const tenseHold = risk >= 15 && !p.isAcademy;
+        p.morale = tenseHold ? 'normal' : 'high';
+        if (!tenseHold) {
+          p.attributes.composure = Math.min(99, p.attributes.composure + 2);
+        }
         recordBioEvent(this.state, p, this.state.seasonNumber, this.state.currentRound, BIO_EVENT.POACH_STAY, item.clubName, item.offerPrice, item.clubTier);
         const rP = roster.find(x => x.id === p.id);
-        if (rP) { rP.morale = 'high'; rP.attributes.composure = p.attributes.composure; if (p.bio) rP.bio = JSON.parse(JSON.stringify(p.bio)); }
+        if (rP) {
+          rP.morale = p.morale;
+          rP.attributes.composure = p.attributes.composure;
+          if (p.bio) rP.bio = JSON.parse(JSON.stringify(p.bio));
+        }
+        if (tenseHold) {
+          return { ok: true, note: t('lm.poach.reject_tense', { club: item.clubName, player: item.playerName }) };
+        }
       }
       return { ok: true, note: t('lm.poach.reject_bold', { club: item.clubName, player: item.playerName }) };
     }
@@ -10734,39 +11216,7 @@ export class LeagueManager {
     if (p?.role === 'GK' && roster.filter(x => x.role === 'GK').length <= 1) {
       return { ok: false, note: t('lm.poach.err_last_gk') };
     }
-    item.status = 'accepted';
-    const rIdx = roster.findIndex(x => x.id === item.playerId);
-    if (rIdx >= 0) roster.splice(rIdx, 1);
-    const sIdx = club.squad.findIndex(x => x.id === item.playerId);
-    if (sIdx >= 0) {
-      club.squad.splice(sIdx, 1);
-      club.starterIds = autoSelectStarters(club.squad, club.formation);
-    }
-    this.state.rosterSelectedIds = (this.state.rosterSelectedIds ?? []).filter(id => id !== item.playerId);
-    this.addClubFunds(item.offerPrice);
-    if (p) {
-      recordBioEvent(this.state, p, this.state.seasonNumber, this.state.currentRound, BIO_EVENT.SOLD_OUT, item.clubName, item.offerPrice, item.clubTier);
-      recordBioValuePoint(p, this.state.seasonNumber, this.state.currentRound, item.offerPrice, p.ca, BIO_VAL_TAG.TRANSFER);
-      placeSoldUserPlayerInPyramid(this.state, p, item.clubName, item.clubTier);
-      const wc = ensureWorldChronicle(this.state);
-      wc.alumniWatch.unshift({
-        playerId: p.id,
-        name: p.name,
-        role: p.role,
-        age: p.age,
-        soldPrice: item.offerPrice,
-        soldSeason: this.state.seasonNumber,
-        soldCA: p.ca,
-        destClub: item.clubName,
-        destTier: item.clubTier,
-        simCA: p.ca,
-        simValue: item.offerPrice,
-        simGoals: 0,
-        simAssists: 0,
-      });
-      wc.alumniWatch = wc.alumniWatch.slice(0, 8);
-    }
-    return { ok: true, note: t('lm.poach.accepted', { player: item.playerName, amt: formatAmount(item.offerPrice), club: item.clubName }) };
+    return finalizeDeparture(false);
   }
 
   public getLatestNewspaperIssue() {

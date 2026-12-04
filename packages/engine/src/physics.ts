@@ -51,7 +51,7 @@ export function launchPassBall(
   const baseSpeed =
     passType === 'short' ? 16 + Math.min(4, d * 0.15) :
     passType === 'through' ? 21 :
-    passType === 'cross' ? 22 : 24;
+    passType === 'cross' ? 24 : 24;
 
   const boostedSpeed = baseSpeed * (opts?.speedBoost ?? 1.0);
   const flightTime = clamp(d / boostedSpeed, 0.22, 2.2);

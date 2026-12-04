@@ -12,6 +12,8 @@ import { dist2D, launchPassBall, launchShotBall, launchThrowInBall, stepBallPhys
 import { decideOnBall, updateOffBallTargets } from './decision';
 import { evaluatePassCompletion } from './evaluator';
 import { CommentaryEngine } from './CommentaryEngine';
+import { et, etTrait } from './i18nBridge';
+import { LEGACY_CAPTAIN_TOKENS, TRAIT_ID } from './traitIds';
 function createEmptyStats() {
     return {
         goals: 0,
@@ -65,18 +67,18 @@ export class MatchEngine {
         const base = team === 'home' ? this.homeMods : this.awayMods;
         const out = {
             ...base,
-            tempoMul: 1.0,
-            foulRateMul: 1.0,
+            tempoMul: base.tempoMul ?? 1.0,
+            foulRateMul: base.foulRateMul ?? 1.0,
             cornerRateMul: base.cornerRateMul ?? 1.0,
             freeKickRateMul: base.freeKickRateMul ?? 1.0,
             blockBonus: base.blockBonus ?? 0,
-            oppShotXgPenalty: 0,
-            oppThroughPassBonus: 0,
-            interceptRangeBonus: 0,
-            interceptProbBonus: 0,
-            oppLongShotBonus: 0,
-            offsideTrapBonus: 0,
-            oppStaminaDrainPerMin: 0,
+            oppShotXgPenalty: base.oppShotXgPenalty ?? 0,
+            oppThroughPassBonus: base.oppThroughPassBonus ?? 0,
+            interceptRangeBonus: base.interceptRangeBonus ?? 0,
+            interceptProbBonus: base.interceptProbBonus ?? 0,
+            oppLongShotBonus: base.oppLongShotBonus ?? 0,
+            offsideTrapBonus: base.offsideTrapBonus ?? 0,
+            oppStaminaDrainPerMin: base.oppStaminaDrainPerMin ?? 0,
             skillDualBranch: this.v6SkillDualBranch[team],
             skillTempRankBonus: this.v6SkillTempRankBonus[team],
         };
@@ -230,8 +232,11 @@ export class MatchEngine {
     hasUserAspect(mechanicKey) {
         return this.userAspects.some(a => a.mechanicKey === mechanicKey);
     }
+    hasWideAttackers(formation) {
+        return FORMATIONS[formation].some(s => s.role === 'LW' || s.role === 'RW' || s.role === 'LM' || s.role === 'RM' || s.role === 'LWB' || s.role === 'RWB');
+    }
     getShieldCap() {
-        return this.hasUserAspect('fortress_shield_start2') || this.v6StartingShields.home >= 2 ? 3 : 2;
+        return this.hasUserAspect('fortress_shield_start2') || this.v6StartingShields.home >= 2 ? 2 : 1;
     }
     getCounterCap() {
         const side = this.userTeamSide ?? 'home';
@@ -333,11 +338,11 @@ export class MatchEngine {
                         if (targetDef) {
                             targetDef.yellowCards++;
                             s.stats[oppTeam].yellowCards++;
-                            this.pushEvent('yellow_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, `【战术造牌】${targetDef.name} 被主裁出示黄牌！`, undefined, 'important');
+                            this.pushEvent('yellow_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, et('eng.tactical_yellow', '[TACTICAL BOOKING] {name} picks up a yellow card!', { name: targetDef.name }), undefined, 'important');
                             if (targetDef.yellowCards >= 2) {
                                 targetDef.redCard = true;
                                 s.stats[oppTeam].redCards++;
-                                this.pushEvent('red_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, `【两黄变红】${targetDef.name} 被红牌罚出场外！`, undefined, 'critical');
+                                this.pushEvent('red_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, et('eng.second_yellow_red', '[SECOND YELLOW] {name} is sent off!', { name: targetDef.name }), undefined, 'critical');
                             }
                         }
                         break;
@@ -345,12 +350,12 @@ export class MatchEngine {
                     case 'triggerMiniBuff': {
                         const preset = rule.miniBuffPreset ?? 'pace_burst';
                         const mini = preset === 'counter_burst'
-                            ? { id: `v6_mini_${s.tick}`, name: '反击爆发', durationMinutes: 5, paceDelta: 10, tacticalMod: { throughPassBias: 0.12, tempoMul: 1.15 } }
+                            ? { id: `v6_mini_${s.tick}`, name: et('eng.mini.counter_burst', 'Counter Burst'), durationMinutes: 5, paceDelta: 10, tacticalMod: { throughPassBias: 0.12, tempoMul: 1.15 } }
                             : preset === 'shot_burst'
-                                ? { id: `v6_mini_${s.tick}`, name: '强攻爆发', durationMinutes: 4, shootingDelta: 10, tacticalMod: { tempoMul: 1.12 } }
+                                ? { id: `v6_mini_${s.tick}`, name: et('eng.mini.shot_burst', 'Shot Burst'), durationMinutes: 4, shootingDelta: 10, tacticalMod: { tempoMul: 1.12 } }
                                 : preset === 'tempo_burst'
-                                    ? { id: `v6_mini_${s.tick}`, name: '推进提速', durationMinutes: 3, paceDelta: 6, tacticalMod: { tempoMul: 1.15 } }
-                                    : { id: `v6_mini_${s.tick}`, name: '瞬时冲刺', durationMinutes: 4, paceDelta: 10 };
+                                    ? { id: `v6_mini_${s.tick}`, name: et('eng.mini.tempo_burst', 'Tempo Burst'), durationMinutes: 3, paceDelta: 6, tacticalMod: { tempoMul: 1.15 } }
+                                    : { id: `v6_mini_${s.tick}`, name: et('eng.mini.pace_burst', 'Sprint Burst'), durationMinutes: 4, paceDelta: 10 };
                         this.applyCommandCard(team, mini);
                         break;
                     }
@@ -361,15 +366,33 @@ export class MatchEngine {
     pushCoachReward(reward) {
         this.pendingCoachRewards.push(reward);
     }
-    pushTacticalCallout(player, label, kind) {
+    recordScoutExploitHit(team, kind, xgDelta = 0) {
+        this.lastExploitActionTick[team] = this.state.tick;
+        if (team !== this.userTeamSide)
+            return;
+        if (this.state.tacticalStats) {
+            this.state.tacticalStats.scoutCounters++;
+        }
+        if (this.state.scoutExploitStats) {
+            if (kind === 'tackle')
+                this.state.scoutExploitStats.targetedTackles++;
+            else if (kind === 'beat')
+                this.state.scoutExploitStats.targetedBeatDefenders++;
+            else if (kind === 'pass')
+                this.state.scoutExploitStats.targetedPasses++;
+            else if (kind === 'shot') {
+                this.state.scoutExploitStats.targetedShots++;
+                this.state.scoutExploitStats.exploitXG = Math.round((this.state.scoutExploitStats.exploitXG + xgDelta) * 100) / 100;
+            }
+        }
+    }
+    pushTacticalCallout(player, label, kind, extra) {
         this.calloutSeq++;
         if (player.team === this.userTeamSide && this.state.tacticalStats) {
             if (kind === 'trait')
                 this.state.tacticalStats.traitTriggers++;
             else if (kind === 'chemistry')
                 this.state.tacticalStats.chemPasses++;
-            else if (kind === 'scout')
-                this.state.tacticalStats.scoutCounters++;
         }
         if (this.pendingTacticalCallouts.length >= 12)
             return;
@@ -381,6 +404,8 @@ export class MatchEngine {
             label,
             kind,
             pos: { x: player.pos.x, y: player.pos.y },
+            targetPlayerId: extra?.targetPlayerId,
+            targetPos: extra?.targetPos,
         });
     }
     consumeTacticalCallouts() {
@@ -424,6 +449,7 @@ export class MatchEngine {
         this.setPieceBoostTicks = 0;
         this.setPieceBoostTeam = null;
         this.gkCounterBoostTicks = { home: 0, away: 0 };
+        this.wingSwitchBoostTicks = { home: 0, away: 0 };
         this.tikiTakaPassCount = { home: 0, away: 0 };
         this.userEquippedSkills = [];
         this.userAspects = [];
@@ -452,6 +478,7 @@ export class MatchEngine {
         this.userScoutCounterLabel = '';
         this.scoutCounterLabels = { home: '', away: '' };
         this.scoutExploits = { home: null, away: null };
+        this.lastExploitActionTick = { home: -999, away: -999 };
         this.backPassStreak = { home: 0, away: 0 };
         this.restartEventSeq = 0;
         this.lastScoutCalloutMin = -20;
@@ -569,7 +596,7 @@ export class MatchEngine {
             this.state.awayScore = 1;
             this.state.stats.home.goals = 0;
             this.state.stats.away.goals = 1;
-            this.pushEvent('commentary', 'home', '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '【序章·下半场 45\'】0:1 落后！唯有赢下今晚这场决战，才能捧起超级联赛冠军奖杯！', undefined, 'important');
+            this.pushEvent('commentary', 'home', '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.kickoff_45', '[PROLOGUE · 45\'] Down 0-1! Only a win tonight lifts the Super League trophy!'), undefined, 'important');
         }
     }
     initState(home, away) {
@@ -715,6 +742,15 @@ export class MatchEngine {
             pairPasses: {},
             pairAssists: {},
             tacticalStats: { traitTriggers: 0, chemPasses: 0, scoutCounters: 0 },
+            scoutExploit: this.userTeamSide ? this.scoutExploits[this.userTeamSide] : (this.scoutExploits.home ?? this.scoutExploits.away),
+            scoutExploitStats: {
+                targetedTackles: 0,
+                targetedBeatDefenders: 0,
+                targetedPasses: 0,
+                targetedShots: 0,
+                exploitGoals: 0,
+                exploitXG: 0,
+            },
             activeSkillPrompt: null,
             skillUses: {},
             skillCooldowns: {},
@@ -914,7 +950,7 @@ export class MatchEngine {
             else
                 s.awayStyle = card.stance;
         }
-        this.pushEvent('tactic', team, '', card.name, { x: PITCH.HALF_X, y: PITCH.HALF_Y }, `教练打出【${card.name}】${comboActivated ? '触发态势连击！' : '临场指令生效！'}`, undefined, comboActivated ? 'important' : 'normal');
+        this.pushEvent('tactic', team, '', card.name, { x: PITCH.HALF_X, y: PITCH.HALF_Y }, comboActivated ? et('eng.card_played_combo', 'Manager plays [{name}] — Stance Combo triggered!', { name: card.name }) : et('eng.card_played_normal', 'Manager plays [{name}] — Directive active!', { name: card.name }), undefined, comboActivated ? 'important' : 'normal');
         // 彩蛋词条【弗格森时间】：80'后打出属性加成翻倍
         const fergieMul = card.affix?.fergieTime && s.minute >= 80 ? 2 : 1;
         let starPlayerId = null;
@@ -1010,7 +1046,7 @@ export class MatchEngine {
         if (this.userTeamSide === team && card.element && !card.id.startsWith('sk_')) {
             if (card.element === 'press' && !energyRefund && this.hasUserAspect('press_refund') && Math.random() < 0.50) {
                 energyRefund = 1;
-                this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '【不熄压迫核心】威能共鸣，返还 1 点指挥能量！', undefined, 'important');
+                this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.relentless_refund', '[Relentless Press Core] Resonance refunds +1 TP!'), undefined, 'important');
             }
             if (s.skillCooldowns) {
                 for (const eq of this.userEquippedSkills) {
@@ -1025,11 +1061,6 @@ export class MatchEngine {
             }
         }
         if (this.prologueScriptedMode && team === this.userTeamSide && !card.id.startsWith('sk_')) {
-            const dir = this.getAttackDir(team);
-            const striker = s.players.find(p => p.team === team && !p.redCard && p.id === 'prologue_st_19');
-            if (striker) {
-                striker.targetPos = { x: dir === 1 ? PITCH.LENGTH - 16 : 16, y: PITCH.GOAL_Y };
-            }
             if (this.prologueStage === 0) {
                 this.prologueStage = 1;
                 this.prologueWaitingForCard = null;
@@ -1078,10 +1109,10 @@ export class MatchEngine {
         });
         if (balanceScaleActivated) {
             const seg = this.getSegmentKey(s.minute);
-            this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '⚖【攻守天平共鸣】攻守一体平衡成型！本牌负面反噬减半，全队全属性 +3 至赛段结束！', undefined, 'critical');
+            this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.balance_scale_event', '⚖ [Balanced Scales] Dual harmony! Half risk & Team All Stats +3!'), undefined, 'critical');
             this.applyCommandCard(team, {
                 id: `v6_mini_balance_scale_${seg.key}`,
-                name: '⚖ 攻守天平共鸣',
+                name: et('eng.balance_scale_name', '⚖ Balanced Scales'),
                 durationMinutes: Math.max(1, seg.endMinute - s.minute),
                 passingDelta: 3,
                 shootingDelta: 3,
@@ -1101,10 +1132,10 @@ export class MatchEngine {
                 s.usedDirectiveZones[team].length >= 3) {
                 s.totalFootballZoneTriggered = s.totalFootballZoneTriggered ?? { home: false, away: false };
                 s.totalFootballZoneTriggered[team] = true;
-                this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '★【全攻全守 Zone 觉醒】前/中/后三区交响曲齐鸣！全队全属性 +6、体能消耗减半！', undefined, 'critical');
+                this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.total_football_event', '★ [Total Football Zone] All 3 zones in harmony! Team All Stats +6 & half stamina drain!'), undefined, 'critical');
                 this.applyCommandCard(team, {
                     id: 'v6_mini_total_football',
-                    name: '★ 全攻全守 Zone',
+                    name: et('eng.total_football_name', '★ Total Football Zone'),
                     durationMinutes: 20,
                     passingDelta: 6,
                     shootingDelta: 6,
@@ -1115,9 +1146,9 @@ export class MatchEngine {
                 });
             }
         }
-        const comboTag = comboActivated && card.comboRule ? ` · 连击【${card.comboRule.label}】` : '';
+        const comboTag = comboActivated && card.comboRule ? et('eng.combo_tag', ' · Combo [{label}]', { label: card.comboRule.label }) : '';
         const affixTag = card.affix ? ` · [${card.affix.name}]` : '';
-        this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, `【教练指挥】${card.name} 生效（持续至 ${endMinute}'）${comboTag}${affixTag}`, undefined, 'important');
+        this.pushEvent('commentary', team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.coach_command_active', '[DIRECTIVE] {name} active (until {endMinute}\'){comboTag}{affixTag}', { name: card.name, endMinute, comboTag, affixTag }), undefined, 'important');
         return { ok: true, energyRefund, comboActivated: comboActivated || balanceScaleActivated };
     }
     /**
@@ -1127,20 +1158,20 @@ export class MatchEngine {
         const s = this.state;
         if (this.prologueScriptedMode && team === this.userTeamSide) {
             if (!this.prologueWaitingForSub) {
-                return { ok: false, reason: '序章教学阶段暂未到换人时机，请先按场上提示指挥！' };
+                return { ok: false, reason: et('eng.sub_err_prologue_wait', 'Not time to sub yet — follow the on-pitch prompt first!') };
             }
             if (inSubId !== 'prologue_vet_10') {
-                return { ok: false, reason: '请换上替补席的老队长 #10 梅利纳！' };
+                return { ok: false, reason: et('eng.sub_err_prologue_captain', 'Bring on veteran Captain #10 {captain} from the bench!', { captain: et('prologue.captain_name', 'Meledona') }) };
             }
         }
         const used = team === 'home' ? s.homeSubsUsed : s.awaySubsUsed;
         if (used >= 5)
-            return { ok: false, reason: '换人名额已用完 (5/5)' };
+            return { ok: false, reason: et('eng.sub_err_limit', 'All substitutions used (5/5)') };
         const subs = team === 'home' ? s.homeSubs : s.awaySubs;
         const subIdx = subs.findIndex(p => p.id === inSubId);
         const outPlayer = s.players.find(p => p.id === outPlayerId && p.team === team && !p.redCard);
         if (subIdx < 0 || !outPlayer)
-            return { ok: false, reason: '无效的换人目标' };
+            return { ok: false, reason: et('eng.sub_err_invalid', 'Invalid substitution target') };
         const sub = subs.splice(subIdx, 1)[0];
         const wasHolding = s.ball.holderId === outPlayer.id;
         // 替换场上球员实体（保留原战术槽位与坐标）
@@ -1173,7 +1204,7 @@ export class MatchEngine {
                 tackles: 0, interceptions: 0, saves: 0, distanceM: 0,
             },
         };
-        if (newPlayer.traits.includes('超级替补')) {
+        if (newPlayer.traits.includes(TRAIT_ID.SUPER_SUB)) {
             newPlayer.attributes.shooting = Math.min(99, newPlayer.attributes.shooting + 8);
             newPlayer.attributes.pace = Math.min(99, newPlayer.attributes.pace + 8);
         }
@@ -1211,7 +1242,7 @@ export class MatchEngine {
             this.prologueWaitingForSub = false;
             this.prologueStage = 5;
             this.prologueScriptTicks = 0;
-            this.pushEvent('commentary', team, newPlayer.id, newPlayer.name, newPlayer.pos, '【80\' 老队长登场】37岁队长 #10 梅利纳替补登场！全场八万人起立欢呼！', undefined, 'important');
+            this.pushEvent('commentary', team, newPlayer.id, newPlayer.name, newPlayer.pos, et('eng.pro.captain_on', '[80\' LEGEND ENTERS] 37yo Captain #10 {captain} comes on! 80,000 fans rise!', { captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
         }
         return { ok: true };
     }
@@ -1240,11 +1271,11 @@ export class MatchEngine {
         const gc = this.commentary.formatGoal({
             minute: s.minute,
             team,
-            player: shooter?.name || '前锋',
+            player: shooter?.name || et('eng.role.striker_fb', 'Striker'),
             assist: assister?.name,
             homeScore: s.homeScore,
             awayScore: s.awayScore,
-            shotType: shotLabel.includes('头') ? 'header' : 'normal',
+            shotType: shotLabel === 'header' ? 'header' : 'normal',
         });
         this.pushEvent('goal', team, shooter?.id || '', shooter?.name || '', goalPos, gc.text, 0.45, gc.level, gc.narrativeTag);
     }
@@ -1283,7 +1314,7 @@ export class MatchEngine {
             }
             if (s.minute >= 47) {
                 this.prologueWaitingForCard = 1;
-                this.pushEvent('commentary', side, '', '', { x: 70, y: 38 }, '【教学 1/5】我方边路推进至前场！打出进攻卡【拉开宽度】撕开防线！', undefined, 'important');
+                this.pushEvent('commentary', side, '', '', { x: 70, y: 38 }, et('eng.pro.tut1', '[Guide 1/5] Advancing down the flank! Play [Stretch Play] to open up their defense!'), undefined, 'important');
             }
         }
         else if (this.prologueStage === 1) {
@@ -1304,7 +1335,7 @@ export class MatchEngine {
                     s.ball.pos = { x: winger.pos.x + (striker.pos.x - winger.pos.x) * pt, y: winger.pos.y + (striker.pos.y - winger.pos.y) * pt, z: 0 };
                 }
                 else {
-                    this.scoreScriptedPrologueGoal('home', striker, winger, '边路传中抢点');
+                    this.scoreScriptedPrologueGoal('home', striker, winger, 'normal');
                     this.prologueStage = 2;
                     this.prologueScriptTicks = 0;
                 }
@@ -1320,7 +1351,7 @@ export class MatchEngine {
             }
             if (s.minute >= 58) {
                 this.prologueWaitingForCard = 2;
-                this.pushEvent('commentary', side, '', '', { x: 71, y: 35 }, '【教学 2/5】我方再次压入对手腹地！打出进攻卡【边路强突造角】强攻追分！', undefined, 'important');
+                this.pushEvent('commentary', side, '', '', { x: 71, y: 35 }, et('eng.pro.tut2', '[Guide 2/5] Back in their final third! Play [Wing Surge] to fight back!'), undefined, 'important');
             }
         }
         else if (this.prologueStage === 3) {
@@ -1341,10 +1372,10 @@ export class MatchEngine {
                     s.ball.pos = { x: cam.pos.x + (striker.pos.x - cam.pos.x) * pt, y: cam.pos.y + (striker.pos.y - cam.pos.y) * pt, z: 0 };
                 }
                 else {
-                    this.scoreScriptedPrologueGoal('home', striker, cam, '禁区推射');
+                    this.scoreScriptedPrologueGoal('home', striker, cam, 'normal');
                     this.prologueStage = 4;
                     this.prologueScriptTicks = 0;
-                    this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '【追至 2:3】全队燃起斗志！但比赛所剩无几，第 80 分钟准备换上老队长！', undefined, 'important');
+                    this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.2_3_hope', '[2-3 HOPE!] Team spirit surges! Prepare to bring on the veteran captain at 80\'!'), undefined, 'important');
                 }
             }
         }
@@ -1357,7 +1388,7 @@ export class MatchEngine {
             }
             if (s.minute >= 85) {
                 this.prologueWaitingForSub = true;
-                this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '【教学 3/5 · 85\'换人】时间所剩无几！请换上替补席的 37岁老队长 #10 梅利纳！', undefined, 'important');
+                this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.tut3', '[Guide 3/5 · 85\' SUB] Time is running out! Sub on 37yo Captain #10 {captain}!', { captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
             }
         }
         else if (this.prologueStage === 5) {
@@ -1372,8 +1403,8 @@ export class MatchEngine {
                 s.activeSkillPrompt = {
                     skillId: sk.id,
                     name: sk.name,
-                    situationLabel: `${s.minute}' 2:3 绝境扳平机会 · 老将禁区前拿球`,
-                    powerLabel: '必杀重炮 · 扳平比分 3:3',
+                    situationLabel: et('eng.pro.sit_eq', '{minute}\' 2-3 Equalizer Chance · Captain outside the box', { minute: s.minute }),
+                    powerLabel: et('eng.pro.pow_eq', 'Thunderbolt · Equalize 3-3'),
                     expiresTick: s.tick + 9999,
                     isCardBoosted: true,
                     effectiveRank: 3,
@@ -1396,8 +1427,8 @@ export class MatchEngine {
                 s.activeSkillPrompt = {
                     skillId: sk.id,
                     name: sk.name,
-                    situationLabel: `${s.minute}' 3:3 补时最后一攻 · 冠军绝杀`,
-                    powerLabel: '最后一舞 · 4:3 逆转夺冠',
+                    situationLabel: et('eng.pro.sit_win', '{minute}\' 3-3 Final Attack · Title Winner', { minute: s.minute }),
+                    powerLabel: et('eng.pro.pow_win', 'Last Dance · 4-3 Title Comeback'),
                     expiresTick: s.tick + 9999,
                     isCardBoosted: true,
                     effectiveRank: 3,
@@ -1412,57 +1443,64 @@ export class MatchEngine {
                 s.phase = 'full_time';
                 this.finalizeStats();
                 const fc = this.commentary.formatFulltime(s.minute, s.homeScore, s.awayScore);
-                this.pushEvent('fulltime', 'home', '', '主队', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, fc.text, undefined, fc.level);
+                this.pushEvent('fulltime', 'home', '', et('eng.role.home_fb', 'Home'), { x: PITCH.HALF_X, y: PITCH.HALF_Y }, fc.text, undefined, fc.level);
             }
         }
         return s;
     }
     /**
-     * 序章软性跑位引导：仅调整 targetPos，不覆盖 p.pos，保持 10Hz 真实物理跑动
+     * 序章软性跑位引导：跟随球权与越位线做自然无球肋部扯动，避免死盯静态坐标导致原地打转或越位卡死
      */
     applyPrologueSoftGuidance() {
         const s = this.state;
+        if (s.ball.mode === 'dead')
+            return;
         const side = this.userTeamSide ?? 'home';
-        const dir = this.getAttackDir(side);
-        const striker = s.players.find(p => p.team === side && !p.redCard && p.id === 'prologue_st_19');
-        const veteran = s.players.find(p => p.team === side && !p.redCard && (p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋')));
-        if (this.prologueStage === 1 || this.prologueStage === 3) {
-            if (striker) {
-                striker.targetPos = {
-                    x: dir === 1 ? PITCH.LENGTH - 15 : 15,
-                    y: PITCH.GOAL_Y + (this.prologueStage === 1 ? -1.0 : 1.0),
-                };
+        const holder = s.ball.holderId ? s.players.find(p => p.id === s.ball.holderId) : undefined;
+        const guideFinisherOffBall = (finisher, atkTeam, phaseBias, targetRelXCap = 90) => {
+            if (!finisher || finisher.hasBall || s.ball.targetPlayerId === finisher.id)
+                return;
+            const atkDir = this.getAttackDir(atkTeam);
+            const ballRelX = toRelativeX(s.ball.pos.x, atkDir);
+            const teamHasPoss = holder ? holder.team === atkTeam : s.ball.lastTouchTeam === atkTeam;
+            // 无球权且球在己方半场时交由常规阵型跑位处理，不在前场干等
+            if (!teamHasPoss && ballRelX < 46)
+                return;
+            const oppRelXs = s.players
+                .filter(p => p.team !== atkTeam && !p.redCard)
+                .map(p => toRelativeX(p.pos.x, atkDir))
+                .sort((a, b) => b - a);
+            const offsideRelX = Math.max(52, oppRelXs[1] ?? 78);
+            const safeOnsideRelX = clamp(offsideRelX - 1.4, 58, targetRelXCap);
+            const desiredRelX = clamp(Math.max(ballRelX + 13, 68), 60, safeOnsideRelX);
+            const desiredAbsX = toAbsoluteX(desiredRelX, atkDir);
+            // 反向肋部扯动 + 舒缓横向弧线跑位，远离球所在一侧制造后点/肋部空当
+            const ballAwayBias = s.ball.pos.y < PITCH.GOAL_Y ? 4.5 : -4.5;
+            const sweepY = Math.sin(s.tick * 0.04 + phaseBias) * 7.5;
+            const desiredY = clamp(PITCH.GOAL_Y + ballAwayBias + sweepY, 16, PITCH.WIDTH - 16);
+            // 滞回防抖：已在理想接应口袋内则平稳停步面向来球，彻底杜绝微幅抖动打转
+            const curRelX = toRelativeX(finisher.pos.x, atkDir);
+            const distToIdeal = dist2D(finisher.pos, { x: desiredAbsX, y: desiredY });
+            if (distToIdeal < 2.6 && curRelX >= 66 && curRelX <= safeOnsideRelX + 0.6) {
+                finisher.targetPos = { x: finisher.pos.x, y: finisher.pos.y };
+                return;
             }
+            finisher.targetPos = { x: desiredAbsX, y: desiredY };
+        };
+        const isPrologueVet = (p) => p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || LEGACY_CAPTAIN_TOKENS.some(tok => p.name.includes(tok)) || p.name.toLowerCase().includes('meledona');
+        const striker = s.players.find(p => p.team === side && !p.redCard && p.id === 'prologue_st_19');
+        const veteran = s.players.find(p => p.team === side && !p.redCard && isPrologueVet(p));
+        if (this.prologueStage === 1 || this.prologueStage === 3) {
+            guideFinisherOffBall(striker, side, this.prologueStage === 1 ? 0.4 : 2.2, 91);
         }
         else if (this.prologueStage === 2 && s.awayScore < 3) {
             const awayAttacker = s.players.find(p => p.team === 'away' && !p.redCard && p.role === 'ST') ??
                 s.players.find(p => p.team === 'away' && !p.redCard && ['CAM', 'LW', 'RW'].includes(p.role));
-            if (awayAttacker) {
-                awayAttacker.targetPos = {
-                    x: 24,
-                    y: PITCH.GOAL_Y + (s.awayScore === 1 ? -1.5 : 1.5),
-                };
-            }
+            guideFinisherOffBall(awayAttacker, 'away', s.awayScore === 1 ? 1.1 : 3.0, 88);
         }
         else if ((this.prologueStage === 5 || this.prologueStage === 6) && veteran) {
-            const oppXs = s.players
-                .filter(p => p.team !== side && !p.redCard)
-                .map(p => p.pos.x)
-                .sort((a, b) => (dir === 1 ? b - a : a - b));
-            const offsideLineX = oppXs[1] ?? (dir === 1 ? 80 : 25);
-            const safeMaxX = dir === 1
-                ? Math.min(offsideLineX - 2.0, 78)
-                : Math.max(offsideLineX + 2.0, PITCH.LENGTH - 78);
-            const readyToAttack = this.prologueStage === 5 || s.minute >= 89;
-            const runTargetX = readyToAttack
-                ? dir === 1
-                    ? Math.min(PITCH.LENGTH - 18, Math.max(safeMaxX, 82))
-                    : Math.max(18, Math.min(safeMaxX, PITCH.LENGTH - 82))
-                : safeMaxX;
-            veteran.targetPos = {
-                x: runTargetX,
-                y: PITCH.GOAL_Y + (this.prologueStage === 5 ? -1.0 : 0.8),
-            };
+            const readyCap = this.prologueStage === 5 || s.minute >= 89 ? 88 : 80;
+            guideFinisherOffBall(veteran, side, this.prologueStage === 5 ? 0.8 : 2.6, readyCap);
         }
     }
     /**
@@ -1480,20 +1518,30 @@ export class MatchEngine {
         const striker = s.players.find(p => p.team === side && !p.redCard && p.id === 'prologue_st_19') ??
             s.players.find(p => p.team === side && !p.redCard && ['ST', 'CAM', 'LW', 'RW'].includes(p.role)) ??
             s.players.find(p => p.team === side && !p.redCard && p.role !== 'GK');
-        const veteran = s.players.find(p => p.team === side && !p.redCard && (p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋'))) ??
+        const isPrologueVet = (p) => p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || LEGACY_CAPTAIN_TOKENS.some(tok => p.name.includes(tok)) || p.name.toLowerCase().includes('meledona');
+        const veteran = s.players.find(p => p.team === side && !p.redCard && isPrologueVet(p)) ??
             striker;
         const driveTeamAttack = (atkTeam, finisher, minTicksForShot, minTicksForSteal) => {
             if (!finisher || s.ball.mode === 'shot' || s.ball.mode === 'pass')
                 return;
             const atkDir = this.getAttackDir(atkTeam);
             const holder = s.ball.holderId ? s.players.find(p => p.id === s.ball.holderId) : undefined;
+            const isVetLongshot = isPrologueVet(finisher);
+            const shootRelX = isVetLongshot ? 68 : 74;
             if (holder && holder.team === atkTeam) {
                 const relX = toRelativeX(holder.pos.x, atkDir);
-                if (relX >= 62) {
+                if (relX >= shootRelX) {
                     this.executeShot(holder, 0.78, true);
                 }
                 else if (holder.id !== finisher.id) {
+                    this.bypassOffsideTicks[atkTeam] = Math.max(this.bypassOffsideTicks[atkTeam], 30);
                     this.executePass(holder, finisher, 'through');
+                }
+                else {
+                    holder.targetPos = {
+                        x: toAbsoluteX(Math.min(89, relX + 14), atkDir),
+                        y: clamp(holder.pos.y * 0.55 + PITCH.GOAL_Y * 0.45, 22, PITCH.WIDTH - 22),
+                    };
                 }
             }
             else if (this.prologueScriptTicks >= minTicksForSteal) {
@@ -1505,17 +1553,18 @@ export class MatchEngine {
                 presser.matchStats.tackles++;
                 s.stats[atkTeam].tackles++;
                 this.giveBallTo(presser);
-                this.pushEvent('tackle', atkTeam, presser.id, presser.name, presser.pos, `${presser.name} 积极反抢夺回球权！`);
-                if (presser.id !== finisher.id && toRelativeX(presser.pos.x, atkDir) < 62) {
+                this.pushEvent('tackle', atkTeam, presser.id, presser.name, presser.pos, et('eng.presser_steal', '{name} counter-presses and wins back possession!', { name: presser.name }));
+                if (presser.id !== finisher.id && toRelativeX(presser.pos.x, atkDir) < shootRelX) {
+                    this.bypassOffsideTicks[atkTeam] = Math.max(this.bypassOffsideTicks[atkTeam], 30);
                     this.executePass(presser, finisher, 'through');
                 }
-                else if (toRelativeX(presser.pos.x, atkDir) >= 58) {
+                else if (toRelativeX(presser.pos.x, atkDir) >= shootRelX - 6) {
                     this.executeShot(presser, 0.78, true);
                 }
             }
             else if (this.prologueScriptTicks >= minTicksForShot && s.ball.mode === 'loose') {
                 this.giveBallTo(finisher);
-                if (toRelativeX(finisher.pos.x, atkDir) >= 58) {
+                if (toRelativeX(finisher.pos.x, atkDir) >= shootRelX - 6) {
                     this.executeShot(finisher, 0.78, true);
                 }
             }
@@ -1523,7 +1572,7 @@ export class MatchEngine {
         if (this.prologueStage === 0) {
             if (s.minute >= 47 && this.prologueWaitingForCard === null) {
                 this.prologueWaitingForCard = 1;
-                this.pushEvent('commentary', side, '', '', { x: s.ball.pos.x, y: s.ball.pos.y }, '【场外指挥】我方边路推进至前场！打出进攻卡【拉开宽度】撕开防线！', undefined, 'important');
+                this.pushEvent('commentary', side, '', '', { x: s.ball.pos.x, y: s.ball.pos.y }, et('eng.pro.sideline_1', '[TOUCHLINE] Advancing down the wing! Play [Stretch Play] to stretch the defense!'), undefined, 'important');
             }
         }
         else if (this.prologueStage === 1) {
@@ -1552,7 +1601,7 @@ export class MatchEngine {
             }
             else if (s.awayScore >= 3 && s.minute >= 73 && this.prologueWaitingForCard === null) {
                 this.prologueWaitingForCard = 2;
-                this.pushEvent('commentary', side, '', '', { x: s.ball.pos.x, y: s.ball.pos.y }, '【1:3 绝境】背水一战！打出进攻卡【边路强突造角】，搏命反扑！', undefined, 'important');
+                this.pushEvent('commentary', side, '', '', { x: s.ball.pos.x, y: s.ball.pos.y }, et('eng.pro.sideline_2', '[1-3 BRINK] Do or die! Play [Wing Surge] and throw everything forward!'), undefined, 'important');
             }
         }
         else if (this.prologueStage === 3) {
@@ -1571,7 +1620,7 @@ export class MatchEngine {
             if (s.minute >= 80 && s.homeSubs.some(sub => sub.id === 'prologue_vet_10')) {
                 if (!this.prologueWaitingForSub) {
                     this.prologueWaitingForSub = true;
-                    this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '【80\' 抽筋警报】#19 陈小宇拼到抽筋！请点击右上【换人/战术】，换上老队长 #10 梅利纳！', undefined, 'important');
+                    this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.cramp_alert', '[80\' CRAMP!] #19 {chen} is cramping! Open [Subs / Tactics] top-right and bring on #10 {captain}!', { chen: et('md.pro_chen_name', 'Chen Xiaoyu'), captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
                 }
             }
         }
@@ -1589,14 +1638,15 @@ export class MatchEngine {
                     if (veteran && !veteran.hasBall && s.ball.mode !== 'shot') {
                         const holder = s.ball.holderId ? s.players.find(p => p.id === s.ball.holderId) : undefined;
                         if (holder && holder.team === side && holder.id !== veteran.id) {
+                            this.bypassOffsideTicks[side] = Math.max(this.bypassOffsideTicks[side], 30);
                             this.executePass(holder, veteran, 'through');
                         }
                     }
                     s.activeSkillPrompt = {
                         skillId: sk.id,
                         name: sk.name,
-                        situationLabel: `${s.minute}' 3:3 补时最后一攻 · 冠军绝杀`,
-                        powerLabel: '最后一舞 · 4:3 逆转夺冠',
+                        situationLabel: et('eng.pro.sit_win', '{minute}\' 3-3 Final Attack · Title Winner', { minute: s.minute }),
+                        powerLabel: et('eng.pro.pow_win', 'Last Dance · 4-3 Title Comeback'),
                         expiresTick: s.tick + 9999,
                         isCardBoosted: true,
                         effectiveRank: 3,
@@ -1654,6 +1704,10 @@ export class MatchEngine {
             this.gkCounterBoostTicks.home--;
         if (this.gkCounterBoostTicks.away > 0)
             this.gkCounterBoostTicks.away--;
+        if (this.wingSwitchBoostTicks.home > 0)
+            this.wingSwitchBoostTicks.home--;
+        if (this.wingSwitchBoostTicks.away > 0)
+            this.wingSwitchBoostTicks.away--;
         if (this.bypassOffsideTicks.home > 0)
             this.bypassOffsideTicks.home--;
         if (this.bypassOffsideTicks.away > 0)
@@ -1684,7 +1738,7 @@ export class MatchEngine {
         if (s.phase === 'first_half' && s.tick >= firstHalfEnd) {
             s.phase = 'half_time';
             const hc = this.commentary.formatHalftime(s.minute, s.homeScore, s.awayScore);
-            this.pushEvent('halftime', 'home', '', '主队', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, hc.text, undefined, hc.level);
+            this.pushEvent('halftime', 'home', '', et('eng.role.home_fb', 'Home'), { x: PITCH.HALF_X, y: PITCH.HALF_Y }, hc.text, undefined, hc.level);
             return s;
         }
         if (this.prologueScriptedMode) {
@@ -1695,7 +1749,7 @@ export class MatchEngine {
                 s.phase = 'full_time';
                 this.finalizeStats();
                 const fc = this.commentary.formatFulltime(s.minute, s.homeScore, s.awayScore);
-                this.pushEvent('fulltime', 'home', '', '主队', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, fc.text, undefined, fc.level);
+                this.pushEvent('fulltime', 'home', '', et('eng.role.home_fb', 'Home'), { x: PITCH.HALF_X, y: PITCH.HALF_Y }, fc.text, undefined, fc.level);
                 return s;
             }
         }
@@ -1703,7 +1757,7 @@ export class MatchEngine {
             s.phase = 'full_time';
             this.finalizeStats();
             const fc = this.commentary.formatFulltime(s.minute, s.homeScore, s.awayScore);
-            this.pushEvent('fulltime', 'home', '', '主队', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, fc.text, undefined, fc.level);
+            this.pushEvent('fulltime', 'home', '', et('eng.role.home_fb', 'Home'), { x: PITCH.HALF_X, y: PITCH.HALF_Y }, fc.text, undefined, fc.level);
             return s;
         }
         // 1. 更新无球跑位与防守逼抢目标（死球摆位倒计时期间保持静待开球站位）
@@ -1755,10 +1809,10 @@ export class MatchEngine {
             const dXG = Math.max(0, curSt.xG - pr.startXG);
             const dTackles = curSt.tackles - pr.startTackles;
             const isPos = dGoals > 0 || dShots > 0 || dTackles > 0 || dXG >= 0.08;
-            const outcomeText = dGoals > 0 ? `一击破门！直接改写比分（+${dGoals} 球 · +${dXG.toFixed(2)} xG）` :
-                dShots > 0 ? `制造 ${dShots} 次威胁射门（+${dXG.toFixed(2)} xG）` :
-                    dTackles > 0 ? `完成 ${dTackles} 次关键抢断夺回球权` :
-                        `全队渗透压上推进（${pr.instantSummary}）`;
+            const outcomeText = dGoals > 0 ? et('eng.skill_res_goal', 'CLINICAL GOAL! Changed the scoreline (+{goals} G · +{xg} xG)', { goals: dGoals, xg: dXG.toFixed(2) }) :
+                dShots > 0 ? et('eng.skill_res_shot', 'Created {shots} dangerous shot(s) (+{xg} xG)', { shots: dShots, xg: dXG.toFixed(2) }) :
+                    dTackles > 0 ? et('eng.skill_res_tackle', 'Won {tackles} crucial tackle(s) to regain possession', { tackles: dTackles }) :
+                        et('eng.skill_res_default', 'Team surge forward ({summary})', { summary: pr.instantSummary });
             s.skillResolution = {
                 skillName: pr.skillName,
                 outcomeText,
@@ -1766,7 +1820,7 @@ export class MatchEngine {
                 expiresTick: s.tick + 22,
             };
             this.pushCoachReward({
-                bannerText: `⚡ 【${pr.skillName}】结果：${outcomeText}`,
+                bannerText: et('eng.skill_res_banner', '⚡ [{name}] Result: {outcome}', { name: pr.skillName, outcome: outcomeText }),
                 tone: dGoals > 0 ? '#4ADE80' : '#FACC15',
             });
         }
@@ -1783,16 +1837,16 @@ export class MatchEngine {
                 tr.reported = true;
                 const actParts = [];
                 if (ms.goals > 0)
-                    actParts.push(`${ms.goals}球`);
+                    actParts.push(et('eng.sub_stat_goals', '{n}G', { n: ms.goals }));
                 if (ms.assists > 0)
-                    actParts.push(`${ms.assists}助`);
+                    actParts.push(et('eng.sub_stat_assists', '{n}A', { n: ms.assists }));
                 if (ms.shots > 0)
-                    actParts.push(`${ms.shots}射门`);
+                    actParts.push(et('eng.sub_stat_shots', '{n} SH', { n: ms.shots }));
                 if (ms.tackles + ms.interceptions > 0)
-                    actParts.push(`${ms.tackles + ms.interceptions}抢断拦截`);
+                    actParts.push(et('eng.sub_stat_def', '{n} DEF', { n: ms.tackles + ms.interceptions }));
                 const summary = actParts.length > 0
-                    ? `换人见效：${tr.name} 登场${Math.max(1, elapsed)}分钟贡献 ${actParts.join(' · ')}！`
-                    : `换人追踪：${tr.name} 登场${Math.max(1, elapsed)}分钟，对方盯防严密暂未觅得良机`;
+                    ? et('eng.sub_impact_yes', 'Sub impact: {name} ({mins}m on) — {parts}!', { name: tr.name, mins: Math.max(1, elapsed), parts: actParts.join(' · ') })
+                    : et('eng.sub_impact_no', 'Sub watch: {name} ({mins}m on) — tightly marked so far', { name: tr.name, mins: Math.max(1, elapsed) });
                 this.pushCoachReward({ bannerText: summary, tone: actParts.length > 0 ? '#38BDF8' : '#94A3B8' });
                 this.pushEvent('commentary', pl.team, pl.id, pl.name, pl.pos, summary, undefined, actParts.length > 0 ? 'important' : 'normal');
             }
@@ -1902,7 +1956,7 @@ export class MatchEngine {
             }
             if (matched) {
                 this.lastSkillPromptMinute = s.minute;
-                const boostTag = elementMatch ? ' (元素过载+35%)' : hasAnyCardBuff ? ' (卡牌共振+20%)' : '';
+                const boostTag = elementMatch ? et('eng.boost_elem', ' (Element +35%)') : hasAnyCardBuff ? et('eng.boost_card', ' (Card Sync +20%)') : '';
                 s.activeSkillPrompt = {
                     skillId: sk.id,
                     name: sk.name,
@@ -2039,7 +2093,7 @@ export class MatchEngine {
                 }
                 this.applyCommandCard(team, {
                     id: `v6_mini_clear_${s.tick}`,
-                    name: '防线解围稳阵',
+                    name: et('eng.sk.clear_name', 'Defensive Clearance'),
                     durationMinutes: 4,
                     defendingDelta: 6,
                     composureDelta: 6,
@@ -2047,7 +2101,7 @@ export class MatchEngine {
                 if (this.hasUserAspect('clear_counter_stack') && s.aspectStacks) {
                     s.aspectStacks.counterCharges = Math.min(this.getCounterCap(), s.aspectStacks.counterCharges + 1);
                 }
-                return '冷静断球解围，稳住后场阵型！';
+                return et('eng.sk.clear_sum', 'Clean tackle & clearance to steady the backline!');
             }
             case 'instant_counter_pass': {
                 const passer = (holder && holder.team === team ? holder : undefined) ??
@@ -2055,7 +2109,7 @@ export class MatchEngine {
                 this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 55);
                 this.applyCommandCard(team, {
                     id: `v6_mini_cnt_${s.tick}`,
-                    name: '瞬时反击提速',
+                    name: et('eng.sk.counter_name', 'Instant Counter Surge'),
                     durationMinutes: 5,
                     paceDelta: 10,
                     passingDelta: 8,
@@ -2069,10 +2123,10 @@ export class MatchEngine {
                         }
                         const speedBoost = this.hasUserAspect('counter_pass_speed') ? 1.18 : 1.10;
                         this.launchSkillPass(passer, picked.target, picked.destPos, 'long', speedBoost, 'through_ball');
-                        return `极速长传反击连线 ${picked.target.name}！`;
+                        return et('eng.sk.counter_pass', 'Lightning long pass releasing {target}!', { target: picked.target.name });
                     }
                 }
-                return '全队瞬间提速冲刺反击！';
+                return et('eng.sk.counter_sum', 'Team launches an instant high-speed counter!');
             }
             case 'force_through_ball': {
                 const passer = (holder && holder.team === team ? holder : undefined) ??
@@ -2081,7 +2135,7 @@ export class MatchEngine {
                 this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 55);
                 this.applyCommandCard(team, {
                     id: `v6_mini_thr_${s.tick}`,
-                    name: '直塞渗透视野',
+                    name: et('eng.sk.through_name', 'Through-Ball Vision'),
                     durationMinutes: 5,
                     passingDelta: 10,
                     composureDelta: 6,
@@ -2091,10 +2145,10 @@ export class MatchEngine {
                     const picked = this.pickSkillPassTarget(team, passer, 'through');
                     if (picked) {
                         this.launchSkillPass(passer, picked.target, picked.destPos, 'through', 1.10, 'through_ball');
-                        return `穿透直塞打穿防线找 ${picked.target.name}！`;
+                        return et('eng.sk.through_pass', 'Razor through-ball slicing open the defense for {target}!', { target: picked.target.name });
                     }
                 }
-                return '中路渗透视野全面开启，下脚直塞更具威胁！';
+                return et('eng.sk.through_sum', 'Central passing lanes unlocked — lethal through balls!');
             }
             case 'force_shot_on_target': {
                 const effRank = sk.effectiveRank ?? 1;
@@ -2105,17 +2159,17 @@ export class MatchEngine {
                     if (dist <= 27) {
                         const rawXg = clamp((0.22 - dist * 0.004 + effRank * 0.022) * mul, 0.13, 0.58);
                         this.executeShot(carrier, rawXg, true);
-                        return `${carrier.name} 校准死角爆射！`;
+                        return et('eng.sk.shot_now', '{name} lines up a top-corner rocket!', { name: carrier.name });
                     }
                 }
                 this.applyCommandCard(team, {
                     id: `v6_mini_shot_${s.tick}`,
-                    name: '射门校准蓄势',
+                    name: et('eng.sk.shot_name', 'Shot Calibration'),
                     durationMinutes: 4,
                     shootingDelta: 8,
                     paceDelta: 6,
                 });
-                return '禁区校准！下次射门必中门框且威力提升！';
+                return et('eng.sk.shot_sum', 'Box locked in! Next shot guaranteed on target with extra power!');
             }
             case 'win_foul_setpiece': {
                 const carrier = (holder && holder.team === team ? holder : undefined) ??
@@ -2131,36 +2185,36 @@ export class MatchEngine {
                                 op.stunTicks = Math.max(op.stunTicks, 10);
                             }
                         }
-                        return '禁区前沿硬扛突破，获得绝佳起脚空间！';
+                        return et('eng.sk.break_sum', 'Muscles past the marker at the edge of the box for a clear look!');
                     }
                     const fkRelX = clamp(Math.max(carrierRelX, 74), 74, 86);
                     const fkX = toAbsoluteX(fkRelX, dir);
                     this.setDeadBall(team, 'freekick', { x: fkX, y: clamp(carrier.pos.y, 6, PITCH.WIDTH - 6) }, 4);
-                    return `${carrier.name} 赢得前场高危定位球！`;
+                    return et('eng.sk.foul_won', '{name} wins a dangerous free kick in the final third!', { name: carrier.name });
                 }
-                return '压迫造犯规获定位球机会！';
+                return et('eng.sk.foul_sum', 'Heavy pressure draws a dangerous set piece!');
             }
             case 'GK_save_boost': {
                 const gk = friendly.find(p => p.role === 'GK');
                 if (b.mode === 'shot' && b.lastTouchTeam !== team && gk) {
                     gk.matchStats.saves++;
                     if (gk.matchStats.saves >= 3) {
-                        this.tryRevealHiddenTrait(gk, '门线战神');
+                        this.tryRevealHiddenTrait(gk, TRAIT_ID.BRICK_WALL_GK);
                     }
                     s.stats[team].saves++;
                     this.giveBallTo(gk);
-                    this.pushEvent('save', team, gk.id, gk.name, gk.pos, `【门神时刻】${gk.name} 不可思议飞身救主！`, undefined, 'important');
-                    return `${gk.name} 门线反应飞扑化解绝杀！`;
+                    this.pushEvent('save', team, gk.id, gk.name, gk.pos, et('eng.sk.gk_hero_ev', '[SUPER SAVE] {name} pulls off an unbelievable flying stop!', { name: gk.name }), undefined, 'important');
+                    return et('eng.sk.gk_hero_sum', '{name} denies a certain goal with cat-like reflexes!', { name: gk.name });
                 }
                 this.applyCommandCard(team, {
                     id: `v6_mini_gk_${s.tick}`,
-                    name: '门前铁壁结界',
+                    name: et('eng.sk.gk_wall_name', 'Goal-Line Fortress'),
                     durationMinutes: 6,
                     goalkeepingDelta: 12,
                     defendingDelta: 6,
                     tacticalMod: { oppShotXgPenalty: 0.14 },
                 });
-                return '门前铁壁展开：6分钟内门将扑救与防线封堵大幅强化！';
+                return et('eng.sk.gk_wall_sum', 'Fortress active: 6m massive GK save & defensive block boost!');
             }
             case 'force_cross_header': {
                 const crosser = (holder && holder.team === team ? holder : undefined) ??
@@ -2171,7 +2225,7 @@ export class MatchEngine {
                 this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 65);
                 this.applyCommandCard(team, {
                     id: `v6_mini_cross_${s.tick}`,
-                    name: '两翼传中抢点',
+                    name: et('eng.sk.wing_name', 'Flank Cross & Crash'),
                     durationMinutes: 5,
                     shootingDelta: 8,
                     paceDelta: 6,
@@ -2183,9 +2237,9 @@ export class MatchEngine {
                     toRelativeX(crosser.pos.x, dir) >= 54 &&
                     toRelativeX(striker.pos.x, dir) >= 66) {
                     this.launchSkillPass(crosser, striker, striker.pos, 'cross', 1.12, 'byline_cross');
-                    return `${crosser.name} 边路起球精准传中找禁区内的 ${striker.name}！`;
+                    return et('eng.sk.wing_cross', '{crosser} whips in a pinpoint cross toward {striker}!', { crosser: crosser.name, striker: striker.name });
                 }
-                return '边路起球与禁区双点包抄全面激活！';
+                return et('eng.sk.wing_sum', 'Wing crossing & twin box-crash movement activated!');
             }
             case 'tactical_foul_stop': {
                 if (holder && holder.team === team) {
@@ -2196,12 +2250,12 @@ export class MatchEngine {
                     }
                     this.applyCommandCard(team, {
                         id: `v6_mini_foul_hold_${s.tick}`,
-                        name: '防线落位稳控',
+                        name: et('eng.sk.def_hold_name', 'Defensive Shape Reset'),
                         durationMinutes: 4,
                         defendingDelta: 8,
                         composureDelta: 6,
                     });
-                    return '全队稳住球权并压迫贴防，防线瞬间重整到位！';
+                    return et('eng.sk.def_hold_sum', 'Possession steadied and defensive lines locked in!');
                 }
                 const oppTeam = team === 'home' ? 'away' : 'home';
                 const nonGk = friendly.filter(p => p.role !== 'GK').sort((a, c) => dist2D(a.pos, b.pos) - dist2D(c.pos, b.pos));
@@ -2214,9 +2268,9 @@ export class MatchEngine {
                 if (tackler && !shieldProtected && tackler.yellowCards === 0 && Math.random() < 0.18) {
                     tackler.yellowCards++;
                     s.stats[team].yellowCards++;
-                    this.pushEvent('yellow_card', team, tackler.id, tackler.name, tackler.pos, `${tackler.name} 战术犯规破坏反击染黄`, undefined, 'normal');
+                    this.pushEvent('yellow_card', team, tackler.id, tackler.name, tackler.pos, et('eng.sk.tac_foul_ev', '{name} takes a tactical yellow to stop the counter', { name: tackler.name }), undefined, 'normal');
                 }
-                return `${tackler?.name ?? '后腰'} 果断战术犯规掐断对手反击！`;
+                return et('eng.sk.tac_foul_sum', '{name} commits a smart tactical foul to halt the break!', { name: tackler?.name ?? et('eng.role.dm_fb', 'Midfielder') });
             }
             case 'gk_long_launch': {
                 const gk = friendly.find(p => p.role === 'GK');
@@ -2224,7 +2278,7 @@ export class MatchEngine {
                 this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 55);
                 this.applyCommandCard(team, {
                     id: `v6_mini_gkl_${s.tick}`,
-                    name: '门神反击冲刺',
+                    name: et('eng.sk.gk_launch_name', 'GK Counter Launch'),
                     durationMinutes: 5,
                     paceDelta: 10,
                     shootingDelta: 6,
@@ -2235,10 +2289,10 @@ export class MatchEngine {
                     if (picked) {
                         this.giveBallTo(gk);
                         this.launchSkillPass(gk, picked.target, picked.destPos, 'long', 1.15, 'through_ball');
-                        return `${gk.name} 门神长传制导直找 ${picked.target.name}！`;
+                        return et('eng.sk.gk_launch_pass', '{gk} fires a guided long ball straight to {target}!', { gk: gk.name, target: picked.target.name });
                     }
                 }
-                return '门将快速发动全队提速反击！';
+                return et('eng.sk.gk_launch_sum', 'Keeper sparks an immediate full-team counter!');
             }
             case 'tempo_burst_intercept':
             default: {
@@ -2250,13 +2304,13 @@ export class MatchEngine {
                     }
                     this.applyCommandCard(team, {
                         id: `v6_mini_tempo_hold_${s.tick}`,
-                        name: '节奏冲击保持',
+                        name: et('eng.sk.tempo_name', 'Tempo Surge'),
                         durationMinutes: 4,
                         paceDelta: 8,
                         passingDelta: 6,
                         tacticalMod: { tempoMul: 1.12 },
                     });
-                    return `${holder.name} 护球加速摆脱贴防，全队提速推进！`;
+                    return et('eng.sk.tempo_hold', '{name} shields off the press and accelerates the attack!', { name: holder.name });
                 }
                 if (holder && holder.team !== team)
                     holder.stunTicks = 12;
@@ -2267,9 +2321,9 @@ export class MatchEngine {
                     this.giveBallTo(interceptor);
                     interceptor.matchStats.interceptions++;
                     s.stats[team].interceptions++;
-                    return `${interceptor.name} 瞬步反抢直接断球！`;
+                    return et('eng.sk.tempo_steal', '{name} snaps in with an instant steal!', { name: interceptor.name });
                 }
-                return '中前场绞杀夺取节奏！';
+                return et('eng.sk.tempo_sum', 'Midfield press seizes control of match tempo!');
             }
         }
     }
@@ -2300,7 +2354,7 @@ export class MatchEngine {
             this.prologueSkillTriggered = true;
             this.prologueGuaranteedGoal = true;
             const dir = this.getAttackDir(team);
-            const veteran = s.players.find(p => p.team === team && (p.id === 'prologue_vet_10' || p.name.includes('梅利纳') || p.name.includes('林锋')))
+            const veteran = s.players.find(p => p.team === team && (p.id === 'prologue_vet_10' || p.id === 'captain_lin_feng' || LEGACY_CAPTAIN_TOKENS.some(tok => p.name.includes(tok)) || p.name.toLowerCase().includes('meledona')))
                 ?? s.players.find(p => p.team === team && p.role !== 'GK');
             const wasStage5 = this.prologueStage === 5;
             if (veteran) {
@@ -2310,6 +2364,7 @@ export class MatchEngine {
                 else {
                     const holder = s.ball.holderId ? s.players.find(p => p.id === s.ball.holderId) : undefined;
                     if (holder && holder.team === team && holder.id !== veteran.id) {
+                        this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 35);
                         this.executePass(holder, veteran, 'through');
                         this.guaranteeShotOnTargetTicks[team] = 90;
                     }
@@ -2331,7 +2386,7 @@ export class MatchEngine {
                 skillId,
                 skillName: sk.name,
                 vfxTheme: sk.vfxTheme ?? 'ult',
-                instantSummary: wasStage5 ? '老队长远射轰入死角，即将扳平 3:3！' : '补时绝杀起脚，4:3 逆转在望！',
+                instantSummary: wasStage5 ? et('eng.pro.sk_eq_sum', 'Captain curls a screamer into the top corner — 3-3 incoming!') : et('eng.pro.sk_win_sum', 'Stoppage-time strike — 4-3 title comeback!'),
                 effectiveRank: sk.effectiveRank ?? 3,
                 isCardBoosted: true,
             };
@@ -2360,7 +2415,7 @@ export class MatchEngine {
                     this.guaranteeShotOnTargetTicks[team] = Math.max(this.guaranteeShotOnTargetTicks[team], 65);
                     break;
                 case 'refund_card_energy':
-                    this.pushCoachReward({ energyRefund: 1, bannerText: `【${sk.name}·质变】返还 +1 指挥能量`, tone: '#FBBF24' });
+                    this.pushCoachReward({ energyRefund: 1, bannerText: et('eng.sk.evolve_refund', '[{name} · Evolved] Refunded +1 TP', { name: sk.name }), tone: '#FBBF24' });
                     break;
                 case 'reduce_all_cd':
                     this.reduceEquippedCooldowns(3);
@@ -2388,11 +2443,11 @@ export class MatchEngine {
                     if (targetDef) {
                         targetDef.yellowCards++;
                         s.stats[oppTeam].yellowCards++;
-                        this.pushEvent('yellow_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, `【${sk.name}】迫使 ${targetDef.name} 领到黄牌！`, undefined, 'important');
+                        this.pushEvent('yellow_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, et('eng.sk.force_yellow', '[{skill}] forces a yellow card on {name}!', { skill: sk.name, name: targetDef.name }), undefined, 'important');
                         if (targetDef.yellowCards >= 2) {
                             targetDef.redCard = true;
                             s.stats[oppTeam].redCards++;
-                            this.pushEvent('red_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, `【两黄变红】${targetDef.name} 被罚下场！`, undefined, 'critical');
+                            this.pushEvent('red_card', oppTeam, targetDef.id, targetDef.name, targetDef.pos, et('eng.sk.force_red', '[SECOND YELLOW] {name} is sent off!', { name: targetDef.name }), undefined, 'critical');
                         }
                     }
                     break;
@@ -2410,7 +2465,7 @@ export class MatchEngine {
                 case 'extra_box_crash':
                     this.applyCommandCard(team, {
                         id: `v6_mini_crash_${s.tick}`,
-                        name: '禁区包抄',
+                        name: et('eng.sk.box_crash_name', 'Box Crash'),
                         durationMinutes: 6,
                         tacticalMod: { boxCrashBonus: 1, tempoMul: 1.08 },
                     });
@@ -2422,11 +2477,11 @@ export class MatchEngine {
         // 3. 元素过载与 18 融合威能联动
         if (isElementOverdrive) {
             if (sk.linkedElement === 'press' || sk.linkedElement === 'blitz') {
-                this.pushCoachReward({ nextCardDiscount: 1, bannerText: '【元素过载】下张指挥卡消耗 -1 能量！', tone: '#F97316' });
+                this.pushCoachReward({ nextCardDiscount: 1, bannerText: et('eng.rw.elem_overload', '[Element Overload] Next directive costs -1 TP!'), tone: '#F97316' });
             }
             else if (sk.linkedElement === 'pass' && !this.aspectRefreshUsedThisMatch) {
                 this.aspectRefreshUsedThisMatch = true;
-                this.pushCoachReward({ refreshUsedCard: true, bannerText: '【传导过载】刷新 1 张已使用指挥卡！', tone: '#22D3EE' });
+                this.pushCoachReward({ refreshUsedCard: true, bannerText: et('eng.rw.pass_overload', '[Passing Overload] Refreshed 1 used directive!'), tone: '#22D3EE' });
             }
             else if (sk.linkedElement === 'iron' && s.aspectStacks) {
                 s.aspectStacks.shieldCharges = Math.min(this.getShieldCap(), s.aspectStacks.shieldCharges + 1);
@@ -2457,14 +2512,14 @@ export class MatchEngine {
             }
         }
         if (this.hasUserAspect('midtrap_energy_steal') && sk.situation === 'midfield_press') {
-            this.pushCoachReward({ energyRefund: 1, bannerText: '【五盾绞杀】汲取 +1 指挥能量！', tone: '#F59E0B' });
+            this.pushCoachReward({ energyRefund: 1, bannerText: et('eng.rw.five_shield', '[5-Shield Grind] Absorbed +1 TP!'), tone: '#F59E0B' });
         }
         if (this.hasUserAspect('wing_switch_discount') && sk.linkedElement === 'wing') {
             this.bypassOffsideTicks[team] = Math.max(this.bypassOffsideTicks[team], 45);
-            this.pushCoachReward({ nextCardDiscount: 1, bannerText: '【双翼弹射】下张手牌 -1 能量！', tone: '#38BDF8' });
+            this.pushCoachReward({ nextCardDiscount: 1, bannerText: et('eng.rw.wing_spring', '[Wing Slingshot] Next directive costs -1 TP!'), tone: '#38BDF8' });
         }
         if (this.hasUserAspect('press_refund') && sk.linkedElement === 'press' && Math.random() < 0.55) {
-            this.pushCoachReward({ energyRefund: 1, bannerText: '【不熄压迫】技卡共振返还 +1 能量！', tone: '#EF4444' });
+            this.pushCoachReward({ energyRefund: 1, bannerText: et('eng.rw.press_sync', '[Relentless Press] Skill-card sync refunds +1 TP!'), tone: '#EF4444' });
         }
         const hasDoubleDuration = tagsToApply.includes('double_duration');
         const eff = {
@@ -2508,7 +2563,7 @@ export class MatchEngine {
             };
         }
         const effRank = sk.effectiveRank ?? 1;
-        this.pushEvent('commentary', team, '', '', s.ball.pos, `主动技觉醒【${sk.name} R${effRank}】：${instantSummary}`, undefined, 'important');
+        this.pushEvent('commentary', team, '', '', s.ball.pos, et('eng.sk.triggered', 'Active Skill [{name} R{rank}]: {summary}', { name: sk.name, rank: effRank, summary: instantSummary }), undefined, 'important');
         return {
             ok: true,
             triggered: true,
@@ -2928,8 +2983,8 @@ export class MatchEngine {
                 const defPower = def.attributes.defending * 0.7 + def.attributes.strength * 0.3;
                 const frenzyHolderEdge = this.hasActiveMechanic(holder.team, 'blood_frenzy') && this.isTrailing(holder.team) ? 4 : 0;
                 const attPower = holder.attributes.dribbling * 0.7 + holder.attributes.strength * 0.3 + frenzyHolderEdge;
-                const tackleGoldMul = def.goldTraits?.includes('精准铲断') ? 2 : 1;
-                const traitTackleBonus = def.traits?.includes('精准铲断') ? 0.10 * tackleGoldMul : 0;
+                const tackleGoldMul = def.goldTraits?.includes(TRAIT_ID.SLIDE_TACKLE) ? 2 : 1;
+                const traitTackleBonus = def.traits?.includes(TRAIT_ID.SLIDE_TACKLE) ? 0.10 * tackleGoldMul : 0;
                 const styleTackleBonus = oppStyle === 'gegenpress' ? 0.06 :
                     oppStyle === 'park_bus' && toRelativeX(holder.pos.x, this.getAttackDir(holder.team)) >= 68 ? 0.045 : 0;
                 const defFatigueTacklePenalty = def.fitness < 75 ? -((75 - def.fitness) / 55) * 0.08 : 0;
@@ -2937,18 +2992,24 @@ export class MatchEngine {
                 const holderForm = holder.team === 'home' ? this.state.homeFormation : this.state.awayFormation;
                 const holderRelX = toRelativeX(holder.pos.x, this.getAttackDir(holder.team));
                 const counterStyleTackleMod = (oppStyle === 'gegenpress' && holderStyle === 'tiki_taka' && holderRelX < 55 ? 0.08 : 0) +
-                    ((oppStyle === 'gegenpress' || oppStyle === 'wing_play') && (holderStyle === 'counter' || holderStyle === 'park_bus') && holderRelX < 58 ? -0.06 : 0) +
-                    (holderStyle === 'balanced' && (oppStyle === 'gegenpress' || oppStyle === 'tiki_taka') ? 0.03 : 0) +
+                    (oppStyle === 'gegenpress' && (holderStyle === 'counter' || holderStyle === 'park_bus') && holderRelX < 58 ? -0.04 : 0) +
                     (getDefenseSystem(holderForm) === '4-back' && holderRelX < 52 ? -0.03 : 0);
                 const immuneHighPress = this.hasImmunity(holder.team, 'immuneHighPressTackle');
                 const blitzBonus = !immuneHighPress && this.hasActiveMechanic(oppTeam, 'high_press_blitz') ? 0.12 : 0;
                 const effStyleTackleBonus = immuneHighPress && oppStyle === 'gegenpress' ? 0 : styleTackleBonus;
-                const traitFoulMul = def.traits?.includes('精准铲断') ? (def.goldTraits?.includes('精准铲断') ? 0.45 : 0.65) : 1.0;
+                const traitFoulMul = def.traits?.includes(TRAIT_ID.SLIDE_TACKLE) ? (def.goldTraits?.includes(TRAIT_ID.SLIDE_TACKLE) ? 0.45 : 0.65) : 1.0;
                 const defEffMods = this.getEffectiveMods(def.team);
                 const attEffMods = this.getEffectiveMods(holder.team);
                 const scoutTackleBonus = defTargetsHolder ? 0.05 * defPot : this.hasScoutCounter(def.team) ? 0.025 : 0;
                 const scoutWeakDefPenalty = attTargetsDef ? -0.06 * attPot : 0;
-                const tackleWinProb = clamp(0.45 + ((defPower - attPower) / 100) * 0.55 + traitTackleBonus + effStyleTackleBonus + defFatigueTacklePenalty + counterStyleTackleMod + blitzBonus + scoutTackleBonus + scoutWeakDefPenalty, 0.15, 0.92);
+                const isTrueWingAttacker = holder.role === 'LW' || holder.role === 'RW' || holder.role === 'LM' || holder.role === 'RM';
+                const hasWingOverload = this.hasActiveMechanic(holder.team, 'wing_overload');
+                const isWingBurstSpot = isTrueWingAttacker && holderRelX >= 50 && (holderStyle === 'wing_play' || hasWingOverload);
+                const isWing1v1 = defenders.length === 1;
+                const wingBurstTackleResist = isWingBurstSpot
+                    ? (isWing1v1 ? (hasWingOverload ? -0.14 : -0.10) : -0.04)
+                    : (isTrueWingAttacker && holderRelX >= 56 && isWing1v1 ? -0.04 : 0);
+                const tackleWinProb = clamp(0.45 + ((defPower - attPower) / 100) * 0.55 + traitTackleBonus + effStyleTackleBonus + defFatigueTacklePenalty + counterStyleTackleMod + blitzBonus + scoutTackleBonus + scoutWeakDefPenalty + wingBurstTackleResist, 0.15, 0.92);
                 const hRelX = toRelativeX(holder.pos.x, this.getAttackDir(holder.team));
                 if (this.state.pendingClutchSetPiece?.[holder.team] && hRelX >= 68) {
                     this.state.pendingClutchSetPiece[holder.team] = false;
@@ -2971,19 +3032,46 @@ export class MatchEngine {
                     this.giveBallTo(def);
                     this.v6PassStreak[holder.team] = 0;
                     this.dispatchHook(def.team, 'onTackle');
-                    if (def.traits?.includes('精准铲断')) {
-                        this.pushTacticalCallout(def, def.goldTraits?.includes('精准铲断') ? '★精准铲断' : '精准铲断', 'trait');
+                    if (defTargetsHolder) {
+                        this.recordScoutExploitHit(def.team, 'tackle');
+                        if (this.userTeamSide === def.team && this.state.minute - this.lastScoutCalloutMin >= 6) {
+                            this.lastScoutCalloutMin = this.state.minute;
+                            this.pushTacticalCallout(def, et('eng.call.scout_press', '🎯 Press Steal'), 'scout', {
+                                targetPlayerId: holder.id,
+                                targetPos: { x: holder.pos.x, y: holder.pos.y },
+                            });
+                        }
                     }
-                    else if (this.userTeamSide === def.team && this.hasScoutCounter(def.team) && this.state.minute - this.lastScoutCalloutMin >= 12) {
-                        this.lastScoutCalloutMin = this.state.minute;
-                        this.pushTacticalCallout(def, this.getScoutLabel(def.team), 'scout');
+                    else if (def.traits?.includes(TRAIT_ID.SLIDE_TACKLE)) {
+                        this.pushTacticalCallout(def, def.goldTraits?.includes(TRAIT_ID.SLIDE_TACKLE) ? `★${etTrait(TRAIT_ID.SLIDE_TACKLE)}` : etTrait(TRAIT_ID.SLIDE_TACKLE), 'trait');
                     }
-                    this.pushEvent('tackle', def.team, def.id, def.name, def.pos, `${def.name} 干净抢断 ${holder.name}`);
+                    this.pushEvent('tackle', def.team, def.id, def.name, def.pos, et('eng.tackle_clean', '{def} cleanly dispossesses {holder}', { def: def.name, holder: holder.name }));
                     return;
                 }
                 else {
-                    // 防守者被过掉，短暂硬直
-                    def.stunTicks = 6;
+                    // 防守者被过掉，短暂硬直；真边路爆破手一步生吃后加速摆脱并内切/下底
+                    def.stunTicks = isWingBurstSpot ? 10 : 6;
+                    if (isWingBurstSpot) {
+                        const burstDir = this.getAttackDir(holder.team);
+                        holder.pos.x = clamp(holder.pos.x + burstDir * 1.1, 2, PITCH.LENGTH - 2);
+                        if (holderRelX >= 60) {
+                            const cutY = holder.pos.y < PITCH.HALF_Y ? 0.7 : -0.7;
+                            holder.pos.y = clamp(holder.pos.y + cutY, 3, PITCH.WIDTH - 3);
+                        }
+                        if (Math.random() < 0.35) {
+                            this.pushTacticalCallout(holder, et('eng.call.wing_blitz', '⚡ Wing Blitz'), 'tactic');
+                        }
+                    }
+                    if (attTargetsDef) {
+                        this.recordScoutExploitHit(holder.team, 'beat');
+                        if (this.userTeamSide === holder.team && this.state.minute - this.lastScoutCalloutMin >= 6) {
+                            this.lastScoutCalloutMin = this.state.minute;
+                            this.pushTacticalCallout(holder, et('eng.call.scout_flank', '🎯 Weak Flank'), 'scout', {
+                                targetPlayerId: def.id,
+                                targetPos: { x: def.pos.x, y: def.pos.y },
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -3046,7 +3134,7 @@ export class MatchEngine {
         if (bypassActive) {
             if (targetIsOffside && this.state.tick - this.lastBypassCalloutTick[passer.team] >= 25) {
                 this.lastBypassCalloutTick[passer.team] = this.state.tick;
-                this.pushTacticalCallout(target, '反越位前插', 'tactic');
+                this.pushTacticalCallout(target, et('eng.call.beat_offside', 'Beat Offside'), 'tactic');
             }
         }
         else if (targetIsOffside && Math.random() < offsideProb) {
@@ -3055,7 +3143,7 @@ export class MatchEngine {
             const oc = this.commentary.formatOffside(passer.team, target.name, this.state.minute);
             this.pushEvent('offside', passer.team, target.id, target.name, target.pos, oc.text, undefined, oc.level);
             if (this.hasActiveMechanic(oppTeam, 'offside_trap')) {
-                this.pushEvent('commentary', oppTeam, '', '', target.pos, '【越位陷阱】造越位成功！防线反击提速', undefined, 'important', 'MOMENTUM');
+                this.pushEvent('commentary', oppTeam, '', '', target.pos, et('eng.offside_trap_ev', '[OFFSIDE TRAP] Caught offside! Backline counter accelerates'), undefined, 'important', 'MOMENTUM');
             }
             this.dispatchHook(oppTeam, 'onOffsideTrap');
             this.setDeadBall(oppTeam, 'freekick', target.pos, 4);
@@ -3075,9 +3163,18 @@ export class MatchEngine {
         const hasCounterSpeed = this.userTeamSide === passer.team &&
             (passType === 'long' || passType === 'through') &&
             this.hasUserAspect('counter_pass_speed');
-        const speedBoost = clamp((hasCounterSpeed ? 1.15 : 1.0) * (isProtectedBypass ? 1.15 : 1.0), 1.0, 1.22);
+        const passStyleExec = passer.team === 'home' ? this.state.homeStyle : this.state.awayStyle;
+        const isTrueWidePasser = passer.role === 'LW' || passer.role === 'RW' || passer.role === 'LM' || passer.role === 'RM' || passer.role === 'LWB' || passer.role === 'RWB';
+        const isWingQualityCross = passType === 'cross' && (passStyleExec === 'wing_play' || isTrueWidePasser);
+        const isWingFlankSwitch = this.lastPassPattern[passer.team] === 'long_switch' &&
+            (passStyleExec === 'wing_play' || this.hasActiveMechanic(passer.team, 'wing_overload'));
+        const speedBoost = clamp((hasCounterSpeed ? 1.15 : 1.0) *
+            (isProtectedBypass ? 1.15 : 1.0) *
+            (isWingFlankSwitch ? 1.12 : isWingQualityCross ? 1.08 : 1.0), 1.0, 1.24);
+        const accuracyMul = isWingQualityCross ? 0.68 : isWingFlankSwitch ? 0.72 : 1.0;
         launchPassBall(this.state.ball, passer.pos, leadPos, passer, target, passType, {
             speedBoost,
+            accuracyMul,
             skillProtectedPass: isProtectedBypass,
         });
     }
@@ -3103,28 +3200,40 @@ export class MatchEngine {
             xG = Math.min(0.68, xG * 1.25);
             this.gkCounterBoostTicks[shooter.team] = 0;
         }
+        const hadWingSwitchBoost = this.wingSwitchBoostTicks[shooter.team] > 0;
+        if (hadWingSwitchBoost) {
+            this.wingSwitchBoostTicks[shooter.team] = 0;
+            xG = Math.min(0.68, xG + 0.04);
+        }
         const hasLongShotCannon = dist >= 18 && this.hasActiveMechanic(shooter.team, 'long_shot_cannon');
         if (hasLongShotCannon) {
             xG = Math.min(0.68, xG * 1.30);
         }
-        if (dist >= 20 && shooter.traits?.includes('世界波猎手')) {
+        if (dist >= 20 && shooter.traits?.includes(TRAIT_ID.SCREAMER_HUNTER)) {
             xG = Math.min(0.72, xG * 1.15);
-            this.pushTacticalCallout(shooter, '★世界波猎手', 'trait');
+            this.pushTacticalCallout(shooter, `★${etTrait(TRAIT_ID.SCREAMER_HUNTER)}`, 'trait');
         }
-        else if (dist >= 18 && shooter.traits?.includes('远射重炮')) {
-            this.pushTacticalCallout(shooter, shooter.goldTraits?.includes('远射重炮') ? '★远射重炮' : '远射重炮', 'trait');
+        else if (dist >= 18 && shooter.traits?.includes(TRAIT_ID.LONG_SHOT)) {
+            this.pushTacticalCallout(shooter, shooter.goldTraits?.includes(TRAIT_ID.LONG_SHOT) ? `★${etTrait(TRAIT_ID.LONG_SHOT)}` : etTrait(TRAIT_ID.LONG_SHOT), 'trait');
         }
-        else if (dist < 16.5 && shooter.traits?.includes('禁区狐狸')) {
-            this.pushTacticalCallout(shooter, shooter.goldTraits?.includes('禁区狐狸') ? '★禁区狐狸' : '禁区狐狸', 'trait');
+        else if (dist < 16.5 && shooter.traits?.includes(TRAIT_ID.FOX_IN_BOX)) {
+            this.pushTacticalCallout(shooter, shooter.goldTraits?.includes(TRAIT_ID.FOX_IN_BOX) ? `★${etTrait(TRAIT_ID.FOX_IN_BOX)}` : etTrait(TRAIT_ID.FOX_IN_BOX), 'trait');
         }
         const shootExploit = this.getScoutExploit(shooter.team);
         const shootExploitPot = shootExploit ? clamp(shootExploit.potency ?? 1.0, 0.5, 1.5) : 1.0;
         const isGkLongExploit = !!shootExploit?.targetLines.includes('GK') && dist >= 18 && dist <= 25;
+        const isFlankExploitShot = !!shootExploit?.targetFlank && ((shootExploit.targetFlank === 'left' && shooter.pos.y < 24) ||
+            (shootExploit.targetFlank === 'right' && shooter.pos.y > 44) ||
+            (shootExploit.targetFlank === 'center' && shooter.pos.y >= 20 && shooter.pos.y <= 48));
+        const isChainedExploitShot = !!shootExploit && (isGkLongExploit || isFlankExploitShot || this.state.tick - this.lastExploitActionTick[shooter.team] <= 120);
         if (this.hasScoutCounter(shooter.team)) {
             xG = Math.min(0.68, xG + (isGkLongExploit ? 0.03 * shootExploitPot : 0.02 * shootExploitPot));
-            if (this.userTeamSide === shooter.team && this.state.minute - this.lastScoutCalloutMin >= 12) {
-                this.lastScoutCalloutMin = this.state.minute;
-                this.pushTacticalCallout(shooter, this.getScoutLabel(shooter.team), 'scout');
+            if (isChainedExploitShot) {
+                this.recordScoutExploitHit(shooter.team, 'shot', xG);
+                if (this.userTeamSide === shooter.team && this.state.minute - this.lastScoutCalloutMin >= 6) {
+                    this.lastScoutCalloutMin = this.state.minute;
+                    this.pushTacticalCallout(shooter, isGkLongExploit ? et('eng.call.scout_long', '🎯 Long-Shot Test') : et('eng.call.scout_gap', '🎯 Exploited Gap'), 'scout');
+                }
             }
         }
         const hasBloodFrenzy = this.hasActiveMechanic(shooter.team, 'blood_frenzy') && this.isTrailing(shooter.team);
@@ -3137,31 +3246,37 @@ export class MatchEngine {
         const oppFormShot = shooter.team === 'home' ? this.state.awayFormation : this.state.homeFormation;
         const oppIs5Back = getDefenseSystem(oppFormShot) === '5-back';
         if ((myStyleShot === 'counter' || myStyleShot === 'park_bus') && (oppStyleShot === 'gegenpress' || oppStyleShot === 'wing_play')) {
-            xG = Math.min(0.68, xG + (myStyleShot === 'counter' ? 0.05 : 0.04));
-            this.pushTacticalCallout(shooter, '战术克制 +xG', 'tactic');
-        }
-        else if (myStyleShot === 'park_bus' && oppStyleShot !== 'park_bus') {
-            xG = Math.min(0.68, xG + 0.015);
+            xG = Math.min(0.68, xG + (myStyleShot === 'counter' ? 0.03 : 0.025));
+            this.pushTacticalCallout(shooter, et('eng.call.tactic_counter', 'Tactic Counter +xG'), 'tactic');
         }
         else if (oppStyleShot === 'gegenpress' && dist >= 18 && dist < 24) {
             xG = Math.min(0.68, xG + 0.02);
         }
         else if (myStyleShot === 'tiki_taka' && oppStyleShot === 'park_bus') {
             xG = Math.min(0.68, xG + 0.04);
-            this.pushTacticalCallout(shooter, '传控破铁桶', 'tactic');
+            this.pushTacticalCallout(shooter, et('eng.call.tiki_bus', 'Unlock Low Block'), 'tactic');
         }
         else if (myStyleShot === 'balanced' && dist < 18) {
             xG = Math.min(0.68, xG + 0.02);
         }
         if (myStyleShot === 'tiki_taka' && (this.v6PassStreak[shooter.team] ?? 0) >= 4) {
             xG = Math.min(0.68, xG + 0.035);
-            this.pushTacticalCallout(shooter, '传控渗透撕防', 'tactic');
+            this.pushTacticalCallout(shooter, et('eng.call.tiki_pierce', 'Tiki-Taka Pierce'), 'tactic');
         }
-        if ((myStyleShot === 'wing_play' || getDefenseSystem(myFormShot) === '3-back') && toRelativeX(shooter.pos.x, dir) > 72) {
-            xG = Math.min(0.68, xG + 0.03);
+        if (((myStyleShot === 'wing_play' && this.hasWideAttackers(myFormShot)) || getDefenseSystem(myFormShot) === '3-back') && toRelativeX(shooter.pos.x, dir) > 70) {
+            const wingBoxBonus = myStyleShot === 'wing_play' && getDefenseSystem(myFormShot) !== '5-back' ? 0.06 : 0.04;
+            xG = Math.min(0.68, xG + (myStyleShot === 'wing_play' ? wingBoxBonus : 0.025));
+        }
+        const isRobbenCutIn = (shooter.role === 'LW' || shooter.role === 'RW' || shooter.role === 'LM' || shooter.role === 'RM') &&
+            (myStyleShot === 'wing_play' || this.hasActiveMechanic(shooter.team, 'wing_overload')) &&
+            toRelativeX(shooter.pos.x, dir) >= 72 &&
+            Math.abs(shooter.pos.y - PITCH.HALF_Y) <= 21;
+        if (isRobbenCutIn) {
+            xG = Math.min(0.68, xG + (this.hasActiveMechanic(shooter.team, 'wing_overload') ? 0.065 : 0.045));
+            this.pushTacticalCallout(shooter, et('eng.call.cut_in', '🎯 Cut-In Curler'), 'tactic');
         }
         if (getDefenseSystem(myFormShot) === '4-back' && toRelativeX(shooter.pos.x, dir) > 70) {
-            xG = Math.min(0.68, xG + 0.025);
+            xG = Math.min(0.68, xG + 0.02);
         }
         shooter.hasBall = false;
         shooter.matchStats.shots++;
@@ -3170,15 +3285,18 @@ export class MatchEngine {
         // 决定是否射正门框范围内（受 shooting、平滑疲惫曲线、五后卫/铁桶密集干扰与距离影响）
         const fatiguePenalty = shooter.fitness < 72 ? ((72 - shooter.fitness) / 52) * 0.07 : 0;
         const strainPenalty = shooter.strainWarning ? 0.035 : 0;
-        const antiAttackShotPenalty = (oppIs5Back && (myStyleShot === 'wing_play' || getDefenseSystem(myFormShot) === '3-back') ? 0.04 : 0) +
-            (oppStyleShot === 'park_bus' && (myStyleShot === 'wing_play' || myStyleShot === 'gegenpress') ? 0.05 : 0);
+        const antiAttackShotPenalty = (oppIs5Back && (myStyleShot === 'wing_play' || getDefenseSystem(myFormShot) === '3-back') ? 0.02 : 0) +
+            (oppStyleShot === 'park_bus' && (myStyleShot === 'wing_play' || myStyleShot === 'gegenpress') ? 0.025 : 0);
         const rawShoot = Math.min(this.teamAttrCap[shooter.team], shooter.attributes.shooting + (hasBloodFrenzy ? 8 : 0));
         const effectiveShoot = rawShoot > 80 ? 80 + (rawShoot - 80) * 1.35 : rawShoot;
         const longDistPenalty = dist >= 22 && !hasLongShotCannon ? (dist - 20) * 0.015 : 0;
         const scoutOnTargetBonus = this.hasScoutCounter(shooter.team)
             ? (isGkLongExploit ? 0.045 * shootExploitPot : 0.03 * shootExploitPot)
             : 0;
-        const onTargetProb = clamp(0.24 + (effectiveShoot / 99) * 0.34 - (dist / 32) * 0.16 - longDistPenalty - fatiguePenalty - strainPenalty - antiAttackShotPenalty + scoutOnTargetBonus + (hasLongShotCannon ? 0.14 : 0), 0.10, hasLongShotCannon ? 0.74 : 0.68);
+        const headerOnTargetBonus = shotTypeOverride === 'header' && dist <= 18 ? 0.07 : 0;
+        const cutInOnTargetBonus = isRobbenCutIn ? 0.08 : 0;
+        const switchShotOnTargetBonus = hadWingSwitchBoost ? 0.05 : 0;
+        const onTargetProb = clamp(0.24 + (effectiveShoot / 99) * 0.34 - (dist / 32) * 0.16 - longDistPenalty - fatiguePenalty - strainPenalty - antiAttackShotPenalty + scoutOnTargetBonus + headerOnTargetBonus + cutInOnTargetBonus + switchShotOnTargetBonus + (hasLongShotCannon ? 0.14 : 0), 0.10, hasLongShotCannon ? 0.74 : 0.72);
         const onTarget = forceOnTarget || Math.random() < onTargetProb;
         if (onTarget) {
             this.state.stats[shooter.team].shotsOnTarget++;
@@ -3243,7 +3361,7 @@ export class MatchEngine {
                         (!!b.targetPlayerId && defExploit.targetPlayerIds.includes(b.targetPlayerId)));
                 const baseIntRange = b.skillProtectedPass
                     ? 1.45
-                    : 2.2 + (defIntMods.interceptRangeBonus ?? 0) + (defLaneScout ? 0.25 * defPot : 0);
+                    : 2.2 + clamp(defIntMods.interceptRangeBonus ?? 0, -0.4, 0.55) + (defLaneScout ? 0.25 * defPot : 0);
                 const d = dist2D(p.pos, b.pos);
                 if (d < baseIntRange) {
                     const passStyle = passTeam === 'home' ? this.state.homeStyle : this.state.awayStyle;
@@ -3255,19 +3373,31 @@ export class MatchEngine {
                         interceptMod -= (passStyle === 'counter' || passStyle === 'park_bus') ? 0.10 : 0.03;
                     }
                     if ((defIs5Back || defStyleInt === 'park_bus') && b.passType === 'cross') {
-                        interceptMod += 0.14;
+                        interceptMod += 0.07;
                     }
                     if ((defIs5Back || defStyleInt === 'park_bus') && passStyle === 'counter' && b.passType === 'through') {
-                        interceptMod += 0.05;
+                        interceptMod += 0.04;
                     }
                     if (passStyle === 'counter' && (b.passType === 'through' || b.passType === 'long')) {
+                        interceptMod -= 0.08;
+                    }
+                    const passForm = passTeam === 'home' ? this.state.homeFormation : this.state.awayFormation;
+                    if (passStyle === 'wing_play' && b.passType === 'cross' && this.hasWideAttackers(passForm)) {
+                        interceptMod -= getDefenseSystem(passForm) !== '5-back' ? 0.10 : 0.06;
+                    }
+                    else if (b.passType === 'cross' &&
+                        passerObj &&
+                        (passerObj.role === 'LW' || passerObj.role === 'RW' || passerObj.role === 'LM' || passerObj.role === 'RM')) {
                         interceptMod -= 0.05;
+                    }
+                    if (passStyle === 'wing_play' && this.lastPassPattern[passTeam] === 'long_switch') {
+                        interceptMod -= 0.08;
                     }
                     const passerPass = passerObj ? passerObj.attributes.passing : 65;
                     const isLoftedPass = b.passType === 'cross' || b.passType === 'long';
                     const passerResist = ((passerPass - 60) / 100) * 0.28 +
-                        (passerObj?.traits?.includes('节拍器') ? (passerObj.goldTraits?.includes('节拍器') ? 0.08 : 0.05) : 0) +
-                        (isLoftedPass && passerObj?.traits?.includes('精准长传') ? (passerObj.goldTraits?.includes('精准长传') ? 0.10 : 0.06) : 0);
+                        (passerObj?.traits?.includes(TRAIT_ID.METRONOME) ? (passerObj.goldTraits?.includes(TRAIT_ID.METRONOME) ? 0.08 : 0.05) : 0) +
+                        (isLoftedPass && passerObj?.traits?.includes(TRAIT_ID.LONG_BALL) ? (passerObj.goldTraits?.includes(TRAIT_ID.LONG_BALL) ? 0.10 : 0.06) : 0);
                     const oppTempoPenalty = this.oppTempoDrainTicks[passTeam] > 0 ? 0.08 : 0;
                     const scoutPassProtect = passExploit?.targetLines.includes('DEF') && (b.passType === 'through' || b.passType === 'long')
                         ? 0.06 * passPot
@@ -3275,16 +3405,28 @@ export class MatchEngine {
                             ? 0.03
                             : 0;
                     const rawChance = 0.50 + ((p.attributes.defending - 60) / 100) * 0.28 - passerResist + interceptMod + oppTempoPenalty - scoutPassProtect;
+                    const isHighWingBall = b.passType === 'cross' || this.lastPassPattern[passTeam] === 'long_switch';
+                    const midAirExempt = isHighWingBall &&
+                        !!b.passTargetPos &&
+                        dist2D(p.pos, b.passTargetPos) > 9.5 &&
+                        (!passerObj || dist2D(p.pos, passerObj.pos) > 3.5);
+                    const rawAdj = midAirExempt ? rawChance * 0.45 : rawChance;
                     const interceptChance = b.skillProtectedPass
-                        ? clamp(rawChance * 0.35, 0.05, 0.35)
-                        : clamp(rawChance, 0.24, 0.88);
+                        ? clamp(rawAdj * 0.35, 0.05, 0.35)
+                        : clamp(rawAdj, midAirExempt ? 0.10 : 0.24, 0.88);
                     if (Math.random() < interceptChance) {
                         p.matchStats.interceptions++;
                         this.state.stats[p.team].interceptions++;
                         this.v6PassStreak[passTeam] = 0;
                         this.giveBallTo(p);
                         this.dispatchHook(p.team, 'onIntercept');
-                        this.pushEvent('interception', p.team, p.id, p.name, p.pos, `${p.name} 预判拦截传球`);
+                        const isExactTargetPass = !!defExploit &&
+                            ((!!passerObj && defExploit.targetPlayerIds.includes(passerObj.id)) ||
+                                (!!b.targetPlayerId && defExploit.targetPlayerIds.includes(b.targetPlayerId)));
+                        if (isExactTargetPass) {
+                            this.recordScoutExploitHit(p.team, 'tackle');
+                        }
+                        this.pushEvent('interception', p.team, p.id, p.name, p.pos, et('eng.interception_ev', '{name} reads the pass and intercepts', { name: p.name }));
                         return;
                     }
                 }
@@ -3304,13 +3446,26 @@ export class MatchEngine {
                 const pk = passer.id < target.id ? `${passer.id}|${target.id}` : `${target.id}|${passer.id}`;
                 this.state.pairPasses = this.state.pairPasses ?? {};
                 this.state.pairPasses[pk] = (this.state.pairPasses[pk] ?? 0) + 1;
-                if (passer.traits?.includes('节拍器') && Math.random() < 0.22) {
-                    this.pushTacticalCallout(passer, passer.goldTraits?.includes('节拍器') ? '★节拍器' : '节拍器', 'trait');
+                const pExploit = this.getScoutExploit(passer.team);
+                if (pExploit && (b.passType === 'through' || b.passType === 'cross' || b.passType === 'long')) {
+                    const hitDefLine = pExploit.targetLines.includes('DEF');
+                    const hitFlank = !!pExploit.targetFlank && ((pExploit.targetFlank === 'left' && target.pos.y < 24) ||
+                        (pExploit.targetFlank === 'right' && target.pos.y > 44) ||
+                        (pExploit.targetFlank === 'center' && target.pos.y >= 20 && target.pos.y <= 48));
+                    if (hitDefLine || hitFlank) {
+                        this.recordScoutExploitHit(passer.team, 'pass');
+                    }
+                }
+                if (passer.traits?.includes(TRAIT_ID.METRONOME) && Math.random() < 0.22) {
+                    this.pushTacticalCallout(passer, passer.goldTraits?.includes(TRAIT_ID.METRONOME) ? `★${etTrait(TRAIT_ID.METRONOME)}` : etTrait(TRAIT_ID.METRONOME), 'trait');
                 }
                 const effChem = Math.max(0, this.userChemAvg + this.getEffectiveChemDelta(passer.team));
                 const chemProb = Math.min(0.45, 0.08 + effChem * 0.0035);
                 if (this.userTeamSide === passer.team && effChem >= 15 && Math.random() < chemProb) {
-                    this.pushTacticalCallout(passer, '默契连线', 'chemistry');
+                    this.pushTacticalCallout(passer, et('eng.call.chem_link', 'Chem Link'), 'chemistry', {
+                        targetPlayerId: target.id,
+                        targetPos: { x: target.pos.x, y: target.pos.y },
+                    });
                 }
                 if (this.userTeamSide === passer.team && this.state.aspectStacks) {
                     const ast = this.state.aspectStacks;
@@ -3321,7 +3476,7 @@ export class MatchEngine {
                     }
                     else if (ast.passSeq >= 5 && this.hasUserAspect('pass5_card_discount')) {
                         ast.passSeq = 0;
-                        this.pushCoachReward({ nextCardDiscount: 1, bannerText: '【传控枢纽】5连传导，下张指挥卡 -1 能量！', tone: '#38BDF8' });
+                        this.pushCoachReward({ nextCardDiscount: 1, bannerText: et('eng.rw.tiki_hub', '[Passing Hub] 5-pass streak: next directive -1 TP!'), tone: '#38BDF8' });
                     }
                     else if (ast.passSeq >= 5 && this.hasUserAspect('pass5_cd_cut2')) {
                         ast.passSeq = 0;
@@ -3330,7 +3485,7 @@ export class MatchEngine {
                     else if (ast.passSeq >= 5 && this.hasUserAspect('deep_buildup_refresh') && !this.aspectRefreshUsedThisMatch) {
                         ast.passSeq = 0;
                         this.aspectRefreshUsedThisMatch = true;
-                        this.pushCoachReward({ refreshUsedCard: true, bannerText: '【出球大师】5连稳健传导，刷新 1 张已用手牌！', tone: '#2DD4BF' });
+                        this.pushCoachReward({ refreshUsedCard: true, bannerText: et('eng.rw.pass_master', '[Build-Up Master] 5-pass streak: refreshed 1 used card!'), tone: '#2DD4BF' });
                     }
                 }
                 const pepHeal = this.state.activeBuffs
@@ -3360,19 +3515,35 @@ export class MatchEngine {
             this.giveBallTo(target);
             // 如果是高质量边路传中到禁区，抢点前锋/后插上中卫有较高概率直接头球/垫射
             const tStyle = target.team === 'home' ? this.state.homeStyle : this.state.awayStyle;
+            const tForm = target.team === 'home' ? this.state.homeFormation : this.state.awayFormation;
             const tMods = target.team === 'home' ? this.homeMods : this.awayMods;
+            if (passer &&
+                this.lastPassPattern[passer.team] === 'long_switch' &&
+                Math.abs(passer.pos.y - target.pos.y) >= 24 &&
+                (tStyle === 'wing_play' || this.hasActiveMechanic(target.team, 'wing_overload'))) {
+                this.wingSwitchBoostTicks[target.team] = 45;
+                target.decisionCooldown = 0;
+                if (Math.random() < 0.45) {
+                    this.pushTacticalCallout(target, et('eng.call.wing_switch', '↗ Wing Switch'), 'tactic');
+                }
+            }
             const isCornerCross = this.lastPassPattern[target.team] === 'set_piece';
-            const baseCrossFinish = isCornerCross ? 0.68 : tStyle === 'wing_play' || (tMods.crossBias ?? 0) > 0.03 ? 0.71 : 0.56;
+            const wideWingBoost = tStyle === 'wing_play' && this.hasWideAttackers(tForm);
+            const baseCrossFinish = isCornerCross ? 0.68 : wideWingBoost ? 0.75 : (tMods.crossBias ?? 0) > 0.03 ? 0.70 : tStyle === 'wing_play' ? 0.62 : 0.56;
             const defFormCross = target.team === 'home' ? this.state.awayFormation : this.state.homeFormation;
             const defStyleCross = target.team === 'home' ? this.state.awayStyle : this.state.homeStyle;
             const antiCrossPenalty = (getDefenseSystem(defFormCross) === '5-back' ? 0.07 : 0) +
                 (defStyleCross === 'park_bus' ? 0.06 : 0);
-            const crossFinishProb = clamp(baseCrossFinish + (this.hasActiveMechanic(target.team, 'wing_overload') ? 0.26 : 0) - antiCrossPenalty, 0.25, 0.92);
+            const switchCrossBonus = b.passType === 'cross' && this.wingSwitchBoostTicks[target.team] > 0 ? 0.08 : 0;
+            const crossFinishProb = clamp(baseCrossFinish + (this.hasActiveMechanic(target.team, 'wing_overload') ? 0.26 : 0) + switchCrossBonus - antiCrossPenalty, 0.25, 0.92);
             if (b.passType === 'cross' && target.role !== 'GK' && Math.random() < crossFinishProb) {
                 const dir = this.getAttackDir(target.team);
                 const relX = toRelativeX(target.pos.x, dir);
                 if (relX > 76) {
-                    const headXg = isCornerCross ? 0.22 : this.hasActiveMechanic(target.team, 'wing_overload') ? 0.28 : (tStyle === 'wing_play' ? 0.27 : 0.23);
+                    const hadSwitchCross = this.wingSwitchBoostTicks[target.team] > 0;
+                    if (hadSwitchCross)
+                        this.wingSwitchBoostTicks[target.team] = 0;
+                    const headXg = (isCornerCross ? 0.22 : this.hasActiveMechanic(target.team, 'wing_overload') ? 0.29 : (tStyle === 'wing_play' ? 0.28 : 0.23)) + (hadSwitchCross ? 0.03 : 0);
                     this.executeShot(target, headXg, false, 'header');
                 }
             }
@@ -3413,7 +3584,10 @@ export class MatchEngine {
         const fiveVsCounterTarget = isFiveBack && (getDefenseSystem(shootForm) === '3-back' || shootStyle === 'wing_play') ? 0.03 : 0;
         const busVsCounterTarget = defStyle === 'park_bus' && (shootStyle === 'wing_play' || shootStyle === 'gegenpress') ? 0.09 : 0;
         const blockDist = (defStyle === 'park_bus' || isFiveBack ? 1.36 : 1.08) + (hasIronWall ? 0.25 : 0);
-        const blockProb = clamp((defStyle === 'park_bus' || isFiveBack ? 0.22 : 0.18) + fiveVsCounterTarget + busVsCounterTarget + (hasIronWall ? 0.16 : 0) + defShotMods.blockBonus, 0.05, 0.78);
+        const tikiPierceBus = shootStyle === 'tiki_taka' && defStyle === 'park_bus';
+        const tikiStreakPierce = tikiPierceBus && (this.v6PassStreak[shootTeam] ?? 0) >= 3;
+        const effDefBlockBonus = tikiPierceBus ? defShotMods.blockBonus * (tikiStreakPierce ? 0.35 : 0.60) : defShotMods.blockBonus;
+        const blockProb = clamp((defStyle === 'park_bus' || isFiveBack ? 0.22 : 0.18) + fiveVsCounterTarget + busVsCounterTarget + (hasIronWall ? (tikiPierceBus ? 0.08 : 0.16) : 0) + effDefBlockBonus, 0.05, 0.78);
         const skipPrologueBlock = this.prologueScriptedMode && shootTeam === this.userTeamSide && (this.prologueSkillTriggered || this.prologueGuaranteedGoal);
         if (b.pos.z < 1.9 && !skipPrologueBlock) {
             for (const p of this.state.players) {
@@ -3452,7 +3626,7 @@ export class MatchEngine {
             Math.abs(b.pos.y - PITCH.GOAL_Y) <= PITCH.GOAL_HALF_WIDTH &&
             b.pos.z <= 2.44;
         if (!inGoalMouth) {
-            const mc = this.commentary.formatMiss(shootTeam, shooter?.name || '前锋', this.state.minute);
+            const mc = this.commentary.formatMiss(shootTeam, shooter?.name || et('eng.role.striker_fb', 'Striker'), this.state.minute);
             this.pushEvent('miss', shootTeam, shooter?.id || '', shooter?.name || '', b.pos, mc.text, undefined, mc.level);
             if (Math.random() < clamp(0.30 * shootEffMods.cornerRateMul, 0.10, 0.85)) {
                 this.state.stats[shootTeam].corners++;
@@ -3476,13 +3650,16 @@ export class MatchEngine {
         const rawShooterComp = shooter ? shooter.attributes.composure : 70;
         const baseShooterAttr = rawShooterShoot * 0.65 + rawShooterComp * 0.35;
         const shooterAttr = baseShooterAttr > 80 ? 80 + (baseShooterAttr - 80) * 1.15 : baseShooterAttr;
-        const gkGoldMul = gk?.goldTraits?.includes('门线神扑') ? 2 : 1;
-        const gkTraitBonus = gk?.traits?.includes('门线神扑') ? 0.045 * gkGoldMul : 0;
-        const gkGodBonus = gk?.traits?.includes('门线战神') ? 0.04 : 0;
+        const gkGoldMul = gk?.goldTraits?.includes(TRAIT_ID.SHOT_STOPPER) ? 2 : 1;
+        const gkTraitBonus = gk?.traits?.includes(TRAIT_ID.SHOT_STOPPER) ? 0.045 * gkGoldMul : 0;
+        const gkGodBonus = gk?.traits?.includes(TRAIT_ID.BRICK_WALL_GK) ? 0.04 : 0;
         const gkSaveBonus = ((rawGk - 65) / 100) * 0.16 + gkTraitBonus + gkGodBonus;
         const attrDiffBonus = ((shooterAttr - gkAttr) / 100) * 0.28;
         const strainGoalPenalty = shooter?.strainWarning ? 0.04 : 0;
-        const cardXgDefensePenalty = defShotMods.oppShotXgPenalty * 0.45;
+        const effOppXgPen = shootStyle === 'tiki_taka' && defStyle === 'park_bus'
+            ? defShotMods.oppShotXgPenalty * ((this.v6PassStreak[shootTeam] ?? 0) >= 3 ? 0.35 : 0.55)
+            : defShotMods.oppShotXgPenalty;
+        const cardXgDefensePenalty = effOppXgPen * 0.45;
         const isPenaltyShot = this.lastShotType === 'penalty';
         let goalProb = isPenaltyShot
             ? clamp(0.33 + b.shotXG * 0.88 + attrDiffBonus - gkSaveBonus - strainGoalPenalty - cardXgDefensePenalty, 0.12, 0.78)
@@ -3527,7 +3704,7 @@ export class MatchEngine {
                 if (gk)
                     gk.matchStats.saves++;
                 this.state.stats[defTeam].saves++;
-                this.pushEvent('save', defTeam, gk?.id || '', gk?.name || '门将', b.pos, `【传奇护盾】${gk?.name || '后卫与门将'} 门线极限化解必进球！`, undefined, 'important');
+                this.pushEvent('save', defTeam, gk?.id || '', gk?.name || et('eng.role.gk_fb', 'Goalkeeper'), b.pos, et('eng.legend_shield_save', '[CLUTCH SHIELD] {name} pulls off a miraculous goal-line rescue!', { name: gk?.name || et('eng.role.def_gk_fb', 'Defense & GK') }), undefined, 'important');
                 if (this.hasUserAspect('clear_counter_stack')) {
                     this.state.aspectStacks.counterCharges = Math.min(this.getCounterCap(), this.state.aspectStacks.counterCharges + 1);
                 }
@@ -3562,7 +3739,7 @@ export class MatchEngine {
                             ?? this.state.players.find(p => p.team === 'home' && !p.redCard && p.role === 'ST');
                         if (crampStriker)
                             crampStriker.fitness = 30;
-                        this.pushEvent('commentary', 'home', '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, '【2:3 看到希望】#19 陈小宇梅开二度，但落地时小腿抽筋！替补席上 #10 梅利纳撕开了左膝冰袋！', undefined, 'important');
+                        this.pushEvent('commentary', 'home', '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.2_3_cramp', '[2-3 HOPE!] #19 {chen} bags a brace, then pulls up with cramp! #10 {captain} rips off his knee ice pack!', { chen: et('md.pro_chen_name', 'Chen Xiaoyu'), captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
                     }
                     else if (this.state.homeScore === 3 && this.prologueStage < 6)
                         this.prologueStage = 6;
@@ -3575,10 +3752,10 @@ export class MatchEngine {
                 if (this.prologueScriptedMode) {
                     this.prologueAllowAwayGoal = false;
                     if (this.state.awayScore === 2) {
-                        this.pushEvent('commentary', 'away', '', '', b.pos, '【1:2 遭反超】铁幕联抓住了压上后的空当反击得手！不要慌，稳住节奏！', undefined, 'important');
+                        this.pushEvent('commentary', 'away', '', '', b.pos, et('eng.pro.1_2_concede', '[1-2 TRAILING] Iron Curtain counter into the space behind! Stay calm and regroup!'), undefined, 'important');
                     }
                     else if (this.state.awayScore >= 3) {
-                        this.pushEvent('commentary', 'away', '', '', b.pos, '【1:3 陷入绝境】年轻防线连续丢球！只剩二十多分钟，必须背水一战了！', undefined, 'important');
+                        this.pushEvent('commentary', 'away', '', '', b.pos, et('eng.pro.1_3_brink', '[1-3 DANGER] The young defense cracks again! Barely 20 minutes left — all or nothing!'), undefined, 'important');
                     }
                 }
             }
@@ -3593,14 +3770,14 @@ export class MatchEngine {
                     this.state.pairAssists = this.state.pairAssists ?? {};
                     this.state.pairAssists[ak] = (this.state.pairAssists[ak] ?? 0) + 1;
                     if (assister.matchStats.assists >= 2) {
-                        this.tryRevealHiddenTrait(assister, '助攻大师');
+                        this.tryRevealHiddenTrait(assister, TRAIT_ID.ASSIST_MAESTRO);
                     }
                 }
             }
             const gc = this.commentary.formatGoal({
                 minute: this.state.minute,
                 team: shootTeam,
-                player: shooter?.name || '前锋',
+                player: shooter?.name || et('eng.role.striker_fb', 'Striker'),
                 assist: assisterName,
                 homeScore: this.state.homeScore,
                 awayScore: this.state.awayScore,
@@ -3611,25 +3788,32 @@ export class MatchEngine {
             const gStats = this.state.stats[shootTeam];
             gStats.attackGoalPatterns = gStats.attackGoalPatterns ?? {};
             gStats.attackGoalPatterns[gPat] = (gStats.attackGoalPatterns[gPat] ?? 0) + 1;
-            this.pushEvent('goal', shootTeam, shooter?.id || '', shooter?.name || '', goalEventPos, gc.text, b.shotXG, gc.level, gc.narrativeTag);
+            const isExploitGoal = shootTeam === this.userTeamSide &&
+                !!this.getScoutExploit(shootTeam) &&
+                this.state.tick - this.lastExploitActionTick[shootTeam] <= 140;
+            if (isExploitGoal && this.state.scoutExploitStats) {
+                this.state.scoutExploitStats.exploitGoals++;
+            }
+            const goalNarrative = isExploitGoal ? (gc.narrativeTag ?? 'SCOUT_EXPLOIT') : gc.narrativeTag;
+            this.pushEvent('goal', shootTeam, shooter?.id || '', shooter?.name || '', goalEventPos, gc.text, b.shotXG, gc.level, goalNarrative);
             // 触发式隐藏词条觉醒检测
             if (shooter) {
                 const trailingBefore = (shootTeam === 'home' && this.state.homeScore - 1 < this.state.awayScore) ||
                     (shootTeam === 'away' && this.state.awayScore - 1 < this.state.homeScore);
                 if (trailingBefore)
-                    this.tryRevealHiddenTrait(shooter, '逆转王');
+                    this.tryRevealHiddenTrait(shooter, TRAIT_ID.COMEBACK_KING);
                 if (shooter.subbedIn)
-                    this.tryRevealHiddenTrait(shooter, '超级替补');
+                    this.tryRevealHiddenTrait(shooter, TRAIT_ID.SUPER_SUB);
                 if (this.state.minute >= 70)
-                    this.tryRevealHiddenTrait(shooter, '大赛先生');
+                    this.tryRevealHiddenTrait(shooter, TRAIT_ID.BIG_GAME);
                 if (this.state.minute <= 25 && this.state.homeScore + this.state.awayScore === 1) {
-                    this.tryRevealHiddenTrait(shooter, '闪电首开');
+                    this.tryRevealHiddenTrait(shooter, TRAIT_ID.FAST_STARTER);
                 }
                 if (this.lastShotType === 'long_range') {
-                    this.tryRevealHiddenTrait(shooter, '世界波猎手');
+                    this.tryRevealHiddenTrait(shooter, TRAIT_ID.SCREAMER_HUNTER);
                 }
                 if (this.lastShotType === 'header') {
-                    this.tryRevealHiddenTrait(shooter, '高空霸主');
+                    this.tryRevealHiddenTrait(shooter, TRAIT_ID.AERIAL_TITAN);
                 }
             }
             if (this.prologueScriptedMode && shootTeam === this.userTeamSide) {
@@ -3647,7 +3831,7 @@ export class MatchEngine {
             if (gk) {
                 gk.matchStats.saves++;
                 if (gk.matchStats.saves >= 3) {
-                    this.tryRevealHiddenTrait(gk, '门线战神');
+                    this.tryRevealHiddenTrait(gk, TRAIT_ID.BRICK_WALL_GK);
                 }
             }
             this.state.stats[defTeam].saves++;
@@ -3658,8 +3842,8 @@ export class MatchEngine {
             if (this.lastShotType === 'long_range') {
                 this.dispatchHook(shootTeam, 'onLongShotSaved');
             }
-            const svc = this.commentary.formatSave(defTeam, gk?.name || '门将', shooter?.name || '前锋', this.state.minute);
-            this.pushEvent('save', defTeam, gk?.id || '', gk?.name || '门将', b.pos, svc.text, undefined, svc.level);
+            const svc = this.commentary.formatSave(defTeam, gk?.name || et('eng.role.gk_fb', 'Goalkeeper'), shooter?.name || et('eng.role.striker_fb', 'Striker'), this.state.minute);
+            this.pushEvent('save', defTeam, gk?.id || '', gk?.name || et('eng.role.gk_fb', 'Goalkeeper'), b.pos, svc.text, undefined, svc.level);
             // 大雨天扑救后脱手形成角球的概率略微提升（28% -> 38%），并叠加造角球倍率与 V6 远射扑出转角球钩子
             const baseCornerProb = clamp((this.state.weather === 'rain' ? 0.38 : 0.28) * shootEffMods.cornerRateMul, 0.12, 0.85);
             const cornerProb = Math.max(baseCornerProb, this.v6ForcedCornerProb[shootTeam] ?? 0);
@@ -3742,13 +3926,13 @@ export class MatchEngine {
             victim.fitness = Math.max(28, victim.fitness - 10);
             victim.stunTicks = 14;
             this.inMatchInjuriesThisMatch++;
-            this.pushEvent('injury', victim.team, victim.id, victim.name, victim.pos, `【队医进场】${victim.name} 在拼抢中腿部轻度挫伤/拉伤，建议考虑换人保护！`, undefined, 'important');
+            this.pushEvent('injury', victim.team, victim.id, victim.name, victim.pos, et('eng.injury_mild', '[PHYSIO] {name} picked up a minor knock — consider subbing for protection!', { name: victim.name }), undefined, 'important');
         }
         // 黄牌/红牌判定（支持 V6 preventPenaltyOrRedOnce 免疫一次两黄变红）
         if (Math.random() < 0.22) {
             if (fouler.yellowCards >= 1 && !this.v6PreventPenRedUsed[fouler.team] && this.hasImmunity(fouler.team, 'preventPenaltyOrRedOnce')) {
                 this.v6PreventPenRedUsed[fouler.team] = true;
-                this.pushEvent('commentary', fouler.team, fouler.id, fouler.name, fouler.pos, `【钢铁纪律】${fouler.name} 冷静收脚逃过第二张黄牌！`, undefined, 'important');
+                this.pushEvent('commentary', fouler.team, fouler.id, fouler.name, fouler.pos, et('eng.iron_escape_yellow', '[IRON DISCIPLINE] {name} pulls out cleanly to avoid a second yellow!', { name: fouler.name }), undefined, 'important');
             }
             else {
                 fouler.yellowCards++;
@@ -3771,12 +3955,12 @@ export class MatchEngine {
         if (inPenaltyBox) {
             if (!this.v6PreventPenRedUsed[fouler.team] && this.hasImmunity(fouler.team, 'preventPenaltyOrRedOnce')) {
                 this.v6PreventPenRedUsed[fouler.team] = true;
-                this.pushEvent('commentary', fouler.team, fouler.id, fouler.name, victim.pos, `【钢铁纪律】VAR 介入！犯规发生在禁区线外，化险为夷改判任意球！`, undefined, 'important');
+                this.pushEvent('commentary', fouler.team, fouler.id, fouler.name, victim.pos, et('eng.iron_var_freekick', '[IRON DISCIPLINE] VAR check! Foul was outside the box — downgraded to a free kick!'), undefined, 'important');
                 const outX = victimDir === 1 ? PITCH.LENGTH - PITCH.PENALTY_BOX_DEPTH - 1.5 : PITCH.PENALTY_BOX_DEPTH + 1.5;
                 this.setDeadBall(victim.team, 'freekick', { x: outX, y: victim.pos.y }, 5);
             }
             else {
-                this.pushEvent('commentary', victim.team, victim.id, victim.name, victim.pos, `【点球判罚】禁区内放倒 ${victim.name}，主裁判果断指向点球点！`, undefined, 'important');
+                this.pushEvent('commentary', victim.team, victim.id, victim.name, victim.pos, et('eng.penalty_awarded', '[PENALTY] {name} is brought down in the box — referee points to the spot!', { name: victim.name }), undefined, 'important');
                 this.setDeadBall(victim.team, 'penalty', victim.pos, 6);
             }
         }
@@ -3831,7 +4015,7 @@ export class MatchEngine {
             team: player.team,
             trait: expectedTrait,
         });
-        this.pushEvent('commentary', player.team, player.id, player.name, player.pos, `【隐藏特质觉醒】${player.name} 触发解锁【${expectedTrait}】！`, undefined, 'important');
+        this.pushEvent('commentary', player.team, player.id, player.name, player.pos, et('eng.hidden_trait_awake', '[TRAIT AWAKENED] {player} unlocked [{trait}]!', { player: player.name, trait: etTrait(expectedTrait) }), undefined, 'important');
     }
     expireCommandBuffs() {
         const s = this.state;
@@ -3888,12 +4072,12 @@ export class MatchEngine {
                     const dGoals = curSt.goals - b.startStats.goals;
                     const dTackles = curSt.tackles - b.startStats.tackles;
                     const msg = dGoals > 0
-                        ? `【${b.name}】战果回执：制造 ${dShots} 射门 (+${dXG.toFixed(2)} xG) 并轰入 ${dGoals} 球！`
+                        ? et('eng.buff_res_goal', '[{name}] Report: {shots} shots (+{xg} xG) and {goals} goal(s)!', { name: b.name, shots: dShots, xg: dXG.toFixed(2), goals: dGoals })
                         : dShots > 0
-                            ? `【${b.name}】战果回执：创造 ${dShots} 次射门 (+${dXG.toFixed(2)} xG)`
+                            ? et('eng.buff_res_shot', '[{name}] Report: created {shots} shot(s) (+{xg} xG)', { name: b.name, shots: dShots, xg: dXG.toFixed(2) })
                             : dTackles > 0
-                                ? `【${b.name}】战果回执：防线贡献 ${dTackles} 次关键抢断`
-                                : `【${b.name}】结束：对手防守密集，本波暂未换来射门（可切边路/远射卡）`;
+                                ? et('eng.buff_res_tackle', '[{name}] Report: {tackles} crucial defensive tackle(s)', { name: b.name, tackles: dTackles })
+                                : et('eng.buff_res_none', '[{name}] Ended: tight enemy defense — no shots yet (try wide/long shots)', { name: b.name });
                     this.pushCoachReward({ bannerText: msg, tone: dGoals > 0 ? '#4ADE80' : dShots > 0 ? '#FACC15' : '#94A3B8' });
                     this.pushEvent('commentary', b.team, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, msg, undefined, dShots > 0 || dGoals > 0 ? 'important' : 'normal');
                 }
@@ -3998,9 +4182,9 @@ export class MatchEngine {
                 formFactor *= 0.94;
             }
             const staminaResist = 1.25 - (p.attributes.stamina / 99) * 0.5;
-            const lungResist = p.goldTraits?.includes('铁肺覆盖') ? 0.40 : p.traits?.includes('铁肺覆盖') ? 0.60 : 1.0;
+            const lungResist = p.goldTraits?.includes(TRAIT_ID.RELENTLESS) ? 0.40 : p.traits?.includes(TRAIT_ID.RELENTLESS) ? 0.60 : 1.0;
             let traitResist = lungResist;
-            if (p.traits?.includes('体能充沛'))
+            if (p.traits?.includes(TRAIT_ID.IRON_LUNGS))
                 traitResist *= 0.70;
             const roleFactor = ROLE_WORKLOAD[p.role] ?? 0.48;
             const weatherDrain = this.state.weather === 'heat' && this.state.minute >= 60 ? 1.25 : 1.0;
@@ -4017,7 +4201,7 @@ export class MatchEngine {
                 p.strainWarning = true;
                 p.fitness = Math.max(26, p.fitness - 6);
                 this.inMatchInjuriesThisMatch++;
-                this.pushEvent('injury', p.team, p.id, p.name, p.pos, `【肌肉紧绷】${p.name} 体能见底出现抽筋拉伤征兆，冲刺与射门受限！`, undefined, 'important');
+                this.pushEvent('injury', p.team, p.id, p.name, p.pos, et('eng.cramp_warn', '[CRAMPING] {name} is out of gas — sprint & shooting impaired!', { name: p.name }), undefined, 'important');
             }
         }
         // V6 分钟级控球压迫钩子 (onPossessionTick)
@@ -4033,19 +4217,19 @@ export class MatchEngine {
             .sort((a, b) => b.matchStats.distanceM - a.matchStats.distanceM)
             .slice(0, 2);
         for (const r of topRunners) {
-            this.tryRevealHiddenTrait(r, '体能充沛');
+            this.tryRevealHiddenTrait(r, TRAIT_ID.IRON_LUNGS);
         }
         for (const p of this.state.players) {
             if (p.redCard)
                 continue;
             if (p.matchStats.tackles + p.matchStats.interceptions >= 5) {
-                this.tryRevealHiddenTrait(p, '禁区清道夫');
+                this.tryRevealHiddenTrait(p, TRAIT_ID.BOX_SWEEPER);
             }
             if (p.matchStats.passesSuccess >= 25) {
-                this.tryRevealHiddenTrait(p, '传球机器');
+                this.tryRevealHiddenTrait(p, TRAIT_ID.PASS_MACHINE);
             }
             if (!p.subbedIn && this.state.minute >= 85 && (p.matchStats.tackles + p.matchStats.interceptions >= 2 || p.matchStats.saves >= 2 || p.fitness <= 82)) {
-                this.tryRevealHiddenTrait(p, '铁血硬汉');
+                this.tryRevealHiddenTrait(p, TRAIT_ID.IRON_WARRIOR);
             }
         }
         const s = this.state.stats;

@@ -16,9 +16,12 @@ import type {
   V6RelicId,
   V6SeasonRogueState,
 } from './v6/types';
+import type { PlayerBioCompact } from './PlayerBiography';
 
 export type PlayerTier = 'S' | 'A' | 'B' | 'C';
 export type PlayerMorale = 'low' | 'normal' | 'high';
+export type YouthTicketTier = 'local' | 'regional' | 'overseas';
+export type YouthRarity = 'bronze' | 'silver' | 'gold' | 'prismatic';
 
 export interface TempTraitBuff {
   trait: string;
@@ -26,7 +29,18 @@ export interface TempTraitBuff {
   remainingMatches: number;
 }
 
+export interface TempAttrBuff {
+  id: string;
+  label: string;
+  attr?: keyof PlayerAttributes;
+  delta?: number;
+  /** 每场赛后额外体能损耗（如吹风机枷锁） */
+  fitnessDrainPerMatch?: number;
+  remainingRounds: number;
+}
+
 export interface DraftPlayer extends Omit<PlayerInput, 'formationFamiliarity'> {
+  nameEn?: string;         // 英文/拉丁转写显示名（多语言展示用，不参与核心逻辑判断）
   ca: number;              // 综合能力 55 - 92
   cost: number;            // 选秀预算点 (40 - 130)
   tier: PlayerTier;
@@ -36,6 +50,7 @@ export interface DraftPlayer extends Omit<PlayerInput, 'formationFamiliarity'> {
   goldTraits?: string[];   // FC26 金标 PlayStyle+（2倍加成）
   silverTraits?: string[]; // FC26 银标 PlayStyle（基础加成）
   tempTraits?: TempTraitBuff[]; // 赛后肉鸽等获得的临时特质（持续若干轮后自动过期）
+  tempAttrBuffs?: TempAttrBuff[]; // 赛后肉鸽/事件获得的限时属性爆发或枷锁
   hiddenTrait?: string;    // 触发式隐藏词条（未觉醒前不显示名称）
   seasonYellowsSinceBan?: number;
   suspendedRounds?: number;
@@ -53,7 +68,25 @@ export interface DraftPlayer extends Omit<PlayerInput, 'formationFamiliarity'> {
   lastCaDelta?: number;    // 上赛季结算 CA 涨跌变化
   seasonGrowthXp?: number;   // 赛季内逐场累积的成长进度 (0~100)
   seasonAttrGained?: number; // 赛季内已实时兑换的属性成长步数（用于赛季末差额补齐）
+  devilTrainSuccessCount?: number; // 魔鬼特训生涯累计成功突破次数（上限 2 次）
   isAcademy?: boolean;     // 青训学院提拔新星（天生高阵型熟练度）
+  paBreakthroughCount?: number;  // 青训破限累计触发次数（生涯上限 3 次）
+  paBreakthroughSeason?: number; // 上次触发青训破限的赛季号（每季最多 1 次）
+  youthTicketTier?: YouthTicketTier; // 青训刮刮乐试训券档位
+  youthRarity?: YouthRarity;         // 青训刮刮乐品质（铜/银/金/彩稀世）
+  youthScoutHint?: string;           // 刮开前可见的球探暗号 i18n 键
+  youthScratched?: boolean;          // 是否已刮开银膜涂层
+  youthScratchPct?: number;          // 当前刮开进度 (0..100)
+  sourceClubId?: string;             // 真实来源俱乐部 ID（7 级金字塔）
+  sourceClubName?: string;           // 真实来源俱乐部名
+  sourceClubTier?: number;           // 真实来源俱乐部所属级别
+  marketTag?: 'relegated_sale' | 'contract_year' | 'u21_loan' | 'tier_starter';
+  isLoanedIn?: boolean;              // 本赛季租借加盟（季末自动归队或买断）
+  loanFromClubId?: string;
+  loanFromClubName?: string;
+  loanBuyoutFee?: number;
+  sellOnClausePct?: number;          // 20% 二次转会分成条款
+  joinedSeason?: number;             // 外部引援入队赛季（本赛季新援须待满一赛季方可出售，青训与开档阵容不写入）
   isPrologueCaptain?: boolean; // 序章老队长 #10 梅利纳（首季游子归家碾压卡，季末退役转教练）
   isCaptainSuccessor?: boolean; // 继承老队长 #10 梅利纳衣钵的接班人
   formerUserClub?: boolean; // 曾效力玩家俱乐部（转投 AI 后触发旧将反戈提示）
@@ -87,6 +120,8 @@ export interface DraftPlayer extends Omit<PlayerInput, 'formationFamiliarity'> {
     ratingSum?: number;
     ratingMatches?: number;
   };
+  /** 紧凑无上限球员生涯传记（逐季台账 + 重点事件 + 身价曲线） */
+  bio?: PlayerBioCompact;
 }
 
 export type PerkCategory = 'attack' | 'defense' | 'control';
@@ -116,14 +151,84 @@ export interface TacticalPerk {
   };
 }
 
+export type CrestShapeId =
+  | 'classic_shield' | 'heater_shield' | 'pointed_shield' | 'banner_shield'
+  | 'english_crest' | 'spanish_shield' | 'french_shield' | 'swiss_shield'
+  | 'circle_seal' | 'double_ring' | 'laurel_circle' | 'oval_badge'
+  | 'diamond_badge' | 'tall_diamond' | 'hexagon' | 'octagon'
+  | 'pentagon' | 'ribbon_shield' | 'crown_shield' | 'retro_crest';
+
+export type CrestPatternId =
+  | 'solid' | 'split_v' | 'split_h' | 'quarters'
+  | 'stripes_3' | 'stripes_5' | 'hoops_3' | 'hoops_5'
+  | 'sash_right' | 'sash_left' | 'chevron_up' | 'chevron_down'
+  | 'double_chevron' | 'cross' | 'saltire' | 'center_pale'
+  | 'center_fess' | 'sunburst' | 'checker' | 'chief_band';
+
+export type CrestEmblemId =
+  | 'dragon' | 'bull' | 'eagle' | 'horse'
+  | 'crown' | 'star' | 'triple_star' | 'laurel'
+  | 'tower' | 'sword' | 'crossed_swords' | 'anchor'
+  | 'flame' | 'bolt' | 'football' | 'compass'
+  | 'oak_leaf' | 'lighthouse' | 'gem' | 'wing';
+
+export type JerseyCollarId =
+  | 'crew' | 'vneck' | 'polo' | 'mandarin'
+  | 'raglan' | 'retro_lace' | 'y_collar' | 'split_v'
+  | 'broad_v' | 'contrast_crew' | 'henley' | 'overlap_v';
+
+export type JerseyPatternId =
+  | 'solid' | 'vertical_stripes' | 'pinstripes' | 'center_stripe'
+  | 'hoops' | 'thin_hoops' | 'chest_band' | 'sash_right'
+  | 'sash_left' | 'half_split' | 'quarters' | 'chevron'
+  | 'double_chevron' | 'v_yoke' | 'shoulder_yoke' | 'diamond_argyle'
+  | 'diagonal_stripes' | 'gradient_fade' | 'checker_fade' | 'side_panels';
+
+export type JerseyTrimId =
+  | 'classic_cuff' | 'double_cuff' | 'piping_clean' | 'shoulder_stripes'
+  | 'sponsor_bar' | 'sponsor_crest' | 'side_piping' | 'hem_band'
+  | 'retro_shield_patch' | 'minimal_stitch' | 'gold_piping' | 'chevron_cuff'
+  | 'athletic_mesh' | 'diagonal_cuff' | 'twin_chest_lines' | 'armband_accent'
+  | 'collar_placket' | 'vintage_block' | 'club_stripe_cuff' | 'heritage_trim';
+
+export interface ClubCrestConfig {
+  shape: CrestShapeId;
+  pattern: CrestPatternId;
+  emblem: CrestEmblemId;
+  baseColor: string;
+  patternColor: string;
+  frameColor: string;
+  emblemColor: string;
+  emblemAccentColor?: string;
+}
+
+export interface ClubKitConfig {
+  collar: JerseyCollarId;
+  pattern: JerseyPatternId;
+  trim: JerseyTrimId;
+  baseColor: string;
+  patternColor: string;
+  trimColor: string;
+  numberColor?: string;
+}
+
+export interface ClubVisualConfig {
+  crest: ClubCrestConfig;
+  homeKit: ClubKitConfig;
+  awayKit: ClubKitConfig;
+}
+
 export interface ClubDirectoryEntry {
   id: string;
   name: string;
+  nameEn?: string;
   shortName: string;
+  shortNameEn?: string;
   primaryColor: string;
   secondaryColor: string;
   awayPrimaryColor?: string;
   awaySecondaryColor?: string;
+  visuals?: ClubVisualConfig;
   baseStrength: number;
   tier?: number;
   squad?: DraftPlayer[];
@@ -168,11 +273,14 @@ export interface LeagueTierDef {
 export interface LeagueClub {
   id: string;
   name: string;
+  nameEn?: string;
   shortName: string;
+  shortNameEn?: string;
   primaryColor: string;
   secondaryColor: string;
   awayPrimaryColor?: string;
   awaySecondaryColor?: string;
+  visuals?: ClubVisualConfig;
   isUser: boolean;
   formation: FormationName;
   style: TacticalStyle;
@@ -273,12 +381,39 @@ export interface TransferListing {
   offers: TransferOffer[];
 }
 
+export type YouthTargetPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'ATT';
+
+export interface YouthAcademyTargetConfig {
+  positionGroup: YouthTargetPositionGroup;
+  formation: FormationName | 'AUTO';
+  style: TacticalStyle | 'AUTO';
+}
+
 export interface YouthAcademyState {
   seasonNumber: number;
   freeRefreshesLeft: number;
   paidRefreshesUsed: number;
   candidates: DraftPlayer[];
   overseasPackUsed: boolean;
+  targetConfig?: YouthAcademyTargetConfig;
+}
+
+export interface TransferNegotiationState {
+  player: DraftPlayer;
+  sellerClubId: string;
+  sellerClubName: string;
+  sellerTier: number;
+  mode: 'buy' | 'loan';
+  askingPrice: number;
+  reservePrice: number;
+  loanBuyoutFee?: number;
+  patience: number;
+  maxPatience: number;
+  round: number;
+  sellOnEnabled: boolean;
+  rivalBidRaised?: boolean;
+  lastFeedback?: string;
+  status: 'open' | 'accepted' | 'collapsed';
 }
 
 export interface TransferMarketState {
@@ -292,6 +427,17 @@ export interface TransferMarketState {
   mysteryBoxLargeUsed: boolean;
   privateTrainCount: number;
   pendingBrokerResult?: PendingBrokerResult | null;
+  activeNegotiation?: TransferNegotiationState | null;
+  collapsedPlayerIds?: string[];
+  negotiationPriceCache?: Record<string, { askingPrice: number; reservePrice: number }>;
+}
+
+export interface ScoutClubMission {
+  clubId: string;
+  clubName: string;
+  clubTier: number;
+  roundsLeft: number;
+  gain: number;
 }
 
 export interface TacticalMasteryData {
@@ -306,6 +452,43 @@ export interface SeasonStoryline {
   title: string;
   description: string;
   rivalClubId?: string;
+  rivalClubName?: string;
+}
+
+export interface SeasonStoryProgressState {
+  storylineId: StorylineId;
+  /** 已完成幕数：0=未完成第1幕 .. 3=全3幕收官 */
+  act: 0 | 1 | 2 | 3;
+  /** 已满足数值条件、待在下一个非里程碑轮 3 选 1 弹出的幕次 */
+  pendingAct?: 1 | 2 | 3;
+  /** 触发时的顺逆境分支（决定剧情文案与 A/B/C 策略方向） */
+  pendingBranch?: 'surge' | 'crisis';
+  /** 触发原因摘要（展示于档案弹层横幅） */
+  pendingReason?: string;
+  /** 最近一次完成或触发主线卡的轮次 */
+  lastActRound?: number;
+  /** 若玩家在 3 选 1 放弃未选，进入冷却轮次 */
+  cooldownRounds?: number;
+  choicesMade: Array<{ act: 1 | 2 | 3; choiceKey: 'A' | 'B' | 'C'; label: string }>;
+  /** 动态数值追踪器 */
+  top4PointsEarned?: number;
+  veteranGoalInvolvements?: number;
+  veteranApps?: number;
+  u23GoalInvolvements?: number;
+  u23Apps?: number;
+  u23StartCaMap?: Record<string, number>;
+  rivalFirstMatchPlayed?: boolean;
+  rivalFirstMatchWon?: boolean;
+  rivalSecondMatchPlayed?: boolean;
+  winStreak?: number;
+  winlessStreak?: number;
+  last3RoundPoints?: number[];
+  /** 本轮是否击败强队（供逆袭剧本 3 选 1 稀有度上浮） */
+  beatTop4ThisRound?: boolean;
+  /** 本轮是否击败宿敌（供复仇剧本 3 选 2） */
+  beatRivalThisRound?: boolean;
+  /** 下轮是否对阵宿敌（供复仇剧本赛前刺刀卡） */
+  nextOppIsRival?: boolean;
 }
 
 export interface StoryChoiceOption {
@@ -438,7 +621,7 @@ export interface ScoutBoardUserToken {
   shirtNumber: number;
   role: string;
   ca: number;
-  slotTag: '锋线矛' | '边路刃' | '中场枢' | '防线盾';
+  slotTag: string;
   attrs: {
     pace: number;
     shooting: number;
@@ -494,11 +677,13 @@ export interface OpponentMatchupIntel {
   v6DiscountZones?: Array<'ATT' | 'MID' | 'DEF'>;
   v6BonusStartTp?: number;
   v6SkillOverclock?: boolean;
-  /** 新版 11v11 战术推演：3 个阵型弱点 + 共享 4 点走棋与我方加固记录 */
+  /** 新版 11v11 战术推演：3 个阵型弱点 + 共享战术点（基础4 + 分析室0~2 + 熟悉度0~1 + 临时0~1 = 4~8点） */
   tacticalWeaknesses?: TacticalWeaknessNode[];
   tacticalMoves?: TacticalMoveRecord[];
   tacticalReinforces?: TacticalReinforceRecord[];
   maxTacticalMoves?: number;
+  /** 本场临时额外战术点（深度侦察或高阶赛后情报卡提供，单场上限 +1） */
+  tempBonusTacticalMoves?: number;
 }
 
 export type TacticalPitchLine = 'DEF' | 'MID' | 'ATT';
@@ -613,7 +798,7 @@ export interface ReDraftOffer {
 
 export interface SeasonBonusOption {
   id: string;
-  kind: 'command_pack' | 'youth_awaken' | 'meta_jackpot';
+  kind: 'v6_legacy' | 'youth_awaken' | 'meta_jackpot' | 'command_pack';
   title: string;
   subtitle: string;
   badge: string;
@@ -698,6 +883,16 @@ export interface SeasonSummary {
     grantedTrait?: string;
     note?: string;
   } | null;
+  storyEpilogue?: {
+    storylineId: StorylineId;
+    title: string;
+    act: number;
+    isGlory: boolean;
+    epilogueHeading: string;
+    verdictBadge: string;
+    verdictText: string;
+    choicesSummary: string[];
+  } | null;
 }
 
 export interface SeasonHistoryRecord {
@@ -737,7 +932,23 @@ export interface TrophyShelfRecord {
   instances?: TrophyInstanceRecord[];
 }
 
-export type ShowcaseItemKind = 'trophy' | 'relic' | 'skill' | 'ach' | 'directive' | 'reward' | 'heritage' | 'clipping';
+export type ShowcaseItemKind =
+  | 'trophy'
+  | 'relic'
+  | 'skill'
+  | 'ach'
+  | 'directive'
+  | 'reward'
+  | 'heritage'
+  | 'clipping'
+  | 'book'
+  | 'fusion'
+  | 'seal'
+  | 'chronicle'
+  | 'stadium'
+  | 'infra';
+
+export type HonorBoardCategory = 'main' | 'trophies' | 'infra' | 'clipping' | 'skills' | 'directives';
 
 export type NewspaperClippingSection = 'lead' | 'brief' | 'golden_boy';
 
@@ -788,6 +999,7 @@ export interface HonorBoardItem {
 export interface HonorBoardPage {
   id: string;
   name: string;
+  category?: HonorBoardCategory;
   theme: HonorBoardTheme;
   items: HonorBoardItem[];
 }
@@ -818,17 +1030,29 @@ export interface HallOfFameData {
   honorBoard?: HonorBoardState;
   /** 玩家从《绿茵快报》裁剪收藏的剪报库 */
   clippings?: NewspaperClipping[];
+  /** R3：队史单场最高进球数（可选字段，向下兼容旧存档） */
+  bestSingleMatchGoals?: number;
+  /** R3：队史单场最高进球纪录元数据（可选字段） */
+  bestSingleMatchMeta?: {
+    season: number;
+    oppName: string;
+    scoreText: string;
+  };
 }
 
 export interface TutorialProgress {
   draft?: boolean;
   portal_summer?: boolean;
+  portal_summer_channels?: boolean;
   portal_prep?: boolean;
   portal_scout?: boolean;
   tactics?: boolean;
   cards?: boolean;
   match?: boolean;
+  match_skill?: boolean;
   post_match?: boolean;
+  meta?: boolean;
+  transfer_hub?: boolean;
   skippedAll?: boolean;
 }
 
@@ -859,6 +1083,8 @@ export interface CardShopOffer {
 
 export interface LeagueSaveState {
   seasonNumber: number;
+  /** 建档时选定的国家/地区风味 ID（如 CN / ENG / ESP / GER / BRA / JPN 等），仅影响命名风味，不影响数值平衡 */
+  regionId?: string;
   currentTier?: number;
   leaguePyramid?: Record<number, ClubDirectoryEntry[]>;
   phase: LeaguePhase;
@@ -878,11 +1104,18 @@ export interface LeagueSaveState {
   transferMarket?: TransferMarketState | null;
   seasonPrivateTrainedIds?: string[];
   storyline?: SeasonStoryline;
+  seasonStoryState?: SeasonStoryProgressState | null;
   pendingStoryEvent?: PendingStoryEvent | null;
   storyLog?: string[];
   chronicles?: Record<ChronicleId, ChronicleProgress>;
   interMatchPrep?: InterMatchPrepState | null;
   opponentIntel?: Record<string, OpponentIntelRecord>;
+  activeScoutMissions?: ScoutClubMission[];
+  /** 玩家在联赛/转会中关注的外部球员 ID 清单（跨赛季持久化，展示在转会市场「我的关注」） */
+  watchedPlayerIds?: string[];
+  /** 玩家已单独花钱揭雾（球探精测）的外部球员 ID 清单，避免与 AI 阵容默认 scoutFogLevel=2 混淆 */
+  decryptedPlayerIds?: string[];
+  lastScoutMissionNotice?: string | null;
   lastMatchReview?: string | null;
   stayedTierCount?: number;
   winlessStreak?: number;
@@ -919,6 +1152,16 @@ export interface LeagueSaveState {
   pendingPostMatchReward?: PostMatchRewardState | null;
   recentRewardCategories?: PostMatchRewardCategory[];
   recentGambleEventIds?: string[];
+  /** 跨轮次/跨赛季 A/B/C 足球名梗记忆事件状态机 */
+  eventMemory?: Record<string, EventMemoryRecord>;
+  /** Balatro 式延迟标签与跨轮次条件验收队列 */
+  delayedRewardTags?: DelayedRewardTag[];
+  /** 下次赛后 3 选 1 额外可选次数（如博斯曼标签触发 3 选 2） */
+  postMatchExtraPicks?: number;
+  /** 记忆事件重大结局待推送《绿茵快报》新闻队列 */
+  pendingEventNews?: Array<{ headline: string; summary: string; body: string; tag?: string }>;
+  /** 近期已出现的 A/B/C 记忆事件 ID（防连抽） */
+  recentMemoryEventIds?: string[];
   seasonMemories?: SeasonMemory[];
   lastSummary: SeasonSummary | null;
   exUserPlayersPool?: DraftPlayer[];
@@ -941,9 +1184,13 @@ export interface LeagueSaveState {
     offerPrice: number;
     round: number;
     status: 'pending' | 'rejected' | 'accepted' | 'deferred';
+    forcePoachRisk?: number;
+    isAcademy?: boolean;
   }>;
   worldChronicle?: WorldChronicle;
   pendingStadiumReveal?: { fromTier: number; toTier: number } | null;
+  /** 球员传记共享俱乐部名称字典（配合 DraftPlayer.bio 索引大幅节省体积） */
+  bioClubDict?: string[];
 }
 
 export interface ChemistryLink {
@@ -958,17 +1205,144 @@ export type PostMatchRoundCadence = 'normal' | 'focus' | 'crisis';
 export type LeagueTierBracket = 'grassroots' | 'pro' | 'elite' | 'all';
 export type GambleOutcomeTier = 'positive' | 'negative' | 'jackpot';
 
+export type PostMatchPillar = 'build' | 'growth' | 'ops' | 'risk';
+
+export interface EventMemoryRecord {
+  eventId: string;
+  stage: number;
+  savedAmount?: number;
+  savedRound?: number;
+  savedSeason?: number;
+  targetPlayerId?: string;
+  targetPlayerName?: string;
+  flags?: string[];
+  lastSeenRound?: number;
+  lastSeenSeason?: number;
+  cooldownRounds?: number;
+  /** 追踪条件进度（如期间赢球数、零封数、进球数、剩余枷锁轮数） */
+  progress?: number;
+  goal?: number;
+  completed?: boolean;
+}
+
+export type DelayedTriggerKind =
+  | 'extra_pick_next'       // 下次赛后 3 选 1 变为 3 选 2
+  | 'win_streak_2'          // 接下来达成 2 连胜发奖
+  | 'clean_sheet_within'    // 接下来 N 场内完成零封
+  | 'player_goal_within'    // 指定球员在接下来 N 场内进球
+  | 'unbeaten_after_min80'  // 下 N 场 80 分钟后不败
+  | 'unbeaten_next'         // 下 1 场不败
+  | 'next_win_double'       // 下 1 场赢球翻倍发奖
+  | 'rounds_countdown';     // 经过 N 轮自动兑现
+
+export interface DelayedRewardTag {
+  id: string;
+  label: string;
+  desc: string;
+  trigger: DelayedTriggerKind;
+  remainingMatches: number;
+  progress?: number;
+  targetCount?: number;
+  targetPlayerId?: string;
+  linkedEventId?: string;
+  reward: {
+    fundsDelta?: number;
+    metaDelta?: number;
+    prepActionsDelta?: number;
+    scoutIntelDelta?: number;
+    extraPicks?: number;
+    grantRelicUpgrade?: boolean;
+    grantEnchant?: boolean;
+    grantOverclock?: boolean;
+    grantTempGoldTrait?: { trait: string; rounds: number };
+    teamAttrDelta?: { attr: keyof PlayerAttributes; delta: number };
+    memoryFlag?: string;
+    newsHeadline?: string;
+    newsSummary?: string;
+  };
+}
+
+export interface InteractiveEventChoice {
+  key: 'A' | 'B' | 'C';
+  label: string;
+  costText?: string;
+  effectText: string;
+  disabledReason?: string;
+  requireFunds?: number;
+  requirePrepActions?: number;
+}
+
+export interface InteractiveEventSpec {
+  eventId: string;
+  title: string;
+  stage: number;
+  stageBadge: string;
+  artId?: string;
+  /** 历史记忆状态提示条（如“当前信用社本息 ¥45 万”） */
+  memoryBanner?: string;
+  narrative: string;
+  targetPlayerId?: string;
+  targetPlayerName?: string;
+  choices: InteractiveEventChoice[];
+  chosenKey?: 'A' | 'B' | 'C';
+  resolvedText?: string;
+}
+
+export interface RoleConversionSpec {
+  mode: 'targeted_secondary' | 'promote_primary';
+  /** 定向位置改造目标位置（如适配 532/三中卫的 ST/LWB/RWB/CDM），或由选人自动推断 */
+  preferredRoles: Array<PlayerInput['role']>;
+  description: string;
+}
+
+export interface DynamicContractSpec {
+  costId: string;
+  costLabel: string;
+  rewardId: string;
+  rewardLabel: string;
+  flavorPrefix: string;
+  cost: {
+    fitnessDelta?: number;
+    fundsDelta?: number;
+    prepActionsDelta?: number;
+    attShootPenalty?: number;
+    vetStaminaPenalty?: number;
+    lockFitness?: number;
+    moraleShift?: PlayerMorale;
+    shackleRounds?: number;
+  };
+  reward: {
+    fundsDelta?: number;
+    metaDelta?: number;
+    prepActionsDelta?: number;
+    scoutIntelDelta?: number;
+    teamFamiliarityDelta?: number;
+    pairChemistryDelta?: number;
+    clearStrain?: boolean;
+    staminaCapDelta?: number;
+    attBoost?: { shooting?: number; pace?: number; rounds?: number };
+    defBoost?: { defending?: number; goalkeeping?: number; rounds?: number };
+    u23Boost?: number;
+    vetBoost?: number;
+    composureAll?: number;
+  };
+}
+
 export interface GambleOutcomeEffect {
   fitnessDelta?: number;           // 全队或指定球员体能增减
   targetPlayerId?: string;
   moraleShift?: PlayerMorale;      // 士气变化
   injureStarterRounds?: number;    // 负面：随机1名首发轻伤轮次
-  metaDelta?: number;              // Meta 点数变化（常规封顶 5~15，超额 25）
+  metaDelta?: number;              // Meta 点数变化（V6 新经济曲线：1~5pt）
+  fundsDelta?: number;             // 俱乐部资金增减（万元）
   prepActionsDelta?: number;       // 备战行动点变化
   scoutIntelDelta?: number;        // 下轮对手了解度变化
-  elementsGain?: number;           // 赠送随机战术元素数量
-  grantCardLevel?: number;         // 赠送指定等级指挥卡
+  /** @deprecated V6 已废弃旧元素/消耗卡系统，仅保留字段兼容旧存档 */
+  elementsGain?: number;
+  /** @deprecated V6 已废弃旧元素/消耗卡系统，仅保留字段兼容旧存档 */
+  grantCardLevel?: number;
   tempTrait?: { trait: string; tier: 'silver' | 'gold'; rounds: number };
+  tempAttrBuff?: { attr: keyof PlayerAttributes; delta: number; rounds: number; scope: 'target' | 'all' | 'att' | 'def' | 'mid' };
   teamFamiliarityDelta?: number;   // 当前阵型熟练度增减
   pairChemistryDelta?: number;     // 随机首发连线默契增减
   attrDelta?: { attr: keyof PlayerAttributes; delta: number; scope: 'target' | 'u23' | 'veteran' | 'att' | 'def' };
@@ -980,6 +1354,7 @@ export interface GambleOutcomeEffect {
     composureBonus?: number;
     note: string;
   };
+  delayedTag?: DelayedRewardTag;
 }
 
 export interface TriStateGambleOutcome {
@@ -1013,23 +1388,45 @@ export type PostMatchRewardCategory =
   | 'tactical_pact'
   | 'chemistry_forge'
   | 'gamble'
-  | 'season_perk';
+  | 'season_perk'
+  | 'ops'
+  | 'memory_event'
+  | 'role_convert'
+  | 'delayed_tag';
 
 export interface PostMatchRewardOption {
   id: string;
   category: PostMatchRewardCategory;
+  /** 四大策略支柱：战术构筑 / 球队养成 / 俱乐部运营 / 风险博弈事件 */
+  pillar?: PostMatchPillar;
   title: string;
   subtitle: string;
   rarity: 'common' | 'rare' | 'epic';
+  /** 可选：P0/P1 美术资源提示 key，未加载时由 UI 回退矢量印章 */
+  artHint?: string;
+  /** 是否为本季剧本主线章节卡（3 幕剧） */
+  isStorylineChapter?: boolean;
+  storylineAct?: 1 | 2 | 3;
   player?: DraftPlayer;
   perk?: TacticalPerk;
   statBoost?: { attr: keyof PlayerAttributes; attrLabel: string; delta: number };
+  tempAttrBoost?: {
+    scope: 'single' | 'line';
+    line?: 'GK' | 'DEF' | 'MID' | 'ATT';
+    lineLabel?: string;
+    attr: keyof PlayerAttributes;
+    attrLabel: string;
+    delta: number;
+    rounds: number;
+  };
   lineBoost?: { line: 'GK' | 'DEF' | 'MID' | 'ATT'; lineLabel: string; attr: keyof PlayerAttributes; attrLabel: string; delta: number };
   craftReward?: { kind: 'new_card' | 'upgrade_card' | 'elements' | 'refill_uses' | 'grant_affix'; card?: CommandCard; elements?: Array<{ id: ElementId; name: string; count: number }> };
   v6RogueReward?: {
-    kind: 'enchant' | 'relic' | 'overclock_dir' | 'overload_skill' | 'borrow_fusion';
+    kind: 'enchant' | 'temp_enchant' | 'temp_satellite' | 'relic' | 'overclock_dir' | 'overload_skill' | 'borrow_fusion';
     targetId?: string;
     enchantId?: V6DirectiveEnchantId;
+    satelliteKey?: 'A' | 'B' | 'C';
+    durationRounds?: number;
     relicId?: V6RelicId;
     relicLevel?: 1 | 2 | 3;
     isRelicUpgrade?: boolean;
@@ -1054,9 +1451,23 @@ export interface PostMatchRewardOption {
     description: string;
     amount?: number;
   };
+  opsReward?: {
+    kind: 'funds' | 'scout_intel' | 'medical' | 'meta' | 'prep_stamina';
+    fundsDelta?: number;
+    scoutIntelDelta?: number;
+    prepActionsDelta?: number;
+    fitnessDelta?: number;
+    clearStrain?: boolean;
+    metaDelta?: number;
+    description: string;
+  };
   traitForge?: { kind: 'grant_silver' | 'upgrade_gold' | 'unlock_role'; trait?: string; durationRounds?: number; description: string };
+  roleConversion?: RoleConversionSpec;
   pactReward?: { kind: 'blitz_overdrive' | 'iron_fortress' | 'youth_gamble' | 'veteran_last_dance' | 'black_market_alchemy' | 'stamina_limit_break'; description: string };
+  dynamicContract?: DynamicContractSpec;
   chemReward?: { kind: 'golden_link' | 'formation_master' | 'spine_boost' | 'card_overclock'; description: string };
+  delayedTagReward?: DelayedRewardTag;
+  interactiveEvent?: InteractiveEventSpec;
   gamble?: TriStateGambleSpec;
 }
 
@@ -1064,11 +1475,21 @@ export interface PostMatchRewardState {
   round: number;
   won: boolean;
   cadence?: PostMatchRoundCadence;
+  /** 是否为里程碑强化轮（原 Re-Draft 轮次融合） */
+  isMilestone?: boolean;
   rerollsLeft?: number;
+  /** 本轮可选张数（默认 1，持有 3 选 2 标签时为 2） */
+  picksRemaining?: number;
+  pickedOptionIds?: string[];
+  /** 旧存档兼容字段：一步到位模式下默认已展开 options */
   categories: PostMatchRewardCategory[];
   chosenCategory: PostMatchRewardCategory | null;
   options: PostMatchRewardOption[];
   pendingStatOptionId?: string | null;
+  /** 选人抽屉模式：强化 / 位置改造 / 满编离队替换 */
+  pendingPlayerSelectMode?: 'buff' | 'role_convert' | 'replace_drop' | null;
+  /** 当前展开的 A/B/C 记忆事件卡片 ID */
+  pendingEventOptionId?: string | null;
   completed: boolean;
   summaryText?: string;
   tutorialCardUnlock?: {

@@ -41,6 +41,8 @@ export type ArtAssetId =
   | 'command_card_back'
   | 'stadium_bg'
   | 'game_logo'
+  | 'game_logo_en'
+  | 'game_logo_emblem'
   | 'pitch_grass_top'
   | 'bg_tactics'
   | 'bg_tactics_room'
@@ -354,6 +356,8 @@ export const ART_MANIFEST: Record<ArtAssetId, string> = {
   cmd_blood_frenzy: 'assets/art/cmd_blood_frenzy.webp',
   command_card_back: 'assets/art/command_card_back.webp',
   game_logo: 'assets/art/game_logo.webp',
+  game_logo_en: 'assets/art/game_logo_en.webp',
+  game_logo_emblem: 'assets/art/game_logo_emblem.webp',
   pitch_grass_top: 'assets/art/pitch_grass_top.webp',
   bg_tactics: 'assets/art/bg_tactics.webp',
   bg_tactics_room: 'assets/art/bg_tactics_room.webp',
@@ -1059,6 +1063,8 @@ type ImageLike = HTMLImageElement & {
 
 const CORE_PRELOAD_ASSETS: ArtAssetId[] = [
   'game_logo',
+  'game_logo_en',
+  'game_logo_emblem',
   'stadium_bg',
   'bg_title',
   'bg_title_00_veteran',
@@ -1147,6 +1153,18 @@ class AssetLoaderImpl {
 
   public setRemoteFallbackBase(url: string): void {
     this.remoteFallbackBase = url.replace(/\/+$/, '');
+  }
+
+  public hasRemoteFallback(): boolean {
+    return !!this.remoteFallbackBase;
+  }
+
+  public resolveUrl(relPath: string, useRemoteFallback = false): string {
+    const clean = relPath.replace(/^\/+/, '');
+    if (useRemoteFallback && this.remoteFallbackBase) {
+      return `${this.remoteFallbackBase}/${clean}`;
+    }
+    return this.basePath ? `${this.basePath}/${clean}` : clean;
   }
 
   public preloadAll(): void {
@@ -1416,6 +1434,112 @@ class AssetLoaderImpl {
       cachedCount: this.cache.size,
       totalManifest: Object.keys(ART_MANIFEST).length,
     };
+  }
+
+  // ==================== 8×8 基建进化贴纸懒加载与离屏蓝图线稿缓存 ====================
+  /** 当 apps/steam/assets/art/infra/infra_<branch>_lv<1..8>.webp 资源就绪后置为 true 即可自动启用全部 64 张贴纸 */
+  public infraStickersAllReady = true;
+  /** 也可按单张键名（如 'infra_stadium_lv1'）逐批灰度启用，避免未生成资源产生 404 */
+  public infraStickerReadySet = new Set<string>();
+  private infraStickerCache = new Map<string, HTMLImageElement>();
+  private infraStickerLoading = new Set<string>();
+  private infraBlueprintCache = new Map<string, HTMLCanvasElement>();
+
+  public getInfraStickerImage(branch: string, level: number): HTMLImageElement | null {
+    if (level < 1 || level > 8) return null;
+    const key = `infra_${branch}_lv${level}`;
+    if (!this.infraStickersAllReady && !this.infraStickerReadySet.has(key)) return null;
+    const cached = this.infraStickerCache.get(key);
+    if (cached) return cached;
+    if (this.infraStickerLoading.has(key) || typeof Image === 'undefined') return null;
+    this.infraStickerLoading.add(key);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      this.infraStickerCache.set(key, img);
+      this.infraStickerLoading.delete(key);
+    };
+    img.onerror = () => {
+      this.infraStickerLoading.delete(key);
+    };
+    img.src = `assets/art/infra/${key}.webp`;
+    return null;
+  }
+
+  /**
+   * 从彩色贴纸的硬墨线自动生成「工程蓝图线稿」离屏缓存（零额外美术资源开销）
+   */
+  public getInfraBlueprintCanvas(branch: string, level: number): HTMLCanvasElement | null {
+    if (level < 1 || level > 8) return null;
+    const key = `infra_${branch}_lv${level}`;
+    const existing = this.infraBlueprintCache.get(key);
+    if (existing) return existing;
+    const img = this.getInfraStickerImage(branch, level);
+    if (!img || typeof document === 'undefined') return null;
+    const sz = 160;
+    const off = document.createElement('canvas');
+    off.width = sz;
+    off.height = sz;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+    octx.drawImage(img, 0, 0, sz, sz);
+    try {
+      const idata = octx.getImageData(0, 0, sz, sz);
+      const d = idata.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3];
+        if (a < 32) {
+          d[i + 3] = 0;
+          continue;
+        }
+        const luma = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+        if (luma < 118) {
+          d[i] = 30;
+          d[i + 1] = 64;
+          d[i + 2] = 175;
+          d[i + 3] = Math.min(255, Math.round(a * 0.92));
+        } else {
+          d[i] = 147;
+          d[i + 1] = 197;
+          d[i + 2] = 253;
+          d[i + 3] = Math.round(a * 0.14);
+        }
+      }
+      octx.putImageData(idata, 0, 0);
+    } catch {
+      // 安全降级
+    }
+    this.infraBlueprintCache.set(key, off);
+    return off;
+  }
+
+  // ==================== 32 枚赛后高光珐琅勋章懒加载 ====================
+  /** 当 apps/steam/assets/art/medals/medal_<id>.webp 切图就绪后置为 true 即可自动启用全部 32 枚珐琅勋章 */
+  public postMatchMedalsAllReady = true;
+  /** 也可按单枚勋章 ID（如 'giant_killer'）灰度启用，避免未生成资源产生 404 */
+  public postMatchMedalReadySet = new Set<string>();
+  private postMatchMedalCache = new Map<string, HTMLImageElement>();
+  private postMatchMedalLoading = new Set<string>();
+
+  public getPostMatchMedalImage(medalId: string): HTMLImageElement | null {
+    if (!medalId) return null;
+    if (!this.postMatchMedalsAllReady && !this.postMatchMedalReadySet.has(medalId)) return null;
+    const cached = this.postMatchMedalCache.get(medalId);
+    if (cached && cached.naturalWidth > 0) return cached;
+    if (this.postMatchMedalLoading.has(medalId) || typeof Image === 'undefined') return null;
+    this.postMatchMedalLoading.add(medalId);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      this.postMatchMedalCache.set(medalId, img);
+      this.postMatchMedalLoading.delete(medalId);
+    };
+    img.onerror = () => {
+      this.postMatchMedalLoading.delete(medalId);
+    };
+    const rel = `assets/art/medals/medal_${medalId}.webp`;
+    img.src = this.basePath ? `${this.basePath}/${rel}` : rel;
+    return null;
   }
 }
 

@@ -127,18 +127,16 @@ async function main() {
     throw new Error(`序章比赛未在时限内结束，phase=${p}`);
   }
 
-  /** 联赛页「进入比赛日」：顶部两个按钮宽度接近，坐标算错会点成音量键 */
+  /** 联赛页「进入比赛日」：演播室顶栏右侧按钮 (1058,10,204,34)，x=942 是「返回门户」 */
   async function enterMatchDay() {
     await sleep(500);
     await ensureNoModal();
     const hs = await hits();
-    // drawBroadcastHeader: rx=1140，音量键 82 宽在 (1058,16)，rightAction 148 宽在 (900,16)
-    // → 中心 (974,34)。右边界正好 900，用 x>900 过滤会把整块漏掉。
     const computed = hs
-      .filter((r) => r.y < 70 && r.h < 60 && r.x > 850)
-      .sort((a, b) => a.x - b.x)
+      .filter((r) => r.y < 60 && r.h < 60 && r.x >= 1045 && r.w >= 140)
+      .sort((a, b) => b.x - a.x)
       .map((r) => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) }));
-    const cands = [{ x: 974, y: 34 }, ...computed.filter((c) => Math.abs(c.x - 974) > 6)];
+    const cands = [{ x: 1160, y: 27 }, ...computed.filter((c) => Math.abs(c.x - 1160) > 6)];
     await tapUntilRoute(cands, 'match', '进入比赛日', 1800);
   }
 
@@ -188,7 +186,9 @@ async function main() {
     });
 
     await stage('存档位弹窗', 'saveslot', async () => {
-      await tap(1100, 42, 500);
+      const tools = (await hits()).filter((r) => r.y < 60 && r.h < 60).sort((a, b) => a.x - b.x);
+      const slotBtn = tools.find((t) => t.w >= 118 && t.w <= 136) ?? { x: 920, y: 20, w: 126, h: 44 };
+      await tap(Math.round(slotBtn.x + slotBtn.w / 2), Math.round(slotBtn.y + slotBtn.h / 2), 500);
       const m = await modals();
       await shot('11_modal_saveslot', '存档位弹窗');
       if (!m.includes('saveSlotModal')) throw new Error(`未打开，modals=${m.join(',') || '无'}`);
@@ -215,6 +215,7 @@ async function main() {
     });
 
     await stage('捧杯 → 双抉择 → 接过教鞭', 'prologue_end', async () => {
+      await sleep(1400);
       await tapCta('捧起超级联赛冠军奖杯', 'match');
       const m1 = await modals();
       await shot('15_story_champion', '赛后捧杯过场');
@@ -296,7 +297,16 @@ async function main() {
           await dismissStoryModal();
         }
         await shot('06_portal_summer', '门户 · 季前夏窗');
-        await tapWhere((r) => r.w > 280 && r.w < 380 && r.y > 290 && r.y < 390, '补齐青训并盖章开赛', undefined, 1200);
+        await tapWhere(
+          (r) =>
+            // Stadium Portal 广场中轴「补齐青训并开赛 ▶」(x≈683, y≈444, w≈223) 或满编单按钮 (x≈450, w≈456)
+            (r.y >= 415 && r.y <= 515 && ((r.x >= 620 && r.w >= 190) || (r.x >= 440 && r.w >= 400))) ||
+            // Classic Portal 兜底
+            (r.w > 240 && r.w < 380 && r.y > 290 && r.y < 390),
+          '补齐青训并盖章开赛',
+          undefined,
+          1200
+        );
         if ((await modals()).includes('storyModal')) {
           await shot('16b_modal_story_kickoff', '剧情弹窗 · 开赛动员');
           await dismissStoryModal();
@@ -314,13 +324,13 @@ async function main() {
       await waitRoute(['portal', 'league', 'tactics', 'roster', 'meta', 'hof'], 20000);
       await shot('07_portal', '门户主页');
 
-      // NavRail 热区：x=48，中心 y = 92 + i*70 + 30
+      // NavRail 热区（CanvasKit.drawNavRail）：x=48，中心 y = 90 + i*68 + 29（i=5 为基建，i=6 为荣誉室）
       const rail = [
-        { x: 48, y: 192, name: '08_league', label: '联赛', route: 'league' },
-        { x: 48, y: 262, name: '09_tactics', label: '战术', route: 'tactics' },
-        { x: 48, y: 332, name: '10_roster', label: '引援中心', route: 'roster' },
-        { x: 48, y: 402, name: '11_meta', label: '星盘', route: 'meta' },
-        { x: 48, y: 472, name: '12_hof', label: '荣誉室', route: 'hof' },
+        { x: 48, y: 187, name: '08_league', label: '联赛', route: 'league' },
+        { x: 48, y: 255, name: '09_tactics', label: '战术', route: 'tactics' },
+        { x: 48, y: 323, name: '10_roster', label: '引援中心', route: 'roster' },
+        { x: 48, y: 391, name: '11_meta', label: '星盘', route: 'meta' },
+        { x: 48, y: 527, name: '12_hof', label: '荣誉室', route: 'hof' },
       ];
       const missed = [];
       for (const n of rail) {
@@ -330,7 +340,7 @@ async function main() {
         await shot(n.name, `${n.label}页`);
         if (r !== n.route) missed.push(`${n.label}→${r}`);
       }
-      await tap(48, 122, 700);
+      await tap(48, 119, 700);
       await shot('07b_portal_back', '门户主页（返回）');
       if (missed.length) throw new Error(`导航未命中：${missed.join('、')}`);
       return '6 个导航页全部命中';
@@ -339,7 +349,14 @@ async function main() {
     // ---------------------------------------------------------------- 球员详情
     await stage('球员详情弹窗', 'player', async () => {
       await ensureNoModal();
-      await tap(48, 332, 800);
+      await tap(48, 323, 800);
+      // 引援中心默认打开「经理人办公室全景」，先点左侧「① 档案墙」进入一线队大名单墙
+      await tapWhere(
+        (r) => r.x >= 90 && r.x <= 320 && r.y >= 110 && r.y <= 320 && r.w >= 170 && r.w <= 240 && r.h >= 44 && r.h <= 80,
+        '进入 ① 档案墙',
+        'roster',
+        800
+      );
       await shot('10b_roster_wall', '引援中心 · 大名单墙');
       const hs = await hits();
       const cards = hs
@@ -354,14 +371,17 @@ async function main() {
 
     // ---------------------------------------------------------------- 比赛日 → 赛后
     await stage('比赛日与赛后复盘', 'match', async () => {
-      await tap(48, 192, 700);
+      await tap(48, 187, 700);
       await enterMatchDay();
       await shot('18_match_day', '比赛日 · 指挥界面');
       await tap(640, 360, 800); // 跳过开球动画
-      await tapWhere((r) => r.y >= 540 && r.w >= 100 && r.w <= 140 && r.x >= 490 && r.x <= 780, '选中第一张指令卡');
-      await tapWhere((r) => r.y >= 540 && r.w >= 100 && r.w <= 140 && r.x >= 490 && r.x <= 780, '拍板打出第一张指令卡');
-      await shot('18b_match_card', '比赛日 · 出牌后');
-      await tapWhere((r) => r.y < 60 && r.x > 1000 && r.w > 150, '快速完赛', undefined, 2000);
+      const cardPred = (r) => r.y >= 540 && r.w >= 100 && r.w <= 140 && r.x >= 490 && r.x <= 780;
+      if ((await hits()).some(cardPred)) {
+        await tapWhere(cardPred, '选中第一张指令卡');
+        await tapWhere(cardPred, '拍板打出第一张指令卡');
+        await shot('18b_match_card', '比赛日 · 出牌后');
+      }
+      await tapWhere((r) => r.y < 60 && r.x >= 1100 && r.w >= 110, '快速完赛', undefined, 2000);
       await shot('18c_match_fulltime', '比赛日 · 全场结束');
       await tapCta('查看完整复盘与开箱领奖', 'post_match');
       await waitRoute('post_match', 8000);
@@ -387,11 +407,11 @@ async function main() {
       console.log(`  当前轮次推至末轮：total=${forced.total} phase=${forced.phase}`);
       await finishPostMatchDraft();
       await waitRoute(['portal', 'league'], 20000);
-      if ((await route()) !== 'league') await tap(48, 192, 900);
+      if ((await route()) !== 'league') await tap(48, 187, 900);
       await waitRoute('league', 8000);
       await enterMatchDay();
       await tap(640, 360, 800);
-      await tapWhere((r) => r.y < 60 && r.x > 1000 && r.w > 150, '快速完赛', undefined, 2000);
+      await tapWhere((r) => r.y < 60 && r.x >= 1100 && r.w >= 110, '快速完赛', undefined, 2000);
       await tapCta('查看完整复盘与开箱领奖', 'season_end');
       await tapCta('领取赛后奖励');
       const r = await route();
@@ -403,18 +423,28 @@ async function main() {
     // ---------------------------------------------------------------- 确认弹窗
     await stage('确认弹窗（重置存档）', 'confirm', async () => {
       await ensureNoModal();
-      await tap(48, 122, 700);
-      // 收官页左下「返回建队主页」(170,643) / 导航栏「主页」(48,650)
-      const cands = [{ x: 170, y: 643 }, { x: 48, y: 650 }];
+      // 若首季老队长退役袖标交接仪式弹窗打开，先钦点一位接班人再退回标题页
+      const hasSuccessor = await s.evalJs(() => !!window.__FM_TEST__.getState()?.lastSummary?.captainSuccessor?.pending);
+      if (hasSuccessor) {
+        await tapWhere(
+          (r) => r.y >= 520 && r.y <= 590 && r.h >= 34 && r.h <= 50 && r.w >= 140 && r.w <= 240,
+          '老队长袖标交接 · 钦点接班人',
+          undefined,
+          900
+        );
+      }
+      await tap(48, 119, 700);
+      // 收官页若仍在剧场模式先点「翻开次日特刊」(1098,653) 切到桌案，再点左下「建队主页」(250,658) / 导航栏「主页」(48,650)
+      const cands = [{ x: 1098, y: 653 }, { x: 250, y: 658 }, { x: 170, y: 643 }, { x: 48, y: 650 }];
       for (const r of (await hits()).filter((h) => h.y < 60 && h.x < 260)) {
         cands.push({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
       }
       await tapUntilRoute(cands, 'title', '返回标题页', 1400);
       await shot('24_title_with_save', '标题页 · 有存档');
 
-      // 工具栏按 x 从右到左：设置 / 存档位 / 重置存档
+      // 工具栏按 x 从右到左：设置 / 语言 / 存档位(w=126) / 重置存档(w=104)
       const tools = (await hits()).filter((r) => r.y < 60 && r.h < 60).sort((a, b) => a.x - b.x);
-      const reset = tools.find((t) => t.x > 880 && t.x < 1060);
+      const reset = tools.find((t) => t.x > 740 && t.x < 915 && t.w >= 96 && t.w <= 112) ?? tools[0];
       if (!reset) throw new Error(`未找到重置存档按钮，工具栏 ${tools.length} 个`);
       await tap(Math.round(reset.x + reset.w / 2), Math.round(reset.y + reset.h / 2), 500);
       const m = await modals();

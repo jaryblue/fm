@@ -5,6 +5,8 @@
  * - 支持 3 档多存档槽位：Electron 桌面端直存 userData/saves/*.json，浏览器端回退 localStorage
  */
 
+import { getLocale, setLocale, t, UserLocale } from '../../../packages/core/src/i18n';
+import { AssetLoader } from '../../../packages/game-ui/src/AssetLoader';
 import { GameApp, PlatformAdapter, SAVE_KEY, SaveSlotSnapshot, THEME } from '../../../packages/game-ui/src/index';
 import { IS_MOBILE, updateRenderScale, updateViewport } from '../../../packages/game-ui/src/Theme';
 import { mountClientDownloadOverlay } from './clientDownloadOverlay';
@@ -31,14 +33,123 @@ let currentDpr = 1;
 let renderScale = 1;
 let offsetX = 0;
 let offsetY = 0;
+let isPortraitRotated = false;
+let viewportW = window.innerWidth || THEME.W;
+let viewportH = window.innerHeight || THEME.H;
+let viewportLeft = 0;
+let viewportTop = 0;
 let qualityMode: 'eco' | 'hd' | 'ultra' = IS_MOBILE ? 'eco' : 'hd';
+
+function getVisualViewportMetrics(): { w: number; h: number; left: number; top: number } {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv?.width || window.innerWidth || THEME.W));
+  const h = Math.max(1, Math.round(vv?.height || window.innerHeight || THEME.H));
+  return {
+    w,
+    h,
+    left: Math.round(vv?.offsetLeft || 0),
+    top: Math.round(vv?.offsetTop || 0),
+  };
+}
+
+function isBrowserFullscreen(): boolean {
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    msFullscreenElement?: Element | null;
+  };
+  return !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement);
+}
+
+async function lockLandscapeOrientation(): Promise<boolean> {
+  try {
+    const orient = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
+    if (orient && typeof orient.lock === 'function') {
+      await orient.lock('landscape');
+      return true;
+    }
+  } catch {
+    // 浏览器不支持或未处于全屏态时静默回退至 CSS 90° 自动横屏
+  }
+  return false;
+}
+
+async function requestLandscapeFullscreen(): Promise<boolean> {
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+    msRequestFullscreen?: () => Promise<void> | void;
+  };
+  let entered = false;
+  try {
+    if (typeof el.requestFullscreen === 'function') {
+      await el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
+      entered = true;
+    } else if (typeof el.webkitRequestFullscreen === 'function') {
+      await el.webkitRequestFullscreen();
+      entered = true;
+    } else if (typeof el.msRequestFullscreen === 'function') {
+      await el.msRequestFullscreen();
+      entered = true;
+    }
+  } catch {
+    entered = false;
+  }
+  await lockLandscapeOrientation();
+  try {
+    window.scrollTo(0, 1);
+  } catch {
+    // ignore
+  }
+  window.setTimeout(applyHiDPI, 80);
+  window.setTimeout(applyHiDPI, 260);
+  return entered || isBrowserFullscreen();
+}
+
+function exitLandscapeFullscreen(): void {
+  try {
+    screen.orientation?.unlock?.();
+  } catch {
+    // ignore
+  }
+  const doc = document as Document & {
+    webkitExitFullscreen?: () => Promise<void> | void;
+    msExitFullscreen?: () => Promise<void> | void;
+  };
+  try {
+    if (typeof doc.exitFullscreen === 'function') {
+      void doc.exitFullscreen().catch(() => {});
+    } else if (typeof doc.webkitExitFullscreen === 'function') {
+      doc.webkitExitFullscreen();
+    } else if (typeof doc.msExitFullscreen === 'function') {
+      doc.msExitFullscreen();
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function applyHiDPI(): void {
   const maxDpr = qualityMode === 'eco' ? 1.5 : qualityMode === 'hd' ? 2.0 : 3.5;
   const dpr = Math.min(maxDpr, Math.max(1, window.devicePixelRatio || 1));
-  const rect = canvas.getBoundingClientRect();
-  const cw = Math.max(1, rect.width || window.innerWidth || THEME.W);
-  const ch = Math.max(1, rect.height || window.innerHeight || THEME.H);
+  const vv = getVisualViewportMetrics();
+  viewportW = vv.w;
+  viewportH = vv.h;
+  viewportLeft = vv.left;
+  viewportTop = vv.top;
+
+  // 手机浏览器竖屏打开时自动旋转 90° 满屏横屏渲染（彻底解决 iOS Safari / 微信无法锁定横屏的问题）
+  isPortraitRotated = IS_MOBILE && !bridge?.isDesktop && viewportH > viewportW;
+
+  const cw = isPortraitRotated ? viewportH : viewportW;
+  const ch = isPortraitRotated ? viewportW : viewportH;
+
+  canvas.style.left = `${viewportLeft + viewportW * 0.5}px`;
+  canvas.style.top = `${viewportTop + viewportH * 0.5}px`;
+  canvas.style.width = `${cw}px`;
+  canvas.style.height = `${ch}px`;
+  canvas.style.transform = isPortraitRotated
+    ? 'translate(-50%, -50%) rotate(90deg)'
+    : 'translate(-50%, -50%)';
+
   const targetW = Math.round(cw * dpr);
   const targetH = Math.round(ch * dpr);
   currentDpr = dpr;
@@ -53,12 +164,54 @@ function applyHiDPI(): void {
   }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = qualityMode === 'eco' ? 'medium' : 'high';
+  repositionImeBridge();
+}
+
+let activeImeRect: { x: number; y: number; w: number; h: number } | null = null;
+let activeImeMode: 'text' | 'code' = 'text';
+
+function repositionImeBridge(): void {
+  if (!activeImeRect) return;
+  const el = document.getElementById('imeBridge') as HTMLInputElement | null;
+  if (!el) return;
+  const width = Math.max(120, Math.round(activeImeRect.w * renderScale));
+  const height = Math.max(24, Math.round(activeImeRect.h * renderScale));
+  const basePx = activeImeMode === 'code' ? 16 : 19;
+  const fontSize = Math.max(12, Math.min(20, Math.round(basePx * renderScale)));
+  el.style.boxSizing = 'border-box';
+  el.style.width = `${width}px`;
+  el.style.height = `${height}px`;
+  el.style.fontSize = `${fontSize}px`;
+  el.style.lineHeight = `${height}px`;
+
+  if (isPortraitRotated) {
+    const cxLocal = offsetX + (activeImeRect.x + activeImeRect.w * 0.5) * renderScale;
+    const cyLocal = offsetY + (activeImeRect.y + activeImeRect.h * 0.5) * renderScale;
+    const screenX = viewportLeft + (viewportW - cyLocal);
+    const screenY = viewportTop + cxLocal;
+    el.style.left = `${Math.round(screenX - width * 0.5)}px`;
+    el.style.top = `${Math.round(screenY - height * 0.5)}px`;
+    el.style.transform = 'rotate(90deg)';
+  } else {
+    const cRect = canvas.getBoundingClientRect();
+    const left = cRect.left + offsetX + activeImeRect.x * renderScale;
+    const top = cRect.top + offsetY + activeImeRect.y * renderScale;
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.style.transform = '';
+  }
 }
 
 applyHiDPI();
 window.addEventListener('resize', applyHiDPI);
 window.visualViewport?.addEventListener('resize', applyHiDPI);
-window.addEventListener('orientationchange', () => window.setTimeout(applyHiDPI, 120));
+window.visualViewport?.addEventListener('scroll', applyHiDPI);
+window.addEventListener('orientationchange', () => {
+  window.setTimeout(applyHiDPI, 80);
+  window.setTimeout(applyHiDPI, 260);
+});
+document.addEventListener('fullscreenchange', () => window.setTimeout(applyHiDPI, 80));
+document.addEventListener('webkitfullscreenchange', () => window.setTimeout(applyHiDPI, 80));
 
 const SLOT_IDS = ['slot_1', 'slot_2', 'slot_3'] as const;
 const ACTIVE_SLOT_KEY = 'fm_league_active_slot';
@@ -174,17 +327,17 @@ const steamPlatform: PlatformAdapter = {
         return false;
       }
     }
-    return !!document.fullscreenElement;
+    return isBrowserFullscreen();
   },
   toggleFullscreen(): void {
     if (bridge) {
       bridge.toggleFullscreen();
       return;
     }
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+    if (!isBrowserFullscreen()) {
+      void requestLandscapeFullscreen();
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      exitLandscapeFullscreen();
     }
   },
   quitApp: bridge ? () => bridge.quitApp() : undefined,
@@ -243,17 +396,50 @@ const steamPlatform: PlatformAdapter = {
       return null;
     }
   },
-  bindImeInput(initialValue, maxLen, onChange, onSubmit, onCancel) {
+  bindImeInput(initialValue, maxLen, onChange, onSubmit, onCancel, opts) {
     const el = document.getElementById('imeBridge') as HTMLInputElement | null;
     if (!el) return () => {};
     imeActive = true;
     el.value = initialValue;
     el.maxLength = maxLen;
+    el.dir = 'ltr';
+    el.placeholder = opts?.placeholder ?? '';
+    if (opts?.mode === 'code') {
+      el.setAttribute('autocapitalize', 'characters');
+      el.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      el.style.letterSpacing = '0.5px';
+    } else {
+      el.setAttribute('autocapitalize', 'off');
+      el.style.fontFamily = '';
+      el.style.letterSpacing = '';
+    }
+    activeImeMode = opts?.mode ?? 'text';
+    activeImeRect = opts?.rect ?? { x: 420, y: 334, w: 356, h: 46 };
+    el.classList.add('active');
+    repositionImeBridge();
     let composing = false;
 
     const handleInput = () => {
-      if (composing) return;
+      // 不在输入回调中回写 el.value，避免移动端 WebView 光标重置到 0 导致倒序输入
       onChange(el.value.slice(0, maxLen));
+    };
+    const handlePaste = (e: ClipboardEvent) => {
+      if (opts?.mode !== 'code') return;
+      const text = e.clipboardData?.getData('text');
+      if (!text) return;
+      e.preventDefault();
+      const cleaned = text.trim().replace(/\s+/g, '');
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      const merged = (el.value.slice(0, start) + cleaned + el.value.slice(end)).slice(0, maxLen);
+      el.value = merged;
+      const caret = Math.min(merged.length, start + cleaned.length);
+      try {
+        el.setSelectionRange(caret, caret);
+      } catch {
+        // ignore
+      }
+      onChange(merged);
     };
     const handleCompStart = () => {
       composing = true;
@@ -276,23 +462,64 @@ const steamPlatform: PlatformAdapter = {
     };
 
     el.addEventListener('input', handleInput);
+    el.addEventListener('paste', handlePaste);
     el.addEventListener('compositionstart', handleCompStart);
     el.addEventListener('compositionend', handleCompEnd);
     el.addEventListener('keydown', handleKey);
-    window.setTimeout(() => el.focus(), 10);
+    window.setTimeout(() => {
+      el.focus();
+      const len = el.value.length;
+      try {
+        el.setSelectionRange(len, len);
+      } catch {
+        // ignore
+      }
+    }, 30);
 
     return () => {
       imeActive = false;
+      activeImeRect = null;
+      activeImeMode = 'text';
+      el.classList.remove('active');
+      el.style.left = '';
+      el.style.top = '';
+      el.style.width = '';
+      el.style.height = '';
+      el.style.fontSize = '';
+      el.style.lineHeight = '';
+      el.style.fontFamily = '';
+      el.style.letterSpacing = '';
+      el.placeholder = '';
       el.removeEventListener('input', handleInput);
+      el.removeEventListener('paste', handlePaste);
       el.removeEventListener('compositionstart', handleCompStart);
       el.removeEventListener('compositionend', handleCompEnd);
       el.removeEventListener('keydown', handleKey);
       el.blur();
     };
   },
+  syncImeInputValue(val: string): void {
+    const el = document.getElementById('imeBridge') as HTMLInputElement | null;
+    if (!el || !imeActive) return;
+    el.value = val;
+    el.focus();
+    try {
+      el.setSelectionRange(val.length, val.length);
+    } catch {
+      // ignore
+    }
+  },
 };
 
 function toDesignCoord(clientX: number, clientY: number): { x: number; y: number } {
+  if (isPortraitRotated) {
+    const lx = clientY - viewportTop;
+    const ly = viewportW - (clientX - viewportLeft);
+    return {
+      x: (lx - offsetX) / renderScale,
+      y: (ly - offsetY) / renderScale,
+    };
+  }
   const rect = canvas.getBoundingClientRect();
   return {
     x: (clientX - rect.left - offsetX) / renderScale,
@@ -300,9 +527,89 @@ function toDesignCoord(clientX: number, clientY: number): { x: number; y: number
   };
 }
 
+function mountMobileFullscreenPill(): void {
+  if (!IS_MOBILE || bridge?.isDesktop) return;
+  const g = globalThis as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean };
+    AndroidOtaBridge?: unknown;
+  };
+  if (g.Capacitor?.isNativePlatform?.() || g.AndroidOtaBridge) return;
+  if (navigator.webdriver === true) return;
+  if ((navigator as unknown as { standalone?: boolean }).standalone === true) return;
+  if (window.matchMedia?.('(display-mode: standalone)')?.matches) return;
+  if (document.getElementById('fmMobileFsPill')) return;
+
+  const pill = document.createElement('div');
+  pill.id = 'fmMobileFsPill';
+  pill.style.cssText = [
+    'position:fixed',
+    'right:12px',
+    'bottom:12px',
+    'z-index:9550',
+    'display:inline-flex',
+    'align-items:center',
+    'gap:6px',
+    'padding:7px 12px',
+    'border-radius:999px',
+    'background:rgba(10,26,20,0.9)',
+    'border:1px solid rgba(200,242,48,0.6)',
+    'color:#F4EFE6',
+    'font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+    'font-size:12px',
+    'font-weight:700',
+    'box-shadow:0 6px 18px rgba(0,0,0,0.45)',
+    'backdrop-filter:blur(6px)',
+    '-webkit-backdrop-filter:blur(6px)',
+  ].join(';');
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = t('steam.fs_btn');
+  btn.style.cssText = 'background:none;border:none;color:#C8F230;font:inherit;cursor:pointer;padding:0;';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', t('steam.fs_hide_aria'));
+  closeBtn.style.cssText = 'background:none;border:none;color:rgba(244,239,230,0.65);font-size:15px;line-height:1;cursor:pointer;padding:0 2px;';
+
+  let dismissed = false;
+  const syncVisibility = () => {
+    if (dismissed || isBrowserFullscreen()) {
+      pill.style.display = 'none';
+    } else {
+      pill.style.display = 'inline-flex';
+    }
+  };
+
+  btn.addEventListener('click', async () => {
+    const ok = await requestLandscapeFullscreen();
+    syncVisibility();
+    if (!ok) {
+      btn.textContent = t('steam.fs_ios_hint');
+      window.setTimeout(() => {
+        btn.textContent = t('steam.fs_btn');
+      }, 3200);
+    }
+  });
+  closeBtn.addEventListener('click', () => {
+    dismissed = true;
+    syncVisibility();
+  });
+
+  pill.appendChild(btn);
+  pill.appendChild(closeBtn);
+  document.body.appendChild(pill);
+
+  document.addEventListener('fullscreenchange', syncVisibility);
+  document.addEventListener('webkitfullscreenchange', syncVisibility);
+  syncVisibility();
+}
+
 function boot(): void {
   document.getElementById('bootSplash')?.remove();
   mountClientDownloadOverlay();
+  mountMobileFullscreenPill();
   const app = new GameApp(steamPlatform);
 
   // 真机自动化测试桥接：默认不挂载。
@@ -316,6 +623,19 @@ function boot(): void {
     e2eEnabled = false;
   }
   if (e2eEnabled) {
+    const cjkLog = new Set<string>();
+    const cjkRe = /[\u4e00-\u9fff]/;
+    const origFillText = ctx.fillText.bind(ctx);
+    const origStrokeText = ctx.strokeText.bind(ctx);
+    ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) => {
+      if (typeof text === 'string' && cjkRe.test(text)) cjkLog.add(text);
+      return maxWidth !== undefined ? origFillText(text, x, y, maxWidth) : origFillText(text, x, y);
+    };
+    ctx.strokeText = (text: string, x: number, y: number, maxWidth?: number) => {
+      if (typeof text === 'string' && cjkRe.test(text)) cjkLog.add(text);
+      return maxWidth !== undefined ? origStrokeText(text, x, y, maxWidth) : origStrokeText(text, x, y);
+    };
+
     const g = globalThis as unknown as Record<string, unknown>;
     g.__FM_TEST__ = {
       version: '1.0',
@@ -377,10 +697,51 @@ function boot(): void {
             index: i,
             id: c.id,
             name: c.name,
-            x: 625 + i * 97 + 45,
-            y: 596 + 50,
+            x: 500 + i * 128 + 60,
+            y: 608 + 51,
             used: !!ms.usedCardIds?.has(c.id),
           })),
+        };
+      },
+      clearCjkLog: () => {
+        cjkLog.clear();
+        return true;
+      },
+      getCjkLog: () => Array.from(cjkLog),
+      setLocale: (loc: UserLocale) => {
+        setLocale(loc);
+        (app as unknown as { userLocale?: UserLocale }).userLocale = loc;
+        return getLocale();
+      },
+      setPortalLayout: (mode: 'stadium' | 'classic') => {
+        (app as unknown as { portalLayout?: 'stadium' | 'classic' }).portalLayout = mode;
+        return mode;
+      },
+      getAuditSnapshot: () => {
+        const a = app as unknown as {
+          route: string;
+          portalLayout: string;
+          league: { getState: () => Record<string, unknown>; getUserClub: () => Record<string, unknown> };
+        };
+        const st = a.league.getState();
+        const uc = a.league.getUserClub?.() ?? {};
+        return {
+          route: a.route,
+          phase: String(st.phase ?? ''),
+          locale: getLocale(),
+          isMobile: IS_MOBILE,
+          portalLayout: a.portalLayout,
+          canvasSize: { width: canvas.width, height: canvas.height },
+          assets: AssetLoader.getAuditStats(),
+          userClub: {
+            id: uc.id,
+            name: uc.name,
+            formation: uc.formation,
+            style: uc.style,
+            squadCount: Array.isArray(uc.squad) ? uc.squad.length : 0,
+            starterCount: Array.isArray(uc.starterIds) ? uc.starterIds.length : 0,
+          },
+          v6Astrolabe: st.v6Astrolabe ?? null,
         };
       },
       getRunningVersion: () => (window as unknown as { __FM_NATIVE_VERSION__?: string }).__FM_NATIVE_VERSION__ ?? null,
@@ -476,9 +837,15 @@ function boot(): void {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
+    if (document.hidden) {
+      (app as unknown as { onBackgroundPause?: () => void }).onBackgroundPause?.();
+    } else {
       (app as unknown as { onForegroundResume?: () => void }).onForegroundResume?.();
     }
+  });
+
+  window.addEventListener('blur', () => {
+    (app as unknown as { onBackgroundPause?: () => void }).onBackgroundPause?.();
   });
 
   let lastRenderTs = performance.now();

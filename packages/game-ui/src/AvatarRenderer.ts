@@ -1581,11 +1581,15 @@ function drawAccessories(ctx: CanvasRenderingContext2D, t: PortraitTraits): void
   ctx.restore();
 }
 
-export function isMerinaPlayer(player: Pick<DraftPlayer, 'id' | 'name'>): boolean {
+export function isMerinaPlayer(
+  player: Pick<DraftPlayer, 'id' | 'name'> & { isPrologueCaptain?: boolean }
+): boolean {
   return (
     player.id === 'prologue_vet_10' ||
     player.id === 'captain_lin_feng' ||
-    player.name.includes('梅利纳')
+    Boolean(player.isPrologueCaptain) ||
+    player.name.includes('\u6885\u5229\u7eb3') ||
+    player.name.toLowerCase().includes('meledona')
   );
 }
 

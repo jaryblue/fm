@@ -4,6 +4,7 @@
  * 2. GoalReplayController：10Hz 环形帧缓冲（7.5s）+ 0.6x 慢放插值回放 + 一键跳过
  */
 
+import { t } from '../../core/src/i18n';
 import { BallMode, MatchState, PITCH, PlayerRole, TeamSide } from '../../engine/src/types';
 import { easeOutCubic } from './Motion';
 
@@ -234,7 +235,7 @@ export class SpeedRampController {
     if (restartType === 'penalty') {
       this.triggerSoftInterrupt({
         kind: 'penalty',
-        label: '点球主罚',
+        label: t('broadcast.penalty'),
         accent: '#F87171',
         focusSec: 4.0,
         minute: eventMinute,
@@ -245,7 +246,7 @@ export class SpeedRampController {
     if (restartType === 'corner') {
       this.triggerSoftInterrupt({
         kind: 'corner',
-        label: '角球进攻',
+        label: t('broadcast.corner'),
         accent: '#FACC15',
         focusSec: 2.2,
         minute: eventMinute,
@@ -257,7 +258,7 @@ export class SpeedRampController {
       if (relX >= 72) {
         this.triggerSoftInterrupt({
           kind: 'freekick_danger',
-          label: '前场危险任意球',
+          label: t('broadcast.freekick_danger'),
           accent: '#FB923C',
           focusSec: 2.2,
           minute: eventMinute,
@@ -269,7 +270,7 @@ export class SpeedRampController {
         this.lastMinorInterruptMin = eventMinute;
         this.triggerSoftInterrupt({
           kind: 'freekick_mid',
-          label: '定位球开出',
+          label: t('broadcast.freekick_mid'),
           accent: '#38BDF8',
           focusSec: 0.7,
           minute: eventMinute,
@@ -283,7 +284,7 @@ export class SpeedRampController {
       if (eventTick > 15) {
         this.triggerSoftInterrupt({
           kind: 'kickoff',
-          label: '中圈开球',
+          label: t('broadcast.kickoff'),
           accent: '#4ADE80',
           focusSec: 1.2,
           minute: eventMinute,
@@ -298,7 +299,7 @@ export class SpeedRampController {
         this.lastGoalKickInterruptMin = eventMinute;
         this.triggerSoftInterrupt({
           kind: 'goalkick',
-          label: '门球开出',
+          label: t('broadcast.goalkick'),
           accent: '#7DD3FC',
           focusSec: 0.9,
           minute: eventMinute,
@@ -313,7 +314,7 @@ export class SpeedRampController {
         this.lastMinorInterruptMin = eventMinute;
         this.triggerSoftInterrupt({
           kind: 'throw',
-          label: '界外球',
+          label: t('broadcast.throw'),
           accent: '#93C5FD',
           focusSec: 0.7,
           minute: eventMinute,

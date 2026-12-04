@@ -443,17 +443,22 @@ for (let sIdx = 0; sIdx < cfg.seasons; sIdx++) {
       review: mgr.getState().lastMatchReview || '',
     });
 
-    // 3. 赛后领奖推进下一轮
-    const rw = mgr.getState().pendingPostMatchReward;
-    if (rw?.tutorialCardUnlock && !rw.tutorialCardUnlock.claimed) {
+    // 3. 赛后领奖推进下一轮（新版直接三选一 + A/B/C 档案事件 + 3 选 2）
+    const rwInit = mgr.getState().pendingPostMatchReward;
+    if (rwInit?.tutorialCardUnlock && !rwInit.tutorialCardUnlock.claimed) {
       mgr.claimTutorialCardUnlock();
     }
-    if (rw && !rw.completed) {
-      const cats = rw.categories ?? ['event'];
-      const preferCat = cats.includes('craft_card') ? 'craft_card' : cats[0];
-      mgr.pickPostMatchRewardCategory(preferCat);
-      const opt = mgr.getState().pendingPostMatchReward?.options[0];
-      if (opt) {
+    let rwGuard = 0;
+    while (mgr.getState().pendingPostMatchReward && !mgr.getState().pendingPostMatchReward!.completed && rwGuard < 4) {
+      rwGuard++;
+      const rwCur = mgr.getState().pendingPostMatchReward!;
+      const picked = new Set(rwCur.pickedOptionIds ?? []);
+      const avail = rwCur.options.filter(o => !picked.has(o.id));
+      const opt = avail.find(o => o.kind === 'v6_directive_upgrade' || o.pillar === 'tactic') ?? avail[0];
+      if (!opt) break;
+      if (opt.interactiveEvent) {
+        mgr.resolvePostMatchEventChoice(opt.id, opt.interactiveEvent.choices[0]?.key ?? 'A');
+      } else {
         const targetId = mgr.getUserClub().squad[0]?.id;
         mgr.applyPostMatchRewardOption(opt.id, targetId);
       }

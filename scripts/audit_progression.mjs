@@ -91,14 +91,23 @@ function runProgressionAudit() {
         break;
       }
 
-      // 清理赛后弹窗状态以便继续推演
-      const after = mgr.getState();
-      if (after.pendingPostMatchReward && !after.pendingPostMatchReward.completed) {
-        const pm = after.pendingPostMatchReward;
-        const cat = pm.categories[0];
-        if (cat) mgr.pickPostMatchRewardCategory(cat);
-        const opt = mgr.getState().pendingPostMatchReward?.options?.[0];
-        if (opt) mgr.applyPostMatchRewardOption(opt.id);
+      // 清理赛后弹窗状态以便继续推演（支持新版直接三选一、A/B/C 事件及 3 选 2）
+      let pmGuard = 0;
+      while (mgr.getState().pendingPostMatchReward && !mgr.getState().pendingPostMatchReward.completed && pmGuard < 4) {
+        pmGuard++;
+        const pm = mgr.getState().pendingPostMatchReward;
+        const picked = new Set(pm.pickedOptionIds ?? []);
+        const opt = pm.options?.find((o) => !picked.has(o.id)) ?? pm.options?.[0];
+        if (!opt) break;
+        if (opt.interactiveEvent) {
+          mgr.resolvePostMatchEventChoice(opt.id, opt.interactiveEvent.choices?.[0]?.key ?? 'A');
+        } else {
+          const res = mgr.applyPostMatchRewardOption(opt.id);
+          if (res?.needsTarget) {
+            const targetId = mgr.getUserClub().squad[0]?.id;
+            if (targetId) mgr.applyPostMatchRewardOption(opt.id, targetId);
+          }
+        }
       }
       if (mgr.getState().pendingStoryEvent) {
         const ev = mgr.getState().pendingStoryEvent!;

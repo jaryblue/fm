@@ -908,6 +908,7 @@ export class MatchEngine {
    * 比赛中微调单个球员的球场站位偏移（传入相对球场绝对坐标目标，自动转为相对进攻方向的偏移）
    */
   public setPlayerPitchTarget(team: TeamSide, playerId: string, absX: number, absY: number): boolean {
+    if (!Number.isFinite(absX) || !Number.isFinite(absY)) return false;
     const p = this.state.players.find(x => x.id === playerId && x.team === team && !x.redCard);
     if (!p) return false;
     const dir = this.getAttackDir(team);
@@ -1315,7 +1316,7 @@ export class MatchEngine {
       this.prologueWaitingForSub = false;
       this.prologueStage = 5;
       this.prologueScriptTicks = 0;
-      this.pushEvent('commentary', team, newPlayer.id, newPlayer.name, newPlayer.pos, et('eng.pro.captain_on', '[80\' LEGEND ENTERS] 37yo Captain #10 {captain} comes on! 80,000 fans rise!', { captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
+      this.pushEvent('commentary', team, newPlayer.id, newPlayer.name, newPlayer.pos, et('eng.pro.captain_on', '[80\' LEGEND ENTERS] 38yo Captain #10 {captain} comes on! 80,000 fans rise!', { captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
     }
     return { ok: true };
   }
@@ -1461,7 +1462,7 @@ export class MatchEngine {
       }
       if (s.minute >= 85) {
         this.prologueWaitingForSub = true;
-        this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.tut3', '[Guide 3/5 · 85\' SUB] Time is running out! Sub on 37yo Captain #10 {captain}!', { captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
+        this.pushEvent('commentary', side, '', '', { x: PITCH.HALF_X, y: PITCH.HALF_Y }, et('eng.pro.tut3', '[Guide 3/5 · 85\' SUB] Time is running out! Sub on 38yo Captain #10 {captain}!', { captain: et('prologue.captain_name', 'Meledona') }), undefined, 'important');
       }
     } else if (this.prologueStage === 5) {
       // 85'~86': 老队长登场拿球，弹出主动技 #1 (3:3)
@@ -4252,7 +4253,7 @@ export class MatchEngine {
 
     // 赛中轻度碰撞伤病事件（低体能时概率略升，每场上限2次）
     const injProb = victim.fitness < 60 ? 0.075 : 0.045;
-    if (victim.role !== 'GK' && !victim.strainWarning && this.inMatchInjuriesThisMatch < 2 && Math.random() < injProb) {
+    if (!this.prologueScriptedMode && victim.role !== 'GK' && !victim.strainWarning && this.inMatchInjuriesThisMatch < 2 && Math.random() < injProb) {
       victim.strainWarning = true;
       victim.fitness = Math.max(28, victim.fitness - 10);
       victim.stunTicks = 14;
@@ -4550,6 +4551,7 @@ export class MatchEngine {
         p.fitness - roleFactor * styleDrain * formFactor * staminaResist * traitResist * drainMul * weatherDrain * strainDrain - oppDrainExtra
       );
       if (
+        !this.prologueScriptedMode &&
         p.role !== 'GK' &&
         this.state.minute >= 68 &&
         p.fitness < 52 &&

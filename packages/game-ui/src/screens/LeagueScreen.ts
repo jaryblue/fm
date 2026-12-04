@@ -7,8 +7,10 @@
  * - 陈小宇作为序章暗线彩蛋自然存在于 T1 曙光竞技阵容与榜单中，不做强行聚光灯提示
  */
 
+import { formatAmount, t, tTierName } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
 import { getLeagueTierInfo } from '../../../core/src/LeagueScheduler';
+import { getClubDisplayName, getPlayerDisplayName } from '../../../core/src/regions';
 import { ClubDirectoryEntry, DraftPlayer } from '../../../core/src/types';
 import { AssetLoader, getLeagueTierTrophyAssetId } from '../AssetLoader';
 import {
@@ -31,16 +33,6 @@ import { SoundEngine } from '../SoundEngine';
 import { THEME, VIEWPORT } from '../Theme';
 
 type StudioTab = 'standings' | 'fixtures' | 'scorers' | 'assisters' | 'goldenboy';
-
-const STUDIO_TIER_NAMES: Record<number, string> = {
-  1: '超级联赛',
-  2: '冠军联赛',
-  3: '甲级联赛',
-  4: '乙级联赛',
-  5: '丙级联赛',
-  6: '地区联赛',
-  7: '业余联赛',
-};
 
 // 21:9 扩图版 bg_league_studio.jpg (1856×768) 内部电视玻璃屏与木质机身相对坐标 (u, v)
 // 通过实际底图绘制区域 (drawX, drawY, drawW, drawH) 实时映射，确保 16:9 / 19.5:9 / 21:9 零错位
@@ -85,7 +77,9 @@ export interface LeagueRenderActions {
   onNavigate: (tab: NavRailTab, opts?: { tier?: number }) => void;
   onStartMatch: () => void;
   onSave?: () => void;
-  onInspectPlayer?: (player: DraftPlayer) => void;
+  onInspectPlayer?: (player: DraftPlayer, opts?: { scoutFog?: boolean; fogLevel?: 0 | 1 | 2; revealCount?: number }) => void;
+  onToast?: (msg: string, color?: string) => void;
+  onOpenNegotiation?: () => void;
 }
 
 export class LeagueScreen {
@@ -337,8 +331,8 @@ export class LeagueScreen {
 
     // 墙面装裱球衣/锦旗装饰（超宽屏左右可见）
     if (VIEWPORT.bleedX > 24) {
-      drawRoundRect(ctx, VIEWPORT.left + 22, 128, 54, 72, 4, '#111D17', '#D8A842', 1.8);
-      drawRoundRect(ctx, VIEWPORT.right - 76, 128, 54, 72, 4, '#111D17', '#D8A842', 1.8);
+      drawRoundRect(ctx, VIEWPORT.left + 22, 128, 54, 72, 4, '#111D17', THEME.BRASS, 1.8);
+      drawRoundRect(ctx, VIEWPORT.right - 76, 128, 54, 72, 4, '#111D17', THEME.BRASS, 1.8);
     }
 
     // 2. 客厅实木电视柜与前景茶几边缘 (y: 648..720)
@@ -350,12 +344,12 @@ export class LeagueScreen {
     ctx.fillRect(VIEWPORT.left, 648, VIEWPORT.w, VIEWPORT.bottom - 648);
     ctx.fillStyle = '#6B4932';
     ctx.fillRect(VIEWPORT.left, 648, VIEWPORT.w, 4);
-    ctx.fillStyle = '#111412';
+    ctx.fillStyle = THEME.INK_LINE;
     ctx.fillRect(VIEWPORT.left, 652, VIEWPORT.w, 2);
 
     // 茶几上的马克杯与遥控器小点缀
-    drawRoundRect(ctx, 312, 666, 22, 24, 3, '#E7DEC9', '#111412', 1.6);
-    drawRoundRect(ctx, 946, 672, 54, 14, 3, '#1E293B', '#111412', 1.5);
+    drawRoundRect(ctx, 312, 666, 22, 24, 3, THEME.PAPER_WARM, THEME.INK_LINE, 1.6);
+    drawRoundRect(ctx, 946, 672, 54, 14, 3, '#1E293B', THEME.INK_LINE, 1.5);
 
     // 3. 客厅居中超大复古胡桃木大电视
     this.drawTvCabinetFrame(ctx);
@@ -372,24 +366,24 @@ export class LeagueScreen {
     ctx.moveTo(TV_CAB_X + TV_CAB_W * 0.44, TV_CAB_Y + 2);
     ctx.lineTo(TV_CAB_X + TV_CAB_W * 0.56, TV_CAB_Y - 22);
     ctx.stroke();
-    drawRoundRect(ctx, TV_CAB_X + TV_CAB_W * 0.41, TV_CAB_Y - 6, 56, 10, 4, '#27313E', '#111412', 2);
+    drawRoundRect(ctx, TV_CAB_X + TV_CAB_W * 0.41, TV_CAB_Y - 6, 56, 10, 4, '#27313E', THEME.INK_LINE, 2);
     ctx.restore();
 
     // 电视底脚与桌面阴影
     drawRoundRect(ctx, TV_CAB_X + 18, TV_CAB_Y + TV_CAB_H - 4, TV_CAB_W - 36, 10, 4, 'rgba(0, 0, 0, 0.55)');
-    drawRoundRect(ctx, TV_CAB_X + 64, TV_CAB_Y + TV_CAB_H - 2, 54, 12, 3, '#1C140F', '#111412', 2);
-    drawRoundRect(ctx, TV_CAB_X + TV_CAB_W - 118, TV_CAB_Y + TV_CAB_H - 2, 54, 12, 3, '#1C140F', '#111412', 2);
+    drawRoundRect(ctx, TV_CAB_X + 64, TV_CAB_Y + TV_CAB_H - 2, 54, 12, 3, '#1C140F', THEME.INK_LINE, 2);
+    drawRoundRect(ctx, TV_CAB_X + TV_CAB_W - 118, TV_CAB_Y + TV_CAB_H - 2, 54, 12, 3, '#1C140F', THEME.INK_LINE, 2);
 
     // 胡桃木复古电视机外壳
     drawRoundRect(ctx, TV_CAB_X + 5, TV_CAB_Y + 5, TV_CAB_W, TV_CAB_H, 16, 'rgba(0, 0, 0, 0.50)');
-    drawRoundRect(ctx, TV_CAB_X, TV_CAB_Y, TV_CAB_W, TV_CAB_H, 16, '#4B3121', '#111412', 3);
+    drawRoundRect(ctx, TV_CAB_X, TV_CAB_Y, TV_CAB_W, TV_CAB_H, 16, '#4B3121', THEME.INK_LINE, 3);
     // 木纹高光内框
     drawRoundRect(ctx, TV_CAB_X + 6, TV_CAB_Y + 6, TV_CAB_W - 12, TV_CAB_H - 12, 12, '#3A2518', '#6B4933', 1.5);
 
     // 右侧复古旋钮与百叶喇叭面板 (x: 1062..1118)
     const panelX = TV_SCR_X + TV_SCR_W + 8;
     const panelW = TV_CAB_X + TV_CAB_W - panelX - 10;
-    drawRoundRect(ctx, panelX, TV_SCR_Y, panelW, TV_SCR_H, 8, '#1A2029', '#111412', 2);
+    drawRoundRect(ctx, panelX, TV_SCR_Y, panelW, TV_SCR_H, 8, '#1A2029', THEME.INK_LINE, 2);
 
     // 两个大复古物理旋钮（调台 / 音量）
     for (const ky of [TV_SCR_Y + 52, TV_SCR_Y + 130]) {
@@ -406,7 +400,7 @@ export class LeagueScreen {
       ctx.beginPath();
       ctx.arc(kx, ky, 15, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#F2B705';
+      ctx.strokeStyle = THEME.GOLD_LIGHT;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(kx, ky);
@@ -418,7 +412,7 @@ export class LeagueScreen {
     for (let bi = 0; bi < 3; bi++) {
       const bx = panelX + 8 + bi * 14;
       const by = TV_SCR_Y + 178;
-      drawRoundRect(ctx, bx, by, 10, 14, 2, bi === 0 ? '#E03C31' : '#334155', '#111412', 1.2);
+      drawRoundRect(ctx, bx, by, 10, 14, 2, bi === 0 ? '#E03C31' : '#334155', THEME.INK_LINE, 1.2);
     }
 
     // 复古金属扬声器百叶栅格
@@ -426,7 +420,7 @@ export class LeagueScreen {
       ctx.fillStyle = '#0B0F15';
       ctx.fillRect(panelX + 7, sy, panelW - 14, 5);
     }
-    drawBadge(ctx, panelX + 4, TV_SCR_Y + TV_SCR_H - 30, panelW - 8, 22, 'PITCH', '#D8A842', '#111412');
+    drawBadge(ctx, panelX + 4, TV_SCR_Y + TV_SCR_H - 30, panelW - 8, 22, 'PITCH', THEME.BRASS, THEME.INK_LINE);
 
     // 玻璃内边框倒角（包裹电视屏幕）
     drawRoundRect(ctx, TV_SCR_X - 5, TV_SCR_Y - 5, TV_SCR_W + 10, TV_SCR_H + 10, 12, '#1E2733', '#0B0F15', 2.5);
@@ -470,37 +464,36 @@ export class LeagueScreen {
     ctx.fill();
     drawText(ctx, 'ON AIR', 122, 27, { size: 12.5, bold: true, color: '#FEE2E2', mono: true });
 
-    drawBadge(ctx, 192, 13, 86, 28, 'PITCH TV', '#F2B705', '#111412');
-    const tierInfo = getLeagueTierInfo(tier);
+    drawBadge(ctx, 192, 13, 86, 28, 'PITCH TV', THEME.GOLD_LIGHT, THEME.INK_LINE);
     const curRound = league.getTierCurrentRound(tier);
     const totRound = league.getTierTotalRounds(tier);
     drawText(
       ctx,
-      fitText(ctx, `S${st.seasonNumber} · ${tierInfo.name} 第${curRound}/${totRound}轮 · ${club.name}`, 250, 14.5, true),
+      fitText(ctx, t('league.header_meta', { season: st.seasonNumber, tier: tTierName(tier), cur: curRound, total: totRound, club: getClubDisplayName(club) }), 250, 14.5, true),
       290,
       27,
-      { size: 14.5, bold: true, color: '#F4EFE4' }
+      { size: 14.5, bold: true, color: THEME.PAPER_CREAM }
     );
 
-    const soundLabel = SoundEngine.audioMode === 'muted' ? '静音' : SoundEngine.audioMode === 'sfx_only' ? '仅音效' : '声音开';
+    const soundLabel = SoundEngine.audioMode === 'muted' ? t('league.sound_muted') : SoundEngine.audioMode === 'sfx_only' ? t('league.sound_sfx') : t('league.sound_all');
     drawButton(ctx, hits, 846, 10, 88, 34, soundLabel, () => {
       const next = SoundEngine.audioMode === 'all' ? 'sfx_only' : SoundEngine.audioMode === 'sfx_only' ? 'muted' : 'all';
       SoundEngine.setAudioMode(next);
       SoundEngine.playClick();
     }, { variant: 'ghost', fontSize: 12 });
 
-    drawButton(ctx, hits, 942, 10, 108, 34, '返回门户', () => {
+    drawButton(ctx, hits, 942, 10, 108, 34, t('league.back_portal'), () => {
       actions.onNavigate('portal');
     }, { variant: 'ghost', fontSize: 12.5 });
 
     if (nextFx) {
-      drawButton(ctx, hits, 1058, 10, 204, 34, '进入比赛日 ▶', actions.onStartMatch, {
+      drawButton(ctx, hits, 1058, 10, 204, 34, t('league.enter_match'), actions.onStartMatch, {
         variant: 'gold',
         fontSize: 13.5,
         icon: 'play',
       });
     } else {
-      drawButton(ctx, hits, 1058, 10, 204, 34, '前往转会中心', () => {
+      drawButton(ctx, hits, 1058, 10, 204, 34, t('league.go_transfer'), () => {
         actions.onNavigate('transfer_hub');
       }, { variant: 'primary', fontSize: 13 });
     }
@@ -533,41 +526,41 @@ export class LeagueScreen {
     ctx.clip();
 
     drawHudGlassPanel(ctx, x, panelY, w, panelH, { radius: 10, borderColor: 'rgba(148, 163, 184, 0.32)', lineWidth: 1.6 });
-    drawText(ctx, '联赛频道', x + w / 2, 92, { size: 12.5, bold: true, color: '#F2B705', align: 'center' });
+    drawText(ctx, t('league.channels_title'), x + w / 2, 92, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
 
-    for (let t = 1; t <= 7; t++) {
-      const btnY = 110 + (t - 1) * 74;
+    for (let tierIdx = 1; tierIdx <= 7; tierIdx++) {
+      const btnY = 110 + (tierIdx - 1) * 74;
       const btnH = 68;
-      const isSelected = t === activeTier;
-      const isUserTier = t === userTier;
-      const hasAlumni = league.hasAlumniInTier(t);
+      const isSelected = tierIdx === activeTier;
+      const isUserTier = tierIdx === userTier;
+      const hasAlumni = league.hasAlumniInTier(tierIdx);
       const hov = interactive && hits.isHovered(x + 8, btnY, w - 16, btnH);
 
       const bg = isSelected
-        ? t === 1
-          ? '#F2B705'
-          : '#2EB872'
+        ? tierIdx === 1
+          ? THEME.GOLD_LIGHT
+          : THEME.LIME
         : hov
           ? '#243040'
           : '#161F2A';
-      const fg = isSelected ? '#111412' : '#F4EFE4';
-      const borderCol = isSelected ? '#FFFFFF' : isUserTier ? '#2EB872' : '#334155';
+      const fg = isSelected ? THEME.INK_LINE : THEME.PAPER_CREAM;
+      const borderCol = isSelected ? '#FFFFFF' : isUserTier ? THEME.LIME : '#334155';
 
       drawRoundRect(ctx, x + 8, btnY, w - 16, btnH, 6, bg, borderCol, isSelected ? 2 : 1.3);
-      drawText(ctx, `CH-${t} · T${t}`, x + 16, btnY + 17, { size: 12, bold: true, color: isSelected ? '#111412' : '#94A3B8', mono: true });
-      drawText(ctx, STUDIO_TIER_NAMES[t], x + 16, btnY + 37, { size: 13.5, bold: true, color: fg });
+      drawText(ctx, `CH-${tierIdx} · T${tierIdx}`, x + 16, btnY + 17, { size: 12, bold: true, color: isSelected ? THEME.INK_LINE : '#94A3B8', mono: true });
+      drawText(ctx, fitText(ctx, tTierName(tierIdx), w - 32, 13.5, true), x + 16, btnY + 37, { size: 13.5, bold: true, color: fg });
 
       if (isUserTier) {
-        drawBadge(ctx, x + 14, btnY + 46, 46, 17, 'LIVE', isSelected ? '#111412' : '#2EB872', isSelected ? '#2EB872' : '#111412');
+        drawBadge(ctx, x + 14, btnY + 46, 46, 17, 'LIVE', isSelected ? THEME.INK_LINE : THEME.LIME, isSelected ? THEME.LIME : THEME.INK_LINE);
       }
       if (hasAlumni) {
-        drawBadge(ctx, x + (isUserTier ? 64 : 14), btnY + 46, 44, 17, '旧将', '#1E3A5F', '#7DD3FC');
+        drawBadge(ctx, x + (isUserTier ? 64 : 14), btnY + 46, 52, 17, t('league.alumni_badge'), '#1E3A5F', '#7DD3FC');
       }
 
       if (interactive) {
         hits.addTouchTarget(x + 8, btnY, w - 16, btnH, () => {
           SoundEngine.playClick();
-          this.setSelectedTier(t);
+          this.setSelectedTier(tierIdx);
         });
       }
     }
@@ -609,14 +602,14 @@ export class LeagueScreen {
     ctx.clip();
 
     drawHudGlassPanel(ctx, x, panelY, w, panelH, { radius: 10, borderColor: 'rgba(148, 163, 184, 0.32)', lineWidth: 1.6 });
-    drawText(ctx, '节目榜单', x + w / 2, 92, { size: 12.5, bold: true, color: '#F2B705', align: 'center' });
+    drawText(ctx, t('league.boards_title'), x + w / 2, 92, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
 
     const tabs: Array<{ key: StudioTab; label: string; sub: string }> = [
-      { key: 'standings', label: '积分榜', sub: 'STANDINGS' },
-      { key: 'fixtures', label: '赛程', sub: 'FIXTURES' },
-      { key: 'scorers', label: '射手榜', sub: 'SCORERS' },
-      { key: 'assisters', label: '助攻榜', sub: 'ASSISTS' },
-      { key: 'goldenboy', label: '金童榜', sub: 'U21 STARS' },
+      { key: 'standings', label: t('league.tab.standings'), sub: 'STANDINGS' },
+      { key: 'fixtures', label: t('league.tab.fixtures'), sub: 'FIXTURES' },
+      { key: 'scorers', label: t('league.tab.scorers'), sub: 'SCORERS' },
+      { key: 'assisters', label: t('league.tab.assisters'), sub: 'ASSISTS' },
+      { key: 'goldenboy', label: t('league.tab.goldenboy'), sub: 'U21 STARS' },
     ];
     tabs.forEach((tb, idx) => {
       const ty = 112 + idx * 66;
@@ -630,14 +623,14 @@ export class LeagueScreen {
         w - 20,
         th,
         6,
-        isAct ? '#F2B705' : hov ? '#243040' : '#161F2A',
+        isAct ? THEME.GOLD_LIGHT : hov ? '#243040' : '#161F2A',
         isAct ? '#FFFFFF' : '#334155',
         isAct ? 2 : 1.3
       );
       drawText(ctx, tb.label, x + w / 2, ty + 23, {
         size: 14.5,
         bold: true,
-        color: isAct ? '#111412' : '#F4EFE4',
+        color: isAct ? THEME.INK_LINE : THEME.PAPER_CREAM,
         align: 'center',
       });
       drawText(ctx, tb.sub, x + w / 2, ty + 43, {
@@ -660,31 +653,31 @@ export class LeagueScreen {
     const clubs = league.getTierClubs(tier);
     const ruleTxt =
       tier === 1
-        ? `${clubs.length}队 · 争冠/后3降`
+        ? t('league.rule_t1', { n: clubs.length })
         : tier === 7
-          ? `${clubs.length}队 · 前3升级`
-          : `${clubs.length}队 · ${tierInfo.promoteCount}升/${tierInfo.relegateCount}降`;
+          ? t('league.rule_t7', { n: clubs.length })
+          : t('league.rule_mid', { n: clubs.length, pro: tierInfo.promoteCount, rel: tierInfo.relegateCount });
     drawRoundRect(ctx, x + 10, 456, w - 20, 74, 6, '#131A24', '#2B384A', 1.2);
-    drawText(ctx, `T${tier} 赛制`, x + w / 2, 476, { size: 12, bold: true, color: '#F2B705', align: 'center' });
+    drawText(ctx, t('league.rule_title', { tier }), x + w / 2, 476, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
     drawText(ctx, ruleTxt, x + w / 2, 498, { size: 12, color: '#CBD5E1', align: 'center' });
-    drawText(ctx, `第 ${league.getTierCurrentRound(tier)}/${league.getTierTotalRounds(tier)} 轮`, x + w / 2, 517, {
+    drawText(ctx, t('league.round_progress', { cur: league.getTierCurrentRound(tier), total: league.getTierTotalRounds(tier) }), x + w / 2, 517, {
       size: 12,
       bold: true,
-      color: '#2EB872',
+      color: THEME.LIME,
       align: 'center',
       mono: true,
     });
 
     if (interactive) {
       if (tier !== userTier) {
-        drawButton(ctx, hits, x + 10, 546, w - 20, 42, `回我队 T${userTier}`, () => {
+        drawButton(ctx, hits, x + 10, 546, w - 20, 42, t('league.back_my_tier', { tier: userTier }), () => {
           SoundEngine.playClick();
           this.setSelectedTier(userTier);
         }, { variant: 'primary', fontSize: 12.5 });
       } else if (this.activeTab === 'standings') {
         const standings = league.getTierStandings(tier);
         const userIdx = standings.findIndex(r => r.isUser);
-        drawButton(ctx, hits, x + 10, 546, w - 20, 42, '定位我队', () => {
+        drawButton(ctx, hits, x + 10, 546, w - 20, 42, t('league.locate_my_club'), () => {
           SoundEngine.playClick();
           this.scrollOffset = Math.max(0, Math.min(this.maxScrollCache, userIdx - 3));
         }, { variant: 'gold', fontSize: 12.5 });
@@ -786,11 +779,11 @@ export class LeagueScreen {
     if (trophyImg && typeof ctx.drawImage === 'function') {
       ctx.drawImage(trophyImg, sx + 10, sy + 6, 22, 22);
     }
-    const headerTitle = `${tierInfo.name} · 第${league.getTierCurrentRound(tier)}/${league.getTierTotalRounds(tier)}轮`;
+    const headerTitle = t('league.tv_header', { tier: tTierName(tier), cur: league.getTierCurrentRound(tier), total: league.getTierTotalRounds(tier) });
     drawText(ctx, fitText(ctx, headerTitle, Math.min(208, sw * 0.34), 13, true), sx + 38, sy + hdrH * 0.5, {
       size: 13,
       bold: true,
-      color: '#F2B705',
+      color: THEME.GOLD_LIGHT,
     });
 
     // 电视内右侧迷你数据板块：金靴领跑 | 助攻王 | 本级旧将（可点击，自动防重叠）
@@ -803,7 +796,7 @@ export class LeagueScreen {
     const minChipX = sx + Math.min(252, sw * 0.40);
     let chipRight = sx + sw - 10;
     if (alumniFirst) {
-      const aTxt = `旧将 ${alumniFirst.player.name} ${alumniFirst.player.seasonStats.goals}球${alumniFirst.player.seasonStats.assists}助`;
+      const aTxt = t('league.chip_alumni', { name: getPlayerDisplayName(alumniFirst.player), g: alumniFirst.player.seasonStats.goals, a: alumniFirst.player.seasonStats.assists });
       const aW = Math.min(138, Math.max(100, aTxt.length * 9 + 14));
       const ax = chipRight - aW;
       if (ax >= minChipX) {
@@ -825,11 +818,11 @@ export class LeagueScreen {
     }
 
     if (topAssister) {
-      const astTxt = `助攻王 ${topAssister.player.name} ${topAssister.player.seasonStats.assists}助`;
+      const astTxt = t('league.chip_assister', { name: getPlayerDisplayName(topAssister.player), a: topAssister.player.seasonStats.assists });
       const astW = Math.min(134, Math.max(96, astTxt.length * 9 + 14));
       const astX = chipRight - astW;
       if (astX >= minChipX) {
-        drawRoundRect(ctx, astX, sy + 5, astW, 24, 4, '#14271F', '#2EB872', 1.2);
+        drawRoundRect(ctx, astX, sy + 5, astW, 24, 4, '#14271F', THEME.LIME, 1.2);
         drawText(ctx, fitText(ctx, astTxt, astW - 10, 12, true), astX + astW / 2, sy + hdrH * 0.5, {
           size: 12,
           bold: true,
@@ -847,15 +840,15 @@ export class LeagueScreen {
     }
 
     if (topScorer) {
-      const scTxt = `金靴 ${topScorer.player.name} ${topScorer.player.seasonStats.goals}球`;
+      const scTxt = t('league.chip_scorer', { name: getPlayerDisplayName(topScorer.player), g: topScorer.player.seasonStats.goals });
       const scW = Math.min(134, Math.max(96, scTxt.length * 9 + 14));
       const scX = chipRight - scW;
       if (scX >= minChipX) {
-        drawRoundRect(ctx, scX, sy + 5, scW, 24, 4, '#2A2112', '#F2B705', 1.2);
+        drawRoundRect(ctx, scX, sy + 5, scW, 24, 4, '#2A2112', THEME.GOLD_LIGHT, 1.2);
         drawText(ctx, fitText(ctx, scTxt, scW - 10, 12, true), scX + scW / 2, sy + hdrH * 0.5, {
           size: 12,
           bold: true,
-          color: '#F2B705',
+          color: THEME.GOLD_LIGHT,
           align: 'center',
         });
         if (!isOpening) {
@@ -934,7 +927,7 @@ export class LeagueScreen {
     ctx.fillStyle = '#E03C31';
     ctx.fillRect(tx, ty, tw, 2);
 
-    drawBadge(ctx, tx + 8, ty + 7, 94, 22, 'LIVE 播报', '#F2B705', '#111412');
+    drawBadge(ctx, tx + 8, ty + 7, 94, 22, t('league.live_badge'), THEME.GOLD_LIGHT, THEME.INK_LINE);
 
     const issues = league.getNewspaperIssues();
     const latest = issues[0];
@@ -944,21 +937,21 @@ export class LeagueScreen {
 
     const tickerParts: string[] = [];
     if (latest) {
-      tickerParts.push(`【头条】${latest.lead.headline}`);
+      tickerParts.push(t('league.ticker_lead', { text: latest.lead.headline }));
       latest.briefs.forEach(b => tickerParts.push(`▪ ${b.headline}`));
     }
     if (topScorer && topScorer.player.seasonStats.goals > 0) {
-      tickerParts.push(`【${STUDIO_TIER_NAMES[tier]}金靴】${topScorer.player.name}（${topScorer.clubName}）已打入 ${topScorer.player.seasonStats.goals} 球`);
+      tickerParts.push(t('league.ticker_scorer', { tier: tTierName(tier), name: getPlayerDisplayName(topScorer.player), club: topScorer.clubName, g: topScorer.player.seasonStats.goals }));
     }
     if (topAssister && topAssister.player.seasonStats.assists > 0) {
-      tickerParts.push(`【助攻王】${topAssister.player.name}（${topAssister.clubName}）送出 ${topAssister.player.seasonStats.assists} 次助攻`);
+      tickerParts.push(t('league.ticker_assister', { name: getPlayerDisplayName(topAssister.player), club: topAssister.clubName, a: topAssister.player.seasonStats.assists }));
     }
     if (alumniList[0]) {
       const a0 = alumniList[0];
-      tickerParts.push(`【旧将动态】曾效力我队的 ${a0.player.name} 现代表 ${a0.clubName} 出战，本季 ${a0.player.seasonStats.goals}球${a0.player.seasonStats.assists}助`);
+      tickerParts.push(t('league.ticker_alumni', { name: getPlayerDisplayName(a0.player), club: a0.clubName, g: a0.player.seasonStats.goals, a: a0.player.seasonStats.assists }));
     }
     if (tickerParts.length === 0) {
-      tickerParts.push(`欢迎收看 PITCH TV 赛后评球节目 · 左侧切换 T1–T7 联赛频道，右侧切换积分榜与球员榜单`);
+      tickerParts.push(t('league.ticker_welcome'));
     }
     const tickerStr = tickerParts.join('     ///     ');
 
@@ -970,8 +963,8 @@ export class LeagueScreen {
     const textW = Math.max(360, ctx.measureText(tickerStr).width);
     const loopW = textW + 120;
     const xPos = tx + 114 - (this.tickerOffset % loopW);
-    drawText(ctx, tickerStr, xPos, ty + th / 2 + 1, { size: 12.5, bold: true, color: '#F4EFE4' });
-    drawText(ctx, tickerStr, xPos + loopW, ty + th / 2 + 1, { size: 12.5, bold: true, color: '#F4EFE4' });
+    drawText(ctx, tickerStr, xPos, ty + th / 2 + 1, { size: 12.5, bold: true, color: THEME.PAPER_CREAM });
+    drawText(ctx, tickerStr, xPos + loopW, ty + th / 2 + 1, { size: 12.5, bold: true, color: THEME.PAPER_CREAM });
     ctx.restore();
   }
 
@@ -1008,13 +1001,13 @@ export class LeagueScreen {
 
     // 表头（相对 vw 自适应）
     drawRoundRect(ctx, vx, vy + 2, vw, headerH, 5, '#10161F', '#2B384A', 1.2);
-    drawText(ctx, '排名', vx + 22, vy + 14, { size: 12, bold: true, color: '#F2B705', align: 'center' });
-    drawText(ctx, '俱乐部 (点击看阵容)', vx + 62, vy + 14, { size: 12, bold: true, color: '#F2B705' });
-    drawText(ctx, '赛', colPlayed, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
-    drawText(ctx, '胜-平-负', colWdl, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
-    drawText(ctx, '净胜', colGd, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
-    drawText(ctx, '积分', colPts, vy + 14, { size: 12, bold: true, color: '#F2B705', align: 'center' });
-    drawText(ctx, '近4轮', colForm, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
+    drawText(ctx, t('league.col_rank'), vx + 22, vy + 14, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
+    drawText(ctx, t('league.col_club_hint'), vx + 62, vy + 14, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('league.col_played'), colPlayed, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
+    drawText(ctx, t('league.col_wdl'), colWdl, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
+    drawText(ctx, t('league.col_gd'), colGd, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
+    drawText(ctx, t('league.col_pts'), colPts, vy + 14, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
+    drawText(ctx, t('league.col_form'), colForm, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
 
     const now = performance.now();
     const flipPulse = now < this.scrollPulseUntil ? Math.sin(((this.scrollPulseUntil - now) / 160) * Math.PI) * 2 : 0;
@@ -1026,7 +1019,7 @@ export class LeagueScreen {
       const isChamp = tier === 1 && idx === 0;
       const isPromote = tierInfo.promoteCount > 0 && idx < tierInfo.promoteCount;
       const isRelegate = tierInfo.relegateCount > 0 && idx >= standings.length - tierInfo.relegateCount;
-      const barCol = isChamp ? '#F2B705' : isPromote ? '#2EB872' : isRelegate ? '#E03C31' : '#334155';
+      const barCol = isChamp ? THEME.GOLD_LIGHT : isPromote ? THEME.LIME : isRelegate ? '#E03C31' : '#334155';
       const rankTier = isChamp ? 'gold' : isPromote ? 'green' : isRelegate ? 'red' : 'neutral';
 
       const hov = hits.isHovered(vx, rowTop, vw, rowH);
@@ -1037,8 +1030,8 @@ export class LeagueScreen {
         vw,
         rowH,
         6,
-        row.isUser ? '#F4EFE4' : hov ? '#243040' : '#161E29',
-        row.isUser ? '#F2B705' : hov ? '#64748B' : '#2A3647',
+        row.isUser ? THEME.PAPER_CREAM : hov ? '#243040' : THEME.BG_CARD,
+        row.isUser ? THEME.GOLD_LIGHT : hov ? '#64748B' : '#2A3647',
         row.isUser ? 2 : 1.2
       );
       if (row.isUser) {
@@ -1052,12 +1045,13 @@ export class LeagueScreen {
         drawClubCrest(ctx, vx + 46, ry, 9, entry);
       }
 
-      const mainCol = row.isUser ? '#111412' : '#F4EFE4';
+      const mainCol = row.isUser ? THEME.INK_LINE : THEME.PAPER_CREAM;
       const subCol = row.isUser ? '#475569' : '#94A3B8';
       let moveTag = '';
-      if (entry?.lastSeasonTier && entry.lastSeasonTier > tier) moveTag = ' ↑升';
-      else if (entry?.lastSeasonTier && entry.lastSeasonTier < tier) moveTag = ' ↓降';
-      const label = row.isUser ? `${row.clubName} (我)` : `${row.clubName}${moveTag}`;
+      if (entry?.lastSeasonTier && entry.lastSeasonTier > tier) moveTag = t('league.tag_promoted');
+      else if (entry?.lastSeasonTier && entry.lastSeasonTier < tier) moveTag = t('league.tag_relegated');
+      const clubDisp = entry ? getClubDisplayName(entry) : row.clubName;
+      const label = row.isUser ? `${clubDisp}${t('league.tag_me')}` : `${clubDisp}${moveTag}`;
 
       drawText(ctx, fitText(ctx, label, nameMaxW, 13, row.isUser, true), vx + 62, ry, {
         size: 13,
@@ -1072,24 +1066,24 @@ export class LeagueScreen {
         bold: true,
         align: 'center',
         mono: true,
-        color: row.gd > 0 ? (row.isUser ? '#15803D' : '#2EB872') : row.gd < 0 ? '#E03C31' : subCol,
+        color: row.gd > 0 ? (row.isUser ? '#15803D' : THEME.LIME) : row.gd < 0 ? '#E03C31' : subCol,
       });
 
       const fx = colPts - 20;
       const fy = ry - 12 + flipPulse;
-      drawRoundRect(ctx, fx, fy, 40, 24, 4, '#0B0F15', row.isUser ? '#F2B705' : '#334155', 1.4);
+      drawRoundRect(ctx, fx, fy, 40, 24, 4, '#0B0F15', row.isUser ? THEME.GOLD_LIGHT : '#334155', 1.4);
       drawText(ctx, String(row.points), colPts, fy + 12, {
         size: 13,
         bold: true,
         align: 'center',
         mono: true,
-        color: row.isUser ? '#2EB872' : '#F2B705',
+        color: row.isUser ? THEME.LIME : THEME.GOLD_LIGHT,
       });
 
       row.form.slice(-4).forEach((f, fi) => {
         const bx = formStart + fi * 21;
-        const col = f === 'W' ? '#2EB872' : f === 'D' ? '#F2B705' : '#E03C31';
-        drawBadge(ctx, bx, ry - 9, 18, 18, f, col, f === 'D' ? '#111412' : '#FFFFFF');
+        const col = f === 'W' ? THEME.LIME : f === 'D' ? THEME.GOLD_LIGHT : '#E03C31';
+        drawBadge(ctx, bx, ry - 9, 18, 18, f, col, f === 'D' ? THEME.INK_LINE : '#FFFFFF');
       });
 
       hits.add(vx, rowTop, vw, rowH, () => {
@@ -1104,7 +1098,7 @@ export class LeagueScreen {
     // 底部翻页条
     drawText(
       ctx,
-      `第 ${startIdx + 1}-${startIdx + slice.length} / ${standings.length} 队 · 滚轮/拖拽翻页 · 点击球队看阵容`,
+      t('league.standings_footer', { from: startIdx + 1, to: startIdx + slice.length, total: standings.length }),
       vx + vw / 2 - 48,
       vy + vh - 12,
       { size: 12, color: '#94A3B8', align: 'center' }
@@ -1134,18 +1128,18 @@ export class LeagueScreen {
     const fixtures = league.getTierFixtures(tier, round);
 
     drawRoundRect(ctx, vx, vy + 2, vw, 34, 6, '#10161F', '#2B384A', 1.4);
-    drawButton(ctx, hits, vx + 8, vy + 4, 84, 30, '‹ 上一轮', () => {
+    drawButton(ctx, hits, vx + 8, vy + 4, 84, 30, t('league.prev_round'), () => {
       SoundEngine.playClick();
       this.selectedFixtureRound = Math.max(1, round - 1);
       this.scrollOffset = 0;
     }, { variant: 'ghost', disabled: round <= 1, fontSize: 12 });
-    drawText(ctx, `${STUDIO_TIER_NAMES[tier]} · 第 ${round} / ${totalRounds} 轮对阵`, vx + vw / 2, vy + 19, {
+    drawText(ctx, t('league.fixtures_title', { tier: tTierName(tier), round, total: totalRounds }), vx + vw / 2, vy + 19, {
       size: 13.5,
       bold: true,
-      color: '#F2B705',
+      color: THEME.GOLD_LIGHT,
       align: 'center',
     });
-    drawButton(ctx, hits, vx + vw - 92, vy + 4, 84, 30, '下一轮 ›', () => {
+    drawButton(ctx, hits, vx + vw - 92, vy + 4, 84, 30, t('league.next_round'), () => {
       SoundEngine.playClick();
       this.selectedFixtureRound = Math.min(totalRounds, round + 1);
       this.scrollOffset = 0;
@@ -1157,7 +1151,7 @@ export class LeagueScreen {
     const slice = fixtures.slice(startIdx, startIdx + visibleRows);
 
     if (slice.length === 0) {
-      drawText(ctx, '本轮暂无赛程记录', vx + vw / 2, vy + vh / 2, { size: 14, color: '#94A3B8', align: 'center' });
+      drawText(ctx, t('league.fixtures_empty'), vx + vw / 2, vy + vh / 2, { size: 14, color: '#94A3B8', align: 'center' });
       return;
     }
 
@@ -1180,34 +1174,34 @@ export class LeagueScreen {
         vw,
         rowH,
         6,
-        involvesUser ? '#24342D' : (homeHov || awayHov) ? '#202B3A' : '#161E29',
-        involvesUser ? '#2EB872' : (homeHov || awayHov) ? '#64748B' : '#2A3647',
+        involvesUser ? '#24342D' : (homeHov || awayHov) ? '#202B3A' : THEME.BG_CARD,
+        involvesUser ? THEME.LIME : (homeHov || awayHov) ? '#64748B' : '#2A3647',
         involvesUser ? 1.8 : 1.2
       );
 
       if (home) {
         drawClubCrest(ctx, vx + 26, midY, 10, home);
       }
-      drawText(ctx, fitText(ctx, home?.name ?? fx.homeClubId, clubMaxW, 13, true), vx + 44, midY, {
+      drawText(ctx, fitText(ctx, home ? getClubDisplayName(home) : fx.homeClubId, clubMaxW, 13, true), vx + 44, midY, {
         size: 13,
         bold: true,
-        color: homeHov ? '#F2B705' : '#F4EFE4',
+        color: homeHov ? THEME.GOLD_LIGHT : THEME.PAPER_CREAM,
       });
 
       const scoreStr = fx.played ? `${fx.homeGoals ?? 0} : ${fx.awayGoals ?? 0}` : 'VS';
-      drawRoundRect(ctx, vx + vw / 2 - 40, midY - 14, 80, 28, 5, '#0B0F15', fx.played ? '#F2B705' : '#475569', 1.4);
+      drawRoundRect(ctx, vx + vw / 2 - 40, midY - 14, 80, 28, 5, '#0B0F15', fx.played ? THEME.GOLD_LIGHT : '#475569', 1.4);
       drawText(ctx, scoreStr, vx + vw / 2, midY, {
         size: 14,
         bold: true,
-        color: fx.played ? '#F2B705' : '#94A3B8',
+        color: fx.played ? THEME.GOLD_LIGHT : '#94A3B8',
         align: 'center',
         mono: true,
       });
 
-      drawText(ctx, fitText(ctx, away?.name ?? fx.awayClubId, clubMaxW, 13, true), vx + vw - 44, midY, {
+      drawText(ctx, fitText(ctx, away ? getClubDisplayName(away) : fx.awayClubId, clubMaxW, 13, true), vx + vw - 44, midY, {
         size: 13,
         bold: true,
-        color: awayHov ? '#F2B705' : '#F4EFE4',
+        color: awayHov ? THEME.GOLD_LIGHT : THEME.PAPER_CREAM,
         align: 'right',
       });
       if (away) {
@@ -1236,7 +1230,7 @@ export class LeagueScreen {
 
     drawText(
       ctx,
-      `第 ${startIdx + 1}-${startIdx + slice.length} / ${fixtures.length} 场 · 点击球队看阵容`,
+      t('league.fixtures_footer', { from: startIdx + 1, to: startIdx + slice.length, total: fixtures.length }),
       vx + vw / 2 - 48,
       vy + vh - 12,
       {
@@ -1286,15 +1280,15 @@ export class LeagueScreen {
     const rowH = Math.min(34, rowPitch - 4);
 
     drawRoundRect(ctx, vx, vy + 2, vw, headerH, 5, '#10161F', '#2B384A', 1.2);
-    drawText(ctx, '排名', vx + 22, vy + 14, { size: 12, bold: true, color: '#F2B705', align: 'center' });
-    drawText(ctx, '球员 (点击看档案)', vx + 62, vy + 14, { size: 12, bold: true, color: '#F2B705' });
-    drawText(ctx, '俱乐部', colClub, vy + 14, { size: 12, bold: true, color: '#94A3B8' });
+    drawText(ctx, t('league.col_rank'), vx + 22, vy + 14, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
+    drawText(ctx, t('league.col_player_hint'), vx + 62, vy + 14, { size: 12, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('league.col_club'), colClub, vy + 14, { size: 12, bold: true, color: '#94A3B8' });
     drawText(ctx, 'CA', colCa, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
-    drawText(ctx, '场均分', colAvg, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
-    drawText(ctx, mode === 'scorers' ? '进球' : mode === 'assisters' ? '助攻' : '球/助', colStat, vy + 14, {
+    drawText(ctx, t('league.col_avg'), colAvg, vy + 14, { size: 12, bold: true, color: '#94A3B8', align: 'center' });
+    drawText(ctx, mode === 'scorers' ? t('league.col_goals') : mode === 'assisters' ? t('league.col_assists') : t('league.col_ga'), colStat, vy + 14, {
       size: 12,
       bold: true,
-      color: '#2EB872',
+      color: THEME.LIME,
       align: 'center',
     });
 
@@ -1303,7 +1297,7 @@ export class LeagueScreen {
     const slice = rows.slice(startIdx, startIdx + visibleRows);
 
     if (slice.length === 0) {
-      drawText(ctx, '首轮比赛结束后将实时统计该级别球员榜单', vx + vw / 2, vy + vh / 2, {
+      drawText(ctx, t('league.board_empty'), vx + vw / 2, vy + vh / 2, {
         size: 14,
         color: '#94A3B8',
         align: 'center',
@@ -1329,39 +1323,41 @@ export class LeagueScreen {
         vw,
         rowH,
         6,
-        isUser ? '#21332B' : hov ? '#243040' : '#161E29',
-        isAlumni ? '#38BDF8' : isUser ? '#2EB872' : '#2A3647',
+        isUser ? '#21332B' : hov ? '#243040' : THEME.BG_CARD,
+        isAlumni ? '#38BDF8' : isUser ? THEME.LIME : '#2A3647',
         isSpecial ? 1.8 : 1.2
       );
 
       drawRankTile(ctx, idx + 1, idx === 0 ? 'gold' : idx < 3 ? 'green' : 'neutral', vx + 22, ry, 19);
-      drawBadge(ctx, vx + 42, ry - 10, 36, 20, row.player.role, '#0B0F15', '#F4EFE4');
+      drawBadge(ctx, vx + 42, ry - 10, 36, 20, row.player.role, '#0B0F15', THEME.PAPER_CREAM);
 
-      const tag = isAlumni ? ' [旧将]' : '';
-      drawText(ctx, fitText(ctx, `${row.player.name} (${row.player.age}岁)${tag}`, pNameMaxW, 13, isSpecial), vx + 84, ry, {
+      const tag = isAlumni ? t('league.tag_alumni_bracket') : '';
+      drawText(ctx, fitText(ctx, `${getPlayerDisplayName(row.player)} (${t('player.age_val', { age: row.player.age })})${tag}`, pNameMaxW, 13, isSpecial), vx + 84, ry, {
         size: 13,
         bold: isSpecial,
-        color: isAlumni ? '#7DD3FC' : '#F4EFE4',
+        color: isAlumni ? '#7DD3FC' : THEME.PAPER_CREAM,
       });
+      const fog = league.getClubScoutFogLevel(row.clubId, row.player);
+      const caLabel = fog === 0 ? `~${Math.round(row.player.ca / 5) * 5}` : String(row.player.ca);
       drawText(ctx, fitText(ctx, row.clubName, clubNameMaxW, 12.5), colClub, ry, { size: 12.5, color: '#CBD5E1' });
-      drawText(ctx, String(row.player.ca), colCa, ry, { size: 12.5, bold: true, color: '#F2B705', align: 'center', mono: true });
+      drawText(ctx, caLabel, colCa, ry, { size: 12.5, bold: true, color: fog === 0 ? '#94A3B8' : THEME.GOLD_LIGHT, align: 'center', mono: true });
       drawText(ctx, row.avgRating > 0 ? row.avgRating.toFixed(1) : '-', colAvg, ry, {
         size: 12.5,
-        color: row.avgRating >= 7.2 ? '#2EB872' : '#CBD5E1',
+        color: row.avgRating >= 7.2 ? THEME.LIME : '#CBD5E1',
         align: 'center',
         mono: true,
       });
 
       const statStr =
         mode === 'scorers'
-          ? `${goals} 球`
+          ? t('league.stat_goals', { g: goals })
           : mode === 'assisters'
-            ? `${assists} 助`
-            : `${goals}球 ${assists}助`;
+            ? t('league.stat_assists', { a: assists })
+            : t('league.stat_ga', { g: goals, a: assists });
       drawText(ctx, statStr, colStat, ry, {
         size: 13,
         bold: true,
-        color: '#2EB872',
+        color: THEME.LIME,
         align: 'center',
         mono: true,
       });
@@ -1369,14 +1365,17 @@ export class LeagueScreen {
       hits.add(vx, rowTop, vw, rowH, () => {
         if (!this.dragMoved) {
           SoundEngine.playClick();
-          actions.onInspectPlayer?.(row.player);
+          actions.onInspectPlayer?.(row.player, {
+            scoutFog: fog < 2,
+            revealCount: fog === 2 ? 10 : fog === 1 ? 6 : 3,
+          });
         }
       });
     });
 
     drawText(
       ctx,
-      `第 ${startIdx + 1}-${startIdx + slice.length} / ${rows.length} 人`,
+      t('league.board_footer', { from: startIdx + 1, to: startIdx + slice.length, total: rows.length }),
       vx + vw / 2 - 48,
       vy + vh - 12,
       {
@@ -1421,20 +1420,63 @@ export class LeagueScreen {
     drawPrintCard(ctx, mx, my, mw, mh, { paper: false, topBandColor: THEME.BRASS, radius: 10, shadowOffset: 6 });
     hits.add(mx, my, mw, mh, () => {});
 
+    const isUserEntry = entry.id === league.getState().userClubId;
+    const clubFam = league.getClubIntelFamiliarity(entry.id);
+    const clubMission = league.getClubScoutMission(entry.id);
+    const winState = league.getTransferWindowState();
+    const curTier = league.getState().currentTier ?? 7;
+    const isTransferWinPhase = league.getState().phase === 'SUMMER_WINDOW' || league.getState().phase === 'WINTER_WINDOW';
+
     drawClubCrest(ctx, mx + 44, my + 42, 20, entry);
-    drawText(ctx, `${entry.name} · ${STUDIO_TIER_NAMES[tier]}`, mx + 76, my + 32, { size: 18, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, `${getClubDisplayName(entry)} · ${tTierName(tier)}`, mx + 76, my + 30, { size: 17.5, bold: true, color: THEME.GOLD_LIGHT });
     drawText(
       ctx,
-      `阵型 ${entry.formation ?? '4-4-2'} · 大名单 ${(entry.squad ?? []).length} 人 · 基础战力 ${entry.baseStrength}`,
+      t('league.club_modal_sub', { form: entry.formation ?? '4-4-2', count: (entry.squad ?? []).length, str: entry.baseStrength }),
       mx + 76,
-      my + 54,
-      { size: 12.5, color: '#CBD5E1' }
+      my + 52,
+      { size: 12, color: '#CBD5E1' }
     );
-    drawButton(ctx, hits, mx + mw - 100, my + 16, 82, 36, '关闭', () => {
+
+    if (!isUserEntry) {
+      drawBadge(
+        ctx,
+        mx + mw - 360,
+        my + 22,
+        104,
+        24,
+        t('league.club_fam', { fam: clubFam }),
+        clubFam >= 70 ? '#14532D' : clubFam >= 30 ? '#1E3A5F' : '#1E293B',
+        clubFam >= 70 ? THEME.LIME : clubFam >= 30 ? '#7DD3FC' : '#CBD5E1'
+      );
+      const scoutCost = league.getScoutClubCost(entry.id, tier);
+      const scoutBtnLabel = clubFam >= 100
+        ? t('league.club_scout_done')
+        : clubMission
+          ? t('league.club_scout_busy', { rounds: clubMission.roundsLeft })
+          : isTransferWinPhase
+            ? t('league.club_scout_rush', { cost: formatAmount(scoutCost) })
+            : t('league.club_scout_btn', { cost: formatAmount(scoutCost) });
+      drawButton(ctx, hits, mx + mw - 248, my + 16, 140, 36, scoutBtnLabel, () => {
+        const res = league.scoutLeagueClub(entry.id, tier);
+        if (res.ok) {
+          SoundEngine.playClick();
+          actions.onSave?.();
+          actions.onToast?.(res.message || t('lm.scout.club_ok', { club: getClubDisplayName(entry), fam: res.familiarity ?? clubFam }), THEME.GOLD_LIGHT);
+        } else {
+          actions.onToast?.(res.reason || '', THEME.RED_LIGHT);
+        }
+      }, { variant: clubFam >= 100 || !!clubMission ? 'ghost' : 'gold', disabled: clubFam >= 100 || !!clubMission, fontSize: 11.5 });
+    }
+
+    drawButton(ctx, hits, mx + mw - 100, my + 16, 82, 36, t('common.close'), () => {
       this.selectedClubId = null;
     }, { variant: 'ghost', fontSize: 13, icon: 'close' });
 
-    const squad = [...(entry.squad ?? [])].sort((a, b) => b.ca - a.ca);
+    const sortKeyOf = (p: DraftPlayer) => {
+      const f = league.getClubScoutFogLevel(entry.id, p);
+      return f === 0 ? Math.round(p.ca / 5) * 5 : p.ca;
+    };
+    const squad = [...(entry.squad ?? [])].sort((a, b) => sortKeyOf(b) - sortKeyOf(a));
     const visible = 9;
     const maxS = Math.max(0, squad.length - visible);
     this.clubModalMaxScroll = maxS;
@@ -1444,6 +1486,11 @@ export class LeagueScreen {
     slice.forEach((p, i) => {
       const py = my + 84 + i * 48;
       const isAlum = !!p.formerUserClub;
+      const fog = league.getClubScoutFogLevel(entry.id, p);
+      const canNegotiate = winState.isOpen && !isUserEntry;
+      const canLoan = canNegotiate && p.age <= 21 && tier <= curTier;
+      const actionZoneW = canNegotiate ? (canLoan ? 124 : 64) : 0;
+
       drawRoundRect(
         ctx,
         mx + 20,
@@ -1451,34 +1498,82 @@ export class LeagueScreen {
         mw - 40,
         42,
         6,
-        '#161E29',
+        THEME.BG_CARD,
         isAlum ? '#38BDF8' : '#2A3647',
         isAlum ? 1.8 : 1.2
       );
-      drawBadge(ctx, mx + 30, py + 10, 42, 22, p.role, '#0B0F15', '#F4EFE4');
-      const tag = isAlum ? ' [我队旧将]' : '';
-      drawText(ctx, `${p.name} (${p.age}岁)${tag}`, mx + 82, py + 21, {
+      drawBadge(ctx, mx + 30, py + 10, 42, 22, p.role, '#0B0F15', THEME.PAPER_CREAM);
+      const isWatched = !isUserEntry && league.isPlayerWatched(p.id);
+      const watchPrefix = isWatched ? '★ ' : '';
+      const tag = isAlum ? t('league.tag_my_alumni') : '';
+      drawText(ctx, fitText(ctx, `${watchPrefix}${getPlayerDisplayName(p)} (${t('player.age_val', { age: p.age })})${tag}`, 280, 13.5, isAlum || isWatched), mx + 82, py + 21, {
         size: 13.5,
-        bold: isAlum,
-        color: isAlum ? '#7DD3FC' : '#F4EFE4',
+        bold: isAlum || isWatched,
+        color: isWatched ? THEME.GOLD_LIGHT : isAlum ? '#7DD3FC' : THEME.PAPER_CREAM,
       });
-      drawText(ctx, `CA ${p.ca} / PA ${p.pa}`, mx + 440, py + 21, { size: 13, bold: true, color: '#F2B705', mono: true });
-      drawText(ctx, `${p.seasonStats.appearances}场 ${p.seasonStats.goals}球 ${p.seasonStats.assists}助`, mx + mw - 40, py + 21, {
-        size: 13,
-        color: '#2EB872',
+
+      const caPaLabel = fog === 2
+        ? `CA ${p.ca} / PA ${p.pa ?? p.ca}`
+        : fog === 1
+          ? (() => { const r = league.getFoggedPaRange(p); return `CA ${p.ca} / PA ${r.min}~${r.max}`; })()
+          : `CA ~${Math.round(p.ca / 5) * 5} / PA ???`;
+      drawText(ctx, caPaLabel, mx + 380, py + 21, {
+        size: 12.5,
+        bold: true,
+        color: fog === 2 ? THEME.GOLD_LIGHT : fog === 1 ? '#CBD5E1' : '#94A3B8',
+        mono: true,
+      });
+      drawText(ctx, t('league.club_player_stats', { apps: p.seasonStats.appearances, g: p.seasonStats.goals, a: p.seasonStats.assists }), mx + mw - 36 - actionZoneW, py + 21, {
+        size: 12.5,
+        color: THEME.LIME,
         align: 'right',
         mono: true,
       });
-      hits.add(mx + 20, py, mw - 40, 42, () => {
+
+      hits.add(mx + 20, py, mw - 40 - actionZoneW, 42, () => {
         SoundEngine.playClick();
-        actions.onInspectPlayer?.(p);
+        actions.onInspectPlayer?.(p, {
+          scoutFog: fog < 2,
+          fogLevel: fog,
+          revealCount: fog === 2 ? 10 : fog === 1 ? 6 : 3,
+        });
       });
+
+      if (canNegotiate) {
+        const btnY = py + 7;
+        const inqX = mx + mw - 26 - (canLoan ? 116 : 56);
+        drawButton(ctx, hits, inqX, btnY, 54, 28, t('league.club_inquire_btn'), () => {
+          const res = league.startTransferNegotiation(p.id, entry.id, 'buy');
+          if (res.ok) {
+            SoundEngine.playClick();
+            this.selectedClubId = null;
+            actions.onSave?.();
+            actions.onOpenNegotiation?.();
+          } else {
+            actions.onToast?.(res.reason || '', THEME.RED_LIGHT);
+          }
+        }, { variant: 'gold', fontSize: 11.5 });
+
+        if (canLoan) {
+          drawButton(ctx, hits, inqX + 58, btnY, 54, 28, t('league.club_loan_btn'), () => {
+            const res = league.startTransferNegotiation(p.id, entry.id, 'loan');
+            if (res.ok) {
+              SoundEngine.playClick();
+              this.selectedClubId = null;
+              actions.onSave?.();
+              actions.onOpenNegotiation?.();
+            } else {
+              actions.onToast?.(res.reason || '', THEME.RED_LIGHT);
+            }
+          }, { variant: 'primary', fontSize: 11.5 });
+        }
+      }
     });
 
-    drawButton(ctx, hits, mx + 20, my + mh - 46, 86, 34, '▲ 上翻', () => {
+    drawButton(ctx, hits, mx + 20, my + mh - 46, 86, 34, t('league.page_up'), () => {
       this.clubModalScroll = Math.max(0, this.clubModalScroll - 4);
     }, { variant: 'ghost', disabled: sIdx <= 0, fontSize: 12 });
-    drawButton(ctx, hits, mx + 114, my + mh - 46, 86, 34, '▼ 下翻', () => {
+    drawButton(ctx, hits, mx + 114, my + mh - 46, 86, 34, t('league.page_down'), () => {
       this.clubModalScroll = Math.min(maxS, this.clubModalScroll + 4);
     }, { variant: 'ghost', disabled: sIdx >= maxS, fontSize: 12 });
 

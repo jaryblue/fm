@@ -4,6 +4,7 @@
  */
 
 import { CommandCard, ElementId, TACTICAL_ELEMENTS } from '../../core/src/CommandCards';
+import { formatAmount, isCJKLocale, isPseudoLocale, t } from '../../core/src/i18n';
 import { ArtAssetId, AssetLoader, getDirectiveAssetId, getSkillAssetId } from './AssetLoader';
 
 export const getActiveSkillArtId = getSkillAssetId;
@@ -11,7 +12,7 @@ export const getDirectiveArtId = getDirectiveAssetId;
 import { drawClubCrest } from './ClubVisuals';
 import { drawTitleStageArt } from './SceneArt';
 import { SoundEngine } from './SoundEngine';
-import { IS_MOBILE, THEME, VIEWPORT } from './Theme';
+import { getActiveFontFamily, IS_MOBILE, THEME, VIEWPORT } from './Theme';
 
 export function fillViewportRect(ctx: CanvasRenderingContext2D, fillStyle: string | CanvasGradient | CanvasPattern): void {
   ctx.fillStyle = fillStyle;
@@ -470,10 +471,11 @@ export const FONT = {
 export type FontToken = keyof typeof FONT;
 
 /**
- * 字号硬下限兜底：任何传入小于 12px 的旧字号统一钳位到 12px
+ * 字号下限兜底：全端硬性不低于 12px（P6-3 规范）
  */
-export function mobileFontSize(size: number): number {
-  return size < 12 ? 12 : size;
+export function mobileFontSize(size: number, minSize = 12): number {
+  const floor = Math.max(12, minSize);
+  return size < floor ? floor : size;
 }
 
 export function drawText(
@@ -491,13 +493,16 @@ export function drawText(
     baseline?: CanvasTextBaseline;
     mono?: boolean;
     rawSize?: boolean;
+    minSize?: number;
+    allowCompact?: boolean;
   } = {}
 ): void {
   const raw = opts.token ? FONT[opts.token] : (opts.size ?? 14);
-  const size = opts.rawSize || opts.token ? Math.max(12, raw) : mobileFontSize(raw);
+  const floor = Math.max(12, opts.minSize ?? 12);
+  const size = opts.rawSize || opts.token ? Math.max(floor, raw) : mobileFontSize(raw, floor);
   const italic = opts.italic ? 'italic ' : '';
   const weight = opts.bold ? 'bold ' : '';
-  const family = opts.mono ? THEME.NUM_FONT_FAMILY : THEME.FONT_FAMILY;
+  const family = getActiveFontFamily(!!opts.mono);
   ctx.font = `${italic}${weight}${size}px ${family}`;
   ctx.fillStyle = opts.color ?? THEME.TX1;
   ctx.textAlign = opts.align ?? 'left';
@@ -505,8 +510,51 @@ export function drawText(
   ctx.fillText(text, x, y);
 }
 
+const reportedOverflowKeys = new Set<string>();
+
 /**
- * 计算多行自动换行结果（可用于先测高再绘制背景框）
+ * 溢出优先缩字，缩至 minSize 仍超宽再截断补省略号；pseudo 模式下输出 [UI_OVERFLOW] 埋点
+ */
+export function fitTextWithShrink(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  baseSize: number,
+  opts: { minSize?: number; bold?: boolean; mono?: boolean; step?: number } = {}
+): { text: string; size: number; truncated: boolean } {
+  const minSize = Math.max(12, opts.minSize ?? 12);
+  const step = opts.step ?? 0.5;
+  const weight = opts.bold ? 'bold ' : '';
+  const family = getActiveFontFamily(!!opts.mono);
+  let curSize = Math.max(minSize, baseSize);
+
+  while (curSize >= minSize) {
+    ctx.font = `${weight}${curSize}px ${family}`;
+    if (ctx.measureText(text).width <= maxWidth) {
+      return { text, size: curSize, truncated: false };
+    }
+    if (curSize <= minSize) break;
+    curSize = Math.max(minSize, Math.round((curSize - step) * 10) / 10);
+  }
+
+  ctx.font = `${weight}${minSize}px ${family}`;
+  let s = text;
+  while (s.length > 1 && ctx.measureText(s + '…').width > maxWidth) {
+    s = s.slice(0, -1);
+  }
+  const out = s + '…';
+  if (isPseudoLocale() && maxWidth > 0) {
+    const warnKey = `${text}|${Math.round(maxWidth)}`;
+    if (!reportedOverflowKeys.has(warnKey)) {
+      reportedOverflowKeys.add(warnKey);
+      console.warn(`[UI_OVERFLOW] maxW=${Math.round(maxWidth)} minSize=${minSize} text="${text}"`);
+    }
+  }
+  return { text: out, size: minSize, truncated: true };
+}
+
+/**
+ * 计算多行自动换行结果（支持连字符/撇号英文单词与超长词字符级兜底折行）
  */
 export function wrapTextLines(
   ctx: CanvasRenderingContext2D,
@@ -519,8 +567,18 @@ export function wrapTextLines(
 ): string[] {
   const effSize = rawSize ? Math.max(12, size) : mobileFontSize(size);
   const weight = bold ? 'bold ' : '';
-  ctx.font = `${weight}${effSize}px ${THEME.FONT_FAMILY}`;
-  const tokens = text.match(/[A-Za-z0-9._%+-]+|\s+|[^\sA-Za-z0-9._%+-]/g) ?? [];
+  const family = getActiveFontFamily(false);
+  ctx.font = `${weight}${effSize}px ${family}`;
+  const rawTokens = text.match(/[A-Za-z0-9._%+'’-]+|\s+|[^\sA-Za-z0-9._%+'’-]/g) ?? [];
+  const tokens: string[] = [];
+  for (const tok of rawTokens) {
+    if (tok.length > 1 && !/^\s+$/.test(tok) && ctx.measureText(tok).width > maxWidth) {
+      for (const ch of tok) tokens.push(ch);
+    } else {
+      tokens.push(tok);
+    }
+  }
+
   const lines: string[] = [];
   let current = '';
 
@@ -578,6 +636,145 @@ export function drawWrappedText(
   for (let i = 0; i < lines.length; i++) {
     ctx.fillText(lines[i], x, y + i * effLineHeight);
   }
+  return lines.length;
+}
+
+export interface StrikeTextSegment {
+  text: string;
+  strike?: boolean;
+  color?: string;
+}
+
+/**
+ * 纯 Canvas 2D 多行分段文本绘制（支持删除线与对冲后净值高亮自动换行）
+ */
+export function drawStrikeTextSegments(
+  ctx: CanvasRenderingContext2D,
+  segments: StrikeTextSegment[],
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number,
+  opts: {
+    size?: number;
+    token?: FontToken;
+    bold?: boolean;
+    color?: string;
+    strikeColor?: string;
+    highlightColor?: string;
+    maxLines?: number;
+    rawSize?: boolean;
+  } = {}
+): number {
+  const raw = opts.token ? FONT[opts.token] : (opts.size ?? 14);
+  const useRaw = !!(opts.rawSize || opts.token);
+  const effSize = useRaw ? Math.max(12, raw) : mobileFontSize(raw);
+  const effLineHeight = Math.max(lineHeight, Math.round(effSize * 1.35));
+  const maxLines = opts.maxLines ?? 3;
+  const baseColor = opts.color ?? THEME.TX1;
+  const weight = opts.bold ? 'bold ' : '';
+
+  ctx.save();
+  ctx.font = `${weight}${effSize}px ${THEME.FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  type Token = { text: string; strike: boolean; color: string; width: number };
+  const tokens: Token[] = [];
+  for (const seg of segments) {
+    if (!seg.text) continue;
+    const segColor = seg.color ? (opts.highlightColor ?? seg.color) : baseColor;
+    const parts = seg.text.match(/[A-Za-z0-9._%+-×]+|\s+|[^\sA-Za-z0-9._%+-×]/g) ?? [];
+    for (const part of parts) {
+      tokens.push({
+        text: part,
+        strike: !!seg.strike,
+        color: segColor,
+        width: ctx.measureText(part).width,
+      });
+    }
+  }
+
+  const lines: Token[][] = [];
+  let curLine: Token[] = [];
+  let curW = 0;
+  let truncated = false;
+
+  for (const tok of tokens) {
+    if (/^\s+$/.test(tok.text) && curLine.length === 0) continue;
+    if (curW + tok.width > maxWidth && curLine.length > 0) {
+      if (lines.length + 1 >= maxLines) {
+        truncated = true;
+        break;
+      }
+      lines.push(curLine);
+      curLine = [];
+      curW = 0;
+      if (/^\s+$/.test(tok.text)) continue;
+    }
+    curLine.push(tok);
+    curW += tok.width;
+  }
+  if (curLine.length > 0 && lines.length < maxLines) {
+    lines.push(curLine);
+  }
+
+  if (truncated && lines.length > 0) {
+    const last = lines[lines.length - 1];
+    const ellW = ctx.measureText('…').width;
+    let totalW = last.reduce((s, t) => s + t.width, 0);
+    while (last.length > 0 && totalW + ellW > maxWidth) {
+      const pop = last.pop()!;
+      totalW -= pop.width;
+    }
+    last.push({ text: '…', strike: false, color: baseColor, width: ellW });
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const ly = y + i * effLineHeight;
+    let cx = x;
+    const lineTokens = lines[i];
+    let runText = '';
+    let runStrike = false;
+    let runColor = baseColor;
+    let runW = 0;
+
+    const flush = () => {
+      if (!runText) return;
+      ctx.save();
+      ctx.fillStyle = runColor;
+      if (runStrike) ctx.globalAlpha = 0.72;
+      ctx.fillText(runText, cx, ly);
+      if (runStrike) {
+        ctx.strokeStyle = opts.strikeColor ?? runColor;
+        ctx.lineWidth = Math.max(1.2, effSize * 0.1);
+        const sy = ly + effSize * 0.56;
+        ctx.beginPath();
+        ctx.moveTo(cx, sy);
+        ctx.lineTo(cx + runW, sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+      cx += runW;
+      runText = '';
+      runW = 0;
+    };
+
+    for (const tok of lineTokens) {
+      if (runText && (tok.strike !== runStrike || tok.color !== runColor)) {
+        flush();
+      }
+      if (!runText) {
+        runStrike = tok.strike;
+        runColor = tok.color;
+      }
+      runText += tok.text;
+      runW += tok.width;
+    }
+    flush();
+  }
+
+  ctx.restore();
   return lines.length;
 }
 
@@ -832,29 +1029,35 @@ export function drawButton(
 
   const fSize = Math.max(12, opts.fontSize ?? 14);
   const effFSize = mobileFontSize(fSize);
+  const minBtnSize = 12;
   if (opts.icon && label) {
     const iconSize = Math.max(13, Math.round(effFSize * 1.02));
-    ctx.font = `bold ${effFSize}px ${THEME.FONT_FAMILY}`;
-    const tw = ctx.measureText(label).width;
+    const availTextW = Math.max(20, w - 16 - iconSize - 6);
+    const fitted = fitTextWithShrink(ctx, label, availTextW, effFSize, { minSize: minBtnSize, bold: true });
+    ctx.font = `bold ${fitted.size}px ${getActiveFontFamily(false)}`;
+    const tw = ctx.measureText(fitted.text).width;
     const totalW = iconSize + 6 + tw;
-    const startX = x + dx + (w - totalW) / 2;
+    const startX = x + dx + Math.max(6, (w - totalW) / 2);
     drawIcon(ctx, opts.icon, startX + iconSize / 2, y + dy + h / 2, iconSize, textColor);
-    drawText(ctx, label, startX + iconSize + 6, y + dy + h / 2, {
-      size: effFSize,
+    drawText(ctx, fitted.text, startX + iconSize + 6, y + dy + h / 2, {
+      size: fitted.size,
       bold: true,
       color: textColor,
       align: 'left',
       rawSize: true,
+      minSize: minBtnSize,
     });
   } else if (opts.icon) {
     drawIcon(ctx, opts.icon, x + dx + w / 2, y + dy + h / 2, Math.max(16, Math.round(effFSize * 1.15)), textColor);
   } else {
-    drawText(ctx, label, x + dx + w / 2, y + dy + h / 2, {
-      size: effFSize,
+    const fitted = fitTextWithShrink(ctx, label, Math.max(20, w - 14), effFSize, { minSize: minBtnSize, bold: true });
+    drawText(ctx, fitted.text, x + dx + w / 2, y + dy + h / 2, {
+      size: fitted.size,
       bold: true,
       color: textColor,
       align: 'center',
       rawSize: true,
+      minSize: minBtnSize,
     });
   }
 
@@ -902,7 +1105,7 @@ export function drawBroadcastHeader(
   const widePad = VIEWPORT.bleedX > 20 ? Math.min(40, Math.round(VIEWPORT.bleedX * 0.24)) : 20;
   let lx = VIEWPORT.bleedX > 20 ? Math.max(VIEWPORT.left + widePad, -68) : 20;
   if (opts.onBack) {
-    drawButton(ctx, hits, lx, 12, 96, 44, opts.backLabel || '返回', opts.onBack, {
+    drawButton(ctx, hits, lx, 12, 96, 44, opts.backLabel || t('common.back'), opts.onBack, {
       variant: 'ghost',
       fontSize: 13.5,
     });
@@ -919,26 +1122,28 @@ export function drawBroadcastHeader(
   if (opts.rightAction) rightReserve += 156;
   const rightEdge = Math.min(rightAnchor - rightReserve - 16, 544);
 
-  ctx.font = `bold 12px ${THEME.FONT_FAMILY}`;
+  ctx.font = `bold 12px ${getActiveFontFamily(false)}`;
   const badgeW = opts.badge ? Math.max(96, Math.ceil(ctx.measureText(opts.badge).width) + 22) : 0;
-  const metaLabel = opts.metaPoints !== undefined ? `PT ${opts.metaPoints}` : '';
+  const metaLabel = opts.metaPoints !== undefined ? t('header.meta_pts', { pts: opts.metaPoints }) : '';
   const metaW = metaLabel ? Math.max(76, Math.ceil(ctx.measureText(metaLabel).width) + 22) : 0;
   const fundsLabel = opts.clubFunds !== undefined ? formatFunds(opts.clubFunds) : '';
   const fundsW = fundsLabel ? Math.max(96, Math.ceil(ctx.measureText(fundsLabel).width) + 22) : 0;
   const badgesW = (badgeW ? badgeW + 10 : 0) + (metaW ? metaW + 10 : 0) + (fundsW ? fundsW + 10 : 0);
   const titleMax = Math.max(120, rightEdge - lx - badgesW - 18);
 
-  drawText(ctx, fitText(ctx, opts.kicker, titleMax + badgesW, 12, true, true), lx, 18, {
-    size: 12,
+  const kickerFit = fitTextWithShrink(ctx, opts.kicker, titleMax + badgesW, 12, { minSize: 12, bold: true, mono: true });
+  drawText(ctx, kickerFit.text, lx, 18, {
+    size: kickerFit.size,
     bold: true,
     color: THEME.BRASS,
     mono: true,
     rawSize: true,
+    minSize: 12,
   });
-  const title = fitText(ctx, opts.title, titleMax, 19, true, true);
-  drawText(ctx, title, lx, 44, { size: 19, bold: true, color: THEME.TX1, rawSize: true });
-  ctx.font = `bold 19px ${THEME.FONT_FAMILY}`;
-  const titleW = ctx.measureText(title).width;
+  const titleFit = fitTextWithShrink(ctx, opts.title, titleMax, 19, { minSize: 14, bold: true });
+  drawText(ctx, titleFit.text, lx, 44, { size: titleFit.size, bold: true, color: THEME.TX1, rawSize: true, minSize: 14 });
+  ctx.font = `bold ${titleFit.size}px ${getActiveFontFamily(false)}`;
+  const titleW = ctx.measureText(titleFit.text).width;
 
   let bx = lx + Math.min(titleMax + 18, Math.max(210, titleW + 18));
   if (opts.badge) {
@@ -981,7 +1186,7 @@ export function drawBroadcastHeader(
 }
 
 export function formatFunds(amount: number): string {
-  return `¥${Math.round(amount)}万`;
+  return formatAmount(amount);
 }
 
 export type NavRailTab = 'portal' | 'infra' | 'league' | 'tactics' | 'cards' | 'transfer_hub' | 'meta' | 'hof' | 'title';
@@ -1080,20 +1285,22 @@ export function drawNavRail(
   const centerX = railX + 34;
   drawHudGlassPanel(ctx, railX, 80, 68, 624, { radius: 10, borderColor: THEME.HUD_BORDER, lineWidth: 1.5 });
   const items: Array<{ key: NavRailTab; label: string; icon: IconName }> = [
-    { key: 'portal', label: '门户', icon: 'ball' },
-    { key: 'league', label: '联赛', icon: 'chart' },
-    { key: 'tactics', label: '战术', icon: 'tactics' },
-    { key: 'transfer_hub', label: '引援', icon: 'refresh' },
-    { key: 'meta', label: '天赋', icon: 'talent' },
-    { key: 'infra', label: '基建', icon: 'infra' },
-    { key: 'hof', label: '荣誉', icon: 'trophy' },
+    { key: 'portal', label: t('nav.portal'), icon: 'ball' },
+    { key: 'league', label: t('nav.league'), icon: 'chart' },
+    { key: 'tactics', label: t('nav.tactics'), icon: 'tactics' },
+    { key: 'transfer_hub', label: t('nav.transfer_hub'), icon: 'refresh' },
+    { key: 'meta', label: t('nav.meta'), icon: 'talent' },
+    { key: 'infra', label: t('nav.infra'), icon: 'infra' },
+    { key: 'hof', label: t('nav.hof'), icon: 'trophy' },
   ];
+  const navMinSize = 12;
 
   items.forEach((item, i) => {
     const iy = 90 + i * 68;
     const itemH = 58;
     const isAct = activeTab === item.key;
     const hovered = hits.isHovered(itemX, iy, 56, itemH);
+    const fitLbl = fitTextWithShrink(ctx, item.label, 50, 12.5, { minSize: navMinSize, bold: isAct });
     if (isAct) {
       ctx.save();
       ctx.translate(centerX, iy + itemH / 2);
@@ -1101,7 +1308,7 @@ export function drawNavRail(
       drawRoundRect(ctx, -28 + 3, -itemH / 2 + 3, 56, itemH, 4, THEME.HARD_SHADOW);
       drawRoundRect(ctx, -28, -itemH / 2, 56, itemH, 4, THEME.PAPER_CREAM, THEME.INK_LINE, 2.2);
       drawIcon(ctx, item.icon, 0, -5, 17, THEME.VERMILION);
-      drawText(ctx, item.label, 0, 17, { size: 12.5, bold: true, color: THEME.PAPER_INK, align: 'center', rawSize: true });
+      drawText(ctx, fitLbl.text, 0, 17, { size: fitLbl.size, bold: true, color: THEME.PAPER_INK, align: 'center', rawSize: true, minSize: navMinSize });
       ctx.restore();
       drawPushpin(ctx, centerX, iy + 5);
     } else {
@@ -1110,7 +1317,7 @@ export function drawNavRail(
       }
       const col = hovered ? THEME.TX1 : THEME.TX2;
       drawIcon(ctx, item.icon, centerX, iy + 20, 18, col);
-      drawText(ctx, item.label, centerX, iy + 44, { size: 12.5, bold: false, color: col, align: 'center', rawSize: true });
+      drawText(ctx, fitLbl.text, centerX, iy + 44, { size: fitLbl.size, bold: false, color: col, align: 'center', rawSize: true, minSize: navMinSize });
     }
     hits.addTouchTarget(itemX, iy, 56, itemH, () => {
       SoundEngine.playClick();
@@ -1123,7 +1330,8 @@ export function drawNavRail(
   const hHover = hits.isHovered(itemX, hy, 56, 58);
   if (hHover) drawRoundRect(ctx, itemX, hy, 56, 58, 8, THEME.BG_CARD_HOVER, THEME.INK_LINE, 1.5);
   drawIcon(ctx, 'home', centerX, hy + 20, 19, hHover ? THEME.TX1 : THEME.TX2);
-  drawText(ctx, '主页', centerX, hy + 45, { size: 12.5, color: hHover ? THEME.TX1 : THEME.TX2, align: 'center', rawSize: true });
+  const homeFit = fitTextWithShrink(ctx, t('nav.title'), 50, 12.5, { minSize: navMinSize });
+  drawText(ctx, homeFit.text, centerX, hy + 45, { size: homeFit.size, color: hHover ? THEME.TX1 : THEME.TX2, align: 'center', rawSize: true, minSize: navMinSize });
   hits.addTouchTarget(itemX, hy, 56, 58, () => {
     SoundEngine.playClick();
     onNavigate('title');
@@ -1188,28 +1396,21 @@ export function drawBadge(
 ): void {
   const pad = w <= 36 ? 4 : 8;
   const innerMax = Math.max(12, w - pad);
-  const candidates = [13.5, 12.5, 12];
-  let fontSize = 12;
-  for (const s of candidates) {
-    ctx.font = `bold ${s}px ${THEME.FONT_FAMILY}`;
-    if (ctx.measureText(text).width <= innerMax) {
-      fontSize = s;
-      break;
-    }
-  }
-  const label = fitText(ctx, text, innerMax, fontSize, true, true);
+  const minBadgeSize = 12;
+  const fitted = fitTextWithShrink(ctx, text, innerMax, 13, { minSize: minBadgeSize, bold: true });
   drawRoundRect(ctx, x, y, w, h, Math.min(5, h / 2), bg, THEME.INK_LINE, 1.5);
-  drawText(ctx, label, x + w / 2, y + h / 2, {
-    size: fontSize,
+  drawText(ctx, fitted.text, x + w / 2, y + h / 2, {
+    size: fitted.size,
     bold: true,
     color,
     align: 'center',
     rawSize: true,
+    minSize: minBadgeSize,
   });
 }
 
 export function getCommandCardArtId(card: CommandCard): ArtAssetId {
-  if (card.id === 'card_captain_roar' || card.name.includes('老队长')) return 'cmd_captain_roar';
+  if (card.id === 'card_captain_roar' || card.name.includes('\u8001\u961f\u957f') || card.name.toLowerCase().includes('captain')) return 'cmd_captain_roar';
   if (card.mechanic === 'iron_wall_block') return 'cmd_iron_wall';
   if (card.mechanic === 'gk_counter_launch') return 'cmd_gk_launch';
   if (card.mechanic === 'set_piece_nuke') return 'cmd_set_piece';
@@ -1274,15 +1475,52 @@ interface Particle {
   maxLife: number;
   size: number;
   color: string;
-  shape: 'square' | 'triangle';
+  shape: 'square' | 'triangle' | 'circle';
+  gravity: number;
+  noStroke?: boolean;
   rot: number;
   vRot: number;
+}
+
+export interface EmitParticleOptions {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size?: number;
+  maxLife?: number;
+  shape?: 'square' | 'triangle' | 'circle';
+  gravity?: number;
+  noStroke?: boolean;
+  rot?: number;
+  vRot?: number;
 }
 
 const MAX_PARTICLES = 40;
 
 export class ParticleSystem {
   private particles: Particle[] = [];
+
+  public emit(opts: EmitParticleOptions): void {
+    if (this.particles.length >= MAX_PARTICLES) return;
+    const maxLife = opts.maxLife ?? 0.35;
+    this.particles.push({
+      x: opts.x,
+      y: opts.y,
+      vx: opts.vx,
+      vy: opts.vy,
+      life: maxLife,
+      maxLife,
+      size: opts.size ?? 4,
+      color: opts.color,
+      shape: opts.shape ?? 'circle',
+      gravity: opts.gravity ?? 260,
+      noStroke: opts.noStroke,
+      rot: opts.rot ?? 0,
+      vRot: opts.vRot ?? 0,
+    });
+  }
 
   public burst(x: number, y: number, color: string = THEME.BRASS, count = 18): void {
     const budget = Math.max(0, MAX_PARTICLES - this.particles.length);
@@ -1301,6 +1539,7 @@ export class ParticleSystem {
         size: 4 + Math.random() * 4,
         color,
         shape: i % 2 === 0 ? 'square' : 'triangle',
+        gravity: 260,
         rot: Math.random() * Math.PI,
         vRot: (Math.random() - 0.5) * 10,
       });
@@ -1312,7 +1551,7 @@ export class ParticleSystem {
       const p = this.particles[i];
       p.x += p.vx * dtSec;
       p.y += p.vy * dtSec;
-      p.vy += 260 * dtSec;
+      p.vy += p.gravity * dtSec;
       p.rot += p.vRot * dtSec;
       p.life -= dtSec;
       if (p.life <= 0) {
@@ -1333,9 +1572,14 @@ export class ParticleSystem {
       ctx.strokeStyle = THEME.INK_LINE;
       ctx.lineWidth = 1;
       const s = p.size;
-      if (p.shape === 'square') {
+      if (p.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(0, 0, s / 2, 0, Math.PI * 2);
+        ctx.fill();
+        if (!p.noStroke) ctx.stroke();
+      } else if (p.shape === 'square') {
         ctx.fillRect(-s / 2, -s / 2, s, s);
-        ctx.strokeRect(-s / 2, -s / 2, s, s);
+        if (!p.noStroke) ctx.strokeRect(-s / 2, -s / 2, s, s);
       } else {
         ctx.beginPath();
         ctx.moveTo(0, -s * 0.65);
@@ -1343,7 +1587,7 @@ export class ParticleSystem {
         ctx.lineTo(-s * 0.6, s * 0.55);
         ctx.closePath();
         ctx.fill();
-        ctx.stroke();
+        if (!p.noStroke) ctx.stroke();
       }
       ctx.restore();
     }

@@ -89,6 +89,15 @@ page.on('pageerror', (err) => {
 const saveStore = new Map();
 const SAVE_KEY_BASE = 'fm_league_save_v1';
 
+// 拦截所有非 fm.test 外网请求（如 Google Fonts），返回空 200 响应避免离线/慢网环境下偶发 net::ERR_TIMED_OUT 或 ERR_FAILED 控制台报错
+await page.route('**/*', async (route) => {
+  const reqUrl = route.request().url();
+  if (reqUrl.startsWith('http://fm.test/') || reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+    return route.fallback();
+  }
+  return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+});
+
 await page.route('http://fm.test/**', async (route) => {
   const url = new URL(route.request().url());
   if (url.pathname.startsWith('/api/saves/')) {
@@ -134,9 +143,18 @@ async function clickCanvas(x, y, waitMs = 180) {
   await page.waitForTimeout(waitMs);
 }
 
-// 读取存档：Steam 端写服务端而非 localStorage，这里直接查内存存档表
+// 读取存档：优先通过 __FM_TEST__.getState() 读取实时内存态（兼容 FMZ1 压缩存档），回退到内存存档表与 localStorage
 let currentSaveKey = `${SAVE_KEY_BASE}_E2ETEST1`;
 async function getSave() {
+  const live = await page.evaluate(() => {
+    try {
+      const st = window.__FM_TEST__?.getState?.();
+      return st ? JSON.parse(JSON.stringify(st)) : null;
+    } catch {
+      return null;
+    }
+  }).catch(() => null);
+  if (live) return live;
   for (const [, v] of saveStore) {
     try { return JSON.parse(v); } catch {}
   }
@@ -163,7 +181,7 @@ page.on('request', req => {
   if (m) currentSaveKey = decodeURIComponent(m[1]);
 });
 
-await page.goto('http://fm.test/', { waitUntil: 'domcontentloaded' });
+await page.goto('http://fm.test/?e2e=1', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(600);
 
 // 0. 若弹出 8 位口令门，输入测试口令并进入游戏
@@ -183,7 +201,8 @@ async function snap(name) {
 // 1. 进入赛季：若有默认存档则点击「继续赛季」(815, 368)；否则走开局建队
 await clickCanvas(815, 368, 600);
 await snap('00_after_continue.png');
-let afterStart = await getSave();
+const stillOnTitle = await page.evaluate(() => window.__FM_TEST__?.getRoute?.() === 'title').catch(() => false);
+let afterStart = stillOnTitle ? null : await getSave();
 if (!afterStart) {
   await clickCanvas(380, 464, 800);
   await clickCanvas(1177, 50, 800);
@@ -298,10 +317,19 @@ await clickCanvas(1056, 668, 650); // 下一步：领取赛后肉鸽奖励
 await snap('06_postmatch_reward.png');
 record('MatchDay V6 出牌与赛后结算无报错', errors.length === 0);
 
-// 8. 领取赛后盲盒奖励回到门户，并校验复古电视联赛演播室（T7/T1 积分榜、赛程、射手榜、金童榜、球队阵容弹窗）
-await clickCanvas(1020, 530, 850); // 拆封第 3 个战术盲盒
-await clickCanvas(1152, 118, 450); // 一键全翻
-await clickCanvas(640, 520, 450); // 点击中间卡牌收入囊中
+// 8. 领取赛后直接三选一战利品（兼容 A/B/C 档案事件与选人抽屉）并回到门户，校验复古电视联赛演播室
+await clickCanvas(1152, 114, 550); // 一键全翻
+await snap('06b_postmatch_3cards.png');
+await clickCanvas(250, 420, 500); // 点击左侧构筑卡
+const pmSave = await getSave();
+if (pmSave?.pendingPostMatchReward?.pendingEventOptionId) {
+  await snap('06c_postmatch_event_modal.png');
+  await clickCanvas(640, 390, 450); // 选 A 方案
+} else if (pmSave?.pendingPostMatchReward?.pendingStatOptionId) {
+  await snap('06c_postmatch_player_drawer.png');
+  await clickCanvas(1074, 102, 450); // 一键应用给推荐球员
+}
+await snap('06d_postmatch_claimed.png');
 await clickCanvas(640, 515, 600); // 继续下一轮 · 返回门户首页
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);

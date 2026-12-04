@@ -25,6 +25,7 @@ export declare class MatchEngine {
     private setPieceBoostTicks;
     private setPieceBoostTeam;
     private gkCounterBoostTicks;
+    private wingSwitchBoostTicks;
     private tikiTakaPassCount;
     private userEquippedSkills;
     private userAspects;
@@ -53,6 +54,7 @@ export declare class MatchEngine {
     private userScoutCounterLabel;
     private scoutCounterLabels;
     private scoutExploits;
+    private lastExploitActionTick;
     private backPassStreak;
     private restartEventSeq;
     private lastScoutCalloutMin;
@@ -87,11 +89,13 @@ export declare class MatchEngine {
     private getEffectiveMods;
     private getEffectiveChemDelta;
     private hasUserAspect;
+    private hasWideAttackers;
     private getShieldCap;
     private getCounterCap;
     /** V6 数据驱动事件总线：统一派发 14 个比赛触发点 × 13 种原子动作 */
     private dispatchHook;
     private pushCoachReward;
+    private recordScoutExploitHit;
     private pushTacticalCallout;
     consumeTacticalCallouts(): TacticalCallout[];
     consumeCoachRewards(): CoachMatchReward[];
@@ -140,7 +144,7 @@ export declare class MatchEngine {
     private scoreScriptedPrologueGoal;
     private stepPrologueScripted;
     /**
-     * 序章软性跑位引导：仅调整 targetPos，不覆盖 p.pos，保持 10Hz 真实物理跑动
+     * 序章软性跑位引导：跟随球权与越位线做自然无球肋部扯动，避免死盯静态坐标导致原地打转或越位卡死
      */
     private applyPrologueSoftGuidance;
     /**

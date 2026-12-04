@@ -11,6 +11,7 @@ import {
 } from './types';
 import { clamp, toRelativeX } from './formations';
 import { dist2D, pointToSegment } from './physics';
+import { TRAIT_ID } from './traitIds';
 
 /**
  * 连续期望威胁值 xT(x, y) ∈ [0.02, 0.95]
@@ -34,7 +35,7 @@ export function evaluateXT(pos: Vec2, dir: AttackDir): number {
 
   // 横向修正：禁区附近中路/肋部威胁最高，边路传中区保持较高价值
   const centralBonus = relX > 72
-    ? clamp(1.0 - (distFromCenterY / 34) * 0.42, 0.58, 1.0)
+    ? clamp(1.0 - (distFromCenterY / 34) * 0.28, 0.72, 1.0)
     : clamp(1.0 - (distFromCenterY / 34) * 0.14, 0.86, 1.0);
 
   return baseXT * centralBonus;
@@ -110,8 +111,8 @@ export function computeShotXG(
   const skillFactor = 0.78 + ((shooter.attributes.shooting * 0.65 + shooter.attributes.composure * 0.35) / 99) * 0.44;
   // 词条实装加成：禁区狐狸 / 远射重炮
   let traitMul = 1.0;
-  if (dist < 16.5 && shooter.traits?.includes('禁区狐狸')) traitMul *= 1.18;
-  if (dist >= 18 && shooter.traits?.includes('远射重炮')) traitMul *= 1.25;
+  if (dist < 16.5 && shooter.traits?.includes(TRAIT_ID.FOX_IN_BOX)) traitMul *= 1.18;
+  if (dist >= 18 && shooter.traits?.includes(TRAIT_ID.LONG_SHOT)) traitMul *= 1.25;
   xG = clamp(xG * pressurePenalty * skillFactor * traitMul, 0.008, 0.68);
   return xG;
 }
@@ -155,8 +156,8 @@ export function evaluatePassCompletion(
   const receiverPocketReduction = clamp((target.attributes.positioning - 50) / 100, -0.04, 0.22);
   const effectiveTargetPressure = targetPressure * (1 - receiverPocketReduction);
   const traitPassBonus =
-    (passer.traits?.includes('节拍器') ? 0.05 : 0) +
-    (isLofted && passer.traits?.includes('精准长传') ? 0.07 : 0);
+    (passer.traits?.includes(TRAIT_ID.METRONOME) ? 0.05 : 0) +
+    (isLofted && passer.traits?.includes(TRAIT_ID.LONG_BALL) ? 0.07 : 0);
   prob = prob + skillBonus + traitPassBonus - passerPressure - effectiveTargetPressure - corridorRisk;
   return clamp(prob, 0.18, 0.97);
 }

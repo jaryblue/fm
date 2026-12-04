@@ -2,6 +2,7 @@
  * 轻量二次确认弹窗（PITCH PRINT 暖纸通告卡 + 朱红顶栏）
  */
 
+import { t } from '../../core/src/i18n';
 import { ButtonVariant, drawButton, drawPrintCard, drawText, drawWrappedText, HitRegistry } from './CanvasKit';
 import { THEME, VIEWPORT } from './Theme';
 
@@ -9,7 +10,7 @@ export class ConfirmModal {
   private visible = false;
   private title = '';
   private message = '';
-  private confirmLabel = '确认';
+  private confirmLabel = '';
   private onConfirm: (() => void) | null = null;
   private variant: ButtonVariant = 'danger';
 
@@ -21,14 +22,14 @@ export class ConfirmModal {
     title: string,
     message: string,
     onConfirm: () => void,
-    confirmLabel = '确认继续',
+    confirmLabel?: string,
     variant: ButtonVariant = 'danger'
   ): void {
     this.visible = true;
     this.variant = variant;
     this.title = title;
     this.message = message;
-    this.confirmLabel = confirmLabel;
+    this.confirmLabel = confirmLabel ?? t('confirm.default_btn');
     this.onConfirm = onConfirm;
   }
 
@@ -68,11 +69,11 @@ export class ConfirmModal {
       maxLines: 3,
     });
 
-    drawButton(ctx, hits, mx + 24, my + mh - 60, 194, 44, '取消', () => {
+    drawButton(ctx, hits, mx + 24, my + mh - 60, 194, 44, t('common.cancel'), () => {
       this.close();
     }, { variant: 'ghost', fontSize: 13.5 });
 
-    drawButton(ctx, hits, mx + mw - 218, my + mh - 60, 194, 44, this.confirmLabel, () => {
+    drawButton(ctx, hits, mx + mw - 218, my + mh - 60, 194, 44, this.confirmLabel || t('common.confirm'), () => {
       const cb = this.onConfirm;
       this.close();
       if (cb) cb();

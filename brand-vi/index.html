@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>再开一局 / ONE MORE MATCH — 品牌视觉 VI 资产总览</title>
+<style>
+  :root {
+    --bg: #0A1A14; --panel: #112920; --paper: #F4EFE4;
+    --gold: #D4A33E; --lime: #C8F230; --crimson: #BA2B23; --tx: #F4EFE4; --muted: #9AB0A3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--tx); }
+  header { padding: 28px 40px; background: var(--panel); border-bottom: 2px solid rgba(212,163,62,.55); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
+  .sub { color: var(--gold); font-size: 13px; margin-top: 4px; }
+  .toggle { display: flex; gap: 8px; }
+  button { background: var(--bg); color: var(--tx); border: 1px solid rgba(212,163,62,.5); padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  button.active { background: var(--lime); color: #0B100E; font-weight: 700; border-color: var(--lime); }
+  main { max-width: 1440px; margin: 0 auto; padding: 32px 40px 64px; }
+  h2 { font-size: 16px; color: var(--gold); margin: 36px 0 16px; border-left: 4px solid var(--lime); padding-left: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; }
+  .grid.wide { grid-template-columns: 1fr; }
+  .card { background: var(--panel); border: 1px solid rgba(244,239,228,.15); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .stage { padding: 24px; min-height: 200px; display: flex; align-items: center; justify-content: center; background: #0D1F18; transition: background .2s; }
+  body.light-stage .stage { background: #F4EFE4; }
+  .stage img { max-width: 100%; max-height: 360px; height: auto; display: block; }
+  .wide .stage img { max-height: none; width: 100%; }
+  .meta { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(244,239,228,.1); font-size: 13px; }
+  .meta a { color: var(--lime); text-decoration: none; font-weight: 600; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  .sw { background: var(--panel); border-radius: 8px; padding: 10px; cursor: pointer; border: 1px solid rgba(244,239,228,.14); }
+  .sw-box { height: 52px; border-radius: 6px; margin-bottom: 8px; border: 1px solid rgba(0,0,0,.35); }
+  .sw-name { font-size: 13px; font-weight: 700; }
+  .sw-hex { font-size: 12px; color: var(--muted); font-family: monospace; }
+  #toast { position: fixed; bottom: 24px; right: 24px; background: var(--lime); color: #0B100E; padding: 10px 16px; border-radius: 6px; font-weight: 700; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>再开一局 / ONE MORE MATCH — 品牌视觉 VI 总览</h1>
+    <div class="sub">PITCH PRINT v1.0 · 纯几何贝塞尔全矢量 SVG 资产库（12 份标准文件）</div>
+  </div>
+  <div class="toggle">
+    <button id="btnDark" class="active" onclick="setStage(false)">深松绿底预览</button>
+    <button id="btnLight" onclick="setStage(true)">暖象牙纸底预览</button>
+  </div>
+</header>
+<main>
+  <h2>01 · 核心主标、盾徽、图标与单色版</h2>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="01_logo_zh.svg" alt="中文主标"/></div><div class="meta"><span>01_logo_zh.svg · 中文主标识</span><a href="01_logo_zh.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="02_logo_en.svg" alt="英文主标"/></div><div class="meta"><span>02_logo_en.svg · 英文主标识</span><a href="02_logo_en.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="03_emblem_crest.svg" alt="独立盾徽"/></div><div class="meta"><span>03_emblem_crest.svg · 独立品牌盾徽</span><a href="03_emblem_crest.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="04_app_icon.svg" alt="App Icon"/></div><div class="meta"><span>04_app_icon.svg · 1024×1024 应用图标</span><a href="04_app_icon.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="05_logo_mono_light.svg" alt="单色反白"/></div><div class="meta"><span>05_logo_mono_light.svg · 单色反白版</span><a href="05_logo_mono_light.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="06_logo_mono_dark.svg" alt="单色墨黑"/></div><div class="meta"><span>06_logo_mono_dark.svg · 单色墨黑版</span><a href="06_logo_mono_dark.svg" target="_blank">打开 SVG ↗</a></div></div>
+  </div>
+
+  <h2>02 · 宣发横幅与 Steam 商店主胶囊图模板</h2>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="07_steam_capsule_zh.svg" alt="Steam 中文胶囊"/></div><div class="meta"><span>07_steam_capsule_zh.svg · 1232×706</span><a href="07_steam_capsule_zh.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="08_steam_capsule_en.svg" alt="Steam 英文胶囊"/></div><div class="meta"><span>08_steam_capsule_en.svg · 1232×706</span><a href="08_steam_capsule_en.svg" target="_blank">打开 SVG ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="09_social_banner.svg" alt="社媒横幅"/></div><div class="meta"><span>09_social_banner.svg · 1500×500</span><a href="09_social_banner.svg" target="_blank">打开 SVG ↗</a></div></div>
+  </div>
+
+  <h2>03 · 标准色卡（点击复制 HEX）</h2>
+  <div class="swatches" id="swatches"></div>
+
+  <h2>04 · 品牌 VI 规范手册展板（1920×1080）</h2>
+  <div class="grid wide">
+    <div class="card"><div class="stage"><img src="10_brand_vi_sheet_01_identity.svg" alt="VI 01"/></div><div class="meta"><span>10_brand_vi_sheet_01_identity.svg · 标识系统与安全规范</span><a href="10_brand_vi_sheet_01_identity.svg" target="_blank">全屏查看 ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="11_brand_vi_sheet_02_color_type.svg" alt="VI 02"/></div><div class="meta"><span>11_brand_vi_sheet_02_color_type.svg · 色彩、字体与印刷质感</span><a href="11_brand_vi_sheet_02_color_type.svg" target="_blank">全屏查看 ↗</a></div></div>
+    <div class="card"><div class="stage"><img src="12_brand_vi_sheet_03_applications.svg" alt="VI 03"/></div><div class="meta"><span>12_brand_vi_sheet_03_applications.svg · 数字宣发与实体周边延展</span><a href="12_brand_vi_sheet_03_applications.svg" target="_blank">全屏查看 ↗</a></div></div>
+  </div>
+</main>
+<div id="toast">已复制</div>
+<script>
+function setStage(light){
+  document.body.classList.toggle('light-stage', light);
+  document.getElementById('btnDark').classList.toggle('active', !light);
+  document.getElementById('btnLight').classList.toggle('active', light);
+}
+const colors = [{"name":"深松柏绿","hex":"#0A1A14","group":"L0 战术底"},{"name":"球场深绿","hex":"#112920","group":"L0 战术底"},{"name":"炭绿底板","hex":"#141E1A","group":"L0 战术底"},{"name":"暖象牙纸","hex":"#F4EFE4","group":"L1 实体纸"},{"name":"复古羊皮","hex":"#E7DEC9","group":"L1 实体纸"},{"name":"浓墨描边","hex":"#0C100E","group":"L1 墨线影"},{"name":"冠军黄铜金","hex":"#D4A33E","group":"L2 信号色"},{"name":"暖耀金光","hex":"#F7EECA","group":"L2 信号色"},{"name":"朱砂热血红","hex":"#BA2B23","group":"L2 信号色"},{"name":"电光青柠","hex":"#C8F230","group":"L2 信号色"},{"name":"战术钴蓝","hex":"#2B6BE6","group":"L2 信号色"},{"name":"传奇紫罗兰","hex":"#7C3AED","group":"L2 信号色"}];
+const el = document.getElementById('swatches');
+colors.forEach(c => {
+  const d = document.createElement('div');
+  d.className = 'sw';
+  d.innerHTML = '<div class="sw-box" style="background:' + c.hex + '"></div><div class="sw-name">' + c.name + '</div><div class="sw-hex">' + c.hex + ' · ' + c.group + '</div>';
+  d.onclick = () => {
+    navigator.clipboard?.writeText(c.hex);
+    const t = document.getElementById('toast');
+    t.textContent = '已复制 ' + c.name + ' ' + c.hex;
+    t.style.opacity = 1;
+    setTimeout(() => t.style.opacity = 0, 1400);
+  };
+  el.appendChild(d);
+});
+</script>
+</body>
+</html>

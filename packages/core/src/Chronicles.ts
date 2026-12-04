@@ -3,6 +3,8 @@
  * 以及基于真实赛场数据的「赛间缓和期（天气预报 + 轻训练 + 球员沟通）」
  */
 
+import { t } from './i18n';
+import { getClubDisplayName } from './regions';
 import {
   ChronicleId,
   ChronicleProgress,
@@ -24,70 +26,32 @@ export interface ChronicleDef {
   maxChapters: number;
 }
 
+function makeChronicleDef(id: ChronicleId, artId: string, maxChapters = 4): ChronicleDef {
+  return {
+    id,
+    get title() { return t(`chron.def.${id}.title`); },
+    get subtitle() { return t(`chron.def.${id}.sub`); },
+    artId,
+    get unlockHint() { return t(`chron.def.${id}.hint`); },
+    maxChapters,
+  };
+}
+
 export const CHRONICLE_DEFS: ChronicleDef[] = [
-  {
-    id: 'pyramid_climb',
-    title: '草根崛起 · 金字塔之路',
-    subtitle: '从第 7 级起步，无论是连跳升级还是低级徘徊坚守，终将写下俱乐部史诗',
-    artId: 'story_underdog',
-    unlockHint: '第1季开局自动开启；后续升级或同级停留满2季推进',
-    maxChapters: 4,
-  },
-  {
-    id: 'relegation_fight',
-    title: '泥潭保级 · 绝地求生',
-    subtitle: '跌入降级区或遭遇连败低谷时触发，在暴雨与质疑中守住俱乐部火种',
-    artId: 'story_relegation',
-    unlockHint: '连续5轮不胜，或第18轮后仍处于降级区(后3名)时触发',
-    maxChapters: 4,
-  },
-  {
-    id: 'captain_torch',
-    title: '袖标与薪火 · 更衣室传承',
-    subtitle: '跨越 2–3 个赛季的老队长与 U21 新秀羁绊，从磨合、竞争到交出袖标',
-    artId: 'story_veteran',
-    unlockHint: '拥有29+岁(出场≥12)老将与U21(CA≥62)新秀时触发',
-    maxChapters: 4,
-  },
-  {
-    id: 'scout_poach',
-    title: '球探风云 · 留人还是套现',
-    subtitle: '队内核心打出统治级数据时引来豪门球探，抉择重建套现或强留冲级',
-    artId: 'story_poach',
-    unlockHint: '队内有球员单季进球+助攻≥12 或 CA≥76 时触发',
-    maxChapters: 4,
-  },
-  {
-    id: 'academy_roots',
-    title: '本土青训 · 造血哲学',
-    subtitle: '拒绝盲目大买，用自家年轻球员一次次交学费、成长并扛起球队',
-    artId: 'story_academy',
-    unlockHint: '单季U23球员累计出场≥45人次时触发',
-    maxChapters: 4,
-  },
-  {
-    id: 'tactician_path',
-    title: '战术先驱 · 破局之路',
-    subtitle: '从执教初期的体系阵痛、被对手摸透，到自成一派的战术宗师',
-    artId: 'story_tactician',
-    unlockHint: '第12轮起且拥有至少1项Lv.2战术熟练度时触发',
-    maxChapters: 4,
-  },
-  {
-    id: 'rival_chronicle',
-    title: '宿敌编年史 · 跨季恩怨',
-    subtitle: '无论同处低级死磕还是携手升级，跨赛季记录与宿敌的每一次交锋',
-    artId: 'story_revenge',
-    unlockHint: '与同一对手累计交锋≥3次或宿敌重逢时触发',
-    maxChapters: 4,
-  },
+  makeChronicleDef('pyramid_climb', 'story_underdog'),
+  makeChronicleDef('relegation_fight', 'story_relegation'),
+  makeChronicleDef('captain_torch', 'story_veteran'),
+  makeChronicleDef('scout_poach', 'story_poach'),
+  makeChronicleDef('academy_roots', 'story_academy'),
+  makeChronicleDef('tactician_path', 'story_tactician'),
+  makeChronicleDef('rival_chronicle', 'story_revenge'),
 ];
 
 export const WEATHER_INFO: Record<MatchWeather, { label: string; tip: string; color: string }> = {
-  sunny: { label: '晴朗微风', tip: '标准场地物理，适合全流派发挥', color: '#FACC15' },
-  rain: { label: '大雨积水', tip: '球速略降、门将易脱手，角球与短传更吃香', color: '#38BDF8' },
-  wind: { label: '阵风横扫', tip: '长传与高空传中偏差略增，地面配合更稳', color: '#A5B4FC' },
-  heat: { label: '酷热午后', tip: '60分钟后体能加速消耗，备好5个换人名额', color: '#FB923C' },
+  sunny: { get label() { return t('chron.weather.sunny.label'); }, get tip() { return t('chron.weather.sunny.tip'); }, color: '#FACC15' },
+  rain:  { get label() { return t('chron.weather.rain.label'); },  get tip() { return t('chron.weather.rain.tip'); },  color: '#38BDF8' },
+  wind:  { get label() { return t('chron.weather.wind.label'); },  get tip() { return t('chron.weather.wind.tip'); },  color: '#A5B4FC' },
+  heat:  { get label() { return t('chron.weather.heat.label'); },  get tip() { return t('chron.weather.heat.tip'); },  color: '#FB923C' },
 };
 
 export function ensureChronicles(state: LeagueSaveState): Record<ChronicleId, ChronicleProgress> {
@@ -108,7 +72,7 @@ export function ensureChronicles(state: LeagueSaveState): Record<ChronicleId, Ch
         startTier: def.id === 'pyramid_climb' ? (state.currentTier ?? 7) : undefined,
         keyPeople: [],
         choicesMade: [],
-        statSnapshot: '等待推进中',
+        statSnapshot: t('chron.wait'),
         flags: [],
       };
     }
@@ -153,9 +117,9 @@ export function createInterMatchPrep(state: LeagueSaveState, userClub: LeagueClu
       playerId: strainedStarter.id,
       playerName: strainedStarter.name,
       role: strainedStarter.role,
-      prompt: `教练，我感觉身体有些疲惫（体能 ${Math.round(strainedStarter.fitness ?? 55)}%），强行打满可能会拉伤…`,
-      optA: { label: '轮休理疗 (消疲惫+18%体)', effectDesc: '消除疲惫预警，体能 +18%，士气提升', kind: 'rest' },
-      optB: { label: '咬牙坚持 (冷静/防+4)', effectDesc: '下场冷静与防守 +4，但仍带有疲惫拉伤风险', kind: 'boost' },
+      prompt: t('chron.talk.strain.prompt', { fit: Math.round(strainedStarter.fitness ?? 55) }),
+      optA: { label: t('chron.talk.strain.optA'), effectDesc: t('chron.talk.strain.descA'), kind: 'rest' },
+      optB: { label: t('chron.talk.strain.optB'), effectDesc: t('chron.talk.strain.descB'), kind: 'boost' },
     };
   } else if (lowMoralePlayer) {
     playerTalk = {
@@ -163,9 +127,9 @@ export function createInterMatchPrep(state: LeagueSaveState, userClub: LeagueClu
       playerId: lowMoralePlayer.id,
       playerName: lowMoralePlayer.name,
       role: lowMoralePlayer.role,
-      prompt: `教练，最近状态有些低迷，感觉在场上找不到节奏，我该怎么调整？`,
-      optA: { label: '鼓励信任 (士气恢复+传射+3)', effectDesc: '士气恢复平稳，下场传球与射门 +3', kind: 'promise_start' },
-      optB: { label: '降压当奇兵 (士气恢复+回满体)', effectDesc: '卸下包袱，士气恢复且体能补满 100%', kind: 'promise_sub' },
+      prompt: t('chron.talk.morale.prompt'),
+      optA: { label: t('chron.talk.morale.optA'), effectDesc: t('chron.talk.morale.descA'), kind: 'promise_start' },
+      optB: { label: t('chron.talk.morale.optB'), effectDesc: t('chron.talk.morale.descB'), kind: 'promise_sub' },
     };
   } else if (tiredStarter && Math.random() < 0.55) {
     playerTalk = {
@@ -173,9 +137,9 @@ export function createInterMatchPrep(state: LeagueSaveState, userClub: LeagueClu
       playerId: tiredStarter.id,
       playerName: tiredStarter.name,
       role: tiredStarter.role,
-      prompt: `教练，我目前体能只剩 ${Math.round(tiredStarter.fitness ?? 50)}% 了，下场要让我缓一缓吗？`,
-      optA: { label: '同意轮休替补 (+18%体能)', effectDesc: '立即恢复 18% 体能，士气提升', kind: 'rest' },
-      optB: { label: '再咬牙坚持 (冷静+4)', effectDesc: '下场意志力提升，冷静与防守各 +4', kind: 'boost' },
+      prompt: t('chron.talk.tired.prompt', { fit: Math.round(tiredStarter.fitness ?? 50) }),
+      optA: { label: t('chron.talk.tired.optA'), effectDesc: t('chron.talk.tired.descA'), kind: 'rest' },
+      optB: { label: t('chron.talk.tired.optB'), effectDesc: t('chron.talk.tired.descB'), kind: 'boost' },
     };
   } else if (hungrySub && Math.random() < 0.50) {
     playerTalk = {
@@ -183,9 +147,9 @@ export function createInterMatchPrep(state: LeagueSaveState, userClub: LeagueClu
       playerId: hungrySub.id,
       playerName: hungrySub.name,
       role: hungrySub.role,
-      prompt: `教练，我最近训练状态很好 (CA ${hungrySub.ca})，下轮能给我上场表现的机会吗？`,
-      optA: { label: '承诺给机会 (高昂士气+射/传+4)', effectDesc: '士气升至高昂，下场比赛射门与传球 +4', kind: 'promise_start' },
-      optB: { label: '安抚当奇兵 (体能回满)', effectDesc: '接受轮换定位，体能补满 100% 随时待命', kind: 'promise_sub' },
+      prompt: t('chron.talk.sub.prompt', { ca: hungrySub.ca }),
+      optA: { label: t('chron.talk.sub.optA'), effectDesc: t('chron.talk.sub.descA'), kind: 'promise_start' },
+      optB: { label: t('chron.talk.sub.optB'), effectDesc: t('chron.talk.sub.descB'), kind: 'promise_sub' },
     };
   } else if (hotScorer && Math.random() < 0.35) {
     playerTalk = {
@@ -193,9 +157,9 @@ export function createInterMatchPrep(state: LeagueSaveState, userClub: LeagueClu
       playerId: hotScorer.id,
       playerName: hotScorer.name,
       role: hotScorer.role,
-      prompt: `本赛季已经打进 ${hotScorer.seasonStats.goals} 球了，我感觉脚风正顺，下场继续交给我！`,
-      optA: { label: '围绕他主打进攻 (射门+5)', effectDesc: '下场比赛该核心射门 +5', kind: 'boost' },
-      optB: { label: '提醒团队配合 (全队传球+2)', effectDesc: '下场比赛全队传球 +2', kind: 'promise_sub' },
+      prompt: t('chron.talk.hot.prompt', { goals: hotScorer.seasonStats.goals }),
+      optA: { label: t('chron.talk.hot.optA'), effectDesc: t('chron.talk.hot.descA'), kind: 'boost' },
+      optB: { label: t('chron.talk.hot.optB'), effectDesc: t('chron.talk.hot.descB'), kind: 'promise_sub' },
     };
   }
 
@@ -231,21 +195,21 @@ export function triggerSeasonStartChronicle(
   // 1. 优先承接未完结的金字塔主线（升级或停留满2季）
   if (pyr.status === 'active' && pyr.chapter < pyr.maxChapters && (tier < (pyr.startTier ?? 7) || stayed >= 2 || pyr.chapter === 1)) {
     const isStagnant = stayed >= 2 && tier >= 6;
-    pyr.statSnapshot = `第${state.seasonNumber}季 · 第${tier}级联赛 (停留${stayed + 1}季)`;
+    pyr.statSnapshot = t('chron.ev.pyr_snap', { season: state.seasonNumber, tier, stayed: stayed + 1 });
     return {
       id: `chr_pyr_s${state.seasonNumber}_ch${pyr.chapter + 1}`,
       kind: 'choice',
       round: 1,
       chronicleId: 'pyramid_climb',
       artId: isStagnant ? 'story_relegation' : 'story_underdog',
-      badge: `新季主线 · 金字塔之路 第${pyr.chapter + 1}章`,
-      title: isStagnant ? `低级别坚守：第 ${tier} 级联赛的十字路口` : `迈向更高舞台：第 ${tier} 级联赛的考验`,
+      badge: t('chron.ev.pyr_start.badge', { ch: pyr.chapter + 1 }),
+      title: isStagnant ? t('chron.ev.pyr.title_stag', { tier }) : t('chron.ev.pyr.title_up', { tier }),
       body: isStagnant
-        ? `球队已经在第 ${tier} 级联赛徘徊了数个赛季。外界质疑球队的天花板也就到此为止，新赛季你打算如何重整旗鼓？`
-        : `新赛季拉开帷幕，【${userClub.name}】将在第 ${tier} 级联赛迎接全新挑战。你的建队基调是？`,
+        ? t('chron.ev.pyr_start.body_stag', { tier })
+        : t('chron.ev.pyr_start.body_up', { club: getClubDisplayName(userClub), tier }),
       options: [
-        { id: 'pyr_s_a', label: '深耕班底与体能储备，稳步争胜', effectDesc: '全队体能 +4、防守 +2，Meta +3pt', effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 3 },
-        { id: 'pyr_s_b', label: '重塑进攻火力，抢开局冲排名', effectDesc: '全队射门 +3、速度 +3', effect: { shootingBonus: 3, paceBonus: 3 } },
+        { id: 'pyr_s_a', label: t('chron.ev.pyr_start.optA'), effectDesc: t('chron.ev.pyr_start.descA'), effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 3 },
+        { id: 'pyr_s_b', label: t('chron.ev.pyr_start.optB'), effectDesc: t('chron.ev.pyr_start.descB'), effect: { shootingBonus: 3, paceBonus: 3 } },
       ],
     };
   }
@@ -256,19 +220,19 @@ export function triggerSeasonStartChronicle(
     const veteran = [...userClub.squad].filter(p => p.age >= 28).sort((a, b) => b.ca - a.ca)[0];
     const rookie = [...userClub.squad].filter(p => p.age <= 22 && p.role !== 'GK').sort((a, b) => (b.pa ?? b.ca) - (a.pa ?? a.ca))[0];
     if (veteran && rookie) {
-      cap.statSnapshot = `${cap.keyPeople[0] || veteran.name} & ${cap.keyPeople[1] || rookie.name} 新季搭档`;
+      cap.statSnapshot = t('chron.ev.cap_start.snap', { vet: cap.keyPeople[0] || veteran.name, rookie: cap.keyPeople[1] || rookie.name });
       return {
         id: `chr_cap_s${state.seasonNumber}_ch${cap.chapter + 1}`,
         kind: 'choice',
         round: 1,
         chronicleId: 'captain_torch',
         artId: 'story_veteran',
-        badge: `新季主线 · 袖标与薪火 第${cap.chapter + 1}章`,
-        title: '更衣室交接：新赛季由谁扛旗？',
-        body: `新赛季集结，【${rookie.name}】的实力已逼近老队长【${veteran.name}】。更衣室都在看你如何安排新季核心秩序：`,
+        badge: t('chron.ev.cap_start.badge', { ch: cap.chapter + 1 }),
+        title: t('chron.ev.cap_start.title'),
+        body: t('chron.ev.cap_start.body', { rookie: rookie.name, vet: veteran.name }),
         options: [
-          { id: 'cap_s_a', label: `力挺新星 ${rookie.name} 挑大梁`, effectDesc: 'U23 传/射 +2，Meta +3pt', youngBoost: true, metaPointsDelta: 3 },
-          { id: 'cap_s_b', label: `信任老队长 ${veteran.name} 镇场`, effectDesc: '28+老将关键属性 +3', veteranBoost: true },
+          { id: 'cap_s_a', label: t('chron.ev.cap.optA_young', { rookie: rookie.name }), effectDesc: t('chron.ev.cap.descA_young'), youngBoost: true, metaPointsDelta: 3 },
+          { id: 'cap_s_b', label: t('chron.ev.cap.optB_vet', { vet: veteran.name }), effectDesc: t('chron.ev.cap.descB_vet'), veteranBoost: true },
         ],
       };
     }
@@ -279,25 +243,25 @@ export function triggerSeasonStartChronicle(
   const rivalRec = Object.values(state.opponentIntel ?? {}).find(r => r.playedCount >= 3);
   if (riv.status === 'locked' && rivalRec) {
     const rivalClub = state.clubs.find(c => c.id === rivalRec.clubId);
-    const rName = rivalClub?.name ?? '老对手';
+    const rName = rivalClub?.name ?? t('chron.ev.rival_fb');
     riv.status = 'active';
     riv.chapter = 1;
     riv.startSeason = state.seasonNumber;
     riv.startTier = tier;
     riv.keyPeople = [rName];
-    riv.statSnapshot = `与 ${rName} 累计交锋 ${rivalRec.playedCount} 次 (${rivalRec.wins}胜${rivalRec.draws}平${rivalRec.losses}负)`;
+    riv.statSnapshot = t('chron.ev.riv_start.snap', { rival: rName, count: rivalRec.playedCount, w: rivalRec.wins, d: rivalRec.draws, l: rivalRec.losses });
     return {
       id: `chr_riv_1_s${state.seasonNumber}`,
       kind: 'choice',
       round: 1,
       chronicleId: 'rival_chronicle',
       artId: 'story_revenge',
-      badge: '新季主线 · 宿敌编年史 第1章',
-      title: `窄路相逢：再战 ${rName}`,
-      body: `跨过数个赛季，你们与【${rName}】已累计交手 ${rivalRec.playedCount} 次。新赛季抽签再次将两队放在一起，你如何定调这段恩怨？`,
+      badge: t('chron.ev.riv_start.badge'),
+      title: t('chron.ev.riv_start.title', { rival: rName }),
+      body: t('chron.ev.riv_start.body', { rival: rName, count: rivalRec.playedCount }),
       options: [
-        { id: 'riv_1_a', label: '全队严阵以待：以稳固防守克敌', effectDesc: '全队防守 +3、门将扑救 +2', effect: { defendingBonus: 3, goalkeepingBonus: 2 } },
-        { id: 'riv_1_b', label: '针锋相对：以更犀利的进攻压制', effectDesc: '全队射门 +3、速度 +2', effect: { shootingBonus: 3, paceBonus: 2 } },
+        { id: 'riv_1_a', label: t('chron.ev.riv_start.optA'), effectDesc: t('chron.ev.riv_start.descA'), effect: { defendingBonus: 3, goalkeepingBonus: 2 } },
+        { id: 'riv_1_b', label: t('chron.ev.riv_start.optB'), effectDesc: t('chron.ev.riv_start.descB'), effect: { shootingBonus: 3, paceBonus: 2 } },
       ],
     };
   }
@@ -338,37 +302,37 @@ export function evaluateChronicleTrigger(
       rel.chapter = 1;
       rel.startSeason = state.seasonNumber;
       rel.startTier = tier;
-      rel.keyPeople = [userClub.name];
-      rel.statSnapshot = `S${state.seasonNumber} 第${round}轮 · 第${rank}名 (${winless}轮不胜)`;
+      rel.keyPeople = [getClubDisplayName(userClub)];
+      rel.statSnapshot = t('chron.ev.rel1.snap', { season: state.seasonNumber, round, rank, winless });
       return {
         id: `chr_rel_1_s${state.seasonNumber}_r${round}`,
         kind: 'choice',
         round,
         chronicleId: 'relegation_fight',
         artId: 'story_relegation',
-        badge: '长线主线 · 泥潭保级 第1章',
-        title: '风雨飘摇的保级警报',
-        body: `连续的失分让【${userClub.name}】滑向降级危险区（当前第 ${rank} 名）。训练场外聚集了焦急的球迷，你决定如何稳住军心？`,
+        badge: t('chron.ev.rel1.badge'),
+        title: t('chron.ev.rel1.title'),
+        body: t('chron.ev.rel1.body', { club: getClubDisplayName(userClub), rank }),
         options: [
-          { id: 'rel_1_a', label: '狠抓防线纪律：先扎紧篱笆', effectDesc: '全队防守 +3、门将扑救 +3', effect: { defendingBonus: 3, goalkeepingBonus: 3 } },
-          { id: 'rel_1_b', label: '召开全队誓师：放手一搏抢分', effectDesc: '全队射门 +3、速度 +2', effect: { shootingBonus: 3, paceBonus: 2 } },
+          { id: 'rel_1_a', label: t('chron.ev.rel1.optA'), effectDesc: t('chron.ev.rel1.descA'), effect: { defendingBonus: 3, goalkeepingBonus: 3 } },
+          { id: 'rel_1_b', label: t('chron.ev.rel1.optB'), effectDesc: t('chron.ev.rel1.descB'), effect: { shootingBonus: 3, paceBonus: 2 } },
         ],
       };
     }
     if (rel.status === 'active' && rel.chapter < rel.maxChapters && round >= 24) {
-      rel.statSnapshot = `S${state.seasonNumber} 第${round}轮 · 第${rank}名`;
+      rel.statSnapshot = t('chron.ev.rel2.snap', { season: state.seasonNumber, round, rank });
       return {
         id: `chr_rel_${rel.chapter + 1}_s${state.seasonNumber}_r${round}`,
         kind: 'choice',
         round,
         chronicleId: 'relegation_fight',
         artId: 'story_relegation',
-        badge: `长线主线 · 泥潭保级 第${rel.chapter + 1}章`,
-        title: '背水一战的更衣室抉择',
-        body: `赛季进入冲刺生死时刻，伤病与体能压力让主力阵容捉襟见肘。面对接下来的硬仗，你把筹码押在哪边？`,
+        badge: t('chron.ev.rel2.badge', { ch: rel.chapter + 1 }),
+        title: t('chron.ev.rel2.title'),
+        body: t('chron.ev.rel2.body'),
         options: [
-          { id: 'rel_3_a', label: '死磕防守反击偷三分', effectDesc: '全队防守 +4、体能 +4', effect: { defendingBonus: 4, staminaBonus: 4 } },
-          { id: 'rel_3_b', label: '启用替补奇兵搏命对攻', effectDesc: '全队速度 +3、Meta +4pt', effect: { paceBonus: 3 }, metaPointsDelta: 4 },
+          { id: 'rel_3_a', label: t('chron.ev.rel2.optA'), effectDesc: t('chron.ev.rel2.descA'), effect: { defendingBonus: 4, staminaBonus: 4 } },
+          { id: 'rel_3_b', label: t('chron.ev.rel2.optB'), effectDesc: t('chron.ev.rel2.descB'), effect: { paceBonus: 3 }, metaPointsDelta: 4 },
         ],
       };
     }
@@ -380,25 +344,25 @@ export function evaluateChronicleTrigger(
     const rivalRec = Object.values(state.opponentIntel ?? {}).find(r => r.playedCount >= 3);
     if (rivalRec && riv.status === 'locked' && canUnlockNew) {
       const rivalClub = state.clubs.find(c => c.id === rivalRec.clubId);
-      const rName = rivalClub?.name ?? '老对手';
+      const rName = rivalClub?.name ?? t('chron.ev.rival_fb');
       riv.status = 'active';
       riv.chapter = 1;
       riv.startSeason = state.seasonNumber;
       riv.startTier = tier;
       riv.keyPeople = [rName];
-      riv.statSnapshot = `与 ${rName} 累计交锋 ${rivalRec.playedCount} 次`;
+      riv.statSnapshot = t('chron.ev.riv1.snap', { rival: rName, count: rivalRec.playedCount });
       return {
         id: `chr_riv_1_s${state.seasonNumber}_r${round}`,
         kind: 'choice',
         round,
         chronicleId: 'rival_chronicle',
         artId: 'story_revenge',
-        badge: '长线主线 · 宿敌编年史 第1章',
-        title: `宿敌档案：${rName} 的恩怨局`,
-        body: `算上过往交锋，你们已与【${rName}】交手 ${rivalRec.playedCount} 次（${rivalRec.wins}胜${rivalRec.draws}平${rivalRec.losses}负）。这段跨季对决正在成为联赛焦点：`,
+        badge: t('chron.ev.riv1.badge'),
+        title: t('chron.ev.riv1.title', { rival: rName }),
+        body: t('chron.ev.riv1.body', { rival: rName, count: rivalRec.playedCount, w: rivalRec.wins, d: rivalRec.draws, l: rivalRec.losses }),
         options: [
-          { id: 'riv_c_a', label: '研究录像细节，主打针对性控制', effectDesc: '全队传球 +3、防守 +2', effect: { passingBonus: 3, defendingBonus: 2 } },
-          { id: 'riv_c_b', label: '全队动员，用高强度对攻回应', effectDesc: '全队射门 +3、速度 +2', effect: { shootingBonus: 3, paceBonus: 2 } },
+          { id: 'riv_c_a', label: t('chron.ev.riv1.optA'), effectDesc: t('chron.ev.riv1.descA'), effect: { passingBonus: 3, defendingBonus: 2 } },
+          { id: 'riv_c_b', label: t('chron.ev.riv1.optB'), effectDesc: t('chron.ev.riv1.descB'), effect: { shootingBonus: 3, paceBonus: 2 } },
         ],
       };
     }
@@ -416,19 +380,19 @@ export function evaluateChronicleTrigger(
       poach.startSeason = state.seasonNumber;
       poach.startTier = tier;
       poach.keyPeople = [star.name];
-      poach.statSnapshot = `${star.name} (${star.seasonStats.goals}球${star.seasonStats.assists}助 · CA ${star.ca})`;
+      poach.statSnapshot = t('chron.ev.poach1.snap', { star: star.name, g: star.seasonStats.goals, a: star.seasonStats.assists, ca: star.ca });
       return {
         id: `chr_poach_1_s${state.seasonNumber}_r${round}`,
         kind: 'choice',
         round,
         chronicleId: 'scout_poach',
         artId: 'story_poach',
-        badge: '长线主线 · 球探风云 第1章',
-        title: `看台上的球探：${star.name} 引来关注`,
-        body: `【${star.name}】本季打出统治级数据（${star.seasonStats.goals}球 ${star.seasonStats.assists}助 · CA ${star.ca}），已有上级联赛球探开出诱惑报价。你如何表态？`,
+        badge: t('chron.ev.poach1.badge'),
+        title: t('chron.ev.poach1.title', { star: star.name }),
+        body: t('chron.ev.poach1.body', { star: star.name, g: star.seasonStats.goals, a: star.seasonStats.assists, ca: star.ca }),
         options: [
-          { id: 'poach_1_a', label: '公开声明非卖品，承诺带队冲级', effectDesc: '全队传球与射门 +2，确立留核冲级誓言', effect: { shootingBonus: 2, passingBonus: 2 } },
-          { id: 'poach_1_b', label: '开放谈判换取球探建设基金', effectDesc: '立即获得 +5 Meta 点数用于人才储备', metaPointsDelta: 5 },
+          { id: 'poach_1_a', label: t('chron.ev.poach1.optA'), effectDesc: t('chron.ev.poach1.descA'), effect: { shootingBonus: 2, passingBonus: 2 } },
+          { id: 'poach_1_b', label: t('chron.ev.poach1.optB'), effectDesc: t('chron.ev.poach1.descB'), metaPointsDelta: 5 },
         ],
       };
     }
@@ -446,36 +410,36 @@ export function evaluateChronicleTrigger(
         cap.startSeason = state.seasonNumber;
         cap.startTier = tier;
         cap.keyPeople = [veteran.name, rookie.name];
-        cap.statSnapshot = `老队长 ${veteran.name}(${veteran.age}岁) · 新星 ${rookie.name}(${rookie.age}岁)`;
+        cap.statSnapshot = t('chron.ev.cap1.snap', { vet: veteran.name, vAge: veteran.age, rookie: rookie.name, rAge: rookie.age });
         return {
           id: `chr_cap_1_s${state.seasonNumber}_r${round}`,
           kind: 'choice',
           round,
           chronicleId: 'captain_torch',
           artId: 'story_veteran',
-          badge: '长线主线 · 袖标与薪火 第1章',
-          title: '老队长与年轻人的第一次对话',
-          body: `训练结束后，${veteran.age} 岁的老将【${veteran.name}】主动找到你，谈起表现亮眼的小将【${rookie.name}】（${rookie.age} 岁 · CA ${rookie.ca}）。你希望两人如何相处？`,
+          badge: t('chron.ev.cap1.badge'),
+          title: t('chron.ev.cap1.title'),
+          body: t('chron.ev.cap1.body', { vAge: veteran.age, vet: veteran.name, rookie: rookie.name, rAge: rookie.age, rCa: rookie.ca }),
           options: [
-            { id: 'cap_1_a', label: `让 ${veteran.name} 手把手带新秀`, effectDesc: 'U23 传射 +2，开启师徒传承路线', youngBoost: true },
-            { id: 'cap_1_b', label: '保持良性竞争：强者首发', effectDesc: '28+老将防守与冷静 +3', veteranBoost: true },
+            { id: 'cap_1_a', label: t('chron.ev.cap1.optA', { vet: veteran.name }), effectDesc: t('chron.ev.cap1.descA'), youngBoost: true },
+            { id: 'cap_1_b', label: t('chron.ev.cap1.optB'), effectDesc: t('chron.ev.cap1.descB'), veteranBoost: true },
           ],
         };
       }
       if (cap.status === 'active' && cap.chapter < cap.maxChapters && state.seasonNumber > (cap.startSeason ?? 1)) {
-        cap.statSnapshot = `${cap.keyPeople[0] || veteran.name} & ${cap.keyPeople[1] || rookie.name} 竞争升级`;
+        cap.statSnapshot = t('chron.ev.cap2.snap', { vet: cap.keyPeople[0] || veteran.name, rookie: cap.keyPeople[1] || rookie.name });
         return {
           id: `chr_cap_${cap.chapter + 1}_s${state.seasonNumber}_r${round}`,
           kind: 'choice',
           round,
           chronicleId: 'captain_torch',
           artId: 'story_veteran',
-          badge: `长线主线 · 袖标与薪火 第${cap.chapter + 1}章`,
-          title: '更衣室交接：关键战由谁扛旗？',
-          body: `跨过赛季的磨合，【${rookie.name}】的实力已逼近老队长【${veteran.name}】。更衣室都在看你如何平衡这对核心！`,
+          badge: t('chron.ev.cap2.badge', { ch: cap.chapter + 1 }),
+          title: t('chron.ev.cap2.title'),
+          body: t('chron.ev.cap2.body', { rookie: rookie.name, vet: veteran.name }),
           options: [
-            { id: 'cap_2_a', label: `力挺新星 ${rookie.name} 挑大梁`, effectDesc: 'U23 传/射 +2，Meta +3pt', youngBoost: true, metaPointsDelta: 3 },
-            { id: 'cap_2_b', label: `信任老队长 ${veteran.name} 镇场`, effectDesc: '28+老将关键属性 +3', veteranBoost: true },
+            { id: 'cap_2_a', label: t('chron.ev.cap.optA_young', { rookie: rookie.name }), effectDesc: t('chron.ev.cap.descA_young'), youngBoost: true, metaPointsDelta: 3 },
+            { id: 'cap_2_b', label: t('chron.ev.cap.optB_vet', { vet: veteran.name }), effectDesc: t('chron.ev.cap.descB_vet'), veteranBoost: true },
           ],
         };
       }
@@ -490,19 +454,19 @@ export function evaluateChronicleTrigger(
     aca.chapter = 1;
     aca.startSeason = state.seasonNumber;
     aca.startTier = tier;
-    aca.statSnapshot = `U23 本季累计出场 ${u23Apps} 人次`;
+    aca.statSnapshot = t('chron.ev.aca1.snap', { apps: u23Apps });
     return {
       id: `chr_aca_1_s${state.seasonNumber}_r${round}`,
       kind: 'choice',
       round,
       chronicleId: 'academy_roots',
       artId: 'story_academy',
-      badge: '长线主线 · 本土青训 第1章',
-      title: '青春的代价与光芒',
-      body: `年轻球员们本季已累计出场 ${u23Apps} 人次，你用真金白银的出场时间喂出了这批青训骨架。下一步你打算怎么培养他们？`,
+      badge: t('chron.ev.aca1.badge'),
+      title: t('chron.ev.aca1.title'),
+      body: t('chron.ev.aca1.body', { apps: u23Apps }),
       options: [
-        { id: 'aca_1_a', label: '继续放手让他们挑大梁', effectDesc: '23岁及以下球员传球 +2、射门 +2', youngBoost: true },
-        { id: 'aca_1_b', label: '狠抓基本功与体能纪律', effectDesc: '全队体能 +4、传球 +2', effect: { staminaBonus: 4, passingBonus: 2 } },
+        { id: 'aca_1_a', label: t('chron.ev.aca1.optA'), effectDesc: t('chron.ev.aca1.descA'), youngBoost: true },
+        { id: 'aca_1_b', label: t('chron.ev.aca1.optB'), effectDesc: t('chron.ev.aca1.descB'), effect: { staminaBonus: 4, passingBonus: 2 } },
       ],
     };
   }
@@ -518,19 +482,19 @@ export function evaluateChronicleTrigger(
     tac.startSeason = state.seasonNumber;
     tac.startTier = tier;
     tac.keyPeople = [userClub.formation];
-    tac.statSnapshot = `主战阵型 ${userClub.formation} (Lv.2+) · 第${round}轮`;
+    tac.statSnapshot = t('chron.ev.tac1.snap', { fm: userClub.formation, round });
     return {
       id: `chr_tac_1_s${state.seasonNumber}_r${round}`,
       kind: 'choice',
       round,
       chronicleId: 'tactician_path',
       artId: 'story_tactician',
-      badge: '长线主线 · 战术先驱 第1章',
-      title: '当对手开始研究你的战术板',
-      body: `你的【${userClub.formation}】体系已臻成熟，但联赛对手也开始针对性布防。面对研究透彻的防线，你决定如何破局？`,
+      badge: t('chron.ev.tac1.badge'),
+      title: t('chron.ev.tac1.title'),
+      body: t('chron.ev.tac1.body', { fm: userClub.formation }),
       options: [
-        { id: 'tac_1_a', label: '深化传切细节，把一套体系磨到极致', effectDesc: '全队传球 +3、防守 +2', effect: { passingBonus: 3, defendingBonus: 2 } },
-        { id: 'tac_1_b', label: '提速变奏，打对手一个措手不及', effectDesc: '全队速度 +3、射门 +2', effect: { paceBonus: 3, shootingBonus: 2 } },
+        { id: 'tac_1_a', label: t('chron.ev.tac1.optA'), effectDesc: t('chron.ev.tac1.descA'), effect: { passingBonus: 3, defendingBonus: 2 } },
+        { id: 'tac_1_b', label: t('chron.ev.tac1.optB'), effectDesc: t('chron.ev.tac1.descB'), effect: { paceBonus: 3, shootingBonus: 2 } },
       ],
     };
   }
@@ -539,21 +503,21 @@ export function evaluateChronicleTrigger(
   const pyr = chrons.pyramid_climb;
   if (!advSet.has('pyramid_climb') && pyr.status === 'active' && pyr.chapter < pyr.maxChapters && (stayed >= 2 || tier < 7)) {
     const isStagnant = stayed >= 2 && tier >= 6;
-    pyr.statSnapshot = `第${state.seasonNumber}季 · 第${tier}级联赛 (停留${stayed + 1}季)`;
+    pyr.statSnapshot = t('chron.ev.pyr_snap', { season: state.seasonNumber, tier, stayed: stayed + 1 });
     return {
       id: `chr_pyr_${pyr.chapter + 1}_s${state.seasonNumber}_r${round}`,
       kind: 'choice',
       round,
       chronicleId: 'pyramid_climb',
       artId: isStagnant ? 'story_relegation' : 'story_underdog',
-      badge: `长线主线 · 金字塔之路 第${pyr.chapter + 1}章`,
-      title: isStagnant ? `低级别坚守：第 ${tier} 级联赛的十字路口` : `迈向更高舞台：第 ${tier} 级联赛的考验`,
+      badge: t('chron.ev.pyr.badge', { ch: pyr.chapter + 1 }),
+      title: isStagnant ? t('chron.ev.pyr.title_stag', { tier }) : t('chron.ev.pyr.title_up', { tier }),
       body: isStagnant
-        ? `球队已经在第 ${tier} 级联赛徘徊了数个赛季。有人质疑球队的天花板也就到此为止，作为主帅，你的态度决定这支俱乐部的灵魂：`
-        : `【${userClub.name}】在更高舞台站稳了脚跟，接下来的赛程强度将全面升级。你选择如何打造这支球队？`,
+        ? t('chron.ev.pyr.body_stag', { tier })
+        : t('chron.ev.pyr.body_up', { club: getClubDisplayName(userClub) }),
       options: [
-        { id: 'pyr_2_a', label: '深耕班底与体能储备，厚积薄发', effectDesc: '全队体能 +4、防守 +2，Meta +3pt', effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 3 },
-        { id: 'pyr_2_b', label: '重塑进攻火力，不破不立', effectDesc: '全队射门 +3、速度 +3', effect: { shootingBonus: 3, paceBonus: 3 } },
+        { id: 'pyr_2_a', label: t('chron.ev.pyr.optA'), effectDesc: t('chron.ev.pyr_start.descA'), effect: { staminaBonus: 4, defendingBonus: 2 }, metaPointsDelta: 3 },
+        { id: 'pyr_2_b', label: t('chron.ev.pyr.optB'), effectDesc: t('chron.ev.pyr_start.descB'), effect: { shootingBonus: 3, paceBonus: 3 } },
       ],
     };
   }
@@ -586,7 +550,7 @@ export function recordChronicleChoice(
     c.endSeason = state.seasonNumber;
     c.endTier = state.currentTier ?? 7;
     if (!c.memorableMoment) {
-      c.memorableMoment = `第 ${state.seasonNumber} 赛季第 ${ev.round} 轮圆满收官`;
+      c.memorableMoment = t('chron.done', { season: state.seasonNumber, round: ev.round });
     }
   }
 }

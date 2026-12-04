@@ -10,6 +10,8 @@
     "apps/steam/engine.iife.js",
     "apps/steam/ota-config.json",
     "apps/steam/ota-manifest.json",
+    "apps/steam/ota-files.json",
+    "apps/steam/ota-native.js",
     "apps/steam/assets/**/*",
     "apps/steam/electron/**/*"
   ],
@@ -17,7 +19,7 @@
     "main": "apps/steam/electron/main.cjs"
   },
   "mac": {
-    "icon": "apps/steam/assets/art/app_icon.png",
+    "icon": "apps/steam/assets/art/app_icon_mac.png",
     "category": "public.app-category.sports-games",
     "target": ["dmg", "zip"]
   },

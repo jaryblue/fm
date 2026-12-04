@@ -2,6 +2,7 @@
  * 赛季故事线开局简报与第 3 / 5 轮中期 2 选 1 剧情抉择弹窗（PITCH PRINT 暖纸剧本卡）
  */
 
+import { t } from '../../core/src/i18n';
 import { LeagueManager } from '../../core/src/LeagueManager';
 import { ArtAssetId, AssetLoader } from './AssetLoader';
 import {
@@ -104,7 +105,7 @@ export class StoryModal {
 
     if (ev.kind === 'briefing') {
       const opt = ev.options[0];
-      drawText(ctx, `赛季被动：${opt.effectDesc}`, mx + mw / 2, my + 294, {
+      drawText(ctx, t('story.season_passive', { desc: opt.effectDesc }), mx + mw / 2, my + 294, {
         size: 14,
         bold: true,
         color: '#166534',
@@ -126,7 +127,7 @@ export class StoryModal {
           strokeColor: idx === 0 ? THEME.GOLD_LIGHT : THEME.BORDER,
           lineWidth: 1.6,
         });
-        drawText(ctx, `选项 ${idx === 0 ? 'A' : 'B'}`, cx + 18, cy + 24, {
+        drawText(ctx, t('story.option_label', { key: idx === 0 ? 'A' : 'B' }), cx + 18, cy + 24, {
           size: 13,
           bold: true,
           color: THEME.GOLD_LIGHT,
@@ -136,12 +137,12 @@ export class StoryModal {
           bold: true,
           color: THEME.PAPER_CREAM,
         });
-        drawWrappedText(ctx, `效果：${opt.effectDesc}`, cx + 18, cy + 82, cw - 36, 20, {
+        drawWrappedText(ctx, t('story.effect_prefix', { desc: opt.effectDesc }), cx + 18, cy + 82, cw - 36, 20, {
           size: 13,
           color: THEME.LIME,
           maxLines: 2,
         });
-        drawButton(ctx, hits, cx + 18, cy + 134, cw - 36, 44, '选择此方案', () => {
+        drawButton(ctx, hits, cx + 18, cy + 134, cw - 36, 44, t('story.choose_btn'), () => {
           league.resolveStoryEvent(opt.id);
           onResolved();
         }, { variant: idx === 0 ? 'gold' : 'primary', fontSize: 13.5 });

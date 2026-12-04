@@ -9,33 +9,33 @@
 import { FORMATION_SYSTEMS, FORMATIONS, getDefenseSystem, gridToPitch, ROLE_DUTY_OPTIONS } from '../../../engine/src/formations';
 import {
   DefenseSystem,
-  FormationName,
   PITCH,
   TACTICAL_PRESETS,
   TacticalStyle,
 } from '../../../engine/src/types';
 import { WEATHER_INFO } from '../../../core/src/Chronicles';
-import { isCJKLocale, t, tAttrShort, tStyleName } from '../../../core/src/i18n';
+import { isCJKLocale, t, tStyleName } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
 import { getClubDisplayName, getPlayerDisplayName } from '../../../core/src/regions';
 import { DraftPlayer } from '../../../core/src/types';
-import { ArtAssetId, AssetLoader, drawTraitBadge, getDirectiveAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
-import { computeStyleFitScore } from '../../../core/src/PlayerPool';
+import { ArtAssetId, AssetLoader, getDirectiveAssetId, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
+import { renderPlayerCard } from '../components/PlayerCardView';
+import { renderSkillSlot } from '../components/SkillSlotView';
+import { renderDirectiveCardSlot } from '../components/DirectiveCardView';
+import { renderRelicSlot } from '../components/RelicSlotView';
+import { drawPitchSurface, drawTacticalChalkLayer, renderFormationPitchPreview } from '../components/TacticalPitchView';
 import {
   drawBadge,
   drawBroadcastHeader,
   drawButton,
-  drawMiniBar,
   drawNavRail,
   drawPrintCard,
   drawRoundRect,
   drawStamp,
-  drawStatMicro,
   drawStrikeTextSegments,
   drawText,
   drawWrappedText,
   fitText,
-  getHalftonePattern,
   HitRegistry,
   NavRailTab,
   tierColor,
@@ -59,7 +59,6 @@ import {
   type V6CheckpointKey,
   type V6DirectiveDef,
 } from '../../../core/src/v6';
-import { drawPlayerAvatar } from '../AvatarRenderer';
 import { easeOutBack, easeOutCubic } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
 import { RENDER_METRICS, THEME, VIEWPORT } from '../Theme';
@@ -109,8 +108,6 @@ export class TacticsScreen {
   private mismatchShake: { slotIdx: number; startMs: number } | null = null;
   private enterElapsed = 0.85;
   private readonly enterDuration = 0.85;
-  private pitchCacheCanvas: HTMLCanvasElement | null = null;
-  private pitchCacheKey = '';
   private introSnapshotCanvas: HTMLCanvasElement | null = null;
   private introSnapshotKey = '';
 
@@ -444,523 +441,6 @@ export class TacticsScreen {
     ctx.restore();
   }
 
-  /**
-   * 球场实时粉笔战术意图层：随 club.style 动态绘制防线高度虚线与流派手绘箭头/压迫区
-   */
-  private drawTacticalChalkOverlay(
-    ctx: CanvasRenderingContext2D,
-    pitchX: number,
-    pitchY: number,
-    pitchW: number,
-    pitchH: number,
-    style: TacticalStyle,
-    compact = false
-  ): void {
-    const preset = TACTICAL_PRESETS[style];
-    const cx = pitchX + pitchW / 2;
-    const cy = pitchY + pitchH / 2;
-
-    const drawChalkArrow = (
-      x1: number,
-      y1: number,
-      x2: number,
-      y2: number,
-      ctrlX?: number,
-      ctrlY?: number,
-      color = 'rgba(244, 239, 228, 0.30)',
-      dashed = true
-    ) => {
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = compact ? 1.5 : 2.2;
-      ctx.lineCap = 'round';
-      if (dashed) ctx.setLineDash(compact ? [4, 3] : [7, 5]);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      if (ctrlX !== undefined && ctrlY !== undefined) {
-        ctx.quadraticCurveTo(ctrlX, ctrlY, x2, y2);
-      } else {
-        ctx.lineTo(x2, y2);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 开放式粉笔箭头
-      const tx = ctrlX !== undefined ? x2 - ctrlX : x2 - x1;
-      const ty = ctrlY !== undefined ? y2 - ctrlY : y2 - y1;
-      const ang = Math.atan2(ty, tx);
-      const headLen = compact ? 6 : 9;
-      ctx.beginPath();
-      ctx.moveTo(x2, y2);
-      ctx.lineTo(x2 - headLen * Math.cos(ang - 0.5), y2 - headLen * Math.sin(ang - 0.5));
-      ctx.moveTo(x2, y2);
-      ctx.lineTo(x2 - headLen * Math.cos(ang + 0.5), y2 - headLen * Math.sin(ang + 0.5));
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    ctx.save();
-    // 1. 实时防线高度虚线（根据 lineHeight -8..+8 映射在己方半场至中圈）
-    const lineRatio = Math.max(0, Math.min(1, (preset.lineHeight + 8) / 16));
-    const defLineY = pitchY + pitchH * (0.80 - lineRatio * 0.24);
-    ctx.strokeStyle = 'rgba(216, 168, 66, 0.44)';
-    ctx.lineWidth = compact ? 1.2 : 1.6;
-    ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    ctx.moveTo(pitchX + 10, defLineY);
-    ctx.lineTo(pitchX + pitchW - 10, defLineY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (!compact) {
-      const lineTag = preset.lineHeight >= 4 ? t('tactics.line_high', { h: preset.lineHeight }) : preset.lineHeight <= -4 ? t('tactics.line_low', { h: preset.lineHeight }) : t('tactics.line_mid');
-      drawText(ctx, lineTag, pitchX + pitchW - 12, defLineY - 9, {
-        size: 12,
-        bold: true,
-        color: 'rgba(244, 239, 228, 0.58)',
-        align: 'right',
-        rawSize: true,
-      });
-    }
-
-    // 2. 六大流派专属粉笔战术符号
-    if (style === 'tiki_taka') {
-      // 中场三角传控网络
-      const rX = pitchW * 0.19;
-      const rY = pitchH * 0.13;
-      const pTop = { x: cx, y: cy - rY * 1.1 };
-      const pL = { x: cx - rX, y: cy + rY * 0.55 };
-      const pR = { x: cx + rX, y: cy + rY * 0.55 };
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-      ctx.beginPath();
-      ctx.moveTo(pTop.x, pTop.y);
-      ctx.lineTo(pL.x, pL.y);
-      ctx.lineTo(pR.x, pR.y);
-      ctx.closePath();
-      ctx.fill();
-      drawChalkArrow(pL.x, pL.y, pTop.x - 4, pTop.y + 6, cx - rX * 0.72, cy - rY * 0.4, 'rgba(125, 211, 252, 0.36)');
-      drawChalkArrow(pTop.x + 4, pTop.y + 6, pR.x, pR.y, cx + rX * 0.72, cy - rY * 0.4, 'rgba(125, 211, 252, 0.36)');
-      drawChalkArrow(pR.x - 6, pR.y + 4, pL.x + 6, pL.y + 4, cx, cy + rY * 0.95, 'rgba(125, 211, 252, 0.34)');
-    } else if (style === 'gegenpress') {
-      // 前场斜纹压迫热区 + 3 支高位上抢箭头
-      const zoneY = pitchY + pitchH * 0.11;
-      const zoneH = pitchH * 0.23;
-      ctx.fillStyle = 'rgba(224, 58, 46, 0.10)';
-      ctx.fillRect(pitchX + 12, zoneY, pitchW - 24, zoneH);
-      ctx.strokeStyle = 'rgba(252, 165, 165, 0.22)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      const step = compact ? 14 : 20;
-      for (let hx = pitchX + 12; hx < pitchX + pitchW - 12; hx += step) {
-        ctx.moveTo(hx, zoneY + zoneH);
-        ctx.lineTo(Math.min(pitchX + pitchW - 12, hx + zoneH * 0.45), zoneY);
-      }
-      ctx.stroke();
-      for (const offset of [-0.26, 0, 0.26]) {
-        const ax = cx + pitchW * offset;
-        drawChalkArrow(ax, cy + pitchH * 0.04, ax, zoneY + 10, undefined, undefined, 'rgba(252, 165, 165, 0.40)');
-      }
-    } else if (style === 'wing_play') {
-      // 左右边路走廊通道 + 下底内切弧线箭头
-      const laneW = pitchW * 0.17;
-      ctx.fillStyle = 'rgba(200, 242, 48, 0.07)';
-      ctx.fillRect(pitchX + 6, pitchY + pitchH * 0.12, laneW, pitchH * 0.66);
-      ctx.fillRect(pitchX + pitchW - 6 - laneW, pitchY + pitchH * 0.12, laneW, pitchH * 0.66);
-      drawChalkArrow(
-        pitchX + laneW * 0.6,
-        pitchY + pitchH * 0.66,
-        cx - pitchW * 0.12,
-        pitchY + pitchH * 0.16,
-        pitchX + laneW * 0.3,
-        pitchY + pitchH * 0.24,
-        'rgba(200, 242, 48, 0.38)'
-      );
-      drawChalkArrow(
-        pitchX + pitchW - laneW * 0.6,
-        pitchY + pitchH * 0.66,
-        cx + pitchW * 0.12,
-        pitchY + pitchH * 0.16,
-        pitchX + pitchW - laneW * 0.3,
-        pitchY + pitchH * 0.24,
-        'rgba(200, 242, 48, 0.38)'
-      );
-    } else if (style === 'counter') {
-      // 后场深收弧线 + 两支长传直塞穿透箭头
-      ctx.strokeStyle = 'rgba(216, 168, 66, 0.34)';
-      ctx.lineWidth = compact ? 1.4 : 2;
-      ctx.beginPath();
-      ctx.arc(cx, pitchY + pitchH * 0.88, pitchW * 0.28, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
-      drawChalkArrow(
-        cx - pitchW * 0.08,
-        pitchY + pitchH * 0.68,
-        cx - pitchW * 0.22,
-        pitchY + pitchH * 0.17,
-        cx - pitchW * 0.24,
-        cy,
-        'rgba(253, 224, 71, 0.40)'
-      );
-      drawChalkArrow(
-        cx + pitchW * 0.08,
-        pitchY + pitchH * 0.68,
-        cx + pitchW * 0.22,
-        pitchY + pitchH * 0.17,
-        cx + pitchW * 0.24,
-        cy,
-        'rgba(253, 224, 71, 0.40)'
-      );
-    } else if (style === 'park_bus') {
-      // 禁区前沿双层铁桶弧线盾
-      ctx.strokeStyle = 'rgba(244, 239, 228, 0.36)';
-      ctx.lineWidth = compact ? 1.6 : 2.4;
-      ctx.beginPath();
-      ctx.arc(cx, pitchY + pitchH * 0.94, pitchW * 0.30, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.arc(cx, pitchY + pitchH * 0.94, pitchW * 0.40, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else {
-      // 均衡阵地：中轴脊柱垂直虚线 + 双向调度弧
-      drawChalkArrow(cx, pitchY + pitchH * 0.72, cx, pitchY + pitchH * 0.22, undefined, undefined, 'rgba(244, 239, 228, 0.26)');
-    }
-    ctx.restore();
-  }
-
-  /**
-   * 迷你磁力阵型实时预览板（用于阵型与风格配置弹窗）
-   */
-  private drawMiniPitchPreview(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    formation: FormationName,
-    style: TacticalStyle
-  ): void {
-    ctx.save();
-    drawRoundRect(ctx, x, y, w, h, 6, '#2B1D14', THEME.INK_LINE, 2);
-    const px = x + 6;
-    const py = y + 6;
-    const pw = w - 12;
-    const ph = h - 12;
-    const stripeH = ph / 6;
-    for (let si = 0; si < 6; si++) {
-      ctx.fillStyle = si % 2 === 0 ? THEME.BG_PITCH : THEME.BG_PITCH_ALT;
-      ctx.fillRect(px, py + si * stripeH, pw, stripeH);
-    }
-    ctx.strokeStyle = 'rgba(244, 239, 228, 0.42)';
-    ctx.lineWidth = 1.1;
-    ctx.strokeRect(px, py, pw, ph);
-    ctx.beginPath();
-    ctx.moveTo(px, py + ph / 2);
-    ctx.lineTo(px + pw, py + ph / 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(px + pw / 2, py + ph / 2, 18, 0, Math.PI * 2);
-    ctx.stroke();
-
-    this.drawTacticalChalkOverlay(ctx, px, py, pw, ph, style, true);
-
-    const slots = FORMATIONS[formation];
-    for (const sl of slots) {
-      const normX = Math.max(0, Math.min(1, (sl.baseX - 5) / 73));
-      const normY = Math.max(0, Math.min(1, sl.baseY / PITCH.WIDTH));
-      const dx = px + 10 + normY * (pw - 20);
-      const dy = py + 12 + (1 - normX) * (ph - 24);
-      const dotCol =
-        sl.role === 'GK' ? THEME.BRASS :
-        ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(sl.role) ? THEME.COBALT :
-        ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(sl.role) ? THEME.LIME : THEME.VERMILION;
-      ctx.fillStyle = dotCol;
-      ctx.beginPath();
-      ctx.arc(dx, dy, 5.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = THEME.INK_LINE;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  /**
-   * 统一球员卡片绘制（支持暖纸磁贴卡面 + 深松降噪替补卡面，所有字号 >= 12px）
-   */
-  private drawPlayerCard(
-    ctx: CanvasRenderingContext2D,
-    club: ReturnType<LeagueManager['getUserClub']>,
-    player: DraftPlayer,
-    opts: {
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      roleLabel: string;
-      roleBg: string;
-      roleFg: string;
-      borderColor: string;
-      bgColor: string;
-      borderWidth?: number;
-      fam: number;
-      isCaptain?: boolean;
-      statusBadge?: { text: string; bg: string; fg: string };
-      detailed?: boolean;
-      shadowOffset?: number;
-      darkCard?: boolean;
-      magnetPinColor?: string;
-    }
-  ): void {
-    const { x, y, w, h, detailed } = opts;
-    const isDark = opts.darkCard ?? false;
-    const primaryInk = isDark ? THEME.PAPER_CREAM : THEME.PAPER_INK;
-    const secondaryInk = isDark ? THEME.TX2 : THEME.PAPER_MUTED;
-    const caInk = isDark ? THEME.PAPER_CREAM : THEME.PAPER_INK;
-
-    const cardR = detailed ? 6 : 5;
-    const cardSh = opts.shadowOffset ?? (detailed ? 3 : 2);
-    const cardBw = opts.borderWidth ?? 1.5;
-    if (opts.bgColor === THEME.PAPER_CREAM) {
-      drawPrintCard(ctx, x, y, w, h, {
-        paper: true,
-        radius: cardR,
-        shadowOffset: cardSh,
-        strokeColor: opts.borderColor,
-        lineWidth: cardBw,
-      });
-    } else {
-      if (cardSh > 0) drawRoundRect(ctx, x + cardSh, y + cardSh, w, h, cardR, THEME.HARD_SHADOW);
-      drawRoundRect(ctx, x, y, w, h, cardR, opts.bgColor, opts.borderColor, cardBw);
-    }
-
-    // Step 4: 体系契合度纯色左边框色条（极佳绿 / 合适蓝 / 偏弱橙 / 错配红），不占文字宽度
-    const styleFit = computeStyleFitScore(player, club.style, player.role);
-    const fitBarCol =
-      styleFit.grade === 'elite' ? '#16A34A' :
-      styleFit.grade === 'good' ? '#3B82F6' :
-      styleFit.grade === 'weak' ? '#D97706' : '#DC2626';
-    ctx.save();
-    ctx.fillStyle = fitBarCol;
-    const barW = detailed ? 4 : 3.5;
-    ctx.beginPath();
-    ctx.roundRect(x + 0.5, y + 1.5, barW, h - 3, [cardR, 0, 0, cardR]);
-    ctx.fill();
-    ctx.restore();
-
-    const edgeBadges: Array<{ id: string; tier: 'gold' | 'silver' | 'hidden' }> = [
-      ...(player.goldTraits ?? []).map(id => ({ id, tier: 'gold' as const })),
-      ...(player.silverTraits ?? []).map(id => ({ id, tier: 'silver' as const })),
-    ];
-    if (player.hiddenTrait) {
-      edgeBadges.push({ id: player.hiddenTrait, tier: 'hidden' });
-    }
-    const drawEdgeTraitBadges = (badgeSize: number, step: number, anchorX: number, cy: number) => {
-      if (edgeBadges.length === 0) return;
-      const totalSpan = (edgeBadges.length - 1) * step;
-      const startCx = anchorX - totalSpan * 0.5;
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.5;
-      edgeBadges.forEach((b, bi) => {
-        drawTraitBadge(ctx, b.id, b.tier, startCx + bi * step, cy, badgeSize);
-      });
-      ctx.restore();
-    };
-
-    const a = player.attributes;
-    const hasGold = (player.goldTraits?.length ?? 0) > 0;
-    const fit = Math.round(player.fitness ?? 100);
-    const famCol = isDark
-      ? (opts.fam >= 85 ? THEME.GOLD_LIGHT : opts.fam >= 65 ? THEME.LIME : opts.fam >= 35 ? '#7DD3FC' : '#FCA5A5')
-      : (opts.fam >= 85 ? '#7C580C' : opts.fam >= 65 ? '#166534' : opts.fam >= 35 ? '#1D4ED8' : '#B91C1C');
-
-    const paVal = player.pa ?? player.ca;
-    const paColor = isDark
-      ? (paVal - player.ca >= 8 ? '#E9D5FF' : THEME.GOLD_LIGHT)
-      : (paVal - player.ca >= 8 ? '#6D28D9' : '#7C580C');
-
-    if (!detailed) {
-      // 球场磁贴顶部小磁钉
-      if (opts.magnetPinColor) {
-        ctx.save();
-        ctx.fillStyle = opts.magnetPinColor;
-        ctx.beginPath();
-        ctx.arc(x + w / 2, y - 1, 3.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = THEME.INK_LINE;
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-        ctx.beginPath();
-        ctx.arc(x + w / 2 - 1.1, y - 2.1, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      const roleMaxW = opts.statusBadge ? 46 : opts.isCaptain ? 50 : 58;
-      const roleW = Math.min(roleMaxW, Math.max(42, Math.ceil(opts.roleLabel.length * 9.5) + 12));
-      drawBadge(ctx, x + 4, y + 4, roleW, 17, opts.roleLabel, opts.roleBg, opts.roleFg);
-
-      if (opts.statusBadge) {
-        drawBadge(ctx, x + w - 34, y + 4, 30, 17, opts.statusBadge.text, opts.statusBadge.bg, opts.statusBadge.fg);
-      } else if (opts.isCaptain) {
-        drawBadge(ctx, x + w - 21, y + 4, 17, 17, 'C', THEME.GOLD, THEME.PAPER_INK);
-      }
-
-      const caRight = opts.statusBadge ? x + w - 37 : opts.isCaptain ? x + w - 24 : x + w - 5;
-      drawText(ctx, `${player.ca}/${paVal}`, caRight, y + 13, {
-        size: 12,
-        rawSize: true,
-        bold: true,
-        color: paColor,
-        align: 'right',
-        mono: true,
-      });
-
-      const pDisplayName = getPlayerDisplayName(player);
-      drawPlayerAvatar(ctx, x + 6, y + 23, 22, 24, player, club, { radius: 4, showFrame: false });
-      const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${pDisplayName}`, w - 35, 12.5, true, true);
-      drawText(ctx, nameStr, x + 31, y + 32, {
-        size: 12.5,
-        rawSize: true,
-        bold: true,
-        color: hasGold || player.isNewSigning ? (isDark ? THEME.GOLD_LIGHT : '#854D0E') : primaryInk,
-      });
-
-      const botY = y + h - 9;
-      drawText(ctx, `${opts.fam}%`, x + 6, botY, {
-        size: 11.5,
-        rawSize: true,
-        bold: true,
-        color: famCol,
-        mono: true,
-      });
-      drawText(ctx, `${fit}%`, x + w - 5, botY, {
-        size: 11.5,
-        rawSize: true,
-        color: fit < 60 ? '#B45309' : secondaryInk,
-        align: 'right',
-        mono: true,
-      });
-      // 底部边线叠压特质徽章（盖住底边形成不规则轮廓，支持最多 2 常规 + 1 隐藏）
-      drawEdgeTraitBadges(20, 19, x + w * 0.5, y + h + 1);
-      return;
-    }
-
-    // 详细版替补席卡片 (240×134)
-    const roleW = Math.min(56, Math.max(38, opts.roleLabel.length * 8.5 + 10));
-    const badgeH = 20;
-    drawBadge(ctx, x + 8, y + 6, roleW, badgeH, opts.roleLabel, opts.roleBg, opts.roleFg);
-
-    if (opts.statusBadge) {
-      drawBadge(ctx, x + w - 44, y + 6, 36, badgeH, opts.statusBadge.text, opts.statusBadge.bg, opts.statusBadge.fg);
-    } else if (opts.isCaptain) {
-      drawBadge(ctx, x + w - 24, y + 6, 16, badgeH, 'C', THEME.GOLD, THEME.PAPER_INK);
-    }
-
-    const caRight = opts.statusBadge ? x + w - 48 : opts.isCaptain ? x + w - 27 : x + w - 8;
-    drawText(ctx, `${player.ca}/${paVal}`, caRight, y + 16, {
-      size: 14.5,
-      rawSize: true,
-      bold: true,
-      color: paColor,
-      align: 'right',
-      mono: true,
-    });
-
-    const avW = 36;
-    const avH = 44;
-    const pDisplayName = getPlayerDisplayName(player);
-    const nameStr = fitText(ctx, `${hasGold ? '★' : ''}${pDisplayName}`, w - avW - 26, 15, true, true);
-    drawPlayerAvatar(ctx, x + 8, y + 28, avW, avH, player, club, { radius: 4, showFrame: true });
-    drawText(ctx, nameStr, x + 14 + avW, y + 40, {
-      size: 15,
-      rawSize: true,
-      bold: true,
-      color: hasGold || player.isNewSigning ? (isDark ? THEME.GOLD_LIGHT : '#854D0E') : caInk,
-    });
-
-    const secTxt = player.secondaryRoles && player.secondaryRoles.length > 0 ? ` · ${player.secondaryRoles.slice(0, 2).join('/')}` : '';
-    drawText(ctx, fitText(ctx, `${t('player.age_val', { age: player.age })}${secTxt}`, w - avW - 26, 12.5, false, true), x + 14 + avW, y + 60, {
-      size: 12.5,
-      rawSize: true,
-      color: secondaryInk,
-      mono: true,
-    });
-
-    const statsRowY = y + 88;
-    const statItems: Array<[string, number]> = player.role === 'GK'
-      ? [
-          [tAttrShort('goalkeeping'), a.goalkeeping],
-          [tAttrShort('positioning'), a.positioning],
-          [tAttrShort('composure'), a.composure],
-        ]
-      : [
-          [tAttrShort('pace'), a.pace],
-          [tAttrShort('shooting'), a.shooting],
-          [tAttrShort('passing'), a.passing],
-          [tAttrShort('defending'), a.defending],
-        ];
-    const colStep = player.role === 'GK' ? 74 : 56;
-    const valOffset = isCJKLocale() ? 15 : 26;
-    statItems.forEach(([lbl, val], si) => {
-      const sx = x + 10 + si * colStep;
-      drawText(ctx, lbl, sx, statsRowY, { size: 11.5, rawSize: true, color: secondaryInk });
-      drawText(ctx, `${val}`, sx + valOffset, statsRowY, {
-        size: 13,
-        rawSize: true,
-        bold: val >= 75,
-        color: val >= 75 ? (isDark ? THEME.GOLD_LIGHT : '#854D0E') : primaryInk,
-        mono: true,
-      });
-    });
-
-    const botY = y + h - 14;
-    const maxLx = x + w - 110;
-    const g = player.seasonStats.goals;
-    const ast = player.seasonStats.assists;
-    let lx = x + 10;
-    lx += drawStatMicro(ctx, 'stat_fam', `${opts.fam}%`, lx, botY, {
-      iconSize: 12,
-      fontSize: 12,
-      iconColor: secondaryInk,
-      valueColor: famCol,
-      gap: 3,
-    });
-    if (g > 0 && lx + 30 < maxLx) {
-      lx += 6;
-      lx += drawStatMicro(ctx, 'ball', `${g}`, lx, botY, { iconSize: 12, fontSize: 12, iconColor: secondaryInk, valueColor: primaryInk, gap: 2 });
-    }
-    if (ast > 0 && lx + 28 < maxLx) {
-      lx += 5;
-      drawStatMicro(ctx, 'stat_assist', `${ast}`, lx, botY, { iconSize: 12, fontSize: 12, iconColor: secondaryInk, valueColor: primaryInk, gap: 2 });
-    }
-    drawMiniBar(ctx, x + w - 98, botY - 2, 48, 5, fit / 100, fit < 60 ? '#D97706' : '#16A34A');
-    drawText(ctx, `${fit}%`, x + w - 10, botY, {
-      size: 12,
-      rawSize: true,
-      color: fit < 60 ? (isDark ? '#FBBF24' : '#B45309') : secondaryInk,
-      align: 'right',
-      mono: true,
-    });
-    // 替补大卡片：徽章内嵌在体力条前方、与底行齐平，不做压线
-    if (edgeBadges.length > 0) {
-      const bSize = 20;
-      const bStep = 21;
-      const rightMostCx = x + w - 112;
-      edgeBadges.forEach((b, bi) => {
-        const cx = rightMostCx - (edgeBadges.length - 1 - bi) * bStep;
-        drawTraitBadge(ctx, b.id, b.tier, cx, botY, bSize);
-      });
-    }
-  }
-
-  /**
-   * 战术室平滑入场运镜底图：
-   * - 单段连续缓动推镜 (1.00 -> 1.48)，无中途急加速/跳帧
-   * - 0.24..0.72 平滑叠化至俯视胡桃木桌面 (1.08 -> 1.00)
-   */
   private renderRoomEntryBackdrop(
     ctx: CanvasRenderingContext2D,
     enterRaw: number,
@@ -1018,70 +498,6 @@ export class TacticsScreen {
         ctx.restore();
       }
     }
-  }
-
-  private drawStaticPitchSurface(
-    ctx: CanvasRenderingContext2D,
-    pitchX: number,
-    pitchY: number,
-    pitchW: number,
-    pitchH: number
-  ): void {
-    const cs = RENDER_METRICS.cacheScale;
-    const key = `${pitchW}x${pitchH}@${cs}`;
-    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
-      if (!this.pitchCacheCanvas || this.pitchCacheKey !== key) {
-        const off = document.createElement('canvas');
-        off.width = Math.ceil(pitchW * cs);
-        off.height = Math.ceil(pitchH * cs);
-        const octx = off.getContext('2d');
-        if (octx) {
-          octx.scale(cs, cs);
-          const stripeH = pitchH / 8;
-          for (let si = 0; si < 8; si++) {
-            octx.fillStyle = si % 2 === 0 ? THEME.BG_PITCH : THEME.BG_PITCH_ALT;
-            octx.fillRect(0, si * stripeH, pitchW, stripeH);
-          }
-          const pitchHalftone = getHalftonePattern(octx, true);
-          if (pitchHalftone) {
-            octx.fillStyle = pitchHalftone;
-            octx.fillRect(0, 0, pitchW, pitchH);
-          }
-          octx.strokeStyle = 'rgba(244, 239, 228, 0.50)';
-          octx.lineWidth = 1.6;
-          octx.strokeRect(0, 0, pitchW, pitchH);
-          octx.beginPath();
-          octx.moveTo(0, pitchH / 2);
-          octx.lineTo(pitchW, pitchH / 2);
-          octx.stroke();
-          octx.beginPath();
-          octx.arc(pitchW / 2, pitchH / 2, 44, 0, Math.PI * 2);
-          octx.stroke();
-          const penW = Math.round(pitchW * 0.56);
-          const penH = Math.round(pitchH * 0.14);
-          const sixW = Math.round(pitchW * 0.26);
-          const sixH = Math.round(pitchH * 0.055);
-          octx.strokeRect((pitchW - penW) / 2, 0, penW, penH);
-          octx.strokeRect((pitchW - penW) / 2, pitchH - penH, penW, penH);
-          octx.strokeRect((pitchW - sixW) / 2, 0, sixW, sixH);
-          octx.strokeRect((pitchW - sixW) / 2, pitchH - sixH, sixW, sixH);
-          this.pitchCacheCanvas = off;
-          this.pitchCacheKey = key;
-        }
-      }
-      if (this.pitchCacheCanvas) {
-        ctx.drawImage(this.pitchCacheCanvas, pitchX, pitchY, pitchW, pitchH);
-        return;
-      }
-    }
-    const stripeH = pitchH / 8;
-    for (let si = 0; si < 8; si++) {
-      ctx.fillStyle = si % 2 === 0 ? THEME.BG_PITCH : THEME.BG_PITCH_ALT;
-      ctx.fillRect(pitchX, pitchY + si * stripeH, pitchW, stripeH);
-    }
-    ctx.strokeStyle = 'rgba(244, 239, 228, 0.50)';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(pitchX, pitchY, pitchW, pitchH);
   }
 
   public render(
@@ -1442,12 +858,12 @@ export class TacticsScreen {
 
     const slots = FORMATIONS[club.formation];
     const pitchX = px + 32, pitchY = py + 48, pitchW = pw - 64, pitchH = ph - 64;
-    this.drawStaticPitchSurface(ctx, pitchX, pitchY, pitchW, pitchH);
+    drawPitchSurface(ctx, { x: pitchX, y: pitchY, w: pitchW, h: pitchH, orientation: 'vertical', stripes: 8, halftone: true, penaltyBoxes: true });
 
     // 实时粉笔战术意图叠加层（随镜头俯瞰到位柔和显现）
     ctx.save();
     if (chalkAlpha < 1) ctx.globalAlpha *= chalkAlpha;
-    this.drawTacticalChalkOverlay(ctx, pitchX, pitchY, pitchW, pitchH, club.style, false);
+    drawTacticalChalkLayer(ctx, pitchX, pitchY, pitchW, pitchH, club.style, false);
     ctx.restore();
 
     const toTacScreen = (baseX: number, baseY: number) => {
@@ -1551,7 +967,7 @@ export class TacticsScreen {
       const color =
         isGoldenPair ? '#FACC15' :
         score >= 65 ? '#34D399' :
-        score >= 35 ? '#2B6BE6' : 'rgba(244, 239, 228, 0.35)';
+        score >= 35 ? THEME.COBALT : 'rgba(244, 239, 228, 0.35)';
       ctx.strokeStyle = color;
       ctx.lineWidth = isHovered ? 4.5 : isGoldenPair ? 3.0 : sp.kind === 'spine' ? 2.6 : 1.8;
       ctx.setLineDash(isGoldenPair ? [] : score < 35 ? [5, 5] : [8, 6]);
@@ -1695,11 +1111,14 @@ export class TacticsScreen {
         if (isSelected) {
           drawRoundRect(ctx, -cw / 2 + 6, -ch / 2 + 6, cw, ch, 5, THEME.HARD_SHADOW);
         }
-        this.drawPlayerCard(ctx, club, player, {
+        renderPlayerCard(ctx, {
           x: -cw / 2,
           y: -ch / 2,
           w: cw,
           h: ch,
+          variant: 'magnet',
+          club,
+          player,
           roleLabel,
           roleBg: roleBadgeBg,
           roleFg: '#FFFFFF',
@@ -1713,16 +1132,18 @@ export class TacticsScreen {
             : !lineFit
             ? { text: t('tactics.badge_oop'), bg: THEME.RED, fg: '#FFFFFF' }
             : undefined,
-          detailed: false,
           shadowOffset: isSelected ? 0 : 3,
           magnetPinColor,
         });
       } else {
-        this.drawPlayerCard(ctx, club, player, {
+        renderPlayerCard(ctx, {
           x: sx + mismatchJitterX * 0.35 - cw / 2,
           y: sy - ch / 2,
           w: cw,
           h: ch,
+          variant: 'magnet',
+          club,
+          player,
           roleLabel,
           roleBg: roleBadgeBg,
           roleFg: '#FFFFFF',
@@ -1736,7 +1157,6 @@ export class TacticsScreen {
             : !lineFit
             ? { text: t('tactics.badge_oop'), bg: THEME.RED, fg: '#FFFFFF' }
             : undefined,
-          detailed: false,
           shadowOffset: 3,
           magnetPinColor,
         });
@@ -1822,7 +1242,7 @@ export class TacticsScreen {
           const btnW = Math.floor((availW - gap * (dutyOptions.length - 1)) / dutyOptions.length);
           dutyOptions.forEach((opt, di) => {
             const bx = popX + 46 + di * (btnW + gap);
-            drawButton(ctx, hits, bx, popY + 80, btnW, 30, opt.label.slice(0, 4), () => {
+            drawButton(ctx, hits, bx, popY + 80, btnW, 30, isCJKLocale() ? opt.label.slice(0, 4) : opt.label, () => {
               league.setClubSlotDuty(sIdx, opt.duty);
               actions.onSave();
             }, { active: curDuty === opt.duty, fontSize: 12 });
@@ -1950,11 +1370,14 @@ export class TacticsScreen {
       ctx.save();
       if (isDraggingThis) ctx.globalAlpha = 0.35;
       // 视觉降噪：替补卡使用深松暖暗底（#142B22），将最亮暖纸视觉焦点留给左侧球场首发磁贴
-      this.drawPlayerCard(ctx, club, p, {
+      renderPlayerCard(ctx, {
         x: cx,
         y: cy,
         w: cw,
         h: ch,
+        variant: 'bench',
+        club,
+        player: p,
         roleLabel: p.role,
         roleBg: tierColor(p.tier),
         roleFg: '#FFFFFF',
@@ -1963,7 +1386,6 @@ export class TacticsScreen {
         borderWidth: isBlocked || isHovBench ? 2 : 1.3,
         fam,
         statusBadge,
-        detailed: true,
         shadowOffset: 2,
         darkCard: true,
       });
@@ -2000,11 +1422,14 @@ export class TacticsScreen {
       const gy = activeDrag.y - gH / 2 - 36;
       ctx.save();
       ctx.globalAlpha = 0.92;
-      this.drawPlayerCard(ctx, club, gp, {
+      renderPlayerCard(ctx, {
         x: gx,
         y: gy,
         w: gW,
         h: gH,
+        variant: 'magnet',
+        club,
+        player: gp,
         roleLabel: gp.role,
         roleBg: '#166534',
         roleFg: '#FFFFFF',
@@ -2012,7 +1437,6 @@ export class TacticsScreen {
         bgColor: '#FFFDF7',
         borderWidth: 2.5,
         fam: league.getPlayerFamiliarity(gp, club.formation),
-        detailed: false,
         shadowOffset: 8,
       });
       ctx.restore();
@@ -2237,7 +1661,7 @@ export class TacticsScreen {
     drawBadge(ctx, mx + 922, my + 96, 94, 24, t('tactics.form_lv', { lv: formLv }), formLv >= 2 ? '#14532D' : THEME.BG_DEEP, formLv >= 2 ? THEME.LIME : THEME.TX2);
 
     // 迷你磁力球场预览
-    this.drawMiniPitchPreview(ctx, mx + 602, my + 130, 168, 206, club.formation, club.style);
+    renderFormationPitchPreview(ctx, { x: mx + 602, y: my + 130, w: 168, h: 206, formation: club.formation, style: club.style, orientation: 'vertical', variant: 'mini' });
 
     const styleBars: Array<[string, number, string, string]> = [
       [t('tactics.bar_line'), (activePreset.lineHeight + 8) / 16, `${activePreset.lineHeight >= 0 ? '+' : ''}${activePreset.lineHeight}m`, '#38BDF8'],
@@ -2303,7 +1727,7 @@ export class TacticsScreen {
     const poolEntries = league.getV6CheckpointDirectives(activeSeg);
     const poolIdSet = new Set(ast.checkpointPools[activeSeg] ?? []);
 
-    const zColor = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? THEME.RED : z === 'MID' ? '#2B6BE6' : '#16A34A');
+    const zColor = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? THEME.RED : z === 'MID' ? THEME.COBALT : '#16A34A');
     const zLabel = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? t('tactics.zone_att') : z === 'MID' ? t('tactics.zone_mid') : t('tactics.zone_def'));
     const zShort = (z: 'ATT' | 'MID' | 'DEF') => (z === 'ATT' ? t('tactics.zone_att_short') : z === 'MID' ? t('tactics.zone_mid_short') : t('tactics.zone_def_short'));
 
@@ -2396,88 +1820,36 @@ export class TacticsScreen {
       const sh = 144;
       const entry = poolEntries[i];
       const isWildcardSlot = i >= minExDirSlot;
-      if (entry) {
-        const { def, effectiveTpCost, satellites, enchant, isGreenSynergy, isOverclocked } = entry;
-        const zc = zColor(def.zone);
-        const isWild = !isDirectiveAllowedInExclusiveSlots(def, alignedStyle);
-        const isSel = this.libMode === 'directives' && this.inspectDirectiveId === def.id;
-        drawPrintCard(ctx, sx, sy, sw, sh, { paper: true, radius: 8, shadowOffset: isSel ? 5 : 3, strokeColor: isSel ? THEME.GOLD_LIGHT : isWild ? '#9333EA' : zc, lineWidth: isSel ? 2.2 : 1.6 });
-        drawBadge(ctx, sx + 8, sy + 8, 52, 20, `${zLabel(def.zone)}·${def.tendency === 'ATK' ? t('tactics.tend_atk') : t('tactics.tend_def')}`, zc, '#FFFFFF');
-        drawBadge(
-          ctx,
-          sx + 64,
-          sy + 8,
-          42,
-          20,
-          t('tactics.tp_cost', { cost: effectiveTpCost }),
-          effectiveTpCost < def.tpCost ? '#166534' : THEME.PAPER_INK,
-          THEME.GOLD_LIGHT
-        );
-        if (isWild) {
-          drawBadge(ctx, sx + 109, sy + 8, 32, 20, t('tactics.badge_wild'), '#581C87', '#E9D5FF');
-        } else if (isGreenSynergy) {
-          drawBadge(ctx, sx + 109, sy + 8, 32, 20, t('tactics.badge_syn'), '#166534', THEME.LIME);
-        }
-        drawButton(ctx, hits, sx + sw - 26, sy + 6, 22, 22, '×', () => {
-          league.toggleV6CheckpointCard(activeSeg, def.id);
+      const emptyDirTitle = allowance.maxWildcardDirectives >= 4 ? t('tactics.slot_uni', { n: i + 1 }) : isWildcardSlot ? t('tactics.slot_wild', { n: i + 1 }) : t('tactics.slot_ex', { n: i + 1 });
+      const emptyDirSub = allowance.maxWildcardDirectives >= 4 || isWildcardSlot ? t('tactics.slot_wild_sub') : t('tactics.slot_ex_sub', { style: tStyleName(alignedStyle) });
+      const isCrossStyle = !!(entry && !isDirectiveAllowedInExclusiveSlots(entry.def, alignedStyle));
+      renderDirectiveCardSlot(ctx, hits, {
+        x: sx,
+        y: sy,
+        w: sw,
+        h: sh,
+        slotIndex: i,
+        variant: 'tactics_slot',
+        compiled: entry,
+        isCrossStyle,
+        isWildcardSlot,
+        isSelected: !!(entry && this.libMode === 'directives' && this.inspectDirectiveId === entry.def.id),
+        ast,
+        clubStyle: club.style,
+        emptyTitle: emptyDirTitle,
+        emptySub: emptyDirSub,
+        onClick: () => {
+          this.libMode = 'directives';
+          if (entry) {
+            this.inspectDirectiveId = entry.def.id;
+          }
+        },
+        onUnequip: entry ? () => {
+          league.toggleV6CheckpointCard(activeSeg, entry.def.id);
           SoundEngine.playClick();
           actions.onSave();
-        }, { variant: 'ghost', fontSize: 12 });
-
-        const dirImg = AssetLoader.get(getDirectiveAssetId({ id: def.id, source: def.source, style: def.style, system: def.defenseSystem, tendency: def.tendency, zone: def.zone }));
-        if (dirImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(sx + 8, sy + 34, 46, 46, 4);
-          ctx.clip();
-          ctx.drawImage(dirImg, sx + 8, sy + 34, 46, 46);
-          ctx.restore();
-          drawRoundRect(ctx, sx + 8, sy + 34, 46, 46, 4, undefined, THEME.INK_LINE, 1.5);
-        }
-        const titleX = dirImg ? sx + 60 : sx + 10;
-        const titleMaxW = dirImg ? sw - 68 : sw - 16;
-        drawText(ctx, fitText(ctx, def.name, titleMaxW, 13.5, true, true), titleX, sy + 46, {
-          size: 13.5,
-          bold: true,
-          color: THEME.PAPER_INK,
-        });
-        drawText(ctx, fitText(ctx, `+ ${def.benefitSummary}`, titleMaxW, 12, false, true), titleX, sy + 68, {
-          size: 12,
-          color: '#166534',
-        });
-        if (enchant || satellites.length > 0) {
-          const enchOrSat = enchant
-            ? t('tactics.enchant_prefix', { name: V6_DIRECTIVE_ENCHANTS[enchant].name })
-            : t('tactics.sat_prefix', { sats: satellites.join('+'), oc: isOverclocked ? t('tactics.oc_tag') : '' });
-          drawText(ctx, fitText(ctx, enchOrSat, sw - 18, 12, false, true), sx + 10, sy + 108, {
-            size: 12,
-            color: enchant ? '#6D28D9' : '#9A6B12',
-          });
-        } else {
-          const riskSegs = getDirectiveRiskDisplaySegments(def.id, ast, club.style);
-          drawStrikeTextSegments(ctx, [{ text: '- ' }, ...riskSegs], sx + 10, sy + 101, sw - 18, 14, {
-            size: 12,
-            color: '#B91C1C',
-            highlightColor: '#15803D',
-            maxLines: 1,
-            rawSize: true,
-          });
-        }
-
-        hits.addTouchTarget(sx, sy + 30, sw, sh - 30, () => {
-          this.libMode = 'directives';
-          this.inspectDirectiveId = def.id;
-        });
-      } else {
-        const emptyDirTitle = allowance.maxWildcardDirectives >= 4 ? t('tactics.slot_uni', { n: i + 1 }) : isWildcardSlot ? t('tactics.slot_wild', { n: i + 1 }) : t('tactics.slot_ex', { n: i + 1 });
-        const emptyDirSub = allowance.maxWildcardDirectives >= 4 || isWildcardSlot ? t('tactics.slot_wild_sub') : t('tactics.slot_ex_sub', { style: tStyleName(alignedStyle) });
-        drawPrintCard(ctx, sx, sy, sw, sh, { paper: false, radius: 8, shadowOffset: 2, strokeColor: isWildcardSlot ? '#A855F7' : THEME.BORDER, lineWidth: 1.2 });
-        drawText(ctx, emptyDirTitle, sx + sw / 2, sy + 58, { size: 14, bold: true, color: isWildcardSlot ? '#E9D5FF' : THEME.TX3, align: 'center' });
-        drawText(ctx, fitText(ctx, emptyDirSub, sw - 14, 12), sx + sw / 2, sy + 84, { size: 12, color: THEME.TX3, align: 'center' });
-        hits.addTouchTarget(sx, sy, sw, sh, () => {
-          this.libMode = 'directives';
-        });
-      }
+        } : undefined,
+      });
     }
 
     // ==================== 上半部右栏：F1-F4 主动技槽 + 胡桃木托盘圣物 5 槽 (x: 826..1264, y: 136..332, w: 438, h: 196) ====================
@@ -2498,51 +1870,42 @@ export class TacticsScreen {
       const sid = ast.equippedSkills[i];
       const sk = sid ? V6_ACTIVE_SKILL_MAP[sid] : undefined;
       const isWildcardSlot = i >= minExSkillSlot;
-      if (sk && sid) {
-        const br = ast.skillBranchChoice[sid] ?? 'A';
-        const isWild = !isSkillAllowedInExclusiveSlots(sk, alignedStyle);
-        const isOv = rogue.overloadedSkills.includes(sid);
-        const isSel = this.libMode === 'skills' && this.inspectSkillId === sid;
-        drawPrintCard(ctx, sx, sy, sw, sh, { paper: true, radius: 5, shadowOffset: 2, strokeColor: isSel ? THEME.VERMILION : isWild ? '#9333EA' : THEME.INK_LINE, lineWidth: isSel ? 2.2 : 1.8 });
-        const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
-        if (skImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.translate(sx + 20, sy + 21);
-          ctx.rotate((i % 2 === 0 ? -2 : 2) * Math.PI / 180);
-          ctx.drawImage(skImg, -16, -16, 32, 32);
-          ctx.restore();
-        }
-        const skTextX = skImg ? sx + 38 : sx + 37;
-        if (!skImg) drawBadge(ctx, sx + 5, sy + 5, 28, 17, `F${i + 1}`, THEME.BG_PANEL, isWild ? '#E9D5FF' : THEME.LIME);
-        drawText(ctx, fitText(ctx, `F${i + 1}${isWild ? t('tactics.skill_wild_tag') : ''} ${sk.name}`, 100, 12, true, true), skTextX, sy + 14, { size: 12, bold: true, color: isWild ? '#581C87' : THEME.PAPER_INK });
-        drawText(ctx, fitText(ctx, isOv ? t('tactics.skill_dual') : `${br === 'B' ? sk.branchB.label : sk.branchA.label}`, 100, 12, false, true), skTextX, sy + 32, {
-          size: 12,
-          color: isOv ? THEME.VERMILION : THEME.COBALT,
-        });
-        drawButton(ctx, hits, sx + sw - 58, sy + 7, 32, 28, isOv ? 'AB' : t('tactics.skill_branch', { br }), () => {
-          const nextBr = br === 'A' ? 'B' : 'A';
-          league.setV6SkillBranch(sid, nextBr);
+      const isCrossStyle = !!(sk && !isSkillAllowedInExclusiveSlots(sk, alignedStyle));
+      const emptySkLabel = allowance.maxWildcardSkills >= 4 ? t('tactics.skill_slot_uni', { n: i + 1 }) : isWildcardSlot ? t('tactics.skill_slot_wild', { n: i + 1 }) : t('tactics.skill_slot_ex', { n: i + 1 });
+      renderSkillSlot(ctx, hits, {
+        x: sx,
+        y: sy,
+        w: sw,
+        h: sh,
+        slotIndex: i,
+        variant: 'tactics_slot',
+        skillId: sid,
+        branchChoice: sid ? (ast.skillBranchChoice[sid] ?? 'A') : 'A',
+        isWildcardSlot,
+        isCrossStyle,
+        isOverloaded: !!(sid && rogue.overloadedSkills.includes(sid)),
+        isSelected: !!(sid && this.libMode === 'skills' && this.inspectSkillId === sid),
+        emptyLabel: emptySkLabel,
+        onClick: () => {
+          this.libMode = 'skills';
+          if (sid) {
+            this.inspectSkillId = sid;
+          } else {
+            this.libPage = 0;
+          }
+        },
+        onToggleBranch: sid ? () => {
+          const br = ast.skillBranchChoice[sid] ?? 'A';
+          league.setV6SkillBranch(sid, br === 'A' ? 'B' : 'A');
           SoundEngine.playClick();
           actions.onSave();
-        }, { variant: 'primary', fontSize: 12 });
-        drawButton(ctx, hits, sx + sw - 23, sy + 7, 18, 28, '×', () => {
+        } : undefined,
+        onUnequip: sid ? () => {
           league.toggleV6EquippedSkill(sid);
           SoundEngine.playClick();
           actions.onSave();
-        }, { variant: 'ghost', fontSize: 12 });
-        hits.addTouchTarget(sx, sy, sw - 60, sh, () => {
-          this.libMode = 'skills';
-          this.inspectSkillId = sid;
-        });
-      } else {
-        const emptySkLabel = allowance.maxWildcardSkills >= 4 ? t('tactics.skill_slot_uni', { n: i + 1 }) : isWildcardSlot ? t('tactics.skill_slot_wild', { n: i + 1 }) : t('tactics.skill_slot_ex', { n: i + 1 });
-        drawPrintCard(ctx, sx, sy, sw, sh, { paper: false, radius: 5, shadowOffset: 2, strokeColor: isWildcardSlot ? '#A855F7' : THEME.INK_LINE, lineWidth: 1.5 });
-        drawText(ctx, fitText(ctx, emptySkLabel, sw - 12, 12), sx + sw / 2, sy + 21, { size: 12, color: isWildcardSlot ? '#E9D5FF' : THEME.TX3, align: 'center' });
-        hits.addTouchTarget(sx, sy, sw, sh, () => {
-          this.libMode = 'skills';
-          this.libPage = 0;
-        });
-      }
+        } : undefined,
+      });
     }
 
     // 嵌入式胡桃木圣物陈列托盘
@@ -2557,52 +1920,31 @@ export class TacticsScreen {
       const rId = relics[ri];
       const rDef = rId ? V6_RELICS[rId] : null;
       const isHov = hits.isHovered(rxS, relicTopY, rSlotW, 34);
+      const rLv = rId ? getRelicLevel(rogue, rId) : 1;
       if (rDef && rId) {
-        const rarCol = rDef.rarity === 'mythic' ? THEME.VERMILION : rDef.rarity === 'gold' ? THEME.BRASS : THEME.VIOLET;
-        drawRoundRect(ctx, rxS + 2, relicTopY + 2, rSlotW, 34, 4, THEME.HARD_SHADOW);
-        drawRoundRect(ctx, rxS, relicTopY, rSlotW, 34, 4, THEME.PAPER_CREAM, rarCol, 2);
-        const rArtId = getRelicAssetId(rId);
-        const rImg = rArtId ? AssetLoader.get(rArtId) : null;
-        if (rImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.translate(rxS + 16, relicTopY + 17);
-          ctx.rotate((ri % 2 === 0 ? -2 : 2) * Math.PI / 180);
-          ctx.drawImage(rImg, -14, -14, 28, 28);
-          ctx.restore();
-          drawText(ctx, fitText(ctx, rDef.name, rSlotW - 34, 12, true, true), rxS + 32, relicTopY + 17, {
-            size: 12,
-            rawSize: true,
-            bold: true,
-            color: THEME.PAPER_INK,
-          });
-        } else {
-          drawText(ctx, fitText(ctx, rDef.name, rSlotW - 8, 12, true, true), rxS + rSlotW / 2, relicTopY + 17, {
-            size: 12,
-            bold: true,
-            color: THEME.PAPER_INK,
-            align: 'center',
-          });
-        }
-        const rLv = getRelicLevel(rogue, rId);
         const rDesc = getRelicDescAtLevel(rId, rLv);
         if (isHov || this.selectedRelicId === rId) {
           hoveredRelicTip = t('tactics.relic_tip', { name: rDef.name, lv: rLv, desc: rDesc });
         }
-        hits.addTouchTarget(rxS, relicTopY, rSlotW, 34, () => {
-          this.selectedRelicId = this.selectedRelicId === rId ? null : rId;
-          this.loadoutToast = t('tactics.relic_toast', { name: rDef.name, lv: rLv, desc: rDesc });
-          SoundEngine.playClick();
-        });
-      } else {
-        ctx.save();
-        drawRoundRect(ctx, rxS, relicTopY, rSlotW, 34, 4, '#15100C');
-        ctx.strokeStyle = 'rgba(216, 168, 66, 0.25)';
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([3, 3]);
-        ctx.strokeRect(rxS + 1, relicTopY + 1, rSlotW - 2, 32);
-        ctx.restore();
-        drawText(ctx, t('tactics.relic_slot', { n: ri + 1 }), rxS + rSlotW / 2, relicTopY + 17, { size: 12, color: THEME.TX3, align: 'center' });
       }
+      renderRelicSlot(ctx, hits, {
+        x: rxS,
+        y: relicTopY,
+        w: rSlotW,
+        h: 34,
+        slotIndex: ri,
+        variant: 'tactics_strip',
+        relicId: rId,
+        level: rLv,
+        onClick: rDef && rId
+          ? () => {
+              const rDesc = getRelicDescAtLevel(rId, rLv);
+              this.selectedRelicId = this.selectedRelicId === rId ? null : rId;
+              this.loadoutToast = t('tactics.relic_toast', { name: rDef.name, lv: rLv, desc: rDesc });
+              SoundEngine.playClick();
+            }
+          : undefined,
+      });
     }
     const borrowedTxt = rogue.borrowedFusion ? t('tactics.relic_borrowed', { name: V6_FUSION_MAP[rogue.borrowedFusion.id]?.name ?? '' }) : '';
     drawText(
@@ -2753,7 +2095,7 @@ export class TacticsScreen {
         const ch = 60;
         const isEq = eqSet.has(sk.id);
         const isSel = this.inspectSkillId === sk.id;
-        drawPrintCard(ctx, cx, cy, cw, ch, { paper: true, radius: 7, shadowOffset: 2, strokeColor: isSel ? THEME.GOLD_LIGHT : isEq ? '#2B6BE6' : THEME.PAPER_INK, lineWidth: isSel ? 2 : 1.4 });
+        drawPrintCard(ctx, cx, cy, cw, ch, { paper: true, radius: 7, shadowOffset: 2, strokeColor: isSel ? THEME.GOLD_LIGHT : isEq ? THEME.COBALT : THEME.PAPER_INK, lineWidth: isSel ? 2 : 1.4 });
         const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
         if (skImg && typeof ctx.drawImage === 'function') {
           ctx.save();
@@ -3046,7 +2388,7 @@ export class TacticsScreen {
       const { def, effectiveTpCost } = entry;
       const cx = mx + 44 + ci * 246;
       const cy = my + 490;
-      const zc = def.zone === 'ATT' ? THEME.RED : def.zone === 'MID' ? '#2B6BE6' : '#16A34A';
+      const zc = def.zone === 'ATT' ? THEME.RED : def.zone === 'MID' ? THEME.COBALT : '#16A34A';
       drawPrintCard(ctx, cx, cy, 234, 82, { paper: true, radius: 8, shadowOffset: 2, strokeColor: zc, lineWidth: 1.5 });
       drawBadge(ctx, cx + 10, cy + 10, 46, 18, `${zShort(def.zone)}·${def.tendency === 'ATK' ? t('tactics.tend_atk') : t('tactics.tend_def')}`, zc, '#FFFFFF');
       drawBadge(ctx, cx + 60, cy + 10, 38, 18, t('tactics.tp_cost', { cost: effectiveTpCost }), THEME.PAPER_INK, THEME.GOLD_LIGHT);

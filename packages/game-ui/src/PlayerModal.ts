@@ -195,6 +195,25 @@ export class PlayerModal {
         my + 79,
         { size: 12, bold: true, color: gap >= 8 ? '#1D4ED8' : gap > 0 ? '#166534' : '#9A6B12' }
       );
+      if (p.isAcademy) {
+        const btCnt = p.paBreakthroughCount ?? 0;
+        const curSeason = clubCtx ? clubCtx.league.getState().seasonNumber : 0;
+        const appsNow = p.seasonStats?.appearances ?? 0;
+        const ratingMatches = p.seasonStats?.ratingMatches ?? 0;
+        const avgStr = ratingMatches > 0 ? ((p.seasonStats?.ratingSum ?? 0) / ratingMatches).toFixed(1) : '0.0';
+        const btText =
+          btCnt >= 3
+            ? t('player.academy_bt_max')
+            : curSeason > 0 && p.paBreakthroughSeason === curSeason
+              ? t('player.academy_bt_done', { cnt: btCnt })
+              : t('player.academy_bt_prog', { cnt: btCnt, apps: appsNow, avg: avgStr });
+        drawText(ctx, btText, mx + 92, my + 95, {
+          size: 11.5,
+          bold: true,
+          color: btCnt > 0 ? '#15803D' : '#1D4ED8',
+          rawSize: true,
+        });
+      }
     }
     drawButton(ctx, hits, mx + mw - 104, my + 16, 82, 34, t('common.close'), () => this.close(), { variant: 'ghost', icon: 'close', fontSize: 12.5 });
 
@@ -418,7 +437,7 @@ export class PlayerModal {
       const fitRes = computeStyleFitScore(p, uClub.style, p.role, clubCtx.league.getState().currentTier ?? 7);
       const fitBg = fitRes.grade === 'elite' ? '#166534' : fitRes.grade === 'good' ? '#1E3A8A' : fitRes.grade === 'weak' ? '#92400E' : '#991B1B';
       const fitFg = fitRes.grade === 'elite' ? THEME.LIME : fitRes.grade === 'good' ? '#93C5FD' : fitRes.grade === 'weak' ? '#FDE68A' : '#FCA5A5';
-      drawBadge(ctx, mx + 170, traitTop - 9, 86, 18, fitRes.label, fitBg, fitFg);
+      drawBadge(ctx, mx + mw - 110, traitTop - 9, 86, 18, fitRes.label, fitBg, fitFg);
     }
     const goldList = p.goldTraits ?? [];
     const silverList = p.silverTraits ?? [];

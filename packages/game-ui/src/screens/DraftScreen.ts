@@ -7,10 +7,13 @@
  * - 点击整卡触发 StampSlam（180ms）砸下斜角朱红「✓ 已签入」印章
  */
 
+import { formatAmount, t, tAttrShort, tTrait } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
+import { getClubDisplayName, getPlayerDisplayName } from '../../../core/src/regions';
 import { CorePackLine, DraftPlayer } from '../../../core/src/types';
 import { AssetLoader } from '../AssetLoader';
 import { drawPlayerAvatar } from '../AvatarRenderer';
+import { drawPlayerTraitStrip } from '../components/PlayerCardView';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -31,48 +34,28 @@ import {
 import { easeOutBack, easeOutCubic, StampSlam } from '../Motion';
 import { SoundEngine } from '../SoundEngine';
 import { THEME } from '../Theme';
+import { TutorialAnchors } from '../TutorialOverlay';
 
-const LINE_META: Record<CorePackLine, { title: string; badge: string; desc: string; color: string }> = {
-  DEF: {
-    title: '慕名投奔 · 后防旧部与门将 (5选3)',
-    badge: '第 1 / 3 批 · 铁血防线',
-    desc: '5 名后防旧部与年轻门将慕名赶来试训，从中挑选 3 人签入一线队',
-    color: THEME.LIME,
-  },
-  MID: {
-    title: '慕名投奔 · 中场追随者 (5选3)',
-    badge: '第 2 / 3 批 · 节拍引擎',
-    desc: '5 名中场指挥官主动递交投名状，从中挑选 3 人掌控中场节奏',
-    color: THEME.COBALT,
-  },
-  ATT: {
-    title: '慕名投奔 · 锋线尖刀与新星 (5选3)',
-    badge: '第 3 / 3 批 · 终结王牌',
-    desc: '5 名锋线杀手与天才小将已抵达训练场，挑选 3 人完成建队拼图',
-    color: THEME.VERMILION,
-  },
-};
+function getLineMeta(line: CorePackLine): { title: string; badge: string; short: string; desc: string; color: string } {
+  const color = line === 'DEF' ? THEME.LIME : line === 'MID' ? THEME.COBALT : THEME.VERMILION;
+  return {
+    title: t(`draft.line.${line}.title`),
+    badge: t(`draft.line.${line}.badge`),
+    short: t(`draft.line.${line}.short`),
+    desc: t(`draft.line.${line}.desc`),
+    color,
+  };
+}
 
-const CORE_ARCHETYPE_META: Record<'veteran' | 'balanced' | 'wonderkid', { label: string; shortTag: string; hint: string; color: string }> = {
-  veteran: {
-    label: '追随旧部 · 即战老将',
-    shortTag: '即战老将',
-    hint: '冲着老交情来扛鼎，PA 见顶且季末微衰',
-    color: THEME.BRASS,
-  },
-  balanced: {
-    label: '慕名中坚 · 当打主力',
-    shortTag: '当打主力',
-    hint: '仰慕你的战术而来，上限高于老将可扛多季',
-    color: THEME.COBALT,
-  },
-  wonderkid: {
-    label: '慕名新星 · 高潜小妖',
-    shortTag: '高潜小妖',
-    hint: '冲着青训口碑投奔，拥有全队最高 PA 上限',
-    color: THEME.VIOLET,
-  },
-};
+function getArchetypeMeta(key: 'veteran' | 'balanced' | 'wonderkid'): { label: string; shortTag: string; hint: string; color: string } {
+  const color = key === 'veteran' ? THEME.BRASS : key === 'balanced' ? THEME.COBALT : THEME.VIOLET;
+  return {
+    label: t(`draft.arch.${key}.label`),
+    shortTag: t(`draft.arch.${key}.short`),
+    hint: t(`draft.arch.${key}.hint`),
+    color,
+  };
+}
 
 export class DraftScreen {
   private animClock = 0;
@@ -170,13 +153,13 @@ export class DraftScreen {
     }
 
     const line = cpd.lines[step] ?? 'DEF';
-    const meta = LINE_META[line];
+    const meta = getLineMeta(line);
 
     drawBroadcastHeader(ctx, hits, {
-      kicker: `COACH REPUTATION · 慕名投奔试训 (${step + 1}/3)`,
-      title: `${club.name} · 慕名而来的建队班底 (5选3)`,
+      kicker: t('draft.kicker', { step: step + 1 }),
+      title: t('draft.header_title', { club: getClubDisplayName(club) }),
       club,
-      badge: `当前班底 ${club.squad.length} / 20 人`,
+      badge: t('draft.header_badge', { count: club.squad.length }),
       clubFunds: league.getClubFunds(),
       metaPoints: st.metaPointsTotal,
       showSoundToggle: true,
@@ -184,7 +167,7 @@ export class DraftScreen {
 
     // 顶部进度条（大字 >= 13px）
     drawRoundRect(ctx, 16, 76, 1248, 44, 8, THEME.BG_PANEL, THEME.INK_LINE, 2);
-    const stepLabels = ['1. 后防核心包 (5选3)', '2. 中场大脑包 (5选3)', '3. 锋线尖刀包 (5选3)', '4. 进入夏窗 (20→26人)'];
+    const stepLabels = [t('draft.step1'), t('draft.step2'), t('draft.step3'), t('draft.step4')];
     stepLabels.forEach((lbl, i) => {
       const done = i < step;
       const active = i === step;
@@ -254,8 +237,8 @@ export class DraftScreen {
       ctx.save();
       ctx.translate(cx, cy + 44);
       ctx.rotate(-0.12);
-      drawRoundRect(ctx, -envW * 0.56, -24, envW * 1.12, 48, 4, hovered ? '#F25C50' : THEME.VERMILION, THEME.INK_LINE, 2.5);
-      drawText(ctx, `CONFIDENTIAL · 撕开${meta.badge.split('·')[1].trim()}封条`, 0, 0, {
+      drawRoundRect(ctx, -envW * 0.56, -24, envW * 1.12, 48, 4, hovered ? THEME.FLAME_LIGHT : THEME.VERMILION, THEME.INK_LINE, 2.5);
+      drawText(ctx, t('draft.seal_text', { short: meta.short }), 0, 0, {
         size: 15,
         bold: true,
         color: THEME.PAPER_CREAM,
@@ -272,12 +255,21 @@ export class DraftScreen {
         this.ripTimer = 0;
         this.ripBursted = false;
       };
-      drawButton(ctx, hits, cx - 165, 536, 330, 50, `撕开${meta.badge.split('·')[1].trim()}档案袋 ▶`, ripNow, {
+      drawButton(ctx, hits, cx - 165, 536, 330, 50, t('draft.rip_btn', { short: meta.short }), ripNow, {
         variant: 'primary',
         fontSize: 16,
         icon: 'sparkle',
       });
       hits.addTouchTarget(ex, ey, envW, envH, ripNow);
+      TutorialAnchors.set('draft_target', {
+        x: ex - 6,
+        y: ey - 6,
+        w: envW + 12,
+        h: envH + 12,
+        prefer: 'right',
+        title: t('draft.tut_rip_title', { step: step + 1 }),
+        body: t('draft.tut_rip_body'),
+      });
       this.renderPickedSummaryBar(ctx, club.squad, cpd.pickedCores);
       return;
     }
@@ -322,17 +314,37 @@ export class DraftScreen {
     const needPick = Math.min(3, choices.length);
 
     // 顶部控制栏：提示 + 一键推荐选满
-    drawText(ctx, `${meta.title} · 已选 ${this.selectedIds.length}/${needPick}（点击整卡签入 · 右上折耳翻面看详情）`, 24, 146, {
+    drawText(ctx, t('draft.pick_header', { title: meta.title, picked: this.selectedIds.length, need: needPick }), 24, 146, {
       size: 15.5,
       bold: true,
       color: THEME.TX1,
     });
 
-    drawButton(ctx, hits, 1084, 124, 172, 44, '一键推荐选满', () => {
-      this.selectedIds = [...choices]
-        .sort((a, b) => (b.ca * 0.7 + (b.pa ?? b.ca) * 0.3) - (a.ca * 0.7 + (a.pa ?? a.ca) * 0.3))
-        .slice(0, needPick)
-        .map(p => p.id);
+    drawButton(ctx, hits, 1084, 124, 172, 44, t('draft.auto_pick'), () => {
+      const picked: DraftPlayer[] = [];
+      const addPick = (p: DraftPlayer | undefined) => {
+        if (p && !picked.some(x => x.id === p.id) && picked.length < needPick) picked.push(p);
+      };
+      // 1. 若防线包且队内尚无门将，优先补足 1 名最强门将
+      if (line === 'DEF' && !club.squad.some(p => p.role === 'GK')) {
+        addPick([...choices].filter(p => p.role === 'GK').sort((a, b) => b.ca - a.ca)[0]);
+      }
+      // 2. 兼顾梯队结构：1 名最高潜力小妖（高 PA） + 1 名即战主力/老将（高 CA）
+      const bestWonderkid = [...choices]
+        .filter(p => p.coreTag === 'wonderkid')
+        .sort((a, b) => (b.pa ?? b.ca) - (a.pa ?? a.ca))[0]
+        ?? [...choices].sort((a, b) => (b.pa ?? b.ca) - (a.pa ?? a.ca))[0];
+      addPick(bestWonderkid);
+      const bestCore = [...choices]
+        .filter(p => !picked.some(x => x.id === p.id))
+        .sort((a, b) => b.ca - a.ca)[0];
+      addPick(bestCore);
+      // 3. 其余名额按 CA/PA 均衡分补齐（避免无脑全选左侧高龄老将）
+      const rest = [...choices]
+        .filter(p => !picked.some(x => x.id === p.id))
+        .sort((a, b) => (b.ca * 0.55 + (b.pa ?? b.ca) * 0.45) - (a.ca * 0.55 + (a.pa ?? a.ca) * 0.45));
+      for (const p of rest) addPick(p);
+      this.selectedIds = picked.map(p => p.id);
       this.stampSlams.forEach(s => s.trigger());
       SoundEngine.playClick();
     }, { variant: 'gold', fontSize: 14, icon: 'sparkle' });
@@ -377,7 +389,7 @@ export class DraftScreen {
       const isPicked = this.selectedIds.includes(p.id);
       const hovered = hits.isHovered(cx, cy, cw, ch);
       const archKey: 'veteran' | 'balanced' | 'wonderkid' = p.coreTag ?? (idx === 0 ? 'veteran' : idx <= 2 ? 'balanced' : 'wonderkid');
-      const arch = CORE_ARCHETYPE_META[archKey];
+      const arch = getArchetypeMeta(archKey);
       const topBand = isPicked ? THEME.VERMILION : arch.color;
 
       ctx.save();
@@ -404,7 +416,7 @@ export class DraftScreen {
         bold: true,
         color: bandTextCol,
       });
-      drawText(ctx, `${p.tier}级`, cx + cw - 12, cy + 15, {
+      drawText(ctx, t('draft.tier_label', { tier: p.tier }), cx + cw - 12, cy + 15, {
         size: 12.5,
         bold: true,
         color: bandTextCol,
@@ -428,6 +440,7 @@ export class DraftScreen {
         align: 'center',
       });
 
+      const pName = getPlayerDisplayName(p);
       if (!showBack) {
         // ========== 卡片正面：位置章 + 大号斜体 CA/PA + 居中漫画头像 + 暖米色条属性 ==========
         drawBadge(ctx, cx + 10, cy + 37, 46, 24, p.role, THEME.PAPER_INK, THEME.PAPER_CREAM);
@@ -444,23 +457,25 @@ export class DraftScreen {
         ctx.fillText(`/${p.pa ?? p.ca}`, cx + cw - 34, cy + 52);
         ctx.restore();
 
-        // 居中大尺寸漫画头像（134×114）
+        // 居中大尺寸漫画头像（134×114）+ 底部居中金银特质徽章条
         drawPlayerAvatar(ctx, cx + (cw - 134) / 2, cy + 67, 134, 114, p, club, { radius: 2 });
+        drawPlayerTraitStrip(ctx, p, cx + cw / 2, cy + 173, { size: 20, step: 22, align: 'center', maxCount: 5 });
 
         // 姓名 + 年龄身价 + 招牌特质
-        drawText(ctx, fitText(ctx, p.name, cw - 20, 18, true), cx + cw / 2, cy + 195, {
+        drawText(ctx, fitText(ctx, pName, cw - 20, 18, true), cx + cw / 2, cy + 195, {
           size: 18,
           bold: true,
           color: THEME.PAPER_INK,
           align: 'center',
         });
-        drawText(ctx, `${p.age}岁 · ¥${p.marketValue ?? p.cost}万`, cx + cw / 2, cy + 217, {
+        drawText(ctx, t('draft.age_value', { age: p.age, val: formatAmount(p.marketValue ?? p.cost) }), cx + cw / 2, cy + 217, {
           size: 12.5,
           bold: true,
           color: THEME.PAPER_MUTED,
           align: 'center',
         });
-        drawText(ctx, fitText(ctx, p.traits?.slice(0, 2).join(' · ') || '建队核心', cw - 20, 12.5, true), cx + cw / 2, cy + 236, {
+        const traitSummary = p.traits && p.traits.length > 0 ? p.traits.slice(0, 2).map(tr => tTrait(tr)).join(' · ') : t('draft.core_fallback');
+        drawText(ctx, fitText(ctx, traitSummary, cw - 20, 12.5, true), cx + cw / 2, cy + 236, {
           size: 12.5,
           bold: true,
           color: THEME.VERMILION,
@@ -470,20 +485,20 @@ export class DraftScreen {
         // 2×3 实心暖米色条属性（#E7DEC9，>=12.5px）
         const pairs: Array<[string, number]> = p.role === 'GK'
           ? [
-              ['扑', p.attributes.goalkeeping],
-              ['站', p.attributes.positioning],
-              ['冷', p.attributes.composure],
-              ['传', p.attributes.passing],
-              ['力', p.attributes.strength],
-              ['体', p.attributes.stamina],
+              [tAttrShort('goalkeeping'), p.attributes.goalkeeping],
+              [tAttrShort('positioning'), p.attributes.positioning],
+              [tAttrShort('composure'), p.attributes.composure],
+              [tAttrShort('passing'), p.attributes.passing],
+              [tAttrShort('strength'), p.attributes.strength],
+              [tAttrShort('stamina'), p.attributes.stamina],
             ]
           : [
-              ['速', p.attributes.pace],
-              ['射', p.attributes.shooting],
-              ['传', p.attributes.passing],
-              ['盘', p.attributes.dribbling],
-              ['防', p.attributes.defending],
-              ['体', p.attributes.stamina],
+              [tAttrShort('pace'), p.attributes.pace],
+              [tAttrShort('shooting'), p.attributes.shooting],
+              [tAttrShort('passing'), p.attributes.passing],
+              [tAttrShort('dribbling'), p.attributes.dribbling],
+              [tAttrShort('defending'), p.attributes.defending],
+              [tAttrShort('stamina'), p.attributes.stamina],
             ];
         pairs.forEach(([lbl, val], pi) => {
           const col = pi % 2;
@@ -491,20 +506,20 @@ export class DraftScreen {
           const ax = cx + 10 + col * 112;
           const ay = cy + 250 + row * 27;
           drawRoundRect(ctx, ax, ay, 104, 22, 2, THEME.PAPER_WARM, THEME.INK_LINE, 1.5);
-          drawText(ctx, lbl, ax + 6, ay + 11, { size: 12.5, bold: true, color: THEME.PAPER_INK });
-          drawStatBar(ctx, val, 100, ax + 26, ay + 7, 44, 8, val >= 65 ? THEME.VERMILION : val >= 50 ? THEME.COBALT : THEME.PAPER_MUTED);
+          drawText(ctx, lbl, ax + 6, ay + 11, { size: 11.5, bold: true, color: THEME.PAPER_INK });
+          drawStatBar(ctx, val, 100, ax + 34, ay + 7, 38, 8, val >= 65 ? THEME.VERMILION : val >= 50 ? THEME.COBALT : THEME.PAPER_MUTED);
           drawText(ctx, `${val}`, ax + 98, ay + 11, { size: 13, bold: true, color: val >= 65 ? THEME.VERMILION : THEME.PAPER_INK, align: 'right', mono: true });
         });
 
         // 底部签入提示或 StampSlam 红章
         if (isPicked) {
-          const t = this.stampSlams[idx]?.getTransform() ?? { scale: 1, alpha: 1 };
+          const stf = this.stampSlams[idx]?.getTransform() ?? { scale: 1, alpha: 1 };
           ctx.save();
-          ctx.globalAlpha = t.alpha;
-          drawStamp(ctx, '✓ 已签入', cx + cw / 2, cy + ch - 21, THEME.VERMILION, -6, 0.90 * t.scale);
+          ctx.globalAlpha = stf.alpha;
+          drawStamp(ctx, t('draft.stamped_signed'), cx + cw / 2, cy + ch - 21, THEME.VERMILION, -6, 0.90 * stf.scale);
           ctx.restore();
         } else {
-          drawText(ctx, hovered ? '点击整卡签入 +' : '点击签入 · 折耳翻面', cx + cw / 2, cy + ch - 19, {
+          drawText(ctx, hovered ? t('draft.click_to_sign') : t('draft.click_hint'), cx + cw / 2, cy + ch - 19, {
             size: 12.5,
             bold: hovered,
             color: hovered ? THEME.VERMILION : THEME.PAPER_MUTED,
@@ -513,7 +528,7 @@ export class DraftScreen {
         }
       } else {
         // ========== 卡片背面：兼职 + 特质详解 + 球探评语 + 「打开完整档案」大按钮 ==========
-        drawText(ctx, fitText(ctx, `${p.name} · 档案`, cw - 52, 16, true), cx + 14, cy + 46, {
+        drawText(ctx, fitText(ctx, t('draft.dossier_title', { name: pName }), cw - 52, 16, true), cx + 14, cy + 46, {
           size: 16,
           bold: true,
           color: THEME.PAPER_INK,
@@ -527,18 +542,18 @@ export class DraftScreen {
         });
 
         drawRoundRect(ctx, cx + 12, cy + 158, cw - 24, 134, 3, THEME.PAPER_WARM, THEME.INK_LINE, 1.8);
-        drawText(ctx, `位置：${p.role}`, cx + 20, cy + 176, {
+        drawText(ctx, t('draft.back_role', { role: p.role }), cx + 20, cy + 176, {
           size: 13,
           bold: true,
           color: THEME.PAPER_INK,
         });
-        drawText(ctx, `兼职：${p.secondaryRoles?.join('/') || '专职'}`, cx + 20, cy + 198, {
+        drawText(ctx, t('draft.back_sec', { roles: p.secondaryRoles?.join('/') || t('draft.back_sec_none') }), cx + 20, cy + 198, {
           size: 13,
           bold: true,
           color: THEME.PAPER_MUTED,
         });
-        const traitsLine = p.traits && p.traits.length > 0 ? p.traits.join('、') : '常规轮换型球员';
-        drawWrappedText(ctx, `特点：${traitsLine}`, cx + 20, cy + 220, cw - 40, 18, {
+        const traitsLine = p.traits && p.traits.length > 0 ? p.traits.map(tr => tTrait(tr)).join(' / ') : t('draft.back_traits_none');
+        drawWrappedText(ctx, t('draft.back_traits', { traits: traitsLine }), cx + 20, cy + 220, cw - 40, 18, {
           size: 12.5,
           color: THEME.PAPER_MUTED,
           maxLines: 2,
@@ -550,7 +565,7 @@ export class DraftScreen {
           mono: true,
         });
 
-        drawButton(ctx, hits, cx + 12, cy + ch - 56, cw - 24, 44, '打开完整档案', () => {
+        drawButton(ctx, hits, cx + 12, cy + ch - 56, cw - 24, 44, t('draft.open_dossier'), () => {
           SoundEngine.playClick();
           actions.onInspectPlayer(p);
         }, { variant: 'ghost', fontSize: 13.5 });
@@ -571,6 +586,15 @@ export class DraftScreen {
     // 底部确认区：满 3 人时显示大号朱红/黄铜开哨按钮，未满时显示 3 个更衣室名牌槽
     const readyConfirm = this.selectedIds.length === needPick;
     if (readyConfirm) {
+      TutorialAnchors.set('draft_target', {
+        x: 396,
+        y: 548,
+        w: 488,
+        h: 58,
+        prefer: 'top',
+        title: t('draft.tut_confirm_title'),
+        body: step === 2 ? t('draft.tut_confirm_body_last') : t('draft.tut_confirm_body_next'),
+      });
       drawButton(
         ctx,
         hits,
@@ -578,10 +602,11 @@ export class DraftScreen {
         552,
         480,
         50,
-        step === 2 ? '吹哨集结 · 签入这 3 人开启夏窗 ▶' : '吹哨集结 · 签入这 3 人进入下一包 ▶',
+        step === 2 ? t('draft.confirm_last') : t('draft.confirm_next'),
         () => {
           const res = league.pickCorePackPlayers(this.selectedIds);
           if (res.ok) {
+            league.markTutorialStep('draft');
             SoundEngine.playRewardChime();
             actions.onBurst?.(420, 340, THEME.BRASS);
             actions.onBurst?.(640, 320, THEME.LIME);
@@ -589,7 +614,7 @@ export class DraftScreen {
             const addedVal = (res.players ?? []).reduce((s, x) => s + (x.marketValue ?? x.cost), 0);
             const avgAddedCa = res.players?.length ? Math.round(res.players.reduce((s, x) => s + x.ca, 0) / res.players.length) : 0;
             this.signToast = {
-              text: `签入成功！3 名新援入队（均分 CA ${avgAddedCa} · 身价 +¥${addedVal}万）`,
+              text: t('draft.sign_toast', { ca: avgAddedCa, val: formatAmount(addedVal) }),
               timer: 2.0,
             };
             actions.onSave();
@@ -604,6 +629,17 @@ export class DraftScreen {
         { variant: 'primary', fontSize: 15.5, icon: 'sparkle' }
       );
     } else {
+      const remainPick = Math.max(1, needPick - this.selectedIds.length);
+      TutorialAnchors.set('draft_target', {
+        x: startX - 4,
+        y: 168,
+        w: totalW + 8,
+        h: ch + 8,
+        prefer: 'bottom',
+        avoid: { x: 310, y: 544, w: 660, h: 64 },
+        title: t('draft.tut_pick_title', { remain: remainPick }),
+        body: t('draft.tut_pick_body'),
+      });
       const slotW = 196;
       const slotGap = 16;
       const slotsX = 640 - (needPick * slotW + (needPick - 1) * slotGap) / 2;
@@ -616,7 +652,7 @@ export class DraftScreen {
         if (pickedPlayer) {
           drawRoundRect(ctx, sx, sy, slotW, 48, 8, THEME.BG_PITCH_ALT, THEME.LIME, 2.2);
           drawPlayerAvatar(ctx, sx + 8, sy + 6, 30, 36, pickedPlayer, club, { radius: 4 });
-          drawText(ctx, fitText(ctx, pickedPlayer.name, 136, 14, true), sx + 46, sy + 16, {
+          drawText(ctx, fitText(ctx, getPlayerDisplayName(pickedPlayer), 136, 14, true), sx + 46, sy + 16, {
             size: 14,
             bold: true,
             color: THEME.TX1,
@@ -632,7 +668,7 @@ export class DraftScreen {
           ctx.setLineDash([5, 4]);
           drawRoundRect(ctx, sx, sy, slotW, 48, 8, THEME.BG_PANEL, 'rgba(244, 239, 228, 0.35)', 1.5);
           ctx.restore();
-          drawText(ctx, `名牌空位 #${si + 1}`, sx + slotW / 2, sy + 24, {
+          drawText(ctx, t('draft.empty_slot', { n: si + 1 }), sx + slotW / 2, sy + 24, {
             size: 13.5,
             color: THEME.TX2,
             align: 'center',
@@ -654,12 +690,12 @@ export class DraftScreen {
 
   private renderPickedSummaryBar(ctx: CanvasRenderingContext2D, squad: DraftPlayer[], pickedCores: DraftPlayer[]): void {
     drawRoundRect(ctx, 16, 612, 1248, 88, 10, THEME.BG_PANEL, THEME.INK_LINE, 2);
-    drawText(ctx, `当前 ${squad.length} 人（已抽核心 ${pickedCores.length}/9） → 选秀后 20 人 → 夏窗补至 26 人开赛`, 36, 638, {
+    drawText(ctx, t('draft.summary_line1', { total: squad.length, picked: pickedCores.length }), 36, 638, {
       size: 14.5,
       bold: true,
       color: THEME.BRASS,
     });
-    drawText(ctx, '11 名草根骨架已就位，每包从 5 名慕名试训球员中挑选 3 人', 36, 668, {
+    drawText(ctx, t('draft.summary_line2'), 36, 668, {
       size: 13.5,
       color: THEME.TX2,
     });
@@ -669,7 +705,7 @@ export class DraftScreen {
       drawRoundRect(ctx, bx, 624, 108, 62, 6, THEME.BG_CARD_DARK, THEME.INK_LINE, 1.8);
       drawBadge(ctx, bx + 6, 630, 36, 20, p.role, tierColor(p.tier));
       drawText(ctx, `${p.ca}/${p.pa ?? p.ca}`, bx + 102, 640, { size: 12, bold: true, color: THEME.BRASS, align: 'right', mono: true });
-      drawText(ctx, fitText(ctx, p.name, 96, 13.5, true), bx + 54, 668, { size: 13.5, bold: true, color: THEME.TX1, align: 'center' });
+      drawText(ctx, fitText(ctx, getPlayerDisplayName(p), 96, 13.5, true), bx + 54, 668, { size: 13.5, bold: true, color: THEME.TX1, align: 'center' });
     });
   }
 }

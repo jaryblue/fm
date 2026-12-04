@@ -31,7 +31,7 @@ export function launchPassBall(ball, from, to, passer, target, passType, opts) {
     // 传球初速度：短传 ~16-20 m/s，长传/直塞 ~22-27 m/s
     const baseSpeed = passType === 'short' ? 16 + Math.min(4, d * 0.15) :
         passType === 'through' ? 21 :
-            passType === 'cross' ? 22 : 24;
+            passType === 'cross' ? 24 : 24;
     const boostedSpeed = baseSpeed * (opts?.speedBoost ?? 1.0);
     const flightTime = clamp(d / boostedSpeed, 0.22, 2.2);
     // 地面传球略有摩擦，略提高初速以保证到达

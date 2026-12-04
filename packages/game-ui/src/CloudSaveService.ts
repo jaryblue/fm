@@ -5,6 +5,8 @@
  * - 仅在真正跨设备分叉且内容不同时触发冲突弹窗，彻底根治同设备频繁误报冲突
  */
 
+import { t as tr } from '../../core/src/i18n';
+import { compressSaveString, decompressSaveString } from '../../core/src/SaveCompression';
 import { PlatformAdapter } from './Platform';
 
 export type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
@@ -43,7 +45,12 @@ const IDB_STORE = 'kv';
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
 export function normalizeCloudCode(raw: string): string | null {
-  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const upper = raw.toUpperCase();
+  const embedded = upper.match(/FM[-\s]*([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4})[-\s]*([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4})[-\s]*([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{2})/);
+  if (embedded) {
+    return `FM-${embedded[1]}-${embedded[2]}-${embedded[3]}`;
+  }
+  const cleaned = upper.replace(/[^A-Z0-9]/g, '');
   const body = cleaned.startsWith('FM') && cleaned.length === 12 ? cleaned.slice(2) : cleaned;
   if (body.length !== 10) return null;
   for (let i = 0; i < body.length; i++) {
@@ -53,10 +60,10 @@ export function normalizeCloudCode(raw: string): string | null {
 }
 
 export function formatSaveTimestamp(ts?: number): string {
-  if (!ts || !Number.isFinite(ts) || ts <= 0) return '未记录时间';
+  if (!ts || !Number.isFinite(ts) || ts <= 0) return tr('cloud.no_time');
   try {
     const d = new Date(ts);
-    if (isNaN(d.getTime())) return '未记录时间';
+    if (isNaN(d.getTime())) return tr('cloud.no_time');
     const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
@@ -64,14 +71,14 @@ export function formatSaveTimestamp(ts?: number): string {
     const mi = String(d.getMinutes()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
   } catch {
-    return '未记录时间';
+    return tr('cloud.no_time');
   }
 }
 
 export function extractSaveStamp(raw: string | null): SaveStamp {
   if (!raw) return { savedAt: 0, savedByDevice: '' };
   try {
-    const obj = JSON.parse(raw) as { savedAt?: unknown; savedByDevice?: unknown };
+    const obj = JSON.parse(decompressSaveString(raw)) as { savedAt?: unknown; savedByDevice?: unknown };
     return {
       savedAt: typeof obj.savedAt === 'number' && Number.isFinite(obj.savedAt) ? obj.savedAt : 0,
       savedByDevice: typeof obj.savedByDevice === 'string' ? obj.savedByDevice : '',
@@ -83,11 +90,11 @@ export function extractSaveStamp(raw: string | null): SaveStamp {
 
 export function stampSaveRaw(raw: string, deviceKey: string, nowMs = Date.now()): string {
   try {
-    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const obj = JSON.parse(decompressSaveString(raw)) as Record<string, unknown>;
     if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
       obj.savedAt = nowMs;
       if (deviceKey) obj.savedByDevice = deviceKey;
-      return JSON.stringify(obj);
+      return compressSaveString(JSON.stringify(obj));
     }
   } catch {
     // 非 JSON 对象保持原样
@@ -96,9 +103,9 @@ export function stampSaveRaw(raw: string, deviceKey: string, nowMs = Date.now())
 }
 
 export function summarizeSaveRaw(raw: string | null): string {
-  if (!raw) return '空存档';
+  if (!raw) return tr('cloud.empty_slot');
   try {
-    const obj = JSON.parse(raw) as {
+    const obj = JSON.parse(decompressSaveString(raw)) as {
       seasonNumber?: number;
       currentRound?: number;
       phase?: string;
@@ -106,11 +113,11 @@ export function summarizeSaveRaw(raw: string | null): string {
       clubs?: Array<{ id?: string; name?: string }>;
     };
     const uc = obj.clubs?.find((c) => c.id === obj.userClubId);
-    const name = uc?.name || '新建俱乐部';
-    const round = obj.phase === 'REGULAR_SEASON' && obj.currentRound ? ` · 第${obj.currentRound}轮` : '';
+    const name = uc?.name || tr('cloud.new_club');
+    const round = obj.phase === 'REGULAR_SEASON' && obj.currentRound ? tr('cloud.round_suffix', { round: obj.currentRound }) : '';
     return `S${obj.seasonNumber ?? 1} · ${name}${round}`;
   } catch {
-    return '本地存档';
+    return tr('cloud.local_save');
   }
 }
 
@@ -437,7 +444,7 @@ export class CloudSaveService {
         cache: 'no-store',
       });
       if (!res.ok) {
-        return { ok: false, error: `下载失败 (${res.status})` };
+        return { ok: false, error: tr('cloud.err_download', { status: res.status }) };
       }
       const data = (await res.json()) as {
         raw: string;
@@ -461,7 +468,7 @@ export class CloudSaveService {
         },
       };
     } catch {
-      return { ok: false, error: '网络不可用' };
+      return { ok: false, error: tr('cloud.err_offline') };
     }
   }
 
@@ -476,11 +483,11 @@ export class CloudSaveService {
     if (!this.baseUrl) {
       await this.resolveBaseUrlFromOtaConfig();
     }
-    if (!this.baseUrl) return { ok: false, error: '未配置云存档服务' };
+    if (!this.baseUrl) return { ok: false, error: tr('cloud.err_not_configured') };
     const code = await this.ensureCloudCode();
     if (!code) {
       this.syncState = 'offline';
-      return { ok: false, error: '当前离线，已保存在本地' };
+      return { ok: false, error: tr('cloud.err_offline_saved_local') };
     }
     const checksum = fnv1aHex(raw);
     if (!force && this.lastChecksums[slotId] === checksum && (this.revisions[slotId] ?? 0) > 0) {
@@ -572,13 +579,13 @@ export class CloudSaveService {
             serverRaw: dl.raw,
           });
         }
-        return { ok: false, conflict: true, error: '云端存在更新版本' };
+        return { ok: false, conflict: true, error: tr('cloud.err_newer_version') };
       }
 
       if (!res.ok) {
         this.syncState = 'error';
         this.lastError = `HTTP ${res.status}`;
-        return { ok: false, error: `同步失败 (${res.status})` };
+        return { ok: false, error: tr('cloud.err_sync_failed', { status: res.status }) };
       }
 
       const okData = (await res.json()) as { revision?: number; updatedAt?: number };
@@ -593,7 +600,7 @@ export class CloudSaveService {
       return { ok: true };
     } catch {
       this.syncState = 'offline';
-      return { ok: false, error: '网络不可用' };
+      return { ok: false, error: tr('cloud.err_offline') };
     }
   }
 
@@ -619,28 +626,28 @@ export class CloudSaveService {
     if (!this.baseUrl) {
       await this.resolveBaseUrlFromOtaConfig();
     }
-    if (!this.baseUrl) return { ok: false, error: '未配置云存档服务' };
+    if (!this.baseUrl) return { ok: false, error: tr('cloud.err_not_configured') };
     const code = rawCode ? normalizeCloudCode(rawCode) : await this.ensureCloudCode();
     if (!code) {
-      return { ok: false, error: rawCode ? '唯一码格式不正确（应为 10 位编码）' : '尚未生成唯一码' };
+      return { ok: false, error: rawCode ? tr('cloud.err_invalid_code') : tr('cloud.err_no_code') };
     }
     try {
       const res = await fetch(`${this.baseUrl}/saves/${encodeURIComponent(code)}/meta`, {
         cache: 'no-store',
       });
       if (res.status === 404) {
-        return { ok: false, error: '未找到该唯一码对应的云存档' };
+        return { ok: false, error: tr('cloud.err_not_found') };
       }
       if (res.status === 429) {
-        return { ok: false, error: '尝试次数过多，请稍后再试' };
+        return { ok: false, error: tr('cloud.err_rate_limit') };
       }
       if (!res.ok) {
-        return { ok: false, error: `查询失败 (${res.status})` };
+        return { ok: false, error: tr('cloud.err_query_failed', { status: res.status }) };
       }
       const data = (await res.json()) as { code: string; slots: Record<string, CloudSlotMeta | null> };
       return { ok: true, code: data.code, slots: data.slots };
     } catch {
-      return { ok: false, error: '网络不可用，请检查网络连接' };
+      return { ok: false, error: tr('cloud.err_network_check') };
     }
   }
 
@@ -648,7 +655,7 @@ export class CloudSaveService {
     if (!this.baseUrl) {
       await this.resolveBaseUrlFromOtaConfig();
     }
-    if (!this.baseUrl) return { ok: false, error: '未配置云存档服务' };
+    if (!this.baseUrl) return { ok: false, error: tr('cloud.err_not_configured') };
     const dl = await this.fetchSlotRaw(code, slotId);
     if (!dl.ok || !dl.raw || !dl.meta) return dl;
     this.revisions[slotId] = dl.meta.revision;

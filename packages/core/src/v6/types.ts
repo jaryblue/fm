@@ -48,6 +48,10 @@ export type V6RelicLevel = 1 | 2 | 3;
 export interface V6SeasonRogueState {
   /** 单赛季手牌暗金词条附魔 */
   directiveEnchants: Record<string, V6DirectiveEnchantId>;
+  /** 限时 3 轮手牌临时附魔 */
+  tempDirectiveEnchants?: Record<string, { enchantId: V6DirectiveEnchantId; remainingRounds: number }>;
+  /** 限时 3 轮单个卫星临时激活 */
+  tempDirectiveSatellites?: Record<string, Array<{ key: V6SatelliteKey; remainingRounds: number }>>;
   /** 单赛季战术圣物（最多 5 件） */
   seasonRelics: V6RelicId[];
   /** 单赛季圣物星级（1~3，兼容旧存档默认 Lv.1） */

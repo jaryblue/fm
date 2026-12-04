@@ -6,7 +6,10 @@
  * - 右栏主体：舒展暖纸 `#N` 巨型斜体排名票（含俱乐部资金/名单/剩余轮次速览）+ 肉鸽赛季词条大字展示卡
  */
 
+import { formatAmount, t, tStyleName, tTierName } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
+import { getClubDisplayName, getPlayerDisplayName } from '../../../core/src/regions';
+import { getSeasonStoryPortalHint } from '../../../core/src/StoryEvents';
 import { WEATHER_INFO } from '../../../core/src/Chronicles';
 import {
   getBranchExpansionWeight,
@@ -33,6 +36,10 @@ import {
   getSkillAssetId,
   getStadiumBowlAssetId,
 } from '../AssetLoader';
+import { renderSkillSlot } from '../components/SkillSlotView';
+import { renderDirectiveCardSlot } from '../components/DirectiveCardView';
+import { renderRelicSlot } from '../components/RelicSlotView';
+import { drawPitchSurface } from '../components/TacticalPitchView';
 import { drawBrassRivet } from '../AstrolabeVisuals';
 import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
 import {
@@ -57,6 +64,7 @@ import { easeOutBack, easeOutCubic, StadiumFlyoverState } from '../Motion';
 import { PortalLayoutMode } from '../SettingsModal';
 import { SoundEngine } from '../SoundEngine';
 import { RENDER_METRICS, THEME, VIEWPORT } from '../Theme';
+import { TutorialAnchors } from '../TutorialOverlay';
 import { drawIcon, drawSkillGlyph, SkillGlyphKind } from '../VectorIcons';
 import { resolveShowcaseItem } from './TrophyRoomScreen';
 
@@ -133,19 +141,19 @@ function drawRefereeWhistle(
   ctx.lineTo(4.5, 3.2);
   ctx.arc(-2.5, 2.5, 7.2, 0.12, Math.PI * 1.18, false);
   ctx.closePath();
-  ctx.fillStyle = '#F4EFE4';
+  ctx.fillStyle = THEME.PAPER_CREAM;
   ctx.fill();
-  ctx.strokeStyle = '#111412';
+  ctx.strokeStyle = THEME.INK_LINE;
   ctx.lineWidth = 1.9;
   ctx.lineJoin = 'round';
   ctx.stroke();
 
   // 金属高光与共振腔暗环
-  ctx.fillStyle = '#D8A842';
+  ctx.fillStyle = THEME.BRASS;
   ctx.beginPath();
   ctx.arc(-2.5, 2.6, 3.1, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#111412';
+  ctx.strokeStyle = THEME.INK_LINE;
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
@@ -157,7 +165,7 @@ function drawRefereeWhistle(
   ctx.stroke();
 
   // 哨音声波短弧（吹响开赛动感）
-  ctx.strokeStyle = '#C8F230';
+  ctx.strokeStyle = THEME.LIME;
   ctx.lineWidth = 1.7;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -400,8 +408,8 @@ function drawTicketStubContent(
 ): void {
   const stubCx = stubX + stubW / 2;
 
-  // 顶条轮次标识（中文直观标注）
-  drawText(ctx, `第${currentRound}轮`, stubCx, stubY + 13, {
+  // 顶条轮次标识
+  drawText(ctx, t('portal.ticket.round', { r: currentRound }), stubCx, stubY + 13, {
     size: 13,
     bold: true,
     color: THEME.PAPER_CREAM,
@@ -410,7 +418,7 @@ function drawTicketStubContent(
   });
 
   // 上部检票信息区
-  drawText(ctx, '副券 · 检票', stubCx, stubY + 42, {
+  drawText(ctx, t('portal.ticket.stub'), stubCx, stubY + 42, {
     size: 11.5,
     bold: true,
     color: THEME.PAPER_MUTED,
@@ -424,7 +432,7 @@ function drawTicketStubContent(
   ctx.lineTo(stubX + stubW - 12, stubY + 54);
   ctx.stroke();
 
-  drawText(ctx, `S${seasonNumber} 赛季`, stubCx, stubY + 69, {
+  drawText(ctx, t('portal.ticket.season', { s: seasonNumber }), stubCx, stubY + 69, {
     size: 12,
     bold: true,
     color: THEME.PAPER_INK,
@@ -476,8 +484,8 @@ function drawTicketStubContent(
   ctx.stroke();
   ctx.restore();
 
-  drawStamp(ctx, isHome ? '主场' : '客场', stubCx, stubY + 244, THEME.VERMILION, -12, 0.78);
-  drawText(ctx, '开赛撕票', stubCx, stubY + 286, {
+  drawStamp(ctx, isHome ? t('portal.ticket.home') : t('portal.ticket.away'), stubCx, stubY + 244, THEME.VERMILION, -12, 0.78);
+  drawText(ctx, t('portal.ticket.tear'), stubCx, stubY + 286, {
     size: 11.5,
     bold: true,
     color: THEME.PAPER_MUTED,
@@ -496,17 +504,17 @@ const INFRA_AREAS: ReadonlyArray<{
 }> = [
   {
     id: 'exterior',
-    title: '外景 · 广场与建筑',
+    title: 'portal.infra.ext_title',
     icon: 'home',
-    sub: '主场扩建 · 商业运营 · 青训学院 · 转会谈判',
+    sub: 'portal.infra.ext_sub',
     branches: ['stadium', 'finance', 'academy', 'transfer'],
     accent: THEME.BRASS,
   },
   {
     id: 'interior',
-    title: '内场 · 看台与草皮',
+    title: 'portal.infra.int_title',
     icon: 'ball',
-    sub: '训练基地 · 运动医疗 · 球探网络 · 数据分析',
+    sub: 'portal.infra.int_sub',
     branches: ['training_ground', 'medical', 'scout', 'analytics'],
     accent: THEME.LIME,
   },
@@ -578,19 +586,28 @@ export class PortalScreen {
   private stampAnimTimer = 0;
   private lastLayoutWasStadium = true;
 
-  // 场景化「主场建设」视角与竣工焕新闪光过渡
+  // 场景化「主场建设」视角：默认收起；点击任意设施后 8 卡底栏平滑上移，蓝图施工抽屉从底部向上拉出（460ms 展开 / 340ms 收起 + 1180ms 施工显影动效）
   private infraMode = false;
-  private selectedInfraPlaque = 0;
-  private selectedInfraBranchIdx = 0;
+  private selectedInfraBranch: MetaBranch | null = null;
+  private infraDrawerBranch: MetaBranch | null = null;
+  private infraDrawerAnim = 0;
+  private infraDrawerShimmer = 0;
   private infraPreviewTier: number | null = null;
   private infraToast = '';
+  private infraFlipAnim: { branch: MetaBranch; elapsed: number; duration: number } | null = null;
+  private infraUpgradeAnim: { branch: MetaBranch; fromLv: number; toLv: number; elapsed: number; duration: number } | null = null;
   private stadiumReveal: { fromTier: number; toTier: number; elapsed: number; duration: number } | null = null;
 
   public setInfraMode(enabled: boolean): void {
     this.infraMode = enabled;
     this.infraToast = '';
     this.infraPreviewTier = null;
-    this.selectedInfraBranchIdx = 0;
+    this.selectedInfraBranch = null;
+    this.infraDrawerBranch = null;
+    this.infraDrawerAnim = 0;
+    this.infraDrawerShimmer = 0;
+    this.infraFlipAnim = null;
+    this.infraUpgradeAnim = null;
     if (enabled) {
       this.clipboardOpen = false;
       this.scoutModalOpen = false;
@@ -656,12 +673,12 @@ export class PortalScreen {
   ): void {
     const anim = this.prepStampAnim && this.prepStampAnim.kind === kind ? this.prepStampAnim : null;
     if (!anim) {
-      drawStamp(ctx, '已练', cx, cy, THEME.VERMILION, -12, baseScale);
+      drawStamp(ctx, t('portal.prep.done_stamp'), cx, cy, THEME.VERMILION, -12, baseScale);
       return;
     }
     const p = easeOutBack(Math.min(1, anim.elapsed / 0.18));
     const slamScale = baseScale * (1.58 - 0.58 * p);
-    drawStamp(ctx, '已练', cx, cy, THEME.VERMILION, -12, slamScale);
+    drawStamp(ctx, t('portal.prep.done_stamp'), cx, cy, THEME.VERMILION, -12, slamScale);
 
     // 3 粒朱红油墨微粒向外轻弹并淡出（240ms）
     if (anim.elapsed < 0.24) {
@@ -720,6 +737,10 @@ export class PortalScreen {
     return this.scoutModalOpen || this.newspaperModalOpen || this.perksModalOpen || this.clipboardOpen;
   }
 
+  public isScoutModalOpen(): boolean {
+    return this.scoutModalOpen;
+  }
+
   public isAnimating(): boolean {
     const targetClip = this.clipboardOpen ? 1 : 0;
     return (
@@ -736,6 +757,10 @@ export class PortalScreen {
       Object.keys(this.scoutEnvelopeAnims).length > 0 ||
       this.stadiumReveal !== null ||
       this.prepStampAnim !== null ||
+      this.infraFlipAnim !== null ||
+      this.infraUpgradeAnim !== null ||
+      this.infraDrawerAnim !== (this.selectedInfraBranch ? 1 : 0) ||
+      (this.infraDrawerShimmer > 0 && this.infraDrawerShimmer < 1) ||
       (this.rollFunds !== null && this.rollFunds.flash > 0) ||
       (this.rollMeta !== null && this.rollMeta.flash > 0) ||
       (this.rollPoints !== null && this.rollPoints.flash > 0)
@@ -790,6 +815,30 @@ export class PortalScreen {
       this.stadiumReveal.elapsed += dt;
       if (this.stadiumReveal.elapsed >= this.stadiumReveal.duration) {
         this.stadiumReveal = null;
+      }
+    }
+    const targetInfraDrawer = this.selectedInfraBranch ? 1 : 0;
+    if (this.infraDrawerAnim < targetInfraDrawer) {
+      this.infraDrawerAnim = Math.min(1, this.infraDrawerAnim + dt / 0.46);
+    } else if (this.infraDrawerAnim > targetInfraDrawer) {
+      this.infraDrawerAnim = Math.max(0, this.infraDrawerAnim - dt / 0.34);
+      if (this.infraDrawerAnim <= 0.001 && !this.selectedInfraBranch) {
+        this.infraDrawerBranch = null;
+      }
+    }
+    if (this.infraDrawerShimmer > 0 && this.infraDrawerShimmer < 1) {
+      this.infraDrawerShimmer = Math.min(1, this.infraDrawerShimmer + dt / 0.58);
+    }
+    if (this.infraFlipAnim) {
+      this.infraFlipAnim.elapsed += dt;
+      if (this.infraFlipAnim.elapsed >= this.infraFlipAnim.duration) {
+        this.infraFlipAnim = null;
+      }
+    }
+    if (this.infraUpgradeAnim) {
+      this.infraUpgradeAnim.elapsed += dt;
+      if (this.infraUpgradeAnim.elapsed >= this.infraUpgradeAnim.duration) {
+        this.infraUpgradeAnim = null;
       }
     }
     this.stepRoller(this.rollFunds, dt);
@@ -886,8 +935,10 @@ export class PortalScreen {
     const userRankIdx = standings.findIndex(r => r.isUser);
     const userRow = standings[userRankIdx];
     const isSummerWindow = st.phase === 'SUMMER_WINDOW';
+    const isWinterWindow = st.phase === 'WINTER_WINDOW';
+    const isTransferWindow = isSummerWindow || isWinterWindow;
     const totalRounds = league.getTotalRegularRounds();
-    const prep = isSummerWindow ? undefined : league.getInterMatchPrep();
+    const prep = isTransferWindow ? undefined : league.getInterMatchPrep();
     const grain = getPaperGrainPattern(ctx);
 
     // ==================== 相对坐标布局基准（随底部工作台与顶部播报栏自适应） ====================
@@ -934,6 +985,13 @@ export class PortalScreen {
       sumGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = sumGrad;
       ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, 560 - VIEWPORT.top);
+    } else if (isWinterWindow) {
+      const winGrad = ctx.createLinearGradient(0, 0, THEME.W * 0.85, 440);
+      winGrad.addColorStop(0, 'rgba(125, 211, 252, 0.24)');
+      winGrad.addColorStop(0.55, 'rgba(186, 230, 253, 0.10)');
+      winGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = winGrad;
+      ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, 560 - VIEWPORT.top);
     } else if (weather === 'rain') {
       ctx.fillStyle = 'rgba(14, 32, 46, 0.46)';
       ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, 560 - VIEWPORT.top);
@@ -955,10 +1013,10 @@ export class PortalScreen {
     }
 
     // 低消耗慢速横移云层（晴天 ~6px/s，大风 ~18px/s，雨天 ~10px/s）
-    const cloudSpeed = !isSummerWindow && weather === 'wind' ? 18 : !isSummerWindow && weather === 'rain' ? 10 : weather === 'heat' ? 4 : 6;
-    const cloudColor = !isSummerWindow && weather === 'rain'
+    const cloudSpeed = !isTransferWindow && weather === 'wind' ? 18 : !isTransferWindow && weather === 'rain' ? 10 : weather === 'heat' ? 4 : 6;
+    const cloudColor = !isTransferWindow && weather === 'rain'
       ? 'rgba(180, 200, 215, 0.18)'
-      : !isSummerWindow && weather === 'heat'
+      : !isTransferWindow && weather === 'heat'
         ? 'rgba(255, 240, 205, 0.14)'
         : 'rgba(255, 252, 244, 0.26)';
     const cloudSpan = VIEWPORT.w + 340;
@@ -984,7 +1042,9 @@ export class PortalScreen {
     const previewTier = this.infraMode && this.infraPreviewTier !== null ? this.infraPreviewTier : null;
     const visualTier = previewTier ?? expStatus.visualTier;
     const isPreviewLocked = previewTier !== null && previewTier < expStatus.visualTier;
-    const isInteriorInfraView = this.infraMode && this.selectedInfraPlaque === 1;
+    const interiorBranches: MetaBranch[] = ['training_ground', 'medical', 'scout', 'analytics'];
+    const isInteriorInfraView =
+      this.infraMode && this.selectedInfraBranch !== null && interiorBranches.includes(this.selectedInfraBranch);
 
     const stadiumAssetId = getPortalStadiumAssetId(visualTier);
     const stadiumImg = AssetLoader.get(stadiumAssetId);
@@ -1011,7 +1071,7 @@ export class PortalScreen {
       if (!bowlImg) {
         AssetLoader.load(bowlAssetId);
       }
-      const infraDockH = 200;
+      const infraDockH = 114;
       const infraDockY = VIEWPORT.bottom - 12 - infraDockH;
       const infraStageH = infraDockY - stageTop;
       const projCx = THEME.W * 0.5;
@@ -1200,7 +1260,7 @@ export class PortalScreen {
         const by = Math.round(ledRect.y - 42);
         drawRoundRect(ctx, bx + 3, by + 3, bw, 36, 18, THEME.HARD_SHADOW);
         drawRoundRect(ctx, bx, by, bw, 36, 18, '#1B2E24', THEME.LIME, 2.2);
-        drawText(ctx, `★ 主场竣工落成 · T${rv.fromTier} → T${rv.toTier} ${expStatus.tierName} ★`, stageCenterX, by + 18, {
+        drawText(ctx, t('portal.reveal_banner', { from: rv.fromTier, to: rv.toTier, name: expStatus.tierName }), stageCenterX, by + 18, {
           size: 14,
           bold: true,
           color: THEME.LIME,
@@ -1308,10 +1368,15 @@ export class PortalScreen {
       ctx.globalAlpha = hudAlpha;
       ctx.translate(0, -86 * fly.hudExit);
     }
-    const stageLabel = isSummerWindow ? '季前夏窗 · 未开启赛季' : `${tierInfo.shortLabel} · 第 ${st.currentRound}/${totalRounds} 轮`;
+    const tierName = tTierName(tierInfo.tier);
+    const stageLabel = isSummerWindow
+      ? t('portal.stage.summer')
+      : isWinterWindow
+        ? t('portal.stage.winter')
+        : t('portal.stage.round', { tier: tierName, cur: st.currentRound, tot: totalRounds });
     drawBroadcastHeader(ctx, hits, {
-      kicker: `SEASON ${st.seasonNumber} · ${tierInfo.name} (${diffStars})`,
-      title: club.name,
+      kicker: `SEASON ${st.seasonNumber} · ${tierName} (${diffStars})`,
+      title: getClubDisplayName(club),
       club,
       badge: stageLabel,
       clubFunds: Math.round(this.rollFunds.display),
@@ -1319,7 +1384,7 @@ export class PortalScreen {
       showSoundToggle: true,
       transparentBg: true,
       rightAction: actions.onOpenSettings
-        ? { label: '门户设置', icon: 'gear', variant: 'ghost', onClick: actions.onOpenSettings }
+        ? { label: t('portal.btn_settings'), icon: 'gear', variant: 'ghost', onClick: actions.onOpenSettings }
         : undefined,
     });
     // 资金 / 天赋点数变化时的轻微荧光绿闪光脉冲提示
@@ -1336,7 +1401,7 @@ export class PortalScreen {
       ctx.restore();
     }
 
-    // 天空左上空位：排名与「0分 · 0胜0平0负」积分榜快捷胶囊
+    // 天空左上空位：排名与积分榜快捷胶囊
     if (!this.infraMode) {
       const topRankX = 96;
       const topRankY = 78;
@@ -1362,8 +1427,8 @@ export class PortalScreen {
       drawText(
         ctx,
         isSummerWindow
-          ? `名单 ${club.squad.length}/26 · 季前`
-          : `${Math.round(this.rollPoints.display)}分 · ${userRow?.won ?? 0}胜${userRow?.drawn ?? 0}平${userRow?.lost ?? 0}负`,
+          ? t('portal.rank.preseason', { n: club.squad.length })
+          : t('portal.rank.pts_wdl', { pts: Math.round(this.rollPoints.display), w: userRow?.won ?? 0, d: userRow?.drawn ?? 0, l: userRow?.lost ?? 0 }),
         topRankX + 62,
         topRankY + 22,
         { size: 13.5, bold: true, color: this.rollPoints.flash > 0.02 ? THEME.LIME : THEME.TX1, rawSize: true }
@@ -1373,6 +1438,9 @@ export class PortalScreen {
         SoundEngine.playClick();
         actions.onNavigate('league');
       });
+      if (!isSummerWindow && !fly) {
+        this.renderActiveRogueBadges(ctx, league, 344, 86, 564);
+      }
     }
     ctx.restore();
 
@@ -1429,8 +1497,8 @@ export class PortalScreen {
         ctx.drawImage(styleArt, clipBtnX + 10, clipBtnY + 9, 30, 30);
         ctx.restore();
       }
-      const presetTag = curPresetIdx >= 0 ? `预案${curPresetIdx + 1}` : '自定义';
-      drawText(ctx, `${club.formation} ${TACTICAL_PRESETS[club.style].name} · ${presetTag}`, clipBtnX + 48, clipBtnY + 17, {
+      const presetTag = curPresetIdx >= 0 ? t('portal.preset_tag', { n: curPresetIdx + 1 }) : t('portal.preset_custom');
+      drawText(ctx, `${club.formation} ${tStyleName(club.style)} · ${presetTag}`, clipBtnX + 48, clipBtnY + 17, {
         size: 13,
         bold: true,
         color: THEME.TX1,
@@ -1438,7 +1506,7 @@ export class PortalScreen {
       });
       drawText(
         ctx,
-        fitText(ctx, `绝技 ${eqSkills.length}/4 · 传承 ${rogue.seasonRelics.length}`, clipBtnW - 148, 11.5),
+        fitText(ctx, t('portal.clip_sub', { sk: eqSkills.length, re: rogue.seasonRelics.length }), clipBtnW - 148, 11.5),
         clipBtnX + 48,
         clipBtnY + 35,
         {
@@ -1447,7 +1515,7 @@ export class PortalScreen {
           rawSize: true,
         }
       );
-      drawBadge(ctx, clipBtnX + clipBtnW - 92, clipBtnY + 12, 82, 24, '战术夹板 ▼', clipHov ? THEME.LIME : THEME.BRASS, THEME.PAPER_INK);
+      drawBadge(ctx, clipBtnX + clipBtnW - 92, clipBtnY + 12, 82, 24, t('portal.clip_badge'), clipHov ? THEME.LIME : THEME.BRASS, THEME.PAPER_INK);
       hits.addTouchTarget(clipBtnX, clipBtnY, clipBtnW, clipBtnH, () => {
         this.infraMode = false;
         this.clipboardOpen = !this.clipboardOpen;
@@ -1489,7 +1557,7 @@ export class PortalScreen {
           stageTop + 10,
           156,
           44,
-          `↩ 返回主场 (T${expStatus.visualTier})`,
+          t('portal.infra.back_home', { tier: expStatus.visualTier }),
           () => {
             this.infraPreviewTier = null;
             SoundEngine.playClick();
@@ -1498,262 +1566,551 @@ export class PortalScreen {
         );
       }
 
-      // 2. 底部工程指挥台（左：带矢量图标的 2×2 工程铭牌，右：PITCH PRINT 暖纸施工单）
-      const infraDockH = 200;
-      const infraDockY = VIEWPORT.bottom - 12 - infraDockH;
+      // 2. 新版单行 8 卡基建底栏（默认收起沉底；选中设施后 8 卡平滑上移，建造抽屉从底部向上拉出位于其下方）
+      const infraDockH = 114;
+      const drawerH = 204;
+      const drawerGap = 10;
+      const drawerLiftP = easeOutCubic(this.infraDrawerAnim);
+      const baseDockY = VIEWPORT.bottom - 12 - infraDockH;
+      const infraDockY = Math.round(baseDockY - (drawerH + drawerGap) * drawerLiftP);
       const panelW = THEME.W - leftX - 18;
-      const activeArea = INFRA_AREAS[this.selectedInfraPlaque] ?? INFRA_AREAS[0];
-      drawHudCard(ctx, leftX, infraDockY, panelW, infraDockH, activeArea.accent);
+      const orderedBranches: Array<{ id: MetaBranch; zone: 'exterior' | 'interior'; accent: string }> = [
+        { id: 'stadium', zone: 'exterior', accent: THEME.BRASS },
+        { id: 'finance', zone: 'exterior', accent: THEME.BRASS },
+        { id: 'academy', zone: 'exterior', accent: THEME.BRASS },
+        { id: 'transfer', zone: 'exterior', accent: THEME.BRASS },
+        { id: 'training_ground', zone: 'interior', accent: THEME.LIME },
+        { id: 'medical', zone: 'interior', accent: THEME.LIME },
+        { id: 'scout', zone: 'interior', accent: THEME.LIME },
+        { id: 'analytics', zone: 'interior', accent: THEME.LIME },
+      ];
 
-      // 顶部：外景 / 内场 视角拨片 + 操作反馈提示
-      const tabGap = 10;
-      const tabW = 232;
-      const tabH = 32;
-      const tabY = infraDockY + 8;
-      INFRA_AREAS.forEach((area, ai) => {
-        const tx = leftX + 16 + ai * (tabW + tabGap);
-        const isSel = this.selectedInfraPlaque === ai;
-        const hov = hits.isHovered(tx, tabY, tabW, tabH);
-        const lvSum = area.branches.reduce((sum, br) => sum + (metaLevels[br] ?? 0), 0);
-        const areaCanUp = area.branches.some(br => canAffordBranch(br));
-
-        drawRoundRect(
-          ctx,
-          tx,
-          tabY,
-          tabW,
-          tabH,
-          6,
-          isSel ? THEME.PAPER_CREAM : hov ? 'rgba(28, 56, 44, 0.90)' : 'rgba(14, 32, 25, 0.80)',
-          isSel ? area.accent : hov ? THEME.LIME : 'rgba(244, 239, 228, 0.18)',
-          isSel ? 2.2 : 1.2
-        );
-        if (isSel) {
-          ctx.fillStyle = area.accent;
-          ctx.fillRect(tx + 4, tabY + 1, tabW - 8, 3);
+      // 绘制单个基建贴纸（优先取 8×8 模切贴纸；未生成时使用 PITCH PRINT 矢量模切建筑贴纸或工程蓝图线稿）
+      const drawInfraStickerVisual = (
+        brId: MetaBranch,
+        lv: number,
+        sx: number,
+        sy: number,
+        sz: number,
+        mode: 'color' | 'blueprint',
+        accent: string
+      ) => {
+        const cx = sx + sz / 2;
+        const cy = sy + sz / 2;
+        ctx.save();
+        if (mode === 'blueprint') {
+          drawRoundRect(ctx, sx, sy, sz, sz, 8, '#EFF6FF', '#2563EB', 1.6);
+          ctx.strokeStyle = 'rgba(37, 99, 235, 0.14)';
+          ctx.lineWidth = 1;
+          const step = Math.max(10, Math.round(sz / 6));
+          for (let gx = sx + step; gx < sx + sz; gx += step) {
+            ctx.beginPath();
+            ctx.moveTo(gx, sy + 2);
+            ctx.lineTo(gx, sy + sz - 2);
+            ctx.stroke();
+          }
+          for (let gy = sy + step; gy < sy + sz; gy += step) {
+            ctx.beginPath();
+            ctx.moveTo(sx + 2, gy);
+            ctx.lineTo(sx + sz - 2, gy);
+            ctx.stroke();
+          }
+          const bpCanvas = AssetLoader.getInfraBlueprintCanvas(brId, lv);
+          if (bpCanvas && typeof ctx.drawImage === 'function') {
+            ctx.drawImage(bpCanvas, sx + 4, sy + 4, sz - 8, sz - 8);
+          } else {
+            ctx.setLineDash([4, 3]);
+            drawRoundRect(ctx, sx + 10, sy + 10, sz - 20, sz - 20, 6, undefined, '#1D4ED8', 1.5);
+            ctx.setLineDash([]);
+            drawIcon(ctx, INFRA_BRANCH_ICON[brId], cx, cy - 4, Math.round(sz * 0.38), '#1D4ED8');
+            drawText(ctx, `Lv.${lv}`, cx, sy + sz - 14, {
+              size: 11,
+              bold: true,
+              color: '#1E40AF',
+              align: 'center',
+              mono: true,
+              rawSize: true,
+            });
+          }
+          ctx.restore();
+          return;
         }
-        drawIcon(ctx, area.icon, tx + 20, tabY + tabH * 0.5, 14, isSel ? THEME.PAPER_INK : area.accent);
-        drawText(ctx, area.title, tx + 34, tabY + tabH * 0.5, {
-          size: 12.5,
-          bold: true,
-          color: isSel ? THEME.PAPER_INK : THEME.TX1,
-          rawSize: true,
-        });
-        drawBadge(
-          ctx,
-          tx + tabW - (areaCanUp ? 58 : 46),
-          tabY + 6,
-          38,
-          20,
-          `Lv.${lvSum}`,
-          THEME.BG_DEEP,
-          isSel ? THEME.LIME : THEME.BRASS
-        );
-        if (areaCanUp) {
-          ctx.fillStyle = THEME.LIME;
-          ctx.beginPath();
-          ctx.arc(tx + tabW - 9, tabY + tabH * 0.5, 3.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        hits.addTouchTarget(tx, tabY, tabW, tabH, () => {
-          SoundEngine.playClick();
-          this.selectedInfraPlaque = ai;
-          this.selectedInfraBranchIdx = 0;
-          this.infraToast = '';
-        });
-      });
 
-      if (this.infraToast) {
-        const hintMaxW = panelW - 32 - (2 * tabW + tabGap) - 16;
-        drawText(
-          ctx,
-          fitText(ctx, this.infraToast, hintMaxW, 12, true),
-          THEME.W - 34,
-          tabY + tabH * 0.5,
-          { size: 12, bold: true, color: THEME.LIME, align: 'right', rawSize: true }
-        );
+        if (lv <= 0) {
+          drawRoundRect(ctx, sx, sy, sz, sz, 8, 'rgba(15, 28, 22, 0.72)', 'rgba(244, 239, 228, 0.22)', 1.4);
+          ctx.setLineDash([4, 3]);
+          drawRoundRect(ctx, sx + 6, sy + 6, sz - 12, sz - 12, 5, undefined, 'rgba(244, 239, 228, 0.24)', 1);
+          ctx.setLineDash([]);
+          drawIcon(ctx, INFRA_BRANCH_ICON[brId], cx, cy, Math.round(sz * 0.40), 'rgba(244, 239, 228, 0.38)');
+          ctx.restore();
+          return;
+        }
+
+        const stickerImg = AssetLoader.getInfraStickerImage(brId, lv);
+        if (stickerImg && typeof ctx.drawImage === 'function') {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+          ctx.shadowBlur = 6;
+          ctx.shadowOffsetY = 2;
+          ctx.drawImage(stickerImg, sx, sy, sz, sz);
+          ctx.restore();
+          return;
+        }
+
+        const tierBg = lv >= 6 ? '#FEF3C7' : lv >= 3 ? '#E0F2FE' : THEME.PAPER_CREAM;
+        const tierBorder = lv >= 6 ? '#D97706' : lv >= 3 ? '#0284C7' : THEME.INK_LINE;
+        drawRoundRect(ctx, sx + 2, sy + 2, sz, sz, 9, 'rgba(0, 0, 0, 0.34)');
+        drawRoundRect(ctx, sx, sy, sz, sz, 9, '#FFFFFF', THEME.INK_LINE, 2);
+        drawRoundRect(ctx, sx + 4, sy + 4, sz - 8, sz - 8, 6, tierBg, tierBorder, 1.5);
+        drawIcon(ctx, INFRA_BRANCH_ICON[brId], cx, cy, Math.round(sz * 0.44), lv >= 6 ? '#B45309' : accent === THEME.LIME ? '#15803D' : '#1E293B');
+        ctx.restore();
+      };
+
+      const activeDrawerBranch = this.selectedInfraBranch ?? this.infraDrawerBranch;
+      const selectedMeta = orderedBranches.find(b => b.id === activeDrawerBranch) ?? null;
+      const dockAccent = selectedMeta?.accent ?? THEME.BRASS;
+      if (drawerLiftP > 0.02) {
+        ctx.save();
+        ctx.fillStyle = `rgba(4, 10, 7, ${(0.28 * drawerLiftP).toFixed(3)})`;
+        ctx.fillRect(leftX + 6, infraDockY + infraDockH - 2, panelW - 12, 12);
+        ctx.restore();
       }
+      drawHudCard(ctx, leftX, infraDockY, panelW, infraDockH, dockAccent);
 
-      // 左侧 2×2 带图标工程铭牌（总宽 542px）
-      const contentY = infraDockY + 48;
-      const contentH = infraDockH - 58; // 142
-      const cellGapX = 10;
-      const cellGapY = 10;
-      const cellW = 266;
-      const cellH = Math.floor((contentH - cellGapY) / 2); // 66
-      const gridTotalW = cellW * 2 + cellGapX; // 542
+      const padX = 14;
+      const cardGap = 8;
+      const dividerGap = 14;
+      const cardW = Math.floor((panelW - padX * 2 - cardGap * 6 - dividerGap) / 8);
+      const cardH = infraDockH - 18;
+      const cardY = infraDockY + 9;
+      let selectedCardCenterX: number | null = null;
 
-      const clampedBranchIdx = Math.max(0, Math.min(activeArea.branches.length - 1, this.selectedInfraBranchIdx));
-      activeArea.branches.forEach((brId, bi) => {
-        const def = META_BRANCHES.find(d => d.id === brId);
+      orderedBranches.forEach((entry, idx) => {
+        const def = META_BRANCHES.find(d => d.id === entry.id);
         if (!def) return;
-        const col = bi % 2;
-        const row = Math.floor(bi / 2);
-        const bx = leftX + 16 + col * (cellW + cellGapX);
-        const by = contentY + row * (cellH + cellGapY);
-        const curLv = metaLevels[brId] ?? 0;
-        const weight = getBranchExpansionWeight(brId);
-        const isSelected = clampedBranchIdx === bi;
-        const canUp = canAffordBranch(brId);
-        const hov = hits.isHovered(bx, by, cellW, cellH);
+        const extraDiv = idx >= 4 ? dividerGap - cardGap : 0;
+        const cxCard = leftX + padX + idx * (cardW + cardGap) + extraDiv;
+        const curLv = metaLevels[entry.id] ?? 0;
+        const isSel = this.selectedInfraBranch === entry.id;
+        const canUp = canAffordBranch(entry.id);
+        const hov = hits.isHovered(cxCard, cardY, cardW, cardH);
 
-        drawRoundRect(
-          ctx,
-          bx,
-          by,
-          cellW,
-          cellH,
-          7,
-          isSelected ? 'rgba(28, 58, 46, 0.94)' : hov ? 'rgba(20, 44, 34, 0.84)' : 'rgba(12, 26, 20, 0.74)',
-          isSelected ? activeArea.accent : canUp ? THEME.LIME : 'rgba(244, 239, 228, 0.14)',
-          isSelected ? 2 : 1.2
-        );
-        if (isSelected) {
-          ctx.fillStyle = activeArea.accent;
-          ctx.fillRect(bx + 2, by + 10, 3.5, cellH - 20);
-        }
-
-        // 左侧工程图标槽
-        const iconWellX = bx + 12;
-        const iconWellY = by + 15;
-        drawRoundRect(
-          ctx,
-          iconWellX,
-          iconWellY,
-          36,
-          36,
-          6,
-          isSelected ? '#0C1A15' : 'rgba(8, 18, 14, 0.85)',
-          isSelected ? activeArea.accent : 'rgba(244, 239, 228, 0.16)',
-          1.2
-        );
-        drawIcon(ctx, INFRA_BRANCH_ICON[brId], iconWellX + 18, iconWellY + 18, 18, isSelected ? activeArea.accent : THEME.TX2);
-
-        drawText(ctx, def.name, bx + 56, by + 22, {
-          size: 14,
-          bold: true,
-          color: isSelected ? THEME.PAPER_CREAM : THEME.TX1,
-          rawSize: true,
-        });
-        drawBadge(ctx, bx + 56, by + 37, 56, 19, `Lv.${curLv}/${def.maxLevel}`, THEME.BG_DEEP, THEME.GOLD_LIGHT);
-        drawBadge(ctx, bx + 118, by + 37, 70, 19, `扩建 +${weight}`, 'rgba(20, 83, 45, 0.55)', THEME.LIME);
-
-        if (canUp) {
-          ctx.fillStyle = THEME.LIME;
-          ctx.beginPath();
-          ctx.arc(bx + cellW - 14, by + 18, 4.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        hits.addTouchTarget(bx, by, cellW, cellH, () => {
-          SoundEngine.playClick();
-          this.selectedInfraBranchIdx = bi;
-          this.infraToast = '';
-        });
-      });
-
-      // 右侧：PITCH PRINT 暖纸施工蓝图单（paper: true + 橡胶印章 + 施工按钮）
-      const detX = leftX + 16 + gridTotalW + 14;
-      const detW = panelW - 32 - gridTotalW - 14;
-      const detBrId = activeArea.branches[clampedBranchIdx];
-      const detDef = META_BRANCHES.find(d => d.id === detBrId);
-      if (detDef) {
-        const curLv = metaLevels[detBrId] ?? 0;
-        const req = getMetaUpgradeRequirement(detBrId, curLv);
-        const weight = getBranchExpansionWeight(detBrId);
-        const tierLocked = !!(req && bestTierNow > req.minTier);
-        const canAfford = !!(req && !tierLocked && clubFundsNow >= req.cost);
-
-        drawPrintCard(ctx, detX, contentY, detW, contentH, {
-          paper: true,
-          topBandColor: activeArea.accent,
-          topBandHeight: 24,
-          radius: 7,
-          shadowOffset: 4,
-        });
-        if (grain) {
+        if (idx === 4) {
+          const divX = cxCard - dividerGap / 2;
           ctx.save();
-          ctx.globalAlpha = 0.42;
-          ctx.fillStyle = grain;
-          ctx.fillRect(detX + 3, contentY + 25, detW - 6, contentH - 28);
+          ctx.strokeStyle = 'rgba(244, 239, 228, 0.22)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(divX, cardY + 12);
+          ctx.lineTo(divX, cardY + cardH - 12);
+          ctx.stroke();
           ctx.restore();
         }
 
-        // 施工单顶部彩条标题
-        drawText(ctx, `施工蓝图单 · ${detDef.name}`, detX + 14, contentY + 12, {
-          size: 12.5,
-          bold: true,
-          color: THEME.PAPER_INK,
-          rawSize: true,
-        });
-        drawText(ctx, `Lv.${curLv}/${detDef.maxLevel} · 扩建进度 +${weight}`, detX + detW - 14, contentY + 12, {
-          size: 11.5,
-          bold: true,
-          color: THEME.PAPER_INK,
-          align: 'right',
-          mono: true,
-          rawSize: true,
-        });
+        if (activeDrawerBranch === entry.id) {
+          selectedCardCenterX = cxCard + cardW / 2;
+        }
 
-        // 正文区：当前 & 下级完整描述
-        const curDesc = curLv > 0 ? detDef.levelDescriptions[curLv - 1] : '尚未修建 · 动工后立即生效';
-        const nextDesc = req ? detDef.levelDescriptions[curLv] : '全部工程已竣工落成';
-        const textMaxW = detW - 210;
-        drawText(ctx, `当前：${curDesc}`, detX + 14, contentY + 46, {
-          size: 12.5,
-          color: THEME.PAPER_MUTED,
-          rawSize: true,
-        });
-        drawWrappedText(ctx, `下级：${nextDesc}`, detX + 14, contentY + 67, textMaxW, 18, {
-          size: 13,
-          bold: true,
-          color: THEME.PAPER_INK,
-          maxLines: 3,
-        });
+        let flipScaleX = 1;
+        let flipLiftY = 0;
+        if (this.infraFlipAnim && this.infraFlipAnim.branch === entry.id) {
+          const p = Math.min(1, this.infraFlipAnim.elapsed / this.infraFlipAnim.duration);
+          flipScaleX = Math.max(0.08, Math.abs(Math.cos((1 - easeOutCubic(p)) * Math.PI * 0.5)));
+          flipLiftY = -6 * Math.sin(p * Math.PI);
+        }
 
-        // 右上角施工状态橡胶印章（区分蓝图待批复 vs 已获开工许可）
-        const stampTxt = !req ? '已竣工' : tierLocked ? '待批复' : canAfford ? '准予动工' : '许可生效';
-        const stampCol = !req ? '#15803D' : tierLocked ? '#0284C7' : canAfford ? '#15803D' : '#B45309';
-        drawStamp(ctx, stampTxt, detX + detW - 96, contentY + 54, stampCol, -8, 0.72);
+        ctx.save();
+        ctx.translate(cxCard + cardW / 2, cardY + cardH / 2 + flipLiftY);
+        ctx.scale(flipScaleX, 1);
+        ctx.translate(-(cxCard + cardW / 2), -(cardY + cardH / 2));
 
-        // 右下角施工按钮
-        const btnLabel = !req
-          ? '已满级 ✓'
-          : tierLocked
-            ? `晋级 T${req.minTier} 获批`
-            : curLv === 0
-              ? `动工修建 · ¥${req.cost}万`
-              : `扩建 Lv.${curLv + 1} · ¥${req.cost}万`;
-        drawButton(ctx, hits, detX + detW - 186, contentY + contentH - 50, 172, 40, btnLabel, () => {
-          const res = league.upgradeMetaBranch(detBrId);
-          if (res.ok) {
-            actions.onSave?.();
-            actions.onBurst?.(detX + detW - 100, contentY + contentH - 30, THEME.LIME);
-            if (res.stadiumUpgraded) {
-              this.infraPreviewTier = null;
-              this.stadiumReveal = {
-                fromTier: res.stadiumUpgraded.fromTier,
-                toTier: res.stadiumUpgraded.toTier,
-                elapsed: 0,
-                duration: 1.15,
-              };
-              league.consumePendingStadiumReveal();
-              SoundEngine.playFanfare();
-              const msg = `🎉 主场竣工升级！${res.stadiumUpgraded.tierName}落成，《绿茵快报》已发头条！`;
-              this.infraToast = msg;
-              actions.onToast?.(msg, THEME.LIME);
-            } else {
-              SoundEngine.playCraftSuccess();
-              this.infraToast = `✓ ${detDef.name} 升至 Lv.${curLv + 1}，主场扩建进度 +${weight}！`;
-            }
-          } else {
-            SoundEngine.playWarning();
-            this.infraToast = res.reason || '暂无法升级';
+        if (isSel) {
+          // 反面：大号等级卡片（与下方抽屉内贴纸大图形成视觉呼应，一眼锁定当前基建）
+          drawRoundRect(ctx, cxCard, cardY, cardW, cardH, 8, THEME.PAPER_CREAM, entry.accent, 2.5);
+          ctx.fillStyle = entry.accent;
+          ctx.fillRect(cxCard + 3, cardY + 2, cardW - 6, 4);
+
+          const upAnimActive = this.infraUpgradeAnim && this.infraUpgradeAnim.branch === entry.id;
+          const lvPop = upAnimActive && this.infraUpgradeAnim!.elapsed >= 0.36 && this.infraUpgradeAnim!.elapsed <= 0.86
+            ? 1 + 0.24 * Math.sin(((this.infraUpgradeAnim!.elapsed - 0.36) / 0.50) * Math.PI)
+            : 1;
+          ctx.save();
+          ctx.translate(cxCard + cardW / 2, cardY + 38);
+          ctx.scale(lvPop, lvPop);
+          drawText(ctx, `Lv.${curLv}`, 0, 0, {
+            size: 26,
+            bold: true,
+            italic: true,
+            color: THEME.PAPER_INK,
+            align: 'center',
+            mono: true,
+            rawSize: true,
+          });
+          ctx.restore();
+          drawText(ctx, `/ ${def.maxLevel}`, cxCard + cardW / 2, cardY + 59, {
+            size: 11,
+            bold: true,
+            color: THEME.PAPER_MUTED,
+            align: 'center',
+            mono: true,
+            rawSize: true,
+          });
+          drawText(ctx, fitText(ctx, def.name, cardW - 12, 12, true), cxCard + cardW / 2, cardY + cardH - 15, {
+            size: 12,
+            bold: true,
+            color: THEME.PAPER_INK,
+            align: 'center',
+            rawSize: true,
+          });
+        } else {
+          // 正面：贴纸图 + 设施名 + 8 格分段进度条（无冗余角标）
+          drawRoundRect(
+            ctx,
+            cxCard,
+            cardY,
+            cardW,
+            cardH,
+            8,
+            hov ? 'rgba(26, 54, 42, 0.92)' : 'rgba(12, 26, 20, 0.80)',
+            hov ? entry.accent : canUp ? 'rgba(200, 242, 48, 0.55)' : 'rgba(244, 239, 228, 0.16)',
+            hov ? 1.8 : 1.2
+          );
+          const stSz = 44;
+          drawInfraStickerVisual(entry.id, curLv, cxCard + Math.round((cardW - stSz) / 2), cardY + 8, stSz, 'color', entry.accent);
+
+          drawText(ctx, fitText(ctx, def.name, cardW - 10, 12, true), cxCard + cardW / 2, cardY + 64, {
+            size: 12,
+            bold: true,
+            color: THEME.TX1,
+            align: 'center',
+            rawSize: true,
+          });
+
+          const pipGap = 2;
+          const pipTotalW = cardW - 16;
+          const pipW = Math.floor((pipTotalW - pipGap * 7) / 8);
+          const pipStartX = cxCard + Math.round((cardW - (pipW * 8 + pipGap * 7)) / 2);
+          const pipY = cardY + cardH - 16;
+          for (let pi = 0; pi < 8; pi++) {
+            const px = pipStartX + pi * (pipW + pipGap);
+            const filled = pi < curLv;
+            const isNextReady = !filled && pi === curLv && canUp;
+            const pulseAlpha = isNextReady ? 0.55 + 0.45 * Math.sin(this.animTime * 5) : 1;
+            ctx.save();
+            if (isNextReady) ctx.globalAlpha = pulseAlpha;
+            drawRoundRect(
+              ctx,
+              px,
+              pipY,
+              pipW,
+              6,
+              1.5,
+              filled ? entry.accent : isNextReady ? THEME.LIME : 'rgba(244, 239, 228, 0.14)'
+            );
+            ctx.restore();
           }
-        }, {
-          variant: canAfford ? 'primary' : 'ghost',
-          disabled: !canAfford,
-          fontSize: 13.5,
+        }
+        ctx.restore();
+
+        hits.addTouchTarget(cxCard, cardY, cardW, cardH, () => {
+          SoundEngine.playClick();
+          this.infraToast = '';
+          if (this.selectedInfraBranch === entry.id) {
+            this.selectedInfraBranch = null;
+          } else {
+            this.selectedInfraBranch = entry.id;
+            this.infraDrawerBranch = entry.id;
+            this.infraDrawerShimmer = 0.001;
+            this.infraFlipAnim = { branch: entry.id, elapsed: 0, duration: 0.36 };
+          }
         });
+      });
+
+      // 3. 从底部向上拉出的「施工蓝图抽屉」（位于上移后的 8 卡基建栏下方；含 460ms 弹性上拉、错峰卡片显影、黄铜扫光与 1180ms 升级动效）
+      if (activeDrawerBranch && selectedMeta && this.infraDrawerAnim > 0.01) {
+        const detBrId = activeDrawerBranch;
+        const detDef = META_BRANCHES.find(d => d.id === detBrId);
+        if (detDef) {
+          const curLv = metaLevels[detBrId] ?? 0;
+          const req = getMetaUpgradeRequirement(detBrId, curLv);
+          const weight = getBranchExpansionWeight(detBrId);
+          const tierLocked = !!(req && bestTierNow > req.minTier);
+          const canAfford = !!(req && !tierLocked && clubFundsNow >= req.cost);
+
+          const finalDrawerY = VIEWPORT.bottom - 12 - drawerH;
+          const drawerSlideP = this.selectedInfraBranch
+            ? Math.min(1.015, easeOutBack(this.infraDrawerAnim))
+            : easeOutCubic(this.infraDrawerAnim);
+          const drawerY = Math.round(finalDrawerY + (drawerH + 24) * (1 - drawerSlideP));
+          const drawerX = leftX;
+          const drawerW = panelW;
+          const drawerInteractive = this.selectedInfraBranch !== null && this.infraDrawerAnim > 0.72;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(drawerX - 12, infraDockY + infraDockH - 4, drawerW + 24, VIEWPORT.bottom - (infraDockY + infraDockH) + 8);
+          ctx.clip();
+          ctx.globalAlpha = Math.min(1, this.infraDrawerAnim * 1.45);
+
+          // 向上指回上方选中设施卡的连接三角
+          if (selectedCardCenterX !== null && drawerLiftP > 0.15) {
+            ctx.save();
+            ctx.fillStyle = selectedMeta.accent;
+            ctx.strokeStyle = THEME.INK_LINE;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(selectedCardCenterX - 11, drawerY + 2);
+            ctx.lineTo(selectedCardCenterX + 11, drawerY + 2);
+            ctx.lineTo(selectedCardCenterX, drawerY - 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          drawPrintCard(ctx, drawerX, drawerY, drawerW, drawerH, {
+            paper: true,
+            topBandColor: selectedMeta.accent,
+            topBandHeight: 28,
+            radius: 8,
+            shadowOffset: 5,
+          });
+          if (grain) {
+            ctx.save();
+            ctx.globalAlpha = 0.36;
+            ctx.fillStyle = grain;
+            ctx.fillRect(drawerX + 3, drawerY + 29, drawerW - 6, drawerH - 32);
+            ctx.restore();
+          }
+
+          drawText(ctx, t('portal.infra.blueprint_hdr', { name: detDef.name }), drawerX + 16, drawerY + 14, {
+            size: 13.5,
+            bold: true,
+            color: THEME.PAPER_INK,
+            rawSize: true,
+          });
+          drawText(ctx, t('portal.infra.lv_exp', { cur: curLv, max: detDef.maxLevel, w: weight }), drawerX + drawerW - 56, drawerY + 14, {
+            size: 12,
+            bold: true,
+            color: THEME.PAPER_INK,
+            align: 'right',
+            mono: true,
+            rawSize: true,
+          });
+          if (this.infraToast) {
+            drawText(ctx, fitText(ctx, this.infraToast, 460, 12, true), drawerX + drawerW / 2, drawerY + 14, {
+              size: 12,
+              bold: true,
+              color: '#14532D',
+              align: 'center',
+              rawSize: true,
+            });
+          }
+          drawButton(ctx, hits, drawerX + drawerW - 36, drawerY + 4, 24, 20, '×', () => {
+            if (!drawerInteractive) return;
+            SoundEngine.playClick();
+            this.selectedInfraBranch = null;
+          }, { variant: 'ghost', fontSize: 12 });
+
+          const bodyY = drawerY + 38;
+          const bodyH = drawerH - 48;
+          const bigSz = 110;
+          const actionW = 204;
+          const arrowW = 44;
+          const sideW = Math.floor((drawerW - 36 - actionW - arrowW) / 2);
+
+          const stagger = (start: number, span: number) => easeOutCubic(Math.max(0, Math.min(1, (this.infraDrawerAnim - start) / span)));
+          const leftReveal = stagger(0.10, 0.45);
+          const arrowReveal = stagger(0.24, 0.40);
+          const rightReveal = stagger(0.22, 0.48);
+          const actReveal = stagger(0.34, 0.48);
+
+          const uAnim = this.infraUpgradeAnim && this.infraUpgradeAnim.branch === detBrId ? this.infraUpgradeAnim : null;
+          const leftPopScale = uAnim && uAnim.elapsed >= 0.36 && uAnim.elapsed <= 0.84
+            ? 1 + 0.16 * Math.sin(((uAnim.elapsed - 0.36) / 0.48) * Math.PI)
+            : 1;
+
+          // 左侧块：当前等级彩色贴纸大图 + 等级 + 当前数值（带错峰上浮显影）
+          const leftBoxX = drawerX + 16;
+          ctx.save();
+          ctx.globalAlpha = leftReveal;
+          ctx.translate(0, Math.round(14 * (1 - leftReveal)));
+          drawRoundRect(ctx, leftBoxX, bodyY, sideW, bodyH, 7, 'rgba(20, 25, 22, 0.05)', uAnim ? THEME.BRASS : 'rgba(20, 25, 22, 0.16)', uAnim ? 2 : 1.2);
+          ctx.save();
+          ctx.translate(leftBoxX + 14 + bigSz / 2, bodyY + 22 + bigSz / 2);
+          ctx.scale(leftPopScale, leftPopScale);
+          ctx.translate(-(leftBoxX + 14 + bigSz / 2), -(bodyY + 22 + bigSz / 2));
+          drawInfraStickerVisual(detBrId, curLv, leftBoxX + 14, bodyY + 22, bigSz, 'color', selectedMeta.accent);
+          ctx.restore();
+          if (uAnim && uAnim.elapsed >= 0.34 && uAnim.elapsed <= 0.92) {
+            const ringP = (uAnim.elapsed - 0.34) / 0.58;
+            ctx.save();
+            ctx.globalAlpha = (1 - ringP) * 0.78;
+            ctx.strokeStyle = THEME.BRASS;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(leftBoxX + 14 + bigSz / 2, bodyY + 22 + bigSz / 2, bigSz * 0.46 + ringP * 24, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          const lTextX = leftBoxX + 14 + bigSz + 14;
+          const lTextW = sideW - (14 + bigSz + 26);
+          drawBadge(ctx, lTextX, bodyY + 18, 68, 20, t('portal.infra.cur_tag'), THEME.BG_DEEP, THEME.GOLD_LIGHT);
+          drawBadge(ctx, lTextX + 74, bodyY + 18, 52, 20, `Lv.${curLv}`, THEME.PAPER_INK, THEME.PAPER_CREAM);
+          const curDesc = curLv > 0 ? detDef.levelDescriptions[curLv - 1] : t('portal.infra.site_empty');
+          drawWrappedText(ctx, curDesc, lTextX, bodyY + 50, lTextW, 20, {
+            size: 13.5,
+            bold: curLv > 0,
+            color: curLv > 0 ? THEME.PAPER_INK : THEME.PAPER_MUTED,
+            maxLines: 4,
+          });
+          ctx.restore();
+
+          // 中间过渡箭头
+          const arrowCx = leftBoxX + sideW + arrowW / 2;
+          const arrowCy = bodyY + bodyH / 2;
+          ctx.save();
+          ctx.globalAlpha = arrowReveal;
+          drawText(ctx, '→', arrowCx + Math.round(-6 * (1 - arrowReveal)), arrowCy, {
+            size: 26,
+            bold: true,
+            color: req ? THEME.VERMILION : THEME.GREEN,
+            align: 'center',
+            rawSize: true,
+          });
+          ctx.restore();
+
+          // 中右块：下一级蓝图线稿贴纸 + 等级 + 提升数值（含 1180ms 工程蓝图激光显影扫线）
+          const rightBoxX = leftBoxX + sideW + arrowW;
+          ctx.save();
+          ctx.globalAlpha = rightReveal;
+          ctx.translate(0, Math.round(14 * (1 - rightReveal)));
+          drawRoundRect(
+            ctx,
+            rightBoxX,
+            bodyY,
+            sideW,
+            bodyH,
+            7,
+            req ? 'rgba(37, 99, 235, 0.06)' : 'rgba(21, 128, 61, 0.08)',
+            req ? 'rgba(37, 99, 235, 0.28)' : 'rgba(21, 128, 61, 0.35)',
+            1.4
+          );
+          if (req) {
+            const nextLv = curLv + 1;
+            const nextAlpha = uAnim && uAnim.elapsed > 0.62 ? Math.min(1, (uAnim.elapsed - 0.62) / 0.38) : 1;
+            ctx.save();
+            ctx.globalAlpha = rightReveal * nextAlpha;
+            drawInfraStickerVisual(detBrId, nextLv, rightBoxX + 14, bodyY + 22, bigSz, 'blueprint', selectedMeta.accent);
+            if (uAnim && uAnim.elapsed < 0.56) {
+              const sw = easeOutCubic(uAnim.elapsed / 0.56);
+              ctx.save();
+              ctx.beginPath();
+              ctx.roundRect(rightBoxX + 14, bodyY + 22, bigSz * sw, bigSz, 8);
+              ctx.clip();
+              drawInfraStickerVisual(detBrId, curLv, rightBoxX + 14, bodyY + 22, bigSz, 'color', selectedMeta.accent);
+              ctx.restore();
+              const barX = rightBoxX + 14 + bigSz * sw;
+              ctx.fillStyle = 'rgba(216, 168, 66, 0.30)';
+              ctx.fillRect(Math.max(rightBoxX + 14, barX - 14), bodyY + 20, 14, bigSz + 4);
+              ctx.fillStyle = THEME.GOLD_HOT;
+              ctx.fillRect(barX - 2, bodyY + 19, 4, bigSz + 6);
+            }
+            const rTextX = rightBoxX + 14 + bigSz + 14;
+            const rTextW = sideW - (14 + bigSz + 26);
+            drawBadge(ctx, rTextX, bodyY + 18, 116, 20, t('portal.infra.next_tag'), THEME.BG_DEEP, THEME.GOLD_LIGHT);
+            drawBadge(ctx, rTextX + 122, bodyY + 18, 52, 20, `Lv.${nextLv}`, THEME.BLUE, THEME.PAPER_CREAM);
+            const nextDesc = detDef.levelDescriptions[curLv] ?? t('portal.infra.all_built');
+            drawWrappedText(ctx, nextDesc, rTextX, bodyY + 50, rTextW, 20, {
+              size: 13.5,
+              bold: true,
+              color: THEME.PAPER_INK,
+              maxLines: 4,
+            });
+            ctx.restore();
+          } else {
+            drawStamp(ctx, t('portal.infra.stamp_done'), rightBoxX + sideW / 2, bodyY + bodyH / 2 - 10, THEME.GREEN, -8, 1.05);
+            drawText(ctx, t('portal.infra.max_legend'), rightBoxX + sideW / 2, bodyY + bodyH - 28, {
+              size: 13,
+              bold: true,
+              color: THEME.GREEN,
+              align: 'center',
+              rawSize: true,
+            });
+          }
+          ctx.restore();
+
+          // 最右侧操作区：印章 + 扩建点数 + 动工修建按钮
+          const actX = rightBoxX + sideW + 12;
+          const actW = drawerX + drawerW - 16 - actX;
+          ctx.save();
+          ctx.globalAlpha = actReveal;
+          ctx.translate(0, Math.round(14 * (1 - actReveal)));
+          const stampTxt = !req ? t('portal.infra.stamp_done') : tierLocked ? t('portal.infra.stamp_pending') : canAfford ? t('portal.infra.stamp_ready') : t('portal.infra.stamp_permit');
+          const stampCol = !req ? THEME.GREEN : tierLocked ? THEME.BLUE : canAfford ? THEME.GREEN : THEME.BRASS;
+          const stampSlam = uAnim && uAnim.elapsed >= 0.42 && uAnim.elapsed <= 0.88
+            ? 0.72 * (1.65 - 0.65 * easeOutBack(Math.min(1, (uAnim.elapsed - 0.42) / 0.34)))
+            : 0.74;
+          drawStamp(ctx, uAnim ? t('portal.infra.stamp_done') : stampTxt, actX + actW / 2, bodyY + 38, uAnim ? THEME.GREEN : stampCol, -8, stampSlam);
+
+          drawBadge(ctx, actX + Math.round((actW - 96) / 2), bodyY + 72, 96, 22, t('portal.infra.exp_plus', { w: weight }), 'rgba(20, 83, 45, 0.14)', THEME.GREEN);
+
+          const btnLabel = !req
+            ? t('portal.infra.btn_max')
+            : tierLocked
+              ? t('portal.infra.btn_tier_lock', { tier: req.minTier })
+              : curLv === 0
+                ? t('portal.infra.btn_build', { cost: formatAmount(req.cost) })
+                : t('portal.infra.btn_upgrade', { lv: curLv + 1, cost: formatAmount(req.cost) });
+          drawButton(ctx, hits, actX, bodyY + bodyH - 44, actW, 42, btnLabel, () => {
+            if (!drawerInteractive) return;
+            const res = league.upgradeMetaBranch(detBrId);
+            if (res.ok) {
+              actions.onSave?.();
+              this.infraDrawerShimmer = 0.001;
+              this.infraUpgradeAnim = {
+                branch: detBrId,
+                fromLv: curLv,
+                toLv: curLv + 1,
+                elapsed: 0,
+                duration: 1.18,
+              };
+              actions.onBurst?.(leftBoxX + 14 + bigSz / 2, bodyY + 22 + bigSz / 2, THEME.BRASS);
+              actions.onBurst?.(actX + actW / 2, bodyY + bodyH - 22, THEME.LIME);
+              if (res.stadiumUpgraded) {
+                this.infraPreviewTier = null;
+                this.stadiumReveal = {
+                  fromTier: res.stadiumUpgraded.fromTier,
+                  toTier: res.stadiumUpgraded.toTier,
+                  elapsed: 0,
+                  duration: 1.35,
+                };
+                league.consumePendingStadiumReveal();
+                SoundEngine.playFanfare();
+                const msg = t('portal.infra.toast_stadium_up', { name: res.stadiumUpgraded.tierName });
+                this.infraToast = msg;
+                actions.onToast?.(msg, THEME.LIME);
+              } else {
+                SoundEngine.playCraftSuccess();
+                this.infraToast = t('portal.infra.toast_branch_up', { name: detDef.name, lv: curLv + 1, w: weight });
+              }
+            } else {
+              SoundEngine.playWarning();
+              this.infraToast = res.reason || t('portal.infra.toast_fail');
+            }
+          }, {
+            variant: canAfford ? 'primary' : 'ghost',
+            disabled: !canAfford,
+            fontSize: 13,
+          });
+          ctx.restore();
+
+          // 抽屉展开与升级落位时的单次黄铜扫光
+          if (this.infraDrawerShimmer > 0 && this.infraDrawerShimmer < 1) {
+            drawFoilShimmer(ctx, drawerX, drawerY, drawerW, drawerH, this.infraDrawerShimmer, 'rgba(216, 168, 66, 0.28)');
+          }
+          ctx.restore();
+        }
       }
 
       if (this.newspaperModalOpen) {
@@ -1783,46 +2140,118 @@ export class PortalScreen {
     const ctaY = Math.max(Math.round(ledRect.y + ledRect.h + 10), DOCK_Y - 10 - ctaH);
     if (isSummerWindow) {
       const squadCount = club.squad.length;
+      const tutNow = league.getTutorialProgress();
+      if (!fly && !this.infraMode && !this.hasModalOpen()) {
+        if (squadCount < 26 && !tutNow.portal_summer_channels) {
+          TutorialAnchors.set('portal_summer', {
+            x: leftX - 4,
+            y: DOCK_Y - 4,
+            w: leftW + 8,
+            h: DOCK_H + 8,
+            prefer: 'top',
+            title: t('portal.tut.summer_chan_title', { funds: formatAmount(900) }),
+            body: t('portal.tut.summer_chan_body'),
+          });
+        } else {
+          TutorialAnchors.set('portal_summer', {
+            x: ctaX - 4,
+            y: ctaY - 4,
+            w: ctaW + 8,
+            h: ctaH + 8,
+            prefer: 'top',
+            title: squadCount >= 26 ? t('portal.tut.summer_ready_title') : t('portal.tut.summer_fill_title'),
+            body: squadCount >= 26 ? t('portal.tut.summer_ready_body') : t('portal.tut.summer_fill_body'),
+          });
+        }
+      }
       const ready = squadCount >= 26;
       if (ready) {
-        drawButton(ctx, hits, ctaX, ctaY, ctaW, ctaH, '✓ 足协盖章注册 · 新赛季开哨 ▶', () => {
+        drawButton(ctx, hits, ctaX, ctaY, ctaW, ctaH, t('portal.btn_register_kickoff'), () => {
           const res = league.finishSummerWindowAndStartSeason();
           if (res.ok) {
+            league.markTutorialStep('portal_summer');
             SoundEngine.playFanfare();
             actions.onSeasonStarted?.();
           } else {
             SoundEngine.playWarning();
-            actions.onToast?.(res.reason || '需凑齐 26 人大名单才能开启赛季', THEME.RED_LIGHT);
+            actions.onToast?.(res.reason || t('portal.err_need_26'), THEME.RED_LIGHT);
           }
         }, { variant: 'primary', fontSize: 15, icon: 'sparkle' });
       } else {
         const halfGap = 10;
         const leftBtnW = Math.floor((ctaW - halfGap) * 0.5);
         const rightBtnW = ctaW - halfGap - leftBtnW;
-        drawButton(ctx, hits, ctaX, ctaY, leftBtnW, ctaH, `一键青训 (${squadCount}/26)`, () => {
+        drawButton(ctx, hits, ctaX, ctaY, leftBtnW, ctaH, t('portal.btn_quick_acad', { n: squadCount }), () => {
           const res = league.signFreeAcademyFill(true);
           if (res.ok) {
             SoundEngine.playCraftSuccess();
             actions.onSave?.();
-            actions.onToast?.(`已从青训学院免费补齐 ${res.added} 名球员！`, THEME.LIME);
+            actions.onToast?.(t('portal.toast_acad_added', { n: res.added ?? 0 }), THEME.LIME);
             actions.onBurst?.(ctaX + leftBtnW * 0.5, ctaY + ctaH * 0.5, THEME.LIME);
           } else {
             SoundEngine.playWarning();
-            actions.onToast?.(res.reason || '当前已满 26 人或青训人数不足', THEME.BRASS);
+            actions.onToast?.(res.reason || t('portal.toast_acad_fail'), THEME.BRASS);
           }
         }, { variant: 'gold', fontSize: 13.5 });
-        drawButton(ctx, hits, ctaX + leftBtnW + halfGap, ctaY, rightBtnW, ctaH, '补齐青训并开赛 ▶', () => {
+        drawButton(ctx, hits, ctaX + leftBtnW + halfGap, ctaY, rightBtnW, ctaH, t('portal.btn_fill_kickoff'), () => {
           const fillRes = league.signFreeAcademyFill(true);
           if (fillRes.ok) actions.onSave?.();
           const res = league.finishSummerWindowAndStartSeason();
           if (res.ok) {
+            league.markTutorialStep('portal_summer');
             SoundEngine.playFanfare();
             actions.onSeasonStarted?.();
           } else {
             SoundEngine.playWarning();
-            actions.onToast?.(res.reason || '需凑齐 26 人大名单才能开启赛季', THEME.RED_LIGHT);
+            actions.onToast?.(res.reason || t('portal.err_need_26'), THEME.RED_LIGHT);
           }
         }, { variant: 'primary', fontSize: 14, icon: 'sparkle' });
+      }
+    } else if (isWinterWindow) {
+      const squadCount = club.squad.length;
+      const ready = squadCount >= 26;
+      if (ready) {
+        drawButton(ctx, hits, ctaX, ctaY, ctaW, ctaH, t('portal.btn_close_winter'), () => {
+          const res = league.closeWinterWindow();
+          if (res.ok) {
+            SoundEngine.playFanfare();
+            actions.onSave?.();
+            actions.onToast?.(t('portal.toast_winter_closed'), THEME.LIME);
+            actions.onBurst?.(ctaX + ctaW * 0.5, ctaY + ctaH * 0.5, THEME.LIME);
+          } else {
+            SoundEngine.playWarning();
+            actions.onToast?.(res.reason || t('portal.err_winter_close'), THEME.RED_LIGHT);
+          }
+        }, { variant: 'primary', fontSize: 15, icon: 'sparkle' });
+      } else {
+        const halfGap = 10;
+        const leftBtnW = Math.floor((ctaW - halfGap) * 0.5);
+        const rightBtnW = ctaW - halfGap - leftBtnW;
+        drawButton(ctx, hits, ctaX, ctaY, leftBtnW, ctaH, t('portal.btn_quick_acad', { n: squadCount }), () => {
+          const res = league.signFreeAcademyFill(true);
+          if (res.ok) {
+            SoundEngine.playCraftSuccess();
+            actions.onSave?.();
+            actions.onToast?.(t('portal.toast_acad_added', { n: res.added ?? 0 }), THEME.LIME);
+            actions.onBurst?.(ctaX + leftBtnW * 0.5, ctaY + ctaH * 0.5, THEME.LIME);
+          } else {
+            SoundEngine.playWarning();
+            actions.onToast?.(res.reason || t('portal.toast_acad_fail'), THEME.BRASS);
+          }
+        }, { variant: 'gold', fontSize: 13.5 });
+        drawButton(ctx, hits, ctaX + leftBtnW + halfGap, ctaY, rightBtnW, ctaH, t('portal.btn_fill_winter'), () => {
+          const fillRes = league.signFreeAcademyFill(true);
+          if (fillRes.ok) actions.onSave?.();
+          const res = league.closeWinterWindow();
+          if (res.ok) {
+            SoundEngine.playFanfare();
+            actions.onSave?.();
+            actions.onToast?.(t('portal.toast_winter_closed'), THEME.LIME);
+          } else {
+            SoundEngine.playWarning();
+            actions.onToast?.(res.reason || t('portal.err_winter_close'), THEME.RED_LIGHT);
+          }
+        }, { variant: 'primary', fontSize: 13.5, icon: 'sparkle' });
       }
     } else if (nextFx) {
       drawButton(ctx, hits, ctaX, ctaY, ctaW, ctaH, '', () => {
@@ -1832,7 +2261,7 @@ export class PortalScreen {
       const btnMidX = ctaX + ctaW / 2;
       const btnMidY = ctaY + ctaH / 2;
       drawRefereeWhistle(ctx, btnMidX - 46, btnMidY + 1, 1.08);
-      drawText(ctx, '开始比赛', btnMidX + 14, btnMidY, {
+      drawText(ctx, t('portal.btn_start_match'), btnMidX + 14, btnMidY, {
         size: 16.5,
         bold: true,
         color: THEME.PAPER_CREAM,
@@ -1842,15 +2271,21 @@ export class PortalScreen {
     }
 
     // ==================== 底部现代半透明 HUD 三联工作台 ====================
-    // ---------- 底部左卡：球探侦察 HUD（比赛期） / 引援三通道 HUD（休赛期） ----------
+    // ---------- 底部左卡：球探侦察 HUD（比赛期） / 引援三通道 HUD（休赛期/冬窗） ----------
     drawHudCard(ctx, leftX, DOCK_Y, leftW, DOCK_H, isSummerWindow ? THEME.BRASS : '#38BDF8');
 
-    if (isSummerWindow) {
-      drawText(ctx, '引援三通道 · 补齐 26 人', leftX + 14, DOCK_Y + 20, { size: 13.5, bold: true, color: THEME.BRASS });
+    if (isTransferWindow) {
+      drawText(
+        ctx,
+        isWinterWindow ? t('portal.chan_hdr_winter') : t('portal.chan_hdr_summer'),
+        leftX + 14,
+        DOCK_Y + 20,
+        { size: 13.5, bold: true, color: isWinterWindow ? '#7DD3FC' : THEME.BRASS }
+      );
       const channels: Array<{ title: string; sub: string; color: string; artId: ArtAssetId }> = [
-        { title: '青训学院', sub: '0 万免签提拔新星', color: THEME.LIME, artId: 'pack_recruit' },
-        { title: '转会市场', sub: '签即战力 · 卖冗余', color: THEME.COBALT, artId: 'reward_stat_boost' },
-        { title: '神秘经纪人', sub: '盲盒抽超级巨星', color: THEME.VIOLET, artId: 'pack_gamble' },
+        { title: t('portal.chan.acad_title'), sub: t('portal.chan.acad_sub'), color: THEME.LIME, artId: 'pack_recruit' },
+        { title: t('portal.chan.mkt_title'), sub: t('portal.chan.mkt_sub'), color: THEME.COBALT, artId: 'reward_stat_boost' },
+        { title: t('portal.chan.agt_title'), sub: t('portal.chan.agt_sub'), color: THEME.VIOLET, artId: 'pack_gamble' },
       ];
       channels.forEach((ch, ci) => {
         const ry = DOCK_Y + 36 + ci * 56;
@@ -1864,7 +2299,7 @@ export class PortalScreen {
         }
         drawText(ctx, ch.title, leftX + 66, ry + 16, { size: 13.5, bold: true, color: ch.color });
         drawText(ctx, ch.sub, leftX + 66, ry + 34, { size: 11.5, color: THEME.TX2, rawSize: true });
-        drawBadge(ctx, leftX + leftW - 74, ry + 12, 52, 24, '进入 ›', THEME.PAPER_CREAM, THEME.PAPER_INK);
+        drawBadge(ctx, leftX + leftW - 74, ry + 12, 52, 24, t('portal.btn_enter'), THEME.PAPER_CREAM, THEME.PAPER_INK);
         hits.addTouchTarget(leftX + 12, ry, leftW - 24, 48, () => {
           SoundEngine.playClick();
           actions.onNavigate('transfer_hub');
@@ -1879,15 +2314,15 @@ export class PortalScreen {
       const fam = intel?.familiarity ?? 0;
       const famCol = fam >= 70 ? THEME.LIME : fam >= 40 ? '#7DD3FC' : THEME.BRASS;
 
-      drawText(ctx, '球探侦察室 · 对手情报', leftX + 14, DOCK_Y + 20, { size: 13.5, bold: true, color: '#7DD3FC' });
-      drawBadge(ctx, leftX + leftW - 94, DOCK_Y + 9, 80, 22, `了解 ${fam}%`, 'rgba(10, 22, 18, 0.85)', famCol);
+      drawText(ctx, t('portal.scout.card_title'), leftX + 14, DOCK_Y + 20, { size: 13.5, bold: true, color: '#7DD3FC' });
+      drawBadge(ctx, leftX + leftW - 94, DOCK_Y + 9, 80, 22, t('portal.scout.fam', { n: fam }), 'rgba(10, 22, 18, 0.85)', famCol);
 
       // 了解度进度条
       drawRoundRect(ctx, leftX + 14, DOCK_Y + 38, leftW - 28, 7, 3.5, 'rgba(6, 14, 11, 0.72)', 'rgba(244, 239, 228, 0.14)', 1);
       drawRoundRect(ctx, leftX + 14, DOCK_Y + 38, Math.max(10, Math.round((fam / 100) * (leftW - 28))), 7, 3.5, famCol);
 
       drawRoundRect(ctx, leftX + 14, DOCK_Y + 52, leftW - 28, 96, 6, 'rgba(16, 36, 28, 0.56)', 'rgba(244, 239, 228, 0.12)', 1.2);
-      drawText(ctx, fitText(ctx, `对手：${oppClub.name} (${oppClub.formation})`, leftW - 48, 13.5, true), leftX + 24, DOCK_Y + 69, {
+      drawText(ctx, fitText(ctx, t('portal.scout.opp_line', { name: getClubDisplayName(oppClub), form: oppClub.formation }), leftW - 48, 13.5, true), leftX + 24, DOCK_Y + 69, {
         size: 13.5,
         bold: true,
         color: THEME.TX1,
@@ -1899,14 +2334,14 @@ export class PortalScreen {
       });
       const v6Parts: string[] = [];
       if (intel?.v6DiscountZones?.length) {
-        v6Parts.push(`${intel.v6DiscountZones.map(z => (z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场')).join('/')} -1TP`);
+        v6Parts.push(`${intel.v6DiscountZones.map(z => (z === 'ATT' ? t('portal.zone.att') : z === 'MID' ? t('portal.zone.mid') : t('portal.zone.def'))).join('/')} -1TP`);
       }
-      if ((intel?.v6BonusStartTp ?? 0) > 0) v6Parts.push(`开场+${intel!.v6BonusStartTp}TP`);
-      if (intel?.v6SkillOverclock) v6Parts.push('绝技超频');
+      if ((intel?.v6BonusStartTp ?? 0) > 0) v6Parts.push(t('portal.scout.start_tp', { n: intel!.v6BonusStartTp ?? 0 }));
+      if (intel?.v6SkillOverclock) v6Parts.push(t('portal.scout.overclock'));
       const subTip = intel?.boardLocked
         ? intel.spotCorrect
-          ? `✓ 推演命中 · ${v6Parts.join(' · ') || '针对红利已就绪'}`
-          : '本轮黑板推演已完成（按常规出战）'
+          ? t('portal.scout.hit_ready', { parts: v6Parts.join(' · ') || t('portal.scout.bonus_ready') })
+          : t('portal.scout.locked_normal')
         : brief.counterTip;
       drawWrappedText(ctx, subTip, leftX + 24, DOCK_Y + 107, leftW - 48, 17, {
         size: 12,
@@ -1916,7 +2351,7 @@ export class PortalScreen {
 
       if (intel) {
         const isLocked = !!intel.boardLocked;
-        drawButton(ctx, hits, leftX + 14, DOCK_Y + 156, leftW - 28, 44, isLocked ? '查看战术推演 ✓' : '战术推演 ▶', () => {
+        drawButton(ctx, hits, leftX + 14, DOCK_Y + 156, leftW - 28, 44, isLocked ? t('portal.scout.btn_view') : t('portal.scout.btn_open'), () => {
           league.ensureScoutBoardReady();
           this.scoutNotice = '';
           this.selectedZoneId = null;
@@ -1927,49 +2362,75 @@ export class PortalScreen {
           this.activeTacticalReinforceAnim = null;
           this.scoutEnterElapsed = 0;
           this.scoutModalOpen = true;
+          league.markTutorialStep('portal_prep');
         }, { variant: isLocked ? 'gold' : 'primary', fontSize: 13.5 });
       }
     }
 
     // ---------- 底部中卡：赛前整备 HUD（比赛期） / 季前体检 HUD（休赛期） ----------
     drawHudCard(ctx, midX, DOCK_Y, midW, DOCK_H, THEME.LIME);
+    if (st.phase === 'REGULAR_SEASON' && !fly && !this.infraMode && !this.hasModalOpen()) {
+      TutorialAnchors.set('portal_prep', {
+        x: leftX - 4,
+        y: DOCK_Y - 4,
+        w: (midX + midW) - leftX + 8,
+        h: DOCK_H + 8,
+        prefer: 'top',
+        avoid: { x: ctaX - 4, y: ctaY - 4, w: ctaW + 8, h: ctaH + 8 },
+      });
+    }
 
-    if (isSummerWindow) {
+    if (isTransferWindow) {
       const gkCnt = club.squad.filter(p => p.role === 'GK').length;
       const defCnt = club.squad.filter(p => ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(p.role)).length;
       const midCnt = club.squad.filter(p => ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(p.role)).length;
       const fwdCnt = club.squad.filter(p => ['LW', 'RW', 'ST'].includes(p.role)).length;
       const avgOvr = club.squad.length > 0 ? Math.round(club.squad.reduce((acc, p) => acc + p.ca, 0) / club.squad.length) : 0;
 
-      drawBadge(ctx, midX + 12, DOCK_Y + 10, 108, 22, '季前阵容体检', 'rgba(10, 22, 18, 0.85)', THEME.BRASS);
-      drawText(ctx, `均评 ${avgOvr} · ${club.formation} · ${TACTICAL_PRESETS[club.style].name}`, midX + 128, DOCK_Y + 21, {
+      drawBadge(
+        ctx,
+        midX + 12,
+        DOCK_Y + 10,
+        108,
+        22,
+        isWinterWindow ? t('portal.squad_check_winter') : t('portal.squad_check_summer'),
+        'rgba(10, 22, 18, 0.85)',
+        isWinterWindow ? '#7DD3FC' : THEME.BRASS
+      );
+      drawText(ctx, t('portal.squad_avg_line', { ovr: avgOvr, form: club.formation, style: tStyleName(club.style) }), midX + 128, DOCK_Y + 21, {
         size: 13,
         bold: true,
         color: THEME.TX1,
       });
 
       const posBoxes = [
-        { label: '门将 GK', val: `${gkCnt}`, col: THEME.BRASS },
-        { label: '后卫 DEF', val: `${defCnt}`, col: THEME.COBALT },
-        { label: '中场 MID', val: `${midCnt}`, col: THEME.LIME },
-        { label: '前锋 FWD', val: `${fwdCnt}`, col: THEME.VERMILION },
+        { label: t('portal.pos.gk'), val: `${gkCnt}`, col: THEME.BRASS },
+        { label: t('portal.pos.def'), val: `${defCnt}`, col: THEME.COBALT },
+        { label: t('portal.pos.mid'), val: `${midCnt}`, col: THEME.LIME },
+        { label: t('portal.pos.fwd'), val: `${fwdCnt}`, col: THEME.VERMILION },
       ];
       posBoxes.forEach((pb, idx) => {
         const bx = midX + 12 + idx * 109;
         drawRoundRect(ctx, bx, DOCK_Y + 38, 103, 46, 6, 'rgba(16, 36, 28, 0.62)', 'rgba(244, 239, 228, 0.14)', 1.2);
         drawText(ctx, pb.label, bx + 51.5, DOCK_Y + 51, { size: 11.5, color: THEME.TX2, align: 'center', rawSize: true });
-        drawText(ctx, `${pb.val} 人`, bx + 51.5, DOCK_Y + 71, { size: 15.5, bold: true, color: pb.col, align: 'center', mono: true });
+        drawText(ctx, t('portal.pos.count', { n: pb.val }), bx + 51.5, DOCK_Y + 71, { size: 15.5, bold: true, color: pb.col, align: 'center', mono: true });
       });
 
       drawRoundRect(ctx, midX + 12, DOCK_Y + 90, midW - 24, 108, 6, 'rgba(16, 36, 28, 0.56)', 'rgba(244, 239, 228, 0.12)', 1.2);
       drawOldCoachAvatar(ctx, midX + 20, DOCK_Y + 98, 64, 90, { radius: 6, showFrame: true });
       const guideX = midX + 94;
-      drawText(ctx, '老助教备忘 · 启程清单', guideX, DOCK_Y + 109, { size: 13, bold: true, color: THEME.BRASS });
-      const steps = [
-        { ok: true, txt: '已完成 3 轮核心开包，基石球员入队' },
-        { ok: club.squad.length >= 26, txt: `补齐 26 人大名单（当前 ${club.squad.length}/26）` },
-        { ok: false, txt: '点击上方「盖章开赛」正式踏上征程' },
-      ];
+      drawText(ctx, isWinterWindow ? t('portal.coach_memo_winter') : t('portal.coach_memo_summer'), guideX, DOCK_Y + 109, { size: 13, bold: true, color: isWinterWindow ? '#7DD3FC' : THEME.BRASS });
+      const steps = isWinterWindow
+        ? [
+            { ok: true, txt: t('portal.step_winter_1', { cur: st.currentRound, tot: totalRounds, rank: userRankIdx + 1 }) },
+            { ok: club.squad.length >= 26, txt: t('portal.step_winter_2', { n: club.squad.length }) },
+            { ok: false, txt: t('portal.step_winter_3') },
+          ]
+        : [
+            { ok: true, txt: t('portal.step_summer_1') },
+            { ok: club.squad.length >= 26, txt: t('portal.step_summer_2', { n: club.squad.length }) },
+            { ok: false, txt: t('portal.step_summer_3') },
+          ];
       steps.forEach((stItem, si) => {
         const sy = DOCK_Y + 134 + si * 22;
         drawBadge(ctx, guideX, sy - 9, 20, 18, stItem.ok ? '✓' : `${si + 1}`, stItem.ok ? THEME.BG_PITCH_ALT : THEME.BG_DEEP, stItem.ok ? THEME.LIME : THEME.TX1);
@@ -1979,7 +2440,7 @@ export class PortalScreen {
       const wInfo = WEATHER_INFO[prep.weather];
       drawBadge(ctx, midX + 12, DOCK_Y + 10, 84, 22, wInfo.label, 'rgba(10, 22, 18, 0.85)', wInfo.color);
       drawText(ctx, fitText(ctx, wInfo.tip, 252, 12.5), midX + 104, DOCK_Y + 21, { size: 12.5, color: THEME.TX1, rawSize: true });
-      drawText(ctx, `整备 ${prep.actionsLeft}/1`, midX + midW - 14, DOCK_Y + 21, {
+      drawText(ctx, t('portal.prep.left', { n: prep.actionsLeft }), midX + midW - 14, DOCK_Y + 21, {
         size: 13,
         bold: true,
         align: 'right',
@@ -1988,10 +2449,10 @@ export class PortalScreen {
       });
 
       const trainBtns: Array<{ kind: PrepTrainingKind; label: string; icon: 'stat_fit' | 'shield' | 'sparkle' | 'sword' }> = [
-        { kind: 'physio', label: '理疗+14%', icon: 'stat_fit' },
-        { kind: 'tactical', label: '传防+2', icon: 'shield' },
-        { kind: 'mentor', label: '青训+1', icon: 'sparkle' },
-        { kind: 'sharp', label: '射门+2', icon: 'sword' },
+        { kind: 'physio', label: t('portal.prep.physio'), icon: 'stat_fit' },
+        { kind: 'tactical', label: t('portal.prep.tactical'), icon: 'shield' },
+        { kind: 'mentor', label: t('portal.prep.mentor'), icon: 'sparkle' },
+        { kind: 'sharp', label: t('portal.prep.sharp'), icon: 'sword' },
       ];
       trainBtns.forEach((tb, bi) => {
         const bx = midX + 12 + bi * 109;
@@ -2001,6 +2462,7 @@ export class PortalScreen {
           if (res.msg) this.prepToast = res.msg;
           if (res.ok) {
             this.prepStampAnim = { kind: tb.kind, elapsed: 0 };
+            league.markTutorialStep('portal_prep');
             SoundEngine.playCraftSuccess();
           } else {
             SoundEngine.playWarning();
@@ -2026,10 +2488,10 @@ export class PortalScreen {
         }
         const txLeft = talkPlayer ? midX + 72 : midX + 22;
         drawBadge(ctx, txLeft, DOCK_Y + 95, 44, 20, talk.role, THEME.BG_DEEP, THEME.TX1);
-        drawText(ctx, `${talk.playerName} · 赛前沟通`, txLeft + 50, DOCK_Y + 105, { size: 13.5, bold: true, color: THEME.BRASS });
+        drawText(ctx, t('portal.talk.hdr', { name: talk.playerName }), txLeft + 50, DOCK_Y + 105, { size: 13.5, bold: true, color: THEME.BRASS });
         if (talk.resolved) {
-          drawText(ctx, `已回应：${talk.chosenLabel}`, txLeft, DOCK_Y + 130, { size: 13, bold: true, color: THEME.LIME });
-          drawWrappedText(ctx, this.prepToast || '球员士气已稳住，专注迎接本轮较量', midX + 22, DOCK_Y + 154, midW - 44, 17, {
+          drawText(ctx, t('portal.talk.replied', { label: talk.chosenLabel ?? '' }), txLeft, DOCK_Y + 130, { size: 13, bold: true, color: THEME.LIME });
+          drawWrappedText(ctx, this.prepToast || t('portal.talk.default_note'), midX + 22, DOCK_Y + 154, midW - 44, 17, {
             size: 12.5,
             color: THEME.TX2,
             maxLines: 2,
@@ -2052,8 +2514,8 @@ export class PortalScreen {
       } else {
         const strainList = club.squad.filter(p => p.strainWarning || (p.injuredRounds ?? 0) > 0 || (p.suspendedRounds ?? 0) > 0);
         drawRoundRect(ctx, midX + 12, DOCK_Y + 88, midW - 24, 52, 6, 'rgba(16, 36, 28, 0.56)', 'rgba(244, 239, 228, 0.12)', 1.2);
-        drawText(ctx, '上轮复盘', midX + 22, DOCK_Y + 102, { size: 12, bold: true, color: '#7DD3FC', rawSize: true });
-        const reviewMsg = this.prepToast || prep.nextMatchBuff?.note || st.lastMatchReview || '首轮开赛后将生成上轮战术复盘与 xG 诊断';
+        drawText(ctx, t('portal.review.title'), midX + 22, DOCK_Y + 102, { size: 12, bold: true, color: '#7DD3FC', rawSize: true });
+        const reviewMsg = this.prepToast || prep.nextMatchBuff?.note || st.lastMatchReview || t('portal.review.empty');
         drawText(ctx, fitText(ctx, reviewMsg, midW - 44, 12), midX + 22, DOCK_Y + 122, {
           size: 12,
           color: this.prepToast || prep.nextMatchBuff?.note ? THEME.LIME : THEME.TX1,
@@ -2061,7 +2523,7 @@ export class PortalScreen {
         });
 
         drawRoundRect(ctx, midX + 12, DOCK_Y + 146, midW - 24, 52, 6, 'rgba(16, 36, 28, 0.56)', strainList.length > 0 ? THEME.BRASS : 'rgba(244, 239, 228, 0.12)', 1.2);
-        drawText(ctx, '队医与体能', midX + 22, DOCK_Y + 160, {
+        drawText(ctx, t('portal.med.title'), midX + 22, DOCK_Y + 160, {
           size: 12,
           bold: true,
           color: strainList.length > 0 ? THEME.BRASS : THEME.LIME,
@@ -2072,8 +2534,8 @@ export class PortalScreen {
           fitText(
             ctx,
             strainList.length > 0
-              ? `预警：${strainList.slice(0, 3).map(p => `${p.name}(${(p.injuredRounds ?? 0) > 0 ? '伤停' : (p.suspendedRounds ?? 0) > 0 ? '停赛' : '疲惫'})`).join('、')}`
-              : '全队健康度良好，无伤停或体能预警',
+              ? t('portal.med.warn', { list: strainList.slice(0, 3).map(p => `${p.name}(${(p.injuredRounds ?? 0) > 0 ? t('portal.med.inj') : (p.suspendedRounds ?? 0) > 0 ? t('portal.med.sus') : t('portal.med.tired')})`).join(', ') })
+              : t('portal.med.ok'),
             midW - 44,
             12
           ),
@@ -2100,15 +2562,15 @@ export class PortalScreen {
       ctx.restore();
     }
 
-    drawButton(ctx, hits, rightX + 10, DOCK_Y + 10, 102, 30, hasUnreadNews ? '● 早报' : '体育早报', () => {
+    drawButton(ctx, hits, rightX + 10, DOCK_Y + 10, 102, 30, hasUnreadNews ? t('portal.tab.news_unread') : t('portal.tab.news'), () => {
       SoundEngine.playClick();
       this.rightCardTab = 'news';
     }, { active: isNewsMode, variant: isNewsMode ? 'gold' : 'ghost', fontSize: 12.5 });
-    drawButton(ctx, hits, rightX + 118, DOCK_Y + 10, 122, 30, `赛季故事 (${club.perks.length})`, () => {
+    drawButton(ctx, hits, rightX + 118, DOCK_Y + 10, 122, 30, t('portal.tab.perks', { n: club.perks.length }), () => {
       SoundEngine.playClick();
       this.rightCardTab = 'perks';
     }, { active: !isNewsMode, variant: !isNewsMode ? 'primary' : 'ghost', fontSize: 12.5 });
-    drawButton(ctx, hits, rightX + rightW - 94, DOCK_Y + 10, 84, 30, isNewsMode ? '展开 ↗' : '全部 ›', () => {
+    drawButton(ctx, hits, rightX + rightW - 94, DOCK_Y + 10, 84, 30, isNewsMode ? t('portal.btn_expand') : t('portal.btn_all'), () => {
       SoundEngine.playClick();
       if (isNewsMode) {
         this.openNewspaperModal(league);
@@ -2140,7 +2602,7 @@ export class PortalScreen {
       );
       drawText(
         ctx,
-        latestIssue ? `THE RETRY TIMES · S${latestIssue.season} R${latestIssue.round}` : 'THE RETRY TIMES · 创刊筹备',
+        latestIssue ? `THE RETRY TIMES · S${latestIssue.season} R${latestIssue.round}` : t('portal.news.preparing_hdr'),
         rightX + 12,
         DOCK_Y + 55,
         { size: 11, bold: true, color: THEME.PAPER_MUTED, mono: true, rawSize: true }
@@ -2168,8 +2630,8 @@ export class PortalScreen {
           });
         }
       } else {
-        drawText(ctx, '《绿茵快报》创刊号', thumbX + thumbW + 10, thumbY + 10, { size: 13.5, bold: true, color: THEME.PAPER_INK });
-        drawWrappedText(ctx, '首轮完赛后自动采编本级战报、新星动态与黑白传真。', thumbX + thumbW + 10, thumbY + 30, rightW - thumbW - 34, 16, {
+        drawText(ctx, t('portal.news.first_issue'), thumbX + thumbW + 10, thumbY + 10, { size: 13.5, bold: true, color: THEME.PAPER_INK });
+        drawWrappedText(ctx, t('portal.news.first_desc'), thumbX + thumbW + 10, thumbY + 30, rightW - thumbW - 34, 16, {
           size: 11.5,
           color: THEME.PAPER_MUTED,
           maxLines: 3,
@@ -2191,14 +2653,14 @@ export class PortalScreen {
         });
       } else {
         drawRoundRect(ctx, rightX + 12, DOCK_Y + 48, rightW - 24, 122, 6, 'rgba(16, 36, 28, 0.56)', 'rgba(244, 239, 228, 0.12)', 1.2);
-        drawText(ctx, story ? `故事：${story.title}` : '暂未激活赛季词条', rightX + 22, DOCK_Y + 74, { size: 13.5, bold: true, color: THEME.LIME });
-        drawWrappedText(ctx, '第 8 / 16 / 24 轮赛后补强必出赛季战术词条，也可在肉鸽事件中获取。', rightX + 22, DOCK_Y + 96, rightW - 44, 18, {
+        drawText(ctx, story ? t('portal.perks.story', { title: story.title }) : t('portal.perks.none'), rightX + 22, DOCK_Y + 74, { size: 13.5, bold: true, color: THEME.LIME });
+        drawWrappedText(ctx, t('portal.perks.hint_short'), rightX + 22, DOCK_Y + 96, rightW - 44, 18, {
           size: 12,
           color: THEME.TX2,
           maxLines: 3,
         });
       }
-      const footerTxt = syn.synergies[0] ? `共振：${syn.synergies[0]}` : `传承 ${rogue.seasonRelics.length}/${maxRelicSlots}`;
+      const footerTxt = syn.synergies[0] ? t('portal.perks.syn', { syn: syn.synergies[0] }) : t('portal.perks.relics', { cur: rogue.seasonRelics.length, max: maxRelicSlots });
       drawText(ctx, fitText(ctx, footerTxt, rightW - 28, 12, true), rightX + 14, DOCK_Y + 188, {
         size: 12,
         bold: true,
@@ -2336,24 +2798,24 @@ export class PortalScreen {
     if (isPreviewingOther) {
       if (isPreviewLocked) {
         if (hasPermit) {
-          mainProgressLabel = `已获开工许可 · ${expStatus.progressPoints} / ${previewNeedPts} 点`;
+          mainProgressLabel = t('portal.exp.permit_pts', { cur: expStatus.progressPoints, need: previewNeedPts });
           mainProgressColor = THEME.GOLD_LIGHT;
         } else {
-          mainProgressLabel = `蓝图规划中 · 晋级 T${shownTier} 获批`;
+          mainProgressLabel = t('portal.exp.blueprint_tier', { tier: shownTier });
           mainProgressColor = '#7DD3FC';
         }
       } else {
-        mainProgressLabel = '✓ 已落成实景';
+        mainProgressLabel = t('portal.exp.built_real');
         mainProgressColor = THEME.LIME;
       }
     } else if (expStatus.isCappedByLeague) {
-      mainProgressLabel = `扩建已满 · 晋级 T${expStatus.nextUnlockLeagueTier} 获批`;
+      mainProgressLabel = t('portal.exp.capped_tier', { tier: expStatus.nextUnlockLeagueTier ?? 1 });
       mainProgressColor = THEME.GOLD_LIGHT;
     } else if (expStatus.isMaxTier) {
-      mainProgressLabel = '满阶殿堂 · 已竣工 ✓';
+      mainProgressLabel = t('portal.exp.max_hall');
       mainProgressColor = THEME.LIME;
     } else {
-      mainProgressLabel = `扩建进度 ${expStatus.progressPoints} / ${expStatus.nextTierThreshold}`;
+      mainProgressLabel = t('portal.exp.prog_pts', { cur: expStatus.progressPoints, need: expStatus.nextTierThreshold ?? 0 });
       mainProgressColor = THEME.LIME;
     }
 
@@ -2364,11 +2826,12 @@ export class PortalScreen {
       mono: !isPreviewingOther && !expStatus.isCappedByLeague && !expStatus.isMaxTier,
     });
 
+    const fundsStr = formatAmount(league.getClubFunds());
     const subText = isPreviewingOther
-      ? `当前主场 T${expStatus.visualTier} · 资金 ¥${league.getClubFunds()}万`
+      ? t('portal.exp.sub_preview', { tier: expStatus.visualTier, funds: fundsStr })
       : expStatus.isMaxTier
-        ? `俱乐部资金 ¥${league.getClubFunds()}万`
-        : `下一阶 T${expStatus.visualTier - 1} · 资金 ¥${league.getClubFunds()}万`;
+        ? t('portal.exp.sub_max', { funds: fundsStr })
+        : t('portal.exp.sub_next', { tier: expStatus.visualTier - 1, funds: fundsStr });
     drawCrispProjText(subText, cx, cy + 44, {
       size: 13,
       bold: true,
@@ -2419,14 +2882,14 @@ export class PortalScreen {
       const hdrH = Math.round(h * 0.165);
       ctx.fillStyle = translucent ? 'rgba(20, 42, 34, 0.86)' : '#182822';
       ctx.fillRect(x, y, w, hdrH);
-      drawText(ctx, isPreviewingOther ? `PREVIEW · 主场阶位预览 (T${shownTier})` : 'EXPANSION · 主场扩建大屏', x + w * 0.031, y + hdrH * 0.5, {
+      drawText(ctx, isPreviewingOther ? t('portal.led.preview_hdr', { tier: shownTier }) : t('portal.led.exp_hdr'), x + w * 0.031, y + hdrH * 0.5, {
         size: 11.5,
         bold: true,
         color: isPreviewLocked ? (hasPermit ? THEME.GOLD_LIGHT : '#7DD3FC') : THEME.LIME,
         mono: true,
         rawSize: true,
       });
-      drawText(ctx, `¥${league.getClubFunds()}万`, x + w - w * 0.031, y + hdrH * 0.5, {
+      drawText(ctx, formatAmount(league.getClubFunds()), x + w - w * 0.031, y + hdrH * 0.5, {
         size: 11.5,
         bold: true,
         color: THEME.GOLD_LIGHT,
@@ -2455,13 +2918,13 @@ export class PortalScreen {
           drawBrassRivet(ctx, cardX + cardW - 9, cardY + 9, 2.5, 'steel');
           drawBrassRivet(ctx, cardX + 9, cardY + cardH - 9, 2.5, 'steel');
           drawBrassRivet(ctx, cardX + cardW - 9, cardY + cardH - 9, 2.5, 'steel');
-          drawText(ctx, `BLUEPRINT · T${shownTier} 筹建规划`, cardX + 18, cardY + 15, {
+          drawText(ctx, t('portal.led.bp_title', { tier: shownTier }), cardX + 18, cardY + 15, {
             size: 10, bold: true, color: '#7DD3FC', mono: true, rawSize: true,
           });
-          drawText(ctx, `晋级 T${shownTier} 即可获批开工许可`, cardX + 18, cardY + cardH * 0.65, {
+          drawText(ctx, t('portal.led.bp_desc', { tier: shownTier }), cardX + 18, cardY + cardH * 0.65, {
             size: 12, bold: true, color: THEME.PAPER_CREAM, rawSize: true,
           });
-          drawStamp(ctx, '规划中', cardX + cardW - 44, cardY + cardH * 0.52, '#38BDF8', -10, 0.56);
+          drawStamp(ctx, t('portal.led.bp_stamp'), cardX + cardW - 44, cardY + cardH * 0.52, '#38BDF8', -10, 0.56);
         } else if (isPreviewLocked && hasPermit) {
           const needPts = STADIUM_EXPANSION_THRESHOLDS[shownTier] ?? 0;
           drawPrintCard(ctx, cardX, cardY, cardW, cardH, {
@@ -2471,26 +2934,26 @@ export class PortalScreen {
           drawBrassRivet(ctx, cardX + cardW - 9, cardY + 11, 2.5, 'brass');
           drawBrassRivet(ctx, cardX + 9, cardY + cardH - 9, 2.5, 'brass');
           drawBrassRivet(ctx, cardX + cardW - 9, cardY + cardH - 9, 2.5, 'brass');
-          drawText(ctx, `PERMIT · NO.T${shownTier} 市政开工许可证`, cardX + 18, cardY + 16, {
+          drawText(ctx, t('portal.led.permit_title', { tier: shownTier }), cardX + 18, cardY + 16, {
             size: 10, bold: true, color: '#92400E', mono: true, rawSize: true,
           });
-          drawText(ctx, `已获许可 · 扩建至 ${needPts} 点落成 (${expStatus.progressPoints}/${needPts})`, cardX + 18, cardY + cardH * 0.67, {
+          drawText(ctx, t('portal.led.permit_desc', { need: needPts, cur: expStatus.progressPoints }), cardX + 18, cardY + cardH * 0.67, {
             size: 11.5, bold: true, color: THEME.PAPER_INK, rawSize: true,
           });
-          drawStamp(ctx, '准予动工', cardX + cardW - 46, cardY + cardH * 0.54, '#15803D', -8, 0.54);
+          drawStamp(ctx, t('portal.infra.stamp_ready'), cardX + cardW - 46, cardY + cardH * 0.54, '#15803D', -8, 0.54);
         } else {
           drawPrintCard(ctx, cardX, cardY, cardW, cardH, {
             paper: true, topBandColor: '#15803D', topBandHeight: 4, radius: 5, shadowOffset: 2,
           });
-          drawText(ctx, `COMPLETED · T${shownTier} 竣工实景`, cardX + 16, cardY + 16, {
+          drawText(ctx, t('portal.led.done_title', { tier: shownTier }), cardX + 16, cardY + 16, {
             size: 10, bold: true, color: '#15803D', mono: true, rawSize: true,
           });
-          drawText(ctx, '当前可自由切换对比各阶主场外观', cardX + 16, cardY + cardH * 0.67, {
+          drawText(ctx, t('portal.led.done_desc'), cardX + 16, cardY + cardH * 0.67, {
             size: 11.5, bold: true, color: THEME.PAPER_INK, rawSize: true,
           });
-          drawStamp(ctx, '已落成', cardX + cardW - 44, cardY + cardH * 0.54, '#15803D', -8, 0.56);
+          drawStamp(ctx, t('portal.led.done_stamp'), cardX + cardW - 44, cardY + cardH * 0.54, '#15803D', -8, 0.56);
         }
-        drawText(ctx, `当前主场：T${expStatus.visualTier} ${expStatus.tierName}（点击左右箭头切换）`, x + w * 0.5, y + h * 0.88, {
+        drawText(ctx, t('portal.led.cur_arena', { tier: expStatus.visualTier, name: expStatus.tierName }), x + w * 0.5, y + h * 0.88, {
           size: 11,
           color: THEME.TX2,
           align: 'center',
@@ -2498,7 +2961,7 @@ export class PortalScreen {
         });
       } else {
         const titleTxt = expStatus.isMaxTier
-          ? `T1 ${expStatus.tierName} · 最高殿堂`
+          ? t('portal.led.max_arena', { name: expStatus.tierName })
           : `T${expStatus.visualTier} ${expStatus.tierName} → T${expStatus.visualTier - 1} ${expStatus.nextTierName}`;
         drawText(ctx, fitText(ctx, titleTxt, w * 0.90, 14, true), x + w * 0.5, y + h * 0.34, {
           size: 14,
@@ -2515,7 +2978,7 @@ export class PortalScreen {
             y + h * 0.44,
             Math.round(w * 0.68),
             Math.round(h * 0.14),
-            `进度已满 · 需晋级 T${expStatus.nextUnlockLeagueTier} 解锁外观`,
+            t('portal.led.capped_badge', { tier: expStatus.nextUnlockLeagueTier ?? 1 }),
             THEME.VERMILION,
             THEME.PAPER_CREAM
           );
@@ -2526,14 +2989,14 @@ export class PortalScreen {
             y + h * 0.44,
             Math.round(w * 0.52),
             Math.round(h * 0.14),
-            '全阶主场竣工 · 已达满阶 ✓',
+            t('portal.led.all_done_badge'),
             THEME.BG_PITCH_ALT,
             THEME.LIME
           );
         } else {
           drawText(
             ctx,
-            `扩建进度 ${expStatus.progressPoints} / ${expStatus.nextTierThreshold}`,
+            t('portal.exp.prog_pts', { cur: expStatus.progressPoints, need: expStatus.nextTierThreshold ?? 0 }),
             x + w * 0.5,
             y + h * 0.52,
             { size: 13.5, bold: true, color: THEME.LIME, align: 'center', mono: true, rawSize: true }
@@ -2554,30 +3017,32 @@ export class PortalScreen {
           barH * 0.5,
           expStatus.isCappedByLeague ? THEME.BRASS : THEME.LIME
         );
-        drawText(ctx, '升级任意设施累加扩建点数 · 球场扩建 +2/级', x + w * 0.5, y + h * 0.88, {
+        drawText(ctx, t('portal.led.exp_tip'), x + w * 0.5, y + h * 0.88, {
           size: 11,
           color: THEME.TX2,
           align: 'center',
           rawSize: true,
         });
       }
-    } else if (isSummerWindow) {
+    } else if (isSummerWindow || st.phase === 'WINTER_WINDOW') {
+      const isWin = st.phase === 'WINTER_WINDOW';
       const squadCount = club.squad.length;
       const needCount = Math.max(0, 26 - squadCount);
       const ready = squadCount >= 26;
+      const uRow = standings[userRankIdx];
 
       // 顶部播报条
       const hdrH = Math.round(h * 0.165);
-      ctx.fillStyle = '#182822';
+      ctx.fillStyle = isWin ? '#132632' : '#182822';
       ctx.fillRect(x, y, w, hdrH);
-      drawText(ctx, 'PRE-SEASON · 夏季转会窗注册大屏', x + w * 0.031, y + hdrH * 0.5, {
+      drawText(ctx, isWin ? t('portal.led.winter_hdr') : t('portal.led.summer_hdr'), x + w * 0.031, y + hdrH * 0.5, {
         size: 12,
         bold: true,
-        color: THEME.BRASS,
+        color: isWin ? '#7DD3FC' : THEME.BRASS,
         mono: true,
         rawSize: true,
       });
-      drawText(ctx, `¥${league.getClubFunds()}万`, x + w - w * 0.031, y + hdrH * 0.5, {
+      drawText(ctx, formatAmount(league.getClubFunds()), x + w - w * 0.031, y + hdrH * 0.5, {
         size: 12,
         bold: true,
         color: THEME.LIME,
@@ -2587,18 +3052,28 @@ export class PortalScreen {
       });
 
       drawClubCrest(ctx, x + w * 0.11, y + h * 0.43, Math.round(h * 0.13), club);
-      drawText(ctx, `足协注册大名单：${squadCount} / 26 人`, x + w * 0.20, y + h * 0.36, {
-        size: 16,
-        bold: true,
-        color: THEME.PAPER_CREAM,
-      });
+      drawText(
+        ctx,
+        isWin
+          ? t('portal.led.winter_rank', { rank: userRankIdx + 1, pts: uRow?.points ?? 0 })
+          : t('portal.led.summer_reg', { n: squadCount }),
+        x + w * 0.20,
+        y + h * 0.36,
+        {
+          size: 16,
+          bold: true,
+          color: THEME.PAPER_CREAM,
+        }
+      );
       drawBadge(
         ctx,
         x + w * 0.20,
         y + h * 0.46,
-        Math.round(w * 0.36),
+        Math.round(w * 0.44),
         Math.round(h * 0.13),
-        ready ? '名额已满 · 待盖章' : `还差 ${needCount} 人满编`,
+        isWin
+          ? (ready ? t('portal.led.winter_ready', { n: squadCount }) : t('portal.led.winter_need', { n: needCount }))
+          : (ready ? t('portal.led.summer_ready') : t('portal.led.summer_need', { n: needCount })),
         ready ? THEME.BG_PITCH_ALT : THEME.VERMILION,
         ready ? THEME.LIME : THEME.PAPER_CREAM
       );
@@ -2608,15 +3083,24 @@ export class PortalScreen {
       const barY = y + h * 0.69;
       const barW = w * 0.908;
       const barH = Math.max(10, Math.round(h * 0.082));
+      const pct = isWin ? Math.min(1, st.currentRound / Math.max(1, totalRounds)) : Math.min(1, squadCount / 26);
       drawRoundRect(ctx, barX, barY, barW, barH, barH * 0.5, '#08100D', THEME.INK_LINE, 1.5);
-      drawRoundRect(ctx, barX, barY, Math.max(barH, Math.round(Math.min(1, squadCount / 26) * barW)), barH, barH * 0.5, ready ? THEME.LIME : THEME.BRASS);
-      drawText(ctx, `SEASON ${st.seasonNumber} · ${tierInfo.name}`, x + w * 0.5, y + h * 0.89, {
-        size: 12,
-        bold: true,
-        color: THEME.TX2,
-        align: 'center',
-        rawSize: true,
-      });
+      drawRoundRect(ctx, barX, barY, Math.max(barH, Math.round(pct * barW)), barH, barH * 0.5, isWin ? '#38BDF8' : (ready ? THEME.LIME : THEME.BRASS));
+      drawText(
+        ctx,
+        isWin
+          ? t('portal.led.winter_foot', { cur: st.currentRound, tot: totalRounds })
+          : `SEASON ${st.seasonNumber} · ${tTierName(tierInfo.tier)}`,
+        x + w * 0.5,
+        y + h * 0.89,
+        {
+          size: 12,
+          bold: true,
+          color: THEME.TX2,
+          align: 'center',
+          rawSize: true,
+        }
+      );
     } else if (nextFx) {
       const home = st.clubs.find(c => c.id === nextFx.homeClubId)!;
       const away = st.clubs.find(c => c.id === nextFx.awayClubId)!;
@@ -2629,14 +3113,14 @@ export class PortalScreen {
       const hdrH = Math.round(h * 0.155);
       ctx.fillStyle = '#141D1A';
       ctx.fillRect(x, y, w, hdrH);
-      drawText(ctx, `MATCHDAY · 第 ${st.currentRound}/${totalRounds} 轮`, x + w * 0.026, y + hdrH * 0.5, {
+      drawText(ctx, t('portal.led.matchday_hdr', { cur: st.currentRound, tot: totalRounds }), x + w * 0.026, y + hdrH * 0.5, {
         size: 11.5,
         bold: true,
         color: THEME.LIME,
         mono: true,
         rawSize: true,
       });
-      drawText(ctx, `${tierInfo.shortLabel} · 暂列第 ${userRankIdx + 1} 名`, x + w - w * 0.026, y + hdrH * 0.5, {
+      drawText(ctx, t('portal.led.tier_rank', { tier: tTierName(tierInfo.tier), rank: userRankIdx + 1 }), x + w - w * 0.026, y + hdrH * 0.5, {
         size: 11.5,
         bold: true,
         color: THEME.PAPER_CREAM,
@@ -2689,23 +3173,25 @@ export class PortalScreen {
       const nameY = pY + pH * 0.59;
       const metaY = pY + pH * 0.78;
       const nameMaxW = Math.round(w * 0.34);
+      const homeName = getClubDisplayName(home);
+      const awayName = getClubDisplayName(away);
 
       drawClubCrest(ctx, homeCx, crestY, crestR, home);
-      drawText(ctx, fitText(ctx, home.name, nameMaxW, 14.5, true), homeCx + 1.5, nameY + 1.5, {
+      drawText(ctx, fitText(ctx, homeName, nameMaxW, 14.5, true), homeCx + 1.5, nameY + 1.5, {
         size: 14.5,
         bold: true,
         align: 'center',
         color: THEME.HARD_SHADOW,
         rawSize: true,
       });
-      drawText(ctx, fitText(ctx, home.name, nameMaxW, 14.5, true), homeCx, nameY, {
+      drawText(ctx, fitText(ctx, homeName, nameMaxW, 14.5, true), homeCx, nameY, {
         size: 14.5,
         bold: true,
         align: 'center',
         color: THEME.PAPER_CREAM,
         rawSize: true,
       });
-      drawText(ctx, `#${homeRankIdx + 1} · ${homeRow?.points ?? 0}分 · ${home.formation}`, homeCx, metaY, {
+      drawText(ctx, t('portal.led.rank_pts_form', { rank: homeRankIdx + 1, pts: homeRow?.points ?? 0, form: home.formation }), homeCx, metaY, {
         size: 11.5,
         bold: true,
         align: 'center',
@@ -2724,24 +3210,24 @@ export class PortalScreen {
       ctx.textBaseline = 'middle';
       ctx.fillText('VS', 0, 2);
       ctx.restore();
-      drawStamp(ctx, home.isUser ? '我方主场' : '客场征战', midCx, pY + pH * 0.75, home.isUser ? THEME.VERMILION : THEME.PAPER_INK, -5, 0.78);
+      drawStamp(ctx, home.isUser ? t('portal.led.our_home') : t('portal.led.our_away'), midCx, pY + pH * 0.75, home.isUser ? THEME.VERMILION : THEME.PAPER_INK, -5, 0.78);
 
       drawClubCrest(ctx, awayCx, crestY, crestR, away);
-      drawText(ctx, fitText(ctx, away.name, nameMaxW, 14.5, true), awayCx + 1.5, nameY + 1.5, {
+      drawText(ctx, fitText(ctx, awayName, nameMaxW, 14.5, true), awayCx + 1.5, nameY + 1.5, {
         size: 14.5,
         bold: true,
         align: 'center',
         color: THEME.HARD_SHADOW,
         rawSize: true,
       });
-      drawText(ctx, fitText(ctx, away.name, nameMaxW, 14.5, true), awayCx, nameY, {
+      drawText(ctx, fitText(ctx, awayName, nameMaxW, 14.5, true), awayCx, nameY, {
         size: 14.5,
         bold: true,
         align: 'center',
         color: THEME.PAPER_CREAM,
         rawSize: true,
       });
-      drawText(ctx, `#${awayRankIdx + 1} · ${awayRow?.points ?? 0}分 · ${away.formation}`, awayCx, metaY, {
+      drawText(ctx, t('portal.led.rank_pts_form', { rank: awayRankIdx + 1, pts: awayRow?.points ?? 0, form: away.formation }), awayCx, metaY, {
         size: 11.5,
         bold: true,
         align: 'center',
@@ -2766,6 +3252,65 @@ export class PortalScreen {
     ctx.restore();
   }
 
+  /** 门户顶部轻量胶囊：展示活跃的延迟标签（如 3选2、连胜赌约）与长效记忆事件状态 */
+  private renderActiveRogueBadges(
+    ctx: CanvasRenderingContext2D,
+    league: LeagueManager,
+    startX: number,
+    y: number,
+    maxW: number
+  ): void {
+    const st = league.getState();
+    const pills: Array<{ text: string; bg: string; col: string }> = [];
+
+    const storyHint = getSeasonStoryPortalHint(st);
+    if (storyHint) {
+      pills.push({
+        text: storyHint,
+        bg: st.seasonStoryState?.pendingAct ? '#991B1B' : '#3B1D14',
+        col: st.seasonStoryState?.pendingAct ? THEME.GOLD_HOT : THEME.GOLD_LIGHT,
+      });
+    }
+    if ((st.postMatchExtraPicks ?? 0) > 0) {
+      pills.push({ text: t('portal.rogue.extra_pick'), bg: THEME.VIOLET, col: THEME.PAPER_CREAM });
+    }
+    for (const tag of (st.delayedRewardTags ?? []).slice(0, 2)) {
+      pills.push({ text: `⏳ ${tag.label}`, bg: THEME.BG_DEEP, col: THEME.GOLD_LIGHT });
+    }
+    const mem = st.eventMemory ?? {};
+    const cu = mem['mem_credit_union'];
+    if (cu && !cu.completed && (cu.savedAmount ?? 0) > 0) {
+      pills.push({ text: t('portal.rogue.credit_union', { amt: formatAmount(cu.savedAmount ?? 0) }), bg: '#065F46', col: THEME.LIME });
+    }
+    const hd = mem['mem_hairdryer_boot'];
+    if (hd && !hd.completed && (hd.stage ?? 0) >= 1) {
+      pills.push({ text: t('portal.rogue.hairdryer'), bg: '#7F1D1D', col: '#FCA5A5' });
+    }
+    const nb = mem['mem_godfather_notebook'];
+    if (nb && !nb.completed && (nb.stage ?? 0) >= 1) {
+      pills.push({ text: t('portal.rogue.notebook'), bg: '#78350F', col: '#FDE047' });
+    }
+    if (pills.length === 0) return;
+
+    ctx.save();
+    let cx = startX;
+    for (const p of pills.slice(0, 3)) {
+      ctx.font = `700 12px ${THEME.FONT_FAMILY}`;
+      const pw = Math.min(186, Math.max(112, Math.ceil(ctx.measureText(p.text).width) + 20));
+      if (cx + pw > startX + maxW) break;
+      drawRoundRect(ctx, cx, y, pw, 26, 13, p.bg, THEME.INK_LINE, 1.6);
+      drawText(ctx, fitText(ctx, p.text, pw - 14, 12, true), cx + pw / 2, y + 13, {
+        size: 12,
+        bold: true,
+        color: p.col,
+        align: 'center',
+        rawSize: true,
+      });
+      cx += pw + 8;
+    }
+    ctx.restore();
+  }
+
   /** 经典门户（设置中可随时切换）：100% 保留原有 2×2 可撕球票高效布局 */
   private renderClassicPortal(
     ctx: CanvasRenderingContext2D,
@@ -2782,6 +3327,8 @@ export class PortalScreen {
     const userRankIdx = standings.findIndex(r => r.isUser);
     const userRow = standings[userRankIdx];
     const isSummerWindow = st.phase === 'SUMMER_WINDOW';
+    const isWinterWindow = st.phase === 'WINTER_WINDOW';
+    const isTransferWindow = isSummerWindow || isWinterWindow;
 
     // PITCH PRINT 深松石战术室底 + 半调网点
     ctx.fillStyle = THEME.BG_DEEP;
@@ -2796,17 +3343,22 @@ export class PortalScreen {
     }
 
     const totalRounds = league.getTotalRegularRounds();
-    const stageLabel = isSummerWindow ? '季前夏窗 · 未开启赛季' : `${tierInfo.shortLabel} · 第 ${st.currentRound}/${totalRounds} 轮`;
+    const tierName = tTierName(tierInfo.tier);
+    const stageLabel = isSummerWindow
+      ? t('portal.stage.summer')
+      : isWinterWindow
+        ? t('portal.stage.winter')
+        : t('portal.stage.round', { tier: tierName, cur: st.currentRound, tot: totalRounds });
 
     drawBroadcastHeader(ctx, hits, {
-      kicker: `SEASON ${st.seasonNumber} · ${tierInfo.name} (${diffStars})`,
-      title: club.name,
+      kicker: `SEASON ${st.seasonNumber} · ${tierName} (${diffStars})`,
+      title: getClubDisplayName(club),
       club,
       badge: stageLabel,
       metaPoints: st.metaPointsTotal,
       showSoundToggle: true,
       rightAction: actions.onOpenSettings
-        ? { label: '门户设置', icon: 'gear', variant: 'ghost', onClick: actions.onOpenSettings }
+        ? { label: t('portal.btn_settings'), icon: 'gear', variant: 'ghost', onClick: actions.onOpenSettings }
         : undefined,
     });
 
@@ -2816,16 +3368,19 @@ export class PortalScreen {
     const LW = 564;
     const RX = 678;
     const RW = 584;
-    const prep = isSummerWindow ? undefined : league.getInterMatchPrep();
+    const prep = isTransferWindow ? undefined : league.getInterMatchPrep();
     const grain = getPaperGrainPattern(ctx);
+    if (!isTransferWindow) {
+      this.renderActiveRogueBadges(ctx, league, LX, 688, LW + RW + 18);
+    }
 
     // ==================== 左栏：暖纸球票主视觉 + 赛前轻训练 + 更衣室 ====================
-    if (isSummerWindow) {
+    if (isTransferWindow) {
       const squadCount = club.squad.length;
       const needCount = Math.max(0, 26 - squadCount);
       const ready = squadCount >= 26;
 
-      drawPrintCard(ctx, LX, 80, LW, 306, { paper: true, topBandColor: THEME.BRASS, radius: 10, shadowOffset: 5 });
+      drawPrintCard(ctx, LX, 80, LW, 306, { paper: true, topBandColor: isWinterWindow ? '#38BDF8' : THEME.BRASS, radius: 10, shadowOffset: 5 });
       if (grain) {
         ctx.save();
         ctx.globalAlpha = 0.45;
@@ -2833,8 +3388,8 @@ export class PortalScreen {
         ctx.fillRect(LX + 4, 88, LW - 8, 290);
         ctx.restore();
       }
-      drawText(ctx, 'PRE-SEASON · 夏季转会窗', LX + 18, 104, { size: 13.5, bold: true, color: THEME.VERMILION, mono: true });
-      drawText(ctx, `大名单 ${squadCount}/26 · 资金 ${league.getClubFunds()} 万`, LX + LW - 18, 104, {
+      drawText(ctx, isWinterWindow ? t('portal.classic.winter_hdr') : t('portal.classic.summer_hdr'), LX + 18, 104, { size: 13.5, bold: true, color: isWinterWindow ? '#0369A1' : THEME.VERMILION, mono: true });
+      drawText(ctx, t('portal.classic.squad_funds', { n: squadCount, funds: formatAmount(league.getClubFunds()) }), LX + LW - 18, 104, {
         size: 13.5,
         bold: true,
         color: THEME.PAPER_INK,
@@ -2842,14 +3397,14 @@ export class PortalScreen {
       });
 
       drawRoundRect(ctx, LX + 16, 122, LW - 32, 52, 8, THEME.PAPER_WARM, THEME.INK_LINE, 2);
-      drawText(ctx, `足协注册：${squadCount} / 26 人`, LX + 30, 138, { size: 15, bold: true, color: THEME.PAPER_INK });
+      drawText(ctx, t('portal.classic.fa_reg', { n: squadCount }), LX + 30, 138, { size: 15, bold: true, color: THEME.PAPER_INK });
       drawBadge(
         ctx,
         LX + LW - 156,
         128,
         126,
         24,
-        ready ? '名额已满 · 待盖章' : `还差 ${needCount} 人`,
+        ready ? t('portal.led.summer_ready') : t('portal.led.summer_need', { n: needCount }),
         ready ? THEME.BG_PITCH_ALT : THEME.VERMILION,
         ready ? THEME.LIME : THEME.PAPER_CREAM
       );
@@ -2857,9 +3412,9 @@ export class PortalScreen {
       drawRoundRect(ctx, LX + 30, 158, Math.max(14, Math.round(Math.min(1, squadCount / 26) * (LW - 60))), 8, 4, ready ? THEME.LIME : THEME.BRASS);
 
       const channels: Array<{ title: string; sub: string; color: string; artId: ArtAssetId }> = [
-        { title: '青训学院', sub: '0 万免签提拔', color: THEME.LIME, artId: 'pack_recruit' },
-        { title: '转会市场', sub: '签即战力·卖冗余', color: THEME.COBALT, artId: 'reward_stat_boost' },
-        { title: '神秘经纪人', sub: '盲盒抽巨星', color: THEME.VIOLET, artId: 'pack_gamble' },
+        { title: t('portal.chan.acad_title'), sub: t('portal.chan.acad_sub'), color: THEME.LIME, artId: 'pack_recruit' },
+        { title: t('portal.chan.mkt_title'), sub: t('portal.chan.mkt_sub'), color: THEME.COBALT, artId: 'reward_stat_boost' },
+        { title: t('portal.chan.agt_title'), sub: t('portal.chan.agt_sub'), color: THEME.VIOLET, artId: 'pack_gamble' },
       ];
       const chW = 168;
       const chGap = 14;
@@ -2879,47 +3434,83 @@ export class PortalScreen {
           ctx.drawImage(chImg, -27, -27, 54, 54);
           ctx.restore();
         }
-        drawBadge(ctx, cx + 14, 268, 72, 24, '进入 ›', THEME.PAPER_CREAM, THEME.PAPER_INK);
+        drawBadge(ctx, cx + 14, 268, 72, 24, t('portal.btn_enter'), THEME.PAPER_CREAM, THEME.PAPER_INK);
         hits.addTouchTarget(cx, 184, chW, 118, () => {
           SoundEngine.playClick();
           actions.onNavigate('transfer_hub');
         });
       });
 
+      if (isSummerWindow && !this.hasModalOpen()) {
+        const tutNow = league.getTutorialProgress();
+        if (squadCount < 26 && !tutNow.portal_summer_channels) {
+          TutorialAnchors.set('portal_summer', {
+            x: LX + 10,
+            y: 178,
+            w: LW - 20,
+            h: 128,
+            prefer: 'bottom',
+            title: t('portal.tut.summer_chan_title', { funds: formatAmount(900) }),
+            body: t('portal.tut.summer_chan_body'),
+          });
+        } else {
+          TutorialAnchors.set('portal_summer', {
+            x: LX + 12,
+            y: 312,
+            w: LW - 24,
+            h: 60,
+            prefer: 'bottom',
+            title: squadCount >= 26 ? t('portal.tut.summer_ready_title') : t('portal.tut.summer_fill_title'),
+            body: squadCount >= 26 ? t('portal.tut.summer_ready_body') : t('portal.tut.summer_fill_body'),
+          });
+        }
+      }
       if (ready) {
-        drawButton(ctx, hits, LX + 16, 316, LW - 32, 52, '✓ 足协盖章注册 · 新赛季开哨 ▶', () => {
-          const res = league.finishSummerWindowAndStartSeason();
+        drawButton(ctx, hits, LX + 16, 316, LW - 32, 52, isWinterWindow ? t('portal.btn_close_winter') : t('portal.btn_register_kickoff'), () => {
+          const res = isWinterWindow ? league.closeWinterWindow() : league.finishSummerWindowAndStartSeason();
           if (res.ok) {
             SoundEngine.playFanfare();
-            actions.onSeasonStarted?.();
+            if (isWinterWindow) {
+              actions.onSave?.();
+              actions.onToast?.(t('portal.toast_winter_closed'), THEME.LIME);
+            } else {
+              league.markTutorialStep('portal_summer');
+              actions.onSeasonStarted?.();
+            }
           } else {
             SoundEngine.playWarning();
-            actions.onToast?.(res.reason || '需凑齐 26 人大名单才能开启赛季', THEME.RED_LIGHT);
+            actions.onToast?.(res.reason || t('portal.err_need_26_continue'), THEME.RED_LIGHT);
           }
         }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
       } else {
-        drawButton(ctx, hits, LX + 16, 316, 236, 52, `一键青训补齐 (${squadCount}/26)`, () => {
+        drawButton(ctx, hits, LX + 16, 316, 236, 52, t('portal.btn_quick_acad_long', { n: squadCount }), () => {
           const res = league.signFreeAcademyFill(true);
           if (res.ok) {
             SoundEngine.playCraftSuccess();
             actions.onSave?.();
-            actions.onToast?.(`已从青训学院免费补齐 ${res.added} 名球员！`, THEME.LIME);
+            actions.onToast?.(t('portal.toast_acad_added', { n: res.added ?? 0 }), THEME.LIME);
             actions.onBurst?.(230, 310, THEME.LIME);
           } else {
             SoundEngine.playWarning();
-            actions.onToast?.(res.reason || '当前已满 26 人或青训人数不足', THEME.BRASS);
+            actions.onToast?.(res.reason || t('portal.toast_acad_fail'), THEME.BRASS);
           }
         }, { variant: 'gold', fontSize: 14 });
-        drawButton(ctx, hits, LX + 264, 316, 284, 52, '补齐青训并盖章开赛 ▶', () => {
+        drawButton(ctx, hits, LX + 264, 316, 284, 52, isWinterWindow ? t('portal.btn_fill_winter') : t('portal.btn_fill_kickoff_long'), () => {
           const fillRes = league.signFreeAcademyFill(true);
           if (fillRes.ok) actions.onSave?.();
-          const res = league.finishSummerWindowAndStartSeason();
+          const res = isWinterWindow ? league.closeWinterWindow() : league.finishSummerWindowAndStartSeason();
           if (res.ok) {
             SoundEngine.playFanfare();
-            actions.onSeasonStarted?.();
+            if (isWinterWindow) {
+              actions.onSave?.();
+              actions.onToast?.(t('portal.toast_winter_closed'), THEME.LIME);
+            } else {
+              league.markTutorialStep('portal_summer');
+              actions.onSeasonStarted?.();
+            }
           } else {
             SoundEngine.playWarning();
-            actions.onToast?.(res.reason || '需凑齐 26 人大名单才能开启赛季', THEME.RED_LIGHT);
+            actions.onToast?.(res.reason || t('portal.err_need_26_continue'), THEME.RED_LIGHT);
           }
         }, { variant: 'primary', fontSize: 14.5, icon: 'sparkle' });
       }
@@ -2986,13 +3577,13 @@ export class PortalScreen {
         ctx.restore();
       }
 
-      drawText(ctx, `MATCH TICKET · 第 ${st.currentRound}/${totalRounds} 轮`, ticketX + 14, ticketY + 13, {
+      drawText(ctx, t('portal.classic.ticket_hdr', { cur: st.currentRound, tot: totalRounds }), ticketX + 14, ticketY + 13, {
         size: 13,
         bold: true,
         color: THEME.PAPER_CREAM,
         mono: true,
       });
-      drawText(ctx, `${tierInfo.shortLabel} · 暂列第 ${userRankIdx + 1} 名`, ticketX + mainW - 16, ticketY + 13, {
+      drawText(ctx, t('portal.led.tier_rank', { tier: tierName, rank: userRankIdx + 1 }), ticketX + mainW - 16, ticketY + 13, {
         size: 13,
         bold: true,
         color: THEME.PAPER_CREAM,
@@ -3047,28 +3638,30 @@ export class PortalScreen {
       const homeCx = pX + 86;
       const awayCx = pX + pW - 86;
       const midCx = pX + pW / 2;
+      const homeName = getClubDisplayName(home);
+      const awayName = getClubDisplayName(away);
 
       drawClubCrest(ctx, homeCx, pY + 42, 26, home);
-      drawText(ctx, fitText(ctx, home.name, 150, 15.5, true), homeCx + 1.5, pY + 85.5, {
+      drawText(ctx, fitText(ctx, homeName, 150, 15.5, true), homeCx + 1.5, pY + 85.5, {
         size: 15.5,
         bold: true,
         align: 'center',
         color: THEME.HARD_SHADOW,
       });
-      drawText(ctx, fitText(ctx, home.name, 150, 15.5, true), homeCx, pY + 84, {
+      drawText(ctx, fitText(ctx, homeName, 150, 15.5, true), homeCx, pY + 84, {
         size: 15.5,
         bold: true,
         align: 'center',
         color: THEME.PAPER_CREAM,
       });
-      drawText(ctx, `#${homeRankIdx + 1} · ${homeRow?.points ?? 0}分 · ${home.formation}`, homeCx, pY + 108, {
+      drawText(ctx, t('portal.led.rank_pts_form', { rank: homeRankIdx + 1, pts: homeRow?.points ?? 0, form: home.formation }), homeCx, pY + 108, {
         size: 12.5,
         bold: true,
         align: 'center',
         color: 'rgba(244, 239, 228, 0.92)',
       });
 
-      // 倾斜荧光绿 VS 徽章 + 高对比「我方主场」橡胶印章（朱红油墨印在暖白底上）
+      // 倾斜荧光绿 VS 徽章 + 高对比「我方主场」橡胶印章
       ctx.save();
       ctx.translate(midCx, pY + 48);
       ctx.rotate(-0.12);
@@ -3080,22 +3673,22 @@ export class PortalScreen {
       ctx.textBaseline = 'middle';
       ctx.fillText('VS', 0, 2);
       ctx.restore();
-      drawStamp(ctx, home.isUser ? '我方主场' : '客场征战', midCx, pY + 104, home.isUser ? THEME.VERMILION : THEME.PAPER_INK, -5, 0.85);
+      drawStamp(ctx, home.isUser ? t('portal.led.our_home') : t('portal.led.our_away'), midCx, pY + 104, home.isUser ? THEME.VERMILION : THEME.PAPER_INK, -5, 0.85);
 
       drawClubCrest(ctx, awayCx, pY + 42, 26, away);
-      drawText(ctx, fitText(ctx, away.name, 150, 15.5, true), awayCx + 1.5, pY + 85.5, {
+      drawText(ctx, fitText(ctx, awayName, 150, 15.5, true), awayCx + 1.5, pY + 85.5, {
         size: 15.5,
         bold: true,
         align: 'center',
         color: THEME.HARD_SHADOW,
       });
-      drawText(ctx, fitText(ctx, away.name, 150, 15.5, true), awayCx, pY + 84, {
+      drawText(ctx, fitText(ctx, awayName, 150, 15.5, true), awayCx, pY + 84, {
         size: 15.5,
         bold: true,
         align: 'center',
         color: THEME.PAPER_CREAM,
       });
-      drawText(ctx, `#${awayRankIdx + 1} · ${awayRow?.points ?? 0}分 · ${away.formation}`, awayCx, pY + 108, {
+      drawText(ctx, t('portal.led.rank_pts_form', { rank: awayRankIdx + 1, pts: awayRow?.points ?? 0, form: away.formation }), awayCx, pY + 108, {
         size: 12.5,
         bold: true,
         align: 'center',
@@ -3107,7 +3700,7 @@ export class PortalScreen {
       const brief = league.getOpponentBriefing(oppClub.id);
       const intel = prep?.matchupIntel;
       drawRoundRect(ctx, pX, pY + 136, pW, 54, 3, THEME.PAPER_WARM, THEME.INK_LINE, 1.8);
-      drawBadge(ctx, pX + 10, pY + 143, 82, 22, intel ? `了解 ${intel.familiarity}%` : '球探', THEME.BG_PANEL, THEME.LIME);
+      drawBadge(ctx, pX + 10, pY + 143, 82, 22, intel ? t('portal.scout.fam', { n: intel.familiarity }) : t('portal.scout.fam_fb'), THEME.BG_PANEL, THEME.LIME);
       drawText(ctx, fitText(ctx, `${brief.styleName} · ${brief.weakLineLabel}`, pW - 220, 13.5, true), pX + 100, pY + 154, {
         size: 13.5,
         bold: true,
@@ -3115,14 +3708,14 @@ export class PortalScreen {
       });
       const v6PartsC: string[] = [];
       if (intel?.v6DiscountZones?.length) {
-        v6PartsC.push(`${intel.v6DiscountZones.map(z => (z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场')).join('/')} -1TP`);
+        v6PartsC.push(`${intel.v6DiscountZones.map(z => (z === 'ATT' ? t('portal.zone.att') : z === 'MID' ? t('portal.zone.mid') : t('portal.zone.def'))).join('/')} -1TP`);
       }
-      if ((intel?.v6BonusStartTp ?? 0) > 0) v6PartsC.push(`开场+${intel!.v6BonusStartTp}TP`);
-      if (intel?.v6SkillOverclock) v6PartsC.push('绝技超频');
+      if ((intel?.v6BonusStartTp ?? 0) > 0) v6PartsC.push(t('portal.scout.start_tp', { n: intel!.v6BonusStartTp ?? 0 }));
+      if (intel?.v6SkillOverclock) v6PartsC.push(t('portal.scout.overclock'));
       const subTip = intel?.boardLocked
         ? intel.spotCorrect
-          ? `推演命中 · ${v6PartsC.join(' · ') || '红利已就绪'}`
-          : '黑板推演已锁定（常规出战）'
+          ? t('portal.scout.hit_ready', { parts: v6PartsC.join(' · ') || t('portal.scout.bonus_ready') })
+          : t('portal.scout.locked_normal')
         : brief.counterTip;
       drawText(ctx, fitText(ctx, subTip, pW - 144, 12.5), pX + 10, pY + 176, {
         size: 12.5,
@@ -3131,7 +3724,7 @@ export class PortalScreen {
       });
       if (intel) {
         const isLocked = !!intel.boardLocked;
-        drawButton(ctx, hits, pX + pW - 128, pY + 141, 120, 44, isLocked ? '战术推演 ✓' : '战术推演', () => {
+        drawButton(ctx, hits, pX + pW - 128, pY + 141, 120, 44, isLocked ? t('portal.scout.btn_view') : t('portal.scout.btn_open_short'), () => {
           league.ensureScoutBoardReady();
           this.scoutNotice = '';
           this.selectedZoneId = null;
@@ -3142,6 +3735,7 @@ export class PortalScreen {
           this.activeTacticalReinforceAnim = null;
           this.scoutEnterElapsed = 0;
           this.scoutModalOpen = true;
+          league.markTutorialStep('portal_prep');
         }, { variant: isLocked ? 'gold' : 'ghost', fontSize: 13 });
       }
 
@@ -3152,11 +3746,11 @@ export class PortalScreen {
         this.ticketTearTimer = 0.14;
         this.pendingStartMatch = actions.onStartMatch;
       };
-      drawButton(ctx, hits, pX, ticketY + 244, pW - 110, 50, '吹响开场哨 · 亲自指挥 ▶', triggerKickoff, {
+      drawButton(ctx, hits, pX, ticketY + 244, pW - 110, 50, t('portal.classic.kickoff_btn'), triggerKickoff, {
         variant: 'primary',
         fontSize: 15.5,
       });
-      drawButton(ctx, hits, pX + pW - 100, ticketY + 244, 100, 50, '⏩ 快进', () => {
+      drawButton(ctx, hits, pX + pW - 100, ticketY + 244, 100, 50, t('portal.classic.sim_btn'), () => {
         actions.onQuickSim?.();
       }, { variant: 'ghost', fontSize: 13.5 });
     }
@@ -3170,34 +3764,34 @@ export class PortalScreen {
       const fwdCnt = club.squad.filter(p => ['LW', 'RW', 'ST'].includes(p.role)).length;
       const avgOvr = club.squad.length > 0 ? Math.round(club.squad.reduce((acc, p) => acc + p.ca, 0) / club.squad.length) : 0;
 
-      drawBadge(ctx, LX + 16, 416, 118, 24, '季前阵容概览', THEME.BG_DEEP, THEME.BRASS);
-      drawText(ctx, `均评 ${avgOvr} · ${club.formation} · ${TACTICAL_PRESETS[club.style].name}`, LX + 144, 428, {
+      drawBadge(ctx, LX + 16, 416, 118, 24, t('portal.squad_check_classic'), THEME.BG_DEEP, THEME.BRASS);
+      drawText(ctx, t('portal.squad_avg_line', { ovr: avgOvr, form: club.formation, style: tStyleName(club.style) }), LX + 144, 428, {
         size: 13.5,
         bold: true,
         color: THEME.TX1,
       });
 
       const posBoxes = [
-        { label: '门将 GK', val: `${gkCnt}`, col: THEME.BRASS },
-        { label: '后卫 DEF', val: `${defCnt}`, col: THEME.COBALT },
-        { label: '中场 MID', val: `${midCnt}`, col: THEME.LIME },
-        { label: '前锋 FWD', val: `${fwdCnt}`, col: THEME.VERMILION },
+        { label: t('portal.pos.gk'), val: `${gkCnt}`, col: THEME.BRASS },
+        { label: t('portal.pos.def'), val: `${defCnt}`, col: THEME.COBALT },
+        { label: t('portal.pos.mid'), val: `${midCnt}`, col: THEME.LIME },
+        { label: t('portal.pos.fwd'), val: `${fwdCnt}`, col: THEME.VERMILION },
       ];
       posBoxes.forEach((pb, idx) => {
         const bx = LX + 16 + idx * 134;
         drawRoundRect(ctx, bx, 452, 126, 66, 8, THEME.BG_PANEL, THEME.INK_LINE, 2);
         drawText(ctx, pb.label, bx + 63, 470, { size: 12.5, color: THEME.TX2, align: 'center' });
-        drawText(ctx, `${pb.val} 人`, bx + 63, 496, { size: 18, bold: true, color: pb.col, align: 'center', mono: true });
+        drawText(ctx, t('portal.pos.count', { n: pb.val }), bx + 63, 496, { size: 18, bold: true, color: pb.col, align: 'center', mono: true });
       });
 
       drawRoundRect(ctx, LX + 16, 530, LW - 32, 158, 10, THEME.BG_PANEL, THEME.INK_LINE, 2);
       drawOldCoachAvatar(ctx, LX + 28, 542, 96, 134, { radius: 8, showFrame: true });
       const guideX = LX + 138;
-      drawText(ctx, '助教备忘 · 启程清单', guideX, 554, { size: 15, bold: true, color: THEME.BRASS });
+      drawText(ctx, t('portal.coach_memo_summer'), guideX, 554, { size: 15, bold: true, color: THEME.BRASS });
       const steps = [
-        { ok: true, txt: '已完成 3 轮核心开包，基石球员入队' },
-        { ok: club.squad.length >= 26, txt: `补齐 26 人大名单（当前 ${club.squad.length}/26）` },
-        { ok: false, txt: '点击上方「盖章开赛」正式踏上征程' },
+        { ok: true, txt: t('portal.step_summer_1') },
+        { ok: club.squad.length >= 26, txt: t('portal.step_summer_2', { n: club.squad.length }) },
+        { ok: false, txt: t('portal.step_summer_3') },
       ];
       steps.forEach((stItem, si) => {
         const sy = 588 + si * 32;
@@ -3208,7 +3802,7 @@ export class PortalScreen {
       const wInfo = WEATHER_INFO[prep.weather];
       drawBadge(ctx, LX + 16, 414, 92, 24, wInfo.label, THEME.BG_PANEL, wInfo.color);
       drawText(ctx, fitText(ctx, wInfo.tip, 320, 13.5), LX + 118, 426, { size: 13.5, color: THEME.TX1 });
-      drawText(ctx, `整备 ${prep.actionsLeft}/1`, LX + LW - 18, 426, {
+      drawText(ctx, t('portal.prep.left', { n: prep.actionsLeft }), LX + LW - 18, 426, {
         size: 13.5,
         bold: true,
         align: 'right',
@@ -3217,11 +3811,14 @@ export class PortalScreen {
       });
 
       const trainBtns: Array<{ kind: PrepTrainingKind; label: string; icon: 'stat_fit' | 'shield' | 'sparkle' | 'sword' }> = [
-        { kind: 'physio', label: '理疗 +14%', icon: 'stat_fit' },
-        { kind: 'tactical', label: '传防 +2', icon: 'shield' },
-        { kind: 'mentor', label: '青训 +1', icon: 'sparkle' },
-        { kind: 'sharp', label: '射门 +2', icon: 'sword' },
+        { kind: 'physio', label: t('portal.prep.physio'), icon: 'stat_fit' },
+        { kind: 'tactical', label: t('portal.prep.tactical'), icon: 'shield' },
+        { kind: 'mentor', label: t('portal.prep.mentor'), icon: 'sparkle' },
+        { kind: 'sharp', label: t('portal.prep.sharp'), icon: 'sword' },
       ];
+      if (st.phase === 'REGULAR_SEASON' && !this.hasModalOpen()) {
+        TutorialAnchors.set('portal_prep', { x: LX + 12, y: 444, w: LW - 24, h: 52, prefer: 'top' });
+      }
       trainBtns.forEach((tb, bi) => {
         const bx = LX + 16 + bi * 134;
         const done = prep.doneTraining === tb.kind;
@@ -3230,6 +3827,7 @@ export class PortalScreen {
           if (res.msg) this.prepToast = res.msg;
           if (res.ok) {
             this.prepStampAnim = { kind: tb.kind, elapsed: 0 };
+            league.markTutorialStep('portal_prep');
             SoundEngine.playCraftSuccess();
           } else {
             SoundEngine.playWarning();
@@ -3255,10 +3853,10 @@ export class PortalScreen {
         }
         const txLeft = talkPlayer ? LX + 96 : LX + 30;
         drawBadge(ctx, txLeft, 516, 52, 22, talk.role, THEME.BG_DEEP, THEME.TX1);
-        drawText(ctx, `${talk.playerName} · 赛前沟通`, txLeft + 60, 527, { size: 14.5, bold: true, color: THEME.BRASS });
+        drawText(ctx, t('portal.talk.hdr', { name: talk.playerName }), txLeft + 60, 527, { size: 14.5, bold: true, color: THEME.BRASS });
         if (talk.resolved) {
-          drawText(ctx, `已回应：${talk.chosenLabel}`, txLeft, 562, { size: 14, bold: true, color: THEME.LIME });
-          drawWrappedText(ctx, this.prepToast || '球员士气已稳住，专注迎接本轮较量', LX + 30, 596, LW - 60, 22, {
+          drawText(ctx, t('portal.talk.replied', { label: talk.chosenLabel ?? '' }), txLeft, 562, { size: 14, bold: true, color: THEME.LIME });
+          drawWrappedText(ctx, this.prepToast || t('portal.talk.default_note'), LX + 30, 596, LW - 60, 22, {
             size: 13.5,
             color: THEME.TX2,
             maxLines: 3,
@@ -3281,8 +3879,8 @@ export class PortalScreen {
       } else {
         const strainList = club.squad.filter(p => p.strainWarning || (p.injuredRounds ?? 0) > 0 || (p.suspendedRounds ?? 0) > 0);
         drawRoundRect(ctx, LX + 16, 504, LW - 32, 96, 9, THEME.BG_PANEL, THEME.INK_LINE, 1.8);
-        drawText(ctx, '上轮战况复盘与备忘', LX + 30, 524, { size: 14, bold: true, color: '#7DD3FC' });
-        const reviewMsg = this.prepToast || prep.nextMatchBuff?.note || st.lastMatchReview || '首轮开赛后将生成上轮战术复盘与 xG 诊断';
+        drawText(ctx, t('portal.review.title_long'), LX + 30, 524, { size: 14, bold: true, color: '#7DD3FC' });
+        const reviewMsg = this.prepToast || prep.nextMatchBuff?.note || st.lastMatchReview || t('portal.review.empty');
         drawWrappedText(ctx, reviewMsg, LX + 30, 548, LW - 60, 21, {
           size: 13.5,
           color: this.prepToast || prep.nextMatchBuff?.note ? THEME.LIME : THEME.TX1,
@@ -3290,7 +3888,7 @@ export class PortalScreen {
         });
 
         drawRoundRect(ctx, LX + 16, 610, LW - 32, 80, 9, THEME.BG_PANEL, strainList.length > 0 ? THEME.BRASS : THEME.INK_LINE, 1.8);
-        drawText(ctx, '队医与体能状态', LX + 30, 628, {
+        drawText(ctx, t('portal.med.title_long'), LX + 30, 628, {
           size: 14,
           bold: true,
           color: strainList.length > 0 ? THEME.BRASS : THEME.LIME,
@@ -3298,8 +3896,8 @@ export class PortalScreen {
         drawWrappedText(
           ctx,
           strainList.length > 0
-            ? `预警：${strainList.slice(0, 3).map(p => `${p.name}(${(p.injuredRounds ?? 0) > 0 ? '伤停' : (p.suspendedRounds ?? 0) > 0 ? '停赛' : '疲惫'})`).join('、')}`
-            : '全队健康度良好，无伤停或体能预警',
+            ? t('portal.med.warn', { list: strainList.slice(0, 3).map(p => `${p.name}(${(p.injuredRounds ?? 0) > 0 ? t('portal.med.inj') : (p.suspendedRounds ?? 0) > 0 ? t('portal.med.sus') : t('portal.med.tired')})`).join(', ') })
+            : t('portal.med.ok'),
           LX + 30,
           654,
           LW - 60,
@@ -3333,12 +3931,12 @@ export class PortalScreen {
       radius: 3,
       shadowOffset: hovLeague ? 6 : 5,
     });
-    drawText(ctx, `${tierInfo.name} · 实时联赛排名`, RX + 16, BODY_Y + 14, {
+    drawText(ctx, t('portal.classic.standings_hdr', { tier: tierName }), RX + 16, BODY_Y + 14, {
       size: 13.5,
       bold: true,
       color: THEME.PAPER_INK,
     });
-    drawButton(ctx, hits, RX + RW - 122, BODY_Y + 38, 108, 44, '积分榜 ›', () => actions.onNavigate('league'), {
+    drawButton(ctx, hits, RX + RW - 122, BODY_Y + 38, 108, 44, t('portal.classic.table_btn'), () => actions.onNavigate('league'), {
       variant: 'ghost',
       fontSize: 13.5,
     });
@@ -3355,23 +3953,25 @@ export class PortalScreen {
     const rankStatX = RX + 148;
     drawText(
       ctx,
-      userRow ? `${userRow.points} 分  |  ${userRow.won}胜 ${userRow.drawn}平 ${userRow.lost}负` : '0 分  |  季前未开赛',
+      userRow ? t('portal.classic.pts_wdl', { pts: userRow.points, w: userRow.won, d: userRow.drawn, l: userRow.lost }) : t('portal.classic.pts_pre'),
       rankStatX,
       BODY_Y + 92,
       { size: 19, bold: true, color: THEME.PAPER_INK }
     );
+    const gdStr = userRow ? `${userRow.gf - userRow.ga >= 0 ? '+' : ''}${userRow.gf - userRow.ga}` : '0';
+    const avgClubOvr = club.squad.length > 0 ? Math.round(club.squad.reduce((a, b) => a + b.ca, 0) / club.squad.length) : 0;
     drawText(
       ctx,
       userRow
-        ? `进 ${userRow.gf} 球 · 失 ${userRow.ga} 球 · 净胜 ${userRow.gf - userRow.ga >= 0 ? '+' : ''}${userRow.gf - userRow.ga} · 均评 ${club.squad.length > 0 ? Math.round(club.squad.reduce((a, b) => a + b.ca, 0) / club.squad.length) : 0}`
-        : `阵容 ${club.squad.length}/26 人 · 补齐阵容后即可开赛`,
+        ? t('portal.classic.gd_ovr', { gf: userRow.gf, ga: userRow.ga, gd: gdStr, ovr: avgClubOvr })
+        : t('portal.classic.need_fill', { n: club.squad.length }),
       rankStatX,
       BODY_Y + 124,
       { size: 14, bold: true, color: THEME.PAPER_MUTED }
     );
     drawStamp(
       ctx,
-      userRankIdx < 2 ? '冲级区' : userRankIdx >= standings.length - 2 ? '保级区' : '中游稳固',
+      userRankIdx < 2 ? t('portal.classic.zone_promo') : userRankIdx >= standings.length - 2 ? t('portal.classic.zone_releg') : t('portal.classic.zone_mid'),
       RX + RW - 76,
       BODY_Y + 122,
       userRankIdx < 2 ? THEME.VERMILION : THEME.COBALT,
@@ -3390,9 +3990,10 @@ export class PortalScreen {
     ctx.stroke();
     ctx.restore();
 
+    const classicFunds = formatAmount(league.getClubFunds());
     const clubSnapText = isSummerWindow
-      ? `资金 ¥${league.getClubFunds()}万 · 名单 ${club.squad.length}/26 · 夏窗`
-      : `资金 ¥${league.getClubFunds()}万 · 名单 ${club.squad.length}人 · 剩 ${Math.max(0, totalRounds - st.currentRound + 1)} 轮`;
+      ? t('portal.classic.snap_summer', { funds: classicFunds, n: club.squad.length })
+      : t('portal.classic.snap_season', { funds: classicFunds, n: club.squad.length, rem: Math.max(0, totalRounds - st.currentRound + 1) });
     drawText(ctx, fitText(ctx, clubSnapText, RW - 236, 13, true), RX + 18, BODY_Y + 175, {
       size: 13,
       bold: true,
@@ -3400,7 +4001,7 @@ export class PortalScreen {
     });
     hits.add(RX, BODY_Y, RW - 220, 196, () => actions.onNavigate('league'));
 
-    // 右下角：荣誉陈列馆「精选展台」联动微缩条（展示前 3 件自定义置顶藏品，点击直达陈列馆）
+    // 右下角：荣誉陈列馆「精选展台」联动微缩条
     const pinnedAll = league.getPinnedShowcase();
     const pinnedTop3 = pinnedAll.slice(0, 3);
     const stripW = 206;
@@ -3427,7 +4028,7 @@ export class PortalScreen {
           drawIcon(ctx, 'trophy', tx + 13, ty + 13, 14, THEME.GOLD_LIGHT);
         }
       });
-      drawText(ctx, `展馆精选 (${pinnedAll.length}) ›`, stripX + stripW - 8, stripY + 16, {
+      drawText(ctx, t('portal.classic.showcase_cnt', { n: pinnedAll.length }), stripX + stripW - 8, stripY + 16, {
         size: 12,
         bold: true,
         color: THEME.GOLD_LIGHT,
@@ -3436,7 +4037,7 @@ export class PortalScreen {
       });
     } else {
       drawIcon(ctx, 'trophy', stripX + 18, stripY + 16, 15, THEME.GOLD_LIGHT);
-      drawText(ctx, '布置荣誉陈列馆展台 ›', stripX + 34, stripY + 16, {
+      drawText(ctx, t('portal.classic.showcase_setup'), stripX + 34, stripY + 16, {
         size: 12,
         bold: true,
         color: THEME.GOLD_LIGHT,
@@ -3474,16 +4075,16 @@ export class PortalScreen {
       ctx.restore();
     }
 
-    drawButton(ctx, hits, RX + 16, perkY + 14, 134, 34, hasUnreadNews ? '● 体育早报' : '体育早报', () => {
+    drawButton(ctx, hits, RX + 16, perkY + 14, 134, 34, hasUnreadNews ? t('portal.tab.news_classic_unread') : t('portal.tab.news_classic'), () => {
       SoundEngine.playClick();
       this.rightCardTab = 'news';
     }, { active: isNewsMode, variant: isNewsMode ? 'gold' : 'ghost', fontSize: 13 });
-    drawButton(ctx, hits, RX + 158, perkY + 14, 152, 34, `赛季故事 (${club.perks.length})`, () => {
+    drawButton(ctx, hits, RX + 158, perkY + 14, 152, 34, t('portal.tab.perks', { n: club.perks.length }), () => {
       SoundEngine.playClick();
       this.rightCardTab = 'perks';
     }, { active: !isNewsMode, variant: !isNewsMode ? 'primary' : 'ghost', fontSize: 13 });
 
-    drawButton(ctx, hits, RX + RW - 142, perkY + 14, 126, 34, isNewsMode ? '展开报纸 ↗' : '查看全部 ›', () => {
+    drawButton(ctx, hits, RX + RW - 142, perkY + 14, 126, 34, isNewsMode ? t('portal.btn_expand_paper') : t('portal.btn_view_all'), () => {
       SoundEngine.playClick();
       if (isNewsMode) {
         this.openNewspaperModal(league);
@@ -3522,13 +4123,13 @@ export class PortalScreen {
       );
 
       if (latestIssue) {
-        drawText(ctx, `THE RETRY TIMES · 第 ${latestIssue.season} 季第 ${latestIssue.round} 轮`, RX + 18, perkY + 72, {
+        drawText(ctx, t('portal.news.issue_hdr', { s: latestIssue.season, r: latestIssue.round }), RX + 18, perkY + 72, {
           size: 11.5,
           bold: true,
           color: THEME.PAPER_MUTED,
           mono: true,
         });
-        drawText(ctx, '5:5 对开全版', RX + RW - 18, perkY + 72, {
+        drawText(ctx, t('portal.news.spread_tag'), RX + RW - 18, perkY + 72, {
           size: 11,
           bold: true,
           color: THEME.PAPER_MUTED,
@@ -3555,18 +4156,18 @@ export class PortalScreen {
           });
         });
       } else {
-        drawText(ctx, 'THE RETRY TIMES · 创刊号筹备中', RX + 18, perkY + 72, {
+        drawText(ctx, t('portal.news.preparing_hdr'), RX + 18, perkY + 72, {
           size: 11.5,
           bold: true,
           color: THEME.PAPER_MUTED,
           mono: true,
         });
-        drawText(ctx, '《绿茵快报》创刊筹备中', thumbX + thumbW + 14, thumbY + 20, {
+        drawText(ctx, t('portal.news.first_issue_prep'), thumbX + thumbW + 14, thumbY + 20, {
           size: 16,
           bold: true,
           color: THEME.PAPER_INK,
         });
-        drawWrappedText(ctx, '完成首轮联赛后，将自动采编本级战报、新星动态与豪门风声，并配发特派黑白球场传真。', thumbX + thumbW + 14, thumbY + 46, RW - thumbW - 50, 18, {
+        drawWrappedText(ctx, t('portal.news.first_desc'), thumbX + thumbW + 14, thumbY + 46, RW - thumbW - 50, 18, {
           size: 12.5,
           color: THEME.PAPER_MUTED,
           maxLines: 3,
@@ -3631,10 +4232,10 @@ export class PortalScreen {
         });
       }
       const perkFooterLeft = syn.synergies[0]
-        ? `已激活共振：${syn.synergies[0]}`
+        ? t('portal.perks.syn_active', { syn: syn.synergies[0] })
         : story
-          ? `赛季故事：${story.title}`
-          : '同系叠加 2 张词条可激活共振';
+          ? t('portal.perks.story', { title: story.title })
+          : t('portal.perks.syn_hint');
       const maxRelicSlots = getV6TierCaps(league.getBestTierReached()).maxRelics;
       const miniRelics = rogue.seasonRelics.slice(0, 4);
       const relicStripW = miniRelics.length * 26;
@@ -3650,7 +4251,7 @@ export class PortalScreen {
           ctx.drawImage(rImg, RX + RW - 108 - (miniRelics.length - rIdx) * 26, perkY + perkH - 37, 24, 24);
         }
       });
-      drawText(ctx, `传承 ${rogue.seasonRelics.length}/${maxRelicSlots}`, RX + RW - 20, perkY + perkH - 24, {
+      drawText(ctx, t('portal.perks.relics', { cur: rogue.seasonRelics.length, max: maxRelicSlots }), RX + RW - 20, perkY + perkH - 24, {
         size: 13.5,
         bold: true,
         color: '#7DD3FC',
@@ -3668,21 +4269,21 @@ export class PortalScreen {
         ctx.drawImage(emptyPerkImg, -36, -36, 72, 72);
         ctx.restore();
       }
-      drawText(ctx, story ? `当前故事：${story.title}` : '暂未激活赛季词条', RX + 32, perkY + 100, {
+      drawText(ctx, story ? t('portal.perks.cur_story', { title: story.title }) : t('portal.perks.none'), RX + 32, perkY + 100, {
         size: 16,
         bold: true,
         color: THEME.LIME,
       });
       drawWrappedText(
         ctx,
-        '第 8 / 16 / 24 轮赛后补强将必定出现「赛季战术词条」三选一盲盒，也可在日常肉鸽事件中获取强力词条。',
+        t('portal.perks.hint_long'),
         RX + 32,
         perkY + 130,
         RW - 144,
         23,
         { size: 13.5, color: THEME.TX2, maxLines: 3 }
       );
-      drawText(ctx, `当前赛季传承：${rogue.seasonRelics.length}/${maxRelicSlots}`, RX + 32, perkY + 216, {
+      drawText(ctx, t('portal.perks.cur_relics', { cur: rogue.seasonRelics.length, max: maxRelicSlots }), RX + 32, perkY + 216, {
         size: 13.5,
         bold: true,
         color: '#7DD3FC',
@@ -3765,10 +4366,10 @@ export class PortalScreen {
     ctx.arc(x + w / 2 + 58, y + 2, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    const presetText = curPresetIdx >= 0 ? `预案${curPresetIdx + 1}/4` : '自定义';
+    const presetText = curPresetIdx >= 0 ? t('portal.clip.preset_n', { n: curPresetIdx + 1 }) : t('portal.preset_custom');
     const totalDirs = segCards.s1.length + segCards.s2.length + segCards.s3.length + segCards.s4.length;
-    const dirSummary = useUniversalPool ? `指令 通用${segCards.s1.length}/4` : `指令 ${totalDirs}/16`;
-    const summaryText = `${club.formation} ${TACTICAL_PRESETS[club.style].name} · 绝技 ${eqSkills.length}/4 · ${dirSummary} · ${presetText}`;
+    const dirSummary = useUniversalPool ? t('portal.clip.dir_uni', { n: segCards.s1.length }) : t('portal.clip.dir_seg', { n: totalDirs });
+    const summaryText = t('portal.clip.summary', { form: club.formation, style: tStyleName(club.style), sk: eqSkills.length, dirs: dirSummary, preset: presetText });
 
     // 夹板抬头左侧：当前流派视觉徽章（收起态也能一眼识别战术风格）
     const styleArt = AssetLoader.get(STYLE_ICON_ART[club.style]);
@@ -3806,7 +4407,7 @@ export class PortalScreen {
       }
     });
 
-    drawButton(ctx, hits, x + w - 144, y + 12, 128, 44, this.clipboardOpen ? '收起夹板 ▲' : '展开夹板 ▼', () => {
+    drawButton(ctx, hits, x + w - 144, y + 12, 128, 44, this.clipboardOpen ? t('portal.clip.close') : t('portal.clip.open'), () => {
       this.clipboardOpen = !this.clipboardOpen;
       SoundEngine.playClick();
     }, { variant: this.clipboardOpen ? 'lime' : 'gold', fontSize: 13.5 });
@@ -3833,12 +4434,12 @@ export class PortalScreen {
       ctx.globalAlpha = Math.min(1, (this.clipboardAnim - 0.2) / 0.6);
 
       // 1. 预案 1 / 2 / 3 / 4 物理拨片（>=44×44）
-      drawText(ctx, '出战战术预案拨片', x + 18, y + 88, { size: 13.5, bold: true, color: THEME.BRASS });
+      drawText(ctx, t('portal.clip.preset_hdr'), x + 18, y + 88, { size: 13.5, bold: true, color: THEME.BRASS });
       for (let pi = 0; pi < 4; pi++) {
         const pData = presets[pi];
         const activeP = pi === curPresetIdx;
         const pbx = x + 150 + pi * 106;
-        drawButton(ctx, hits, pbx, y + 70, 98, 44, `预案 ${pi + 1}`, () => {
+        drawButton(ctx, hits, pbx, y + 70, 98, 44, t('portal.clip.preset_btn', { n: pi + 1 }), () => {
           if (!pData) {
             this.clipboardOpen = false;
             actions.onNavigate('tactics');
@@ -3847,17 +4448,17 @@ export class PortalScreen {
           const res = league.applyTacticalPreset(pi);
           if (res.ok && res.preset) {
             SoundEngine.playClick();
-            this.prepToast = `已切换至预案${pi + 1}：${res.preset.formation} · ${TACTICAL_PRESETS[res.preset.style].name}`;
+            this.prepToast = t('portal.clip.toast_preset', { n: pi + 1, form: res.preset.formation, style: tStyleName(res.preset.style) });
             actions.onSave?.();
           }
         }, { variant: activeP ? 'lime' : 'ghost', fontSize: 13.5 });
       }
 
       // 2. 四段临场指令（赛段切换页签 + 当前赛段的 4 张暖纸便签）
-      drawText(ctx, '四段临场指令（每段 4 卡）', x + 18, y + 132, { size: 13.5, bold: true, color: THEME.TX1 });
+      drawText(ctx, t('portal.clip.dirs_hdr'), x + 18, y + 132, { size: 13.5, bold: true, color: THEME.TX1 });
       drawText(
         ctx,
-        useUniversalPool ? '通用4卡 · 四段共用' : `四段独立配 · 共 ${totalDirs}/16`,
+        useUniversalPool ? t('portal.clip.dirs_uni_tag') : t('portal.clip.dirs_seg_tag', { n: totalDirs }),
         x + w - 18,
         y + 132,
         {
@@ -3901,92 +4502,20 @@ export class PortalScreen {
         const cx = x + 16 + ci * (cw + 6);
         const cy = y + 188;
         const entry = activeSegCards[ci];
-        drawRoundRect(ctx, cx, cy, cw, 92, 6, entry ? THEME.PAPER_CREAM : THEME.BG_PANEL, THEME.INK_LINE, 2);
-        if (entry) {
-          const zoneName = entry.def.zone === 'ATT' ? '前场' : entry.def.zone === 'MID' ? '中场' : '后场';
-          const zoneCol = entry.def.zone === 'ATT' ? THEME.VERMILION : entry.def.zone === 'MID' ? THEME.COBALT : '#15803D';
-          const tendLabel = entry.def.tendency === 'ATK' ? '攻' : '守';
-          const dirImg = AssetLoader.get(getDirectiveAssetId({
-            source: entry.def.source,
-            style: entry.def.style,
-            system: entry.def.defenseSystem,
-            tendency: entry.def.tendency,
-            zone: entry.def.zone,
-          }));
-          if (dirImg && typeof ctx.drawImage === 'function') {
-            ctx.save();
-            ctx.beginPath();
-            ctx.roundRect(cx + 2, cy + 2, cw - 4, 36, [4, 4, 0, 0]);
-            ctx.clip();
-            ctx.drawImage(dirImg, cx + 2, cy + 2, cw - 4, 44);
-            ctx.fillStyle = 'rgba(10, 20, 16, 0.56)';
-            ctx.fillRect(cx + 2, cy + 2, cw - 4, 20);
-            ctx.restore();
-            ctx.strokeStyle = THEME.INK_LINE;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(cx + 2, cy + 38);
-            ctx.lineTo(cx + cw - 2, cy + 38);
-            ctx.stroke();
-            drawText(ctx, `${zoneName}·${tendLabel}`, cx + 7, cy + 12, {
-              size: 11,
-              bold: true,
-              color: '#F8FAFC',
-              rawSize: true,
-            });
-            drawText(ctx, `${entry.effectiveTpCost} TP`, cx + cw - 7, cy + 12, {
-              size: 11.5,
-              bold: true,
-              color: THEME.GOLD_LIGHT,
-              align: 'right',
-              mono: true,
-              rawSize: true,
-            });
-            drawText(ctx, fitText(ctx, entry.def.name, cw - 14, 13, true), cx + 7, cy + 53, {
-              size: 13,
-              bold: true,
-              color: THEME.PAPER_INK,
-            });
-            drawText(ctx, fitText(ctx, entry.def.benefitSummary, cw - 14, 11.5), cx + 7, cy + 75, {
-              size: 11.5,
-              color: THEME.PAPER_MUTED,
-              rawSize: true,
-            });
-          } else {
-            drawText(ctx, `${zoneName}·${tendLabel}`, cx + 8, cy + 16, {
-              size: 11.5,
-              bold: true,
-              color: zoneCol,
-              rawSize: true,
-            });
-            drawText(ctx, `${entry.effectiveTpCost} TP`, cx + cw - 8, cy + 16, {
-              size: 12,
-              bold: true,
-              color: THEME.COBALT,
-              align: 'right',
-              mono: true,
-            });
-            drawText(ctx, fitText(ctx, entry.def.name, cw - 16, 13.5, true), cx + 8, cy + 38, {
-              size: 13.5,
-              bold: true,
-              color: THEME.PAPER_INK,
-            });
-            drawText(ctx, fitText(ctx, entry.def.benefitSummary, cw - 16, 12), cx + 8, cy + 64, {
-              size: 12,
-              color: THEME.PAPER_MUTED,
-            });
-          }
-        } else {
-          drawText(ctx, `槽位 ${ci + 1} 空`, cx + cw / 2, cy + 48, {
-            size: 12.5,
-            color: THEME.TX3,
-            align: 'center',
-          });
-        }
+        renderDirectiveCardSlot(ctx, hits, {
+          x: cx,
+          y: cy,
+          w: cw,
+          h: 92,
+          slotIndex: ci,
+          variant: 'portal_clip',
+          compiled: entry,
+          emptyTitle: t('portal.clip.slot_empty', { n: ci + 1 }),
+        });
       }
 
       // 3. F1–F4 主动绝技（接入 16 张绝技模切贴纸）
-      drawText(ctx, `F1–F4 主动绝技 (${eqSkills.length}/4)`, x + 18, y + 300, {
+      drawText(ctx, t('portal.clip.skills_hdr', { n: eqSkills.length }), x + 18, y + 300, {
         size: 13.5,
         bold: true,
         color: '#7DD3FC',
@@ -3995,22 +4524,17 @@ export class PortalScreen {
         const sx = x + 16 + si * (cw + 6);
         const sy = y + 314;
         const sk = eqSkills[si];
-        drawRoundRect(ctx, sx, sy, cw, 46, 6, sk ? THEME.BG_PITCH_ALT : THEME.BG_PANEL, THEME.INK_LINE, 1.8);
-        if (sk) {
-          const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.styleTag));
-          if (skImg && typeof ctx.drawImage === 'function') {
-            ctx.save();
-            ctx.translate(sx + 22, sy + 23);
-            ctx.rotate((si % 2 === 0 ? -2 : 2) * Math.PI / 180);
-            ctx.drawImage(skImg, -19, -19, 38, 38);
-            ctx.restore();
-          }
-          const textOff = skImg ? 44 : 8;
-          drawText(ctx, `F${si + 1} ${fitText(ctx, sk.name, cw - textOff - 6, 12, true)}`, sx + textOff, sy + 15, { size: 12, bold: true, color: THEME.LIME });
-          drawText(ctx, `R${sk.effectiveRank ?? sk.rank ?? 1} · ${sk.cooldownMinutes}m`, sx + textOff, sy + 33, { size: 12, color: THEME.TX2, mono: true });
-        } else {
-          drawText(ctx, `F${si + 1} 空槽`, sx + cw / 2, sy + 23, { size: 12, color: THEME.TX3, align: 'center' });
-        }
+        renderSkillSlot(ctx, hits, {
+          x: sx,
+          y: sy,
+          w: cw,
+          h: 46,
+          slotIndex: si,
+          variant: 'portal_clip',
+          equippedSkill: sk,
+          skillId: sk?.id,
+          emptyLabel: t('portal.clip.skill_empty', { n: si + 1 }),
+        });
       }
 
       // 4. 本季战术传承 5 槽展示架（接入 8 张传承模切贴纸，支持悬停/点击查看效果）
@@ -4018,7 +4542,7 @@ export class PortalScreen {
       const maxRelicSlots = getV6TierCaps(league.getBestTierReached()).maxRelics;
       const relics = rogue.seasonRelics.slice(0, 5);
       let activeRelicId: V6RelicId | null = this.selectedRelicId && relics.includes(this.selectedRelicId) ? this.selectedRelicId : null;
-      drawText(ctx, `本季战术传承 (${relics.length}/${maxRelicSlots})`, x + 18, relicY, {
+      drawText(ctx, t('portal.clip.relics_hdr', { cur: relics.length, max: maxRelicSlots }), x + 18, relicY, {
         size: 13.5,
         bold: true,
         color: THEME.BRASS,
@@ -4029,75 +4553,32 @@ export class PortalScreen {
         const rxSlot = x + 16 + ri * (slotW + slotGap);
         const rySlot = relicY + 12;
         const rId = relics[ri];
-        const rDef = rId ? V6_RELICS[rId] : null;
         const hovered = hits.isHovered(rxSlot, rySlot, slotW, 48);
         if (hovered && rId) activeRelicId = rId;
-        if (rDef && rId) {
-          const rLv = getRelicLevel(rogue, rId);
-          const rarCol = rDef.rarity === 'mythic' ? THEME.VERMILION : rDef.rarity === 'gold' ? THEME.BRASS : THEME.VIOLET;
-          const rarLabel = rDef.rarity === 'mythic' ? '神话' : rDef.rarity === 'gold' ? '传说' : '史诗';
-          drawRoundRect(ctx, rxSlot + 2, rySlot + 2, slotW, 48, 5, THEME.HARD_SHADOW);
-          drawRoundRect(ctx, rxSlot, rySlot, slotW, 48, 5, THEME.PAPER_CREAM, rarCol, 2.2);
-          ctx.fillStyle = rarCol;
-          ctx.fillRect(rxSlot + 2, rySlot + 2, slotW - 4, 4);
-          const rArtId = getRelicAssetId(rId);
-          const rImg = rArtId ? AssetLoader.get(rArtId) : null;
-          if (rImg && typeof ctx.drawImage === 'function') {
-            ctx.save();
-            ctx.translate(rxSlot + 20, rySlot + 27);
-            ctx.rotate((ri % 2 === 0 ? -2 : 2) * Math.PI / 180);
-            ctx.drawImage(rImg, -17, -17, 34, 34);
-            ctx.restore();
-            drawText(ctx, fitText(ctx, rDef.name, slotW - 42, 12, true, true), rxSlot + 38, rySlot + 21, {
-              size: 12,
-              bold: true,
-              color: THEME.PAPER_INK,
-            });
-            drawText(ctx, `${rarLabel} · Lv.${rLv}`, rxSlot + 38, rySlot + 38, {
-              size: 11.5,
-              rawSize: true,
-              bold: true,
-              color: rarCol,
-            });
-          } else {
-            drawIcon(ctx, rDef.rarity === 'mythic' ? 'star' : rDef.rarity === 'gold' ? 'trophy' : 'sparkle', rxSlot + 16, rySlot + 20, 13, rarCol);
-            drawText(ctx, fitText(ctx, rDef.name, slotW - 28, 12, true, true), rxSlot + 26, rySlot + 20, {
-              size: 12,
-              bold: true,
-              color: THEME.PAPER_INK,
-            });
-            drawText(ctx, `${rarLabel} · Lv.${rLv}`, rxSlot + slotW / 2, rySlot + 38, {
-              size: 12,
-              color: rarCol,
-              align: 'center',
-            });
-          }
-          hits.addTouchTarget(rxSlot, rySlot, slotW, 48, () => {
-            this.selectedRelicId = this.selectedRelicId === rId ? null : rId;
-            SoundEngine.playClick();
-          });
-        } else {
-          const isLockedSlot = ri >= maxRelicSlots;
-          ctx.save();
-          drawRoundRect(ctx, rxSlot, rySlot, slotW, 48, 5, THEME.BG_PANEL);
-          ctx.strokeStyle = isLockedSlot ? 'rgba(154, 176, 163, 0.16)' : 'rgba(154, 176, 163, 0.35)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 3]);
-          ctx.strokeRect(rxSlot + 1, rySlot + 1, slotW - 2, 46);
-          ctx.restore();
-          drawText(ctx, isLockedSlot ? '高阶解锁' : `空槽 ${ri + 1}`, rxSlot + slotW / 2, rySlot + 24, {
-            size: 12,
-            color: THEME.TX3,
-            align: 'center',
-          });
-        }
+        renderRelicSlot(ctx, hits, {
+          x: rxSlot,
+          y: rySlot,
+          w: slotW,
+          h: 48,
+          slotIndex: ri,
+          variant: 'portal_clip',
+          relicId: rId,
+          level: rId ? getRelicLevel(rogue, rId) : 1,
+          isLocked: ri >= maxRelicSlots,
+          onClick: rId
+            ? () => {
+                this.selectedRelicId = this.selectedRelicId === rId ? null : rId;
+                SoundEngine.playClick();
+              }
+            : undefined,
+        });
       }
       const shownRelicId = activeRelicId ?? relics[0] ?? null;
       const shownRelic = shownRelicId ? V6_RELICS[shownRelicId] : null;
       const shownLv = shownRelicId ? getRelicLevel(rogue, shownRelicId) : 1;
       const tipText = shownRelic && shownRelicId
-        ? `【${shownRelic.name} Lv.${shownLv}】${getRelicDescAtLevel(shownRelicId, shownLv)}`
-        : `赛后 3 选 1 补强盲盒中可赢取赛季战术传承（当前上限 ${maxRelicSlots} 件，重复抽取可升星）`;
+        ? `[${shownRelic.name} Lv.${shownLv}] ${getRelicDescAtLevel(shownRelicId, shownLv)}`
+        : t('portal.clip.relic_tip', { max: maxRelicSlots });
       drawText(ctx, fitText(ctx, tipText, w - 36, 12), x + 18, relicY + 74, {
         size: 12,
         color: shownRelic ? THEME.LIME : THEME.TX3,
@@ -4118,10 +4599,10 @@ export class PortalScreen {
     }
 
     const quickNavs: Array<{ label: string; tab: NavRailTab; variant: 'gold' | 'ghost' }> = [
-      { label: '阵型战术 ›', tab: 'tactics', variant: 'gold' },
-      { label: '四赛段配卡 ›', tab: 'cards', variant: 'ghost' },
-      { label: '转会青训 ›', tab: 'transfer_hub', variant: 'ghost' },
-      { label: '天赋绝技 ›', tab: 'meta', variant: 'ghost' },
+      { label: t('portal.clip.nav_tactics'), tab: 'tactics', variant: 'gold' },
+      { label: t('portal.clip.nav_cards'), tab: 'cards', variant: 'ghost' },
+      { label: t('portal.clip.nav_transfer'), tab: 'transfer_hub', variant: 'ghost' },
+      { label: t('portal.clip.nav_meta'), tab: 'meta', variant: 'ghost' },
     ];
     quickNavs.forEach((qn, qi) => {
       const bw = 132;
@@ -4151,7 +4632,7 @@ export class PortalScreen {
     drawPrintCard(ctx, mx, my, mw, mh, { paper: false, topBandColor: THEME.BRASS, radius: 10, shadowOffset: 6 });
 
     drawIcon(ctx, 'sparkle', mx + 26, my + 32, 16, THEME.BRASS);
-    drawText(ctx, `俱乐部赛季传承与 Rogue 战术词条 (${club.perks.length})`, mx + 48, my + 32, {
+    drawText(ctx, t('portal.modal.perks_title', { n: club.perks.length }), mx + 48, my + 32, {
       size: 18,
       bold: true,
       color: THEME.BRASS,
@@ -4159,13 +4640,13 @@ export class PortalScreen {
     if (story) {
       drawBadge(ctx, mx + 520, my + 20, 126, 24, story.title, THEME.BG_PANEL, '#C4B5FD');
     }
-    drawButton(ctx, hits, mx + mw - 104, my + 14, 84, 44, '关闭', () => {
+    drawButton(ctx, hits, mx + mw - 104, my + 14, 84, 44, t('common.close'), () => {
       this.perksModalOpen = false;
     }, { variant: 'ghost', fontSize: 14, icon: 'close' });
 
     // 顶部：本季战术传承陈列架 (X/5)
     const shelfY = my + 68;
-    drawText(ctx, `本季战术传承陈列架 (${relics.length}/5)`, mx + 26, shelfY + 8, {
+    drawText(ctx, t('portal.modal.relics_shelf', { n: relics.length }), mx + 26, shelfY + 8, {
       size: 14.5,
       bold: true,
       color: THEME.BRASS,
@@ -4180,7 +4661,7 @@ export class PortalScreen {
       if (rDef && rId) {
         const rLv = getRelicLevel(rogue, rId);
         const rarCol = rDef.rarity === 'mythic' ? THEME.VERMILION : rDef.rarity === 'gold' ? THEME.BRASS : THEME.VIOLET;
-        const rarLabel = rDef.rarity === 'mythic' ? '神话' : rDef.rarity === 'gold' ? '传说' : '史诗';
+        const rarLabel = rDef.rarity === 'mythic' ? t('portal.clip.rar_mythic') : rDef.rarity === 'gold' ? t('portal.clip.rar_gold') : t('portal.clip.rar_epic');
         drawPrintCard(ctx, rxS, ryS, rW, 124, { paper: true, topBandColor: rarCol, topBandHeight: 5, radius: 6, shadowOffset: 3, strokeColor: THEME.INK_LINE, lineWidth: 2 });
         drawBadge(ctx, rxS + 8, ryS + 10, 44, 20, rarLabel, rarCol, rDef.rarity === 'gold' ? THEME.PAPER_INK : THEME.PAPER_CREAM);
         drawBadge(ctx, rxS + 56, ryS + 10, 44, 20, `Lv.${rLv}`, THEME.BG_DEEP, THEME.GOLD_LIGHT);
@@ -4211,15 +4692,15 @@ export class PortalScreen {
         ctx.setLineDash([5, 4]);
         ctx.strokeRect(rxS + 2, ryS + 2, rW - 4, 120);
         ctx.restore();
-        drawText(ctx, `传承槽 ${ri + 1}`, rxS + rW / 2, ryS + 52, { size: 13, bold: true, color: THEME.TX3, align: 'center' });
-        drawText(ctx, '待赛后获取', rxS + rW / 2, ryS + 74, { size: 12, color: THEME.TX3, align: 'center' });
+        drawText(ctx, t('portal.modal.relic_slot', { n: ri + 1 }), rxS + rW / 2, ryS + 52, { size: 13, bold: true, color: THEME.TX3, align: 'center' });
+        drawText(ctx, t('portal.modal.relic_wait'), rxS + rW / 2, ryS + 74, { size: 12, color: THEME.TX3, align: 'center' });
       }
     }
 
     const perkTop = shelfY + 166;
     drawText(
       ctx,
-      syn.synergies.length > 0 ? `已激活词条共振：${syn.synergies.join(' · ')}` : '同系叠加 2 张词条可激活强力共振效果',
+      syn.synergies.length > 0 ? t('portal.modal.syn_active', { syn: syn.synergies.join(' · ') }) : t('portal.modal.syn_hint'),
       mx + 26,
       perkTop,
       { size: 14, bold: true, color: syn.synergies.length > 0 ? THEME.LIME : THEME.TX2 }
@@ -4227,7 +4708,7 @@ export class PortalScreen {
 
     if (club.perks.length === 0) {
       drawRoundRect(ctx, mx + 26, perkTop + 20, mw - 52, 330, 8, THEME.BG_PANEL, THEME.INK_LINE, 2);
-      drawText(ctx, '暂未激活赛季 Rogue 战术词条', mx + mw / 2, perkTop + 150, {
+      drawText(ctx, t('portal.modal.no_perks'), mx + mw / 2, perkTop + 150, {
         size: 18,
         bold: true,
         color: THEME.TX1,
@@ -4235,7 +4716,7 @@ export class PortalScreen {
       });
       drawWrappedText(
         ctx,
-        '第 8 / 16 / 24 轮赛后 3 选 1 将必定出现「赛季战术词条」盲盒，也可在日常肉鸽事件中获取强力词条与觉醒效果。',
+        t('portal.modal.no_perks_desc'),
         mx + 140,
         perkTop + 186,
         mw - 280,
@@ -4272,7 +4753,7 @@ export class PortalScreen {
     }
   }
 
-  private spawnScoutDust(x: number, y: number, color = '#F4EFE4'): void {
+  private spawnScoutDust(x: number, y: number, color: string = THEME.PAPER_CREAM): void {
     this.scoutDustPuffs.push({ x, y, timer: 0.38, maxTimer: 0.38, color });
   }
 
@@ -4368,10 +4849,10 @@ export class PortalScreen {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#111412';
+    ctx.strokeStyle = THEME.INK_LINE;
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.fillStyle = '#111412';
+    ctx.fillStyle = THEME.INK_LINE;
     ctx.beginPath();
     ctx.arc(x, y, r * 0.38, 0, Math.PI * 2);
     ctx.fill();
@@ -4555,7 +5036,7 @@ export class PortalScreen {
       ctx.stroke();
       drawIcon(ctx, 'warn', r - 1, -r + 1, 10, '#FDE047');
     } else if (opts.hintExact) {
-      drawBadge(ctx, -20, -r - 19, 40, 15, '弱点', THEME.VERMILION, THEME.PAPER_CREAM);
+      drawBadge(ctx, -20, -r - 19, 40, 15, t('portal.scout.weak_badge'), THEME.VERMILION, THEME.PAPER_CREAM);
     }
 
     // 棋子下方姓名短标签
@@ -4667,12 +5148,12 @@ export class PortalScreen {
     const hintTier: 0 | 1 | 2 | 3 = analyticsLv >= 5 ? 3 : analyticsLv >= 3 ? 2 : analyticsLv >= 1 ? 1 : 0;
     const hintLabel =
       hintTier === 3
-        ? `分析室 Lv.${analyticsLv} · 精准锁定球员`
+        ? t('portal.scout.hint_lv5', { lv: analyticsLv })
         : hintTier === 2
-          ? `分析室 Lv.${analyticsLv} · 位置提示`
+          ? t('portal.scout.hint_lv3', { lv: analyticsLv })
           : hintTier === 1
-            ? `分析室 Lv.${analyticsLv} · 前中后场提示`
-            : '分析室 Lv.0 · 战报推理';
+            ? t('portal.scout.hint_lv1', { lv: analyticsLv })
+            : t('portal.scout.hint_lv0');
 
     hits.clear();
 
@@ -4766,58 +5247,125 @@ export class PortalScreen {
 
     // ==================== 2. 顶部黄铜铭牌抬头条 ====================
     drawRoundRect(ctx, mx + 18, my + 16, mw - 36, 56, 8, 'rgba(13, 28, 22, 0.92)', 'rgba(216, 168, 66, 0.45)', 1.6);
+    const oppClubDisplay = oppClub ? getClubDisplayName(oppClub) : intel.oppClubName;
     if (oppClub) {
       drawClubCrest(ctx, mx + 46, my + 44, 16, oppClub);
     }
-    drawText(ctx, `战术推演 · vs ${intel.oppClubName}`, mx + 72, my + 35, {
+    drawText(ctx, t('portal.scout.modal_title', { name: oppClubDisplay }), mx + 72, my + 35, {
       size: 18,
       bold: true,
       color: THEME.PAPER_CREAM,
     });
+    const bd = pts.breakdown;
+    const baseTacticalPts = bd.base;
+    const bonusTacticalPts = Math.max(0, maxPoints - baseTacticalPts);
+    const bdParts: string[] = [t('portal.scout.bd_base', { n: bd.base })];
+    if (bd.analytics > 0) bdParts.push(t('portal.scout.bd_ana', { n: bd.analytics }));
+    if (bd.familiarity > 0) bdParts.push(t('portal.scout.bd_fam', { n: bd.familiarity }));
+    if (bd.temp > 0) bdParts.push(t('portal.scout.bd_tmp', { n: bd.temp }));
+    const subDesc = bonusTacticalPts > 0
+      ? t('portal.scout.sub_bonus', { max: maxPoints, bd: bdParts.join(' · ') })
+      : t('portal.scout.sub_base');
     drawText(
       ctx,
-      `11v11 攻守演练 · 拆机密袋 / 抓弱点 / 加固我方 共享 ${maxPoints} 战术点`,
+      fitText(ctx, subDesc, 440, 11.5, false, true),
       mx + 72,
       my + 57,
       { size: 11.5, color: '#7DD3FC', rawSize: true }
     );
 
-    // 剩余共享战术点胶囊（4点）
-    const pillX = mx + 558;
-    drawRoundRect(ctx, pillX, my + 24, 198, 40, 7, 'rgba(20, 44, 34, 0.92)', pointsLeft > 0 ? THEME.LIME : 'rgba(244, 239, 228, 0.18)', 1.3);
-    drawText(ctx, '战术点', pillX + 12, my + 44, { size: 12, bold: true, color: THEME.LIME, rawSize: true });
-    for (let mi = 0; mi < maxPoints; mi++) {
-      const lit = mi < pointsLeft;
-      ctx.fillStyle = lit ? THEME.LIME : '#0A1611';
-      ctx.beginPath();
-      ctx.arc(pillX + 74 + mi * 20, my + 44, 5.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = lit ? '#ECFCCB' : 'rgba(244,239,228,0.22)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
-    drawText(ctx, `${pointsLeft}/${maxPoints}`, pillX + 186, my + 44, {
-      size: 13,
-      bold: true,
-      color: pointsLeft > 0 ? THEME.LIME : THEME.TX3,
-      align: 'right',
-      mono: true,
-      rawSize: true,
-    });
-
-    // 数据分析室提示等级胶囊
-    const hintPillX = pillX + 210;
+    // 数据分析室提示等级胶囊（右侧固定宽度，为战术点胶囊留足动态扩展空间）
+    const hintPillW = 228;
+    const hintPillX = mx + mw - 126 - hintPillW;
     const hintCol = hintTier === 3 ? THEME.LIME : hintTier === 2 ? THEME.BRASS : hintTier === 1 ? '#7DD3FC' : THEME.TX3;
-    drawRoundRect(ctx, hintPillX, my + 24, 266, 40, 7, 'rgba(20, 44, 34, 0.92)', hintCol, 1.3);
-    drawText(ctx, hintLabel, hintPillX + 133, my + 44, {
-      size: 12.5,
+    drawRoundRect(ctx, hintPillX, my + 24, hintPillW, 40, 7, 'rgba(20, 44, 34, 0.92)', hintCol, 1.3);
+    drawText(ctx, fitText(ctx, hintLabel, hintPillW - 16, 12, true, true), hintPillX + hintPillW / 2, my + 44, {
+      size: 12,
       bold: true,
       color: hintCol,
       align: 'center',
       rawSize: true,
     });
 
-    drawButton(ctx, hits, mx + mw - 116, my + 22, 86, 44, '关闭', () => {
+    // 剩余共享战术点胶囊（支持 4~8 点自适应宽度 + 四类样式：基础绿圆 / 基建青蓝菱 / 熟悉金菱 / 临时紫菱）
+    const dotStep = maxPoints >= 7 ? 14 : maxPoints >= 5 ? 16 : 19;
+    const divGap = bonusTacticalPts > 0 ? 9 : 0;
+    const dotsSpan = (Math.max(1, maxPoints) - 1) * dotStep + divGap;
+    const pillW = Math.max(200, Math.min(286, 66 + dotsSpan + 48));
+    const pillX = hintPillX - 10 - pillW;
+    drawRoundRect(
+      ctx,
+      pillX,
+      my + 24,
+      pillW,
+      40,
+      7,
+      'rgba(20, 44, 34, 0.92)',
+      pointsLeft > 0 ? (bonusTacticalPts > 0 && pointsLeft > baseTacticalPts ? THEME.GOLD_LIGHT : THEME.LIME) : 'rgba(244, 239, 228, 0.18)',
+      1.3
+    );
+    drawText(ctx, t('portal.scout.pts_label'), pillX + 11, my + 44, { size: 12, bold: true, color: THEME.LIME, rawSize: true });
+    const firstDotX = pillX + 64;
+    const analyticsEnd = baseTacticalPts + bd.analytics;
+    const famEnd = analyticsEnd + bd.familiarity;
+    for (let mi = 0; mi < maxPoints; mi++) {
+      const isBonus = mi >= baseTacticalPts;
+      const lit = mi < pointsLeft;
+      const cx = firstDotX + mi * dotStep + (isBonus ? divGap : 0);
+      const cy = my + 44;
+      if (isBonus && mi === baseTacticalPts) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - dotStep * 0.5 - divGap * 0.35, cy - 8);
+        ctx.lineTo(cx - dotStep * 0.5 - divGap * 0.35, cy + 8);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (isBonus) {
+        const isAnalyticsPt = mi < analyticsEnd;
+        const isFamPt = !isAnalyticsPt && mi < famEnd;
+        const fillOn = isAnalyticsPt ? '#38BDF8' : isFamPt ? '#FBBF24' : '#C084FC';
+        const fillOff = isAnalyticsPt ? '#0C1E2B' : isFamPt ? '#1E180B' : '#1E102B';
+        const strokeOn = isAnalyticsPt ? '#E0F2FE' : isFamPt ? '#FEF3C7' : '#F3E8FF';
+        const strokeOff = isAnalyticsPt ? 'rgba(56, 189, 248, 0.35)' : isFamPt ? 'rgba(251, 191, 36, 0.35)' : 'rgba(192, 132, 252, 0.35)';
+        const r = maxPoints >= 7 ? 5.2 : 5.8;
+        ctx.save();
+        ctx.fillStyle = lit ? fillOn : fillOff;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy);
+        ctx.lineTo(cx, cy + r);
+        ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = lit ? strokeOn : strokeOff;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // 基础战术点（前 4 点）：荧光绿圆点
+        const r = maxPoints >= 7 ? 5.0 : 5.5;
+        ctx.fillStyle = lit ? THEME.LIME : '#0A1611';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = lit ? '#ECFCCB' : 'rgba(244,239,228,0.22)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
+    drawText(ctx, `${pointsLeft}/${maxPoints}`, pillX + pillW - 10, my + 44, {
+      size: 13,
+      bold: true,
+      color: pointsLeft > 0 ? (pointsLeft > baseTacticalPts ? '#FBBF24' : THEME.LIME) : THEME.TX3,
+      align: 'right',
+      mono: true,
+      rawSize: true,
+    });
+
+    drawButton(ctx, hits, mx + mw - 116, my + 22, 86, 44, t('common.close'), () => {
       SoundEngine.playClick();
       this.scoutModalOpen = false;
       this.selectedTacticalUserSlot = null;
@@ -4830,6 +5378,14 @@ export class PortalScreen {
     const by = my + 84;
     const bw = 762;
     const bh = 556;
+    TutorialAnchors.set('portal_scout', {
+      x: bx,
+      y: by,
+      w: bw,
+      h: bh,
+      prefer: 'right',
+      avoid: { x: bx + bw + 8, y: my + 84, w: 460, h: 315 },
+    });
 
     const slateImg = AssetLoader.get('bg_scout_slate_board');
     if (slateImg && typeof ctx.drawImage === 'function') {
@@ -4854,35 +5410,31 @@ export class PortalScreen {
     const fh = bh - 82; // 474
     const midY = fy + fh * 0.5;
 
-    ctx.strokeStyle = 'rgba(244, 239, 228, 0.16)';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(fx, fy, fw, fh);
-    ctx.strokeRect(fx + fw * 0.26, fy, fw * 0.48, 52);
-    ctx.strokeRect(fx + fw * 0.38, fy, fw * 0.24, 18);
-    ctx.strokeRect(fx + fw * 0.26, fy + fh - 52, fw * 0.48, 52);
-    ctx.strokeRect(fx + fw * 0.38, fy + fh - 18, fw * 0.24, 18);
-    ctx.setLineDash([7, 6]);
-    ctx.beginPath();
-    ctx.moveTo(fx, midY);
-    ctx.lineTo(fx + fw, midY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(fx + fw * 0.5, midY, 40, 0, Math.PI * 2);
-    ctx.stroke();
+    drawPitchSurface(ctx, {
+      x: fx,
+      y: fy,
+      w: fw,
+      h: fh,
+      orientation: 'vertical',
+      surface: 'transparent',
+      halftone: false,
+      penaltyBoxes: true,
+      lineColor: 'rgba(244, 239, 228, 0.16)',
+      dashedHalfway: true,
+    });
 
     const isAttackMode = this.tacticalBoardMode === 'attack';
     const isReinforceMode = this.tacticalBoardMode === 'reinforce';
     const isAnyAnimPlaying = !!(this.activeTacticalMoveAnim || this.activeTacticalReinforceAnim);
 
-    drawText(ctx, `OPP · ${intel.oppClubName} (${oppClub?.formation ?? intel.oppFormation ?? '4-4-2'})`, fx + 10, fy + 12, {
+    drawText(ctx, `OPP · ${oppClub ? getClubDisplayName(oppClub) : intel.oppClubName} (${oppClub?.formation ?? intel.oppFormation ?? '4-4-2'})`, fx + 10, fy + 12, {
       size: 10.5,
       bold: true,
       color: isAttackMode ? 'rgba(147, 197, 253, 0.78)' : 'rgba(147, 197, 253, 0.45)',
       mono: true,
       rawSize: true,
     });
-    drawText(ctx, `OUR XI · ${club.name} (${club.formation})`, fx + 10, fy + fh - 11, {
+    drawText(ctx, `OUR XI · ${getClubDisplayName(club)} (${club.formation})`, fx + 10, fy + fh - 11, {
       size: 10.5,
       bold: true,
       color: isReinforceMode ? 'rgba(125, 211, 252, 0.90)' : 'rgba(200, 242, 48, 0.65)',
@@ -4906,7 +5458,7 @@ export class PortalScreen {
         y,
         role: slot.role,
         shirtNumber: p?.shirtNumber ?? slotIdx + 1,
-        name: p?.name ?? `对手${slotIdx + 1}`,
+        name: p ? getPlayerDisplayName(p) : t('portal.scout.opp_fb', { n: slotIdx + 1 }),
         ca: p?.ca ?? 60,
       };
     });
@@ -4923,7 +5475,7 @@ export class PortalScreen {
         y,
         role: slot.role,
         shirtNumber: p?.shirtNumber ?? slotIdx + 1,
-        name: p?.name ?? `主力${slotIdx + 1}`,
+        name: p ? getPlayerDisplayName(p) : t('portal.scout.usr_fb', { n: slotIdx + 1 }),
         ca: p?.ca ?? 60,
         fitness: Math.round(p?.fitness ?? 100),
       };
@@ -4996,6 +5548,7 @@ export class PortalScreen {
       const uPt = userPts[mv.userSlotIdx] ?? userPts[9];
       const oPt = oppPts[mv.oppSlotIdx] ?? oppPts[2];
       if (!uPt || !oPt) return;
+      league.markTutorialStep('portal_scout');
       const passer = getNearestHelpers(uPt.slotIdx)[0] ?? userPts[6] ?? userPts[0];
       this.activeTacticalReinforceAnim = null;
       this.activeTacticalMoveAnim = {
@@ -5014,6 +5567,7 @@ export class PortalScreen {
     const launchReinforceAnim = (rec: TacticalReinforceRecord) => {
       const tPt = userPts[rec.userSlotIdx];
       if (!tPt) return;
+      league.markTutorialStep('portal_scout');
       const helpers = rec.helperSlotIndices
         .map(idx => userPts[idx])
         .filter((x): x is (typeof userPts)[number] => !!x)
@@ -5033,9 +5587,9 @@ export class PortalScreen {
     const unhitWeaknesses = weaknesses.filter(w => !w.hit && w.envelopeOpened);
     if (hintTier >= 1 && unhitWeaknesses.length > 0 && isAttackMode) {
       const lineDefs: Array<{ line: TacticalPitchLine; label: string; y0: number; y1: number; col: string }> = [
-        { line: 'DEF', label: '后场弱点区', y0: fy + 16, y1: fy + fh * 0.28, col: '#38BDF8' },
-        { line: 'MID', label: '中场弱点区', y0: fy + fh * 0.29, y1: fy + fh * 0.52, col: THEME.BRASS },
-        { line: 'ATT', label: '前场弱点区', y0: fy + fh * 0.53, y1: fy + fh * 0.76, col: THEME.VERMILION },
+        { line: 'DEF', label: t('portal.scout.line_def'), y0: fy + 16, y1: fy + fh * 0.28, col: '#38BDF8' },
+        { line: 'MID', label: t('portal.scout.line_mid'), y0: fy + fh * 0.29, y1: fy + fh * 0.52, col: THEME.BRASS },
+        { line: 'ATT', label: t('portal.scout.line_att'), y0: fy + fh * 0.53, y1: fy + fh * 0.76, col: THEME.VERMILION },
       ];
       for (const ld of lineDefs) {
         const cnt = unhitWeaknesses.filter(w => w.line === ld.line).length;
@@ -5127,10 +5681,10 @@ export class PortalScreen {
         }
         const previewBuff =
           tPt.role === 'GK' || ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(tPt.role)
-            ? '后场协防 · 防守+2'
+            ? t('portal.scout.re_def')
             : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(tPt.role)
-              ? '中场护核 · 传球+2'
-              : '锋线做球 · 射门+2 速度+1';
+              ? t('portal.scout.re_mid')
+              : t('portal.scout.re_att');
         const pw = 148;
         drawRoundRect(ctx, tPt.x - pw / 2, tPt.y - 42, pw, 22, 11, '#0C2D42', '#38BDF8', 1.4);
         drawText(ctx, previewBuff, tPt.x, tPt.y - 31, {
@@ -5292,7 +5846,7 @@ export class PortalScreen {
         isUser: true,
         shirtNumber: mv.userShirtNumber,
         role: mv.userRole,
-        name: mv.userPlayerName,
+        name: userPts.find(x => x.slotIdx === mv.userSlotIdx)?.name ?? mv.userPlayerName,
         selected: true,
         lifted: true,
         scale: liftScale,
@@ -5317,7 +5871,7 @@ export class PortalScreen {
         drawRoundRect(ctx, -tagW / 2 + 2, -13 + 2, tagW, 26, 13, 'rgba(6, 14, 11, 0.58)');
         drawRoundRect(ctx, -tagW / 2, -13, tagW, 26, 13, mv.hit ? '#14532D' : '#1E293B', mv.hit ? THEME.LIME : '#94A3B8', 1.8);
         drawIcon(ctx, mv.hit ? 'check' : 'shield', -tagW / 2 + 16, 0, 12, mv.hit ? THEME.LIME : '#CBD5E1');
-        drawText(ctx, mv.hit ? '命中弱点' : '对手稳守', 8, 0, {
+        drawText(ctx, mv.hit ? t('portal.scout.hit_pop') : t('portal.scout.miss_pop'), 8, 0, {
           size: 12,
           bold: true,
           color: mv.hit ? THEME.LIME : '#E2E8F0',
@@ -5359,7 +5913,7 @@ export class PortalScreen {
         isUser: true,
         shirtNumber: rec.shirtNumber,
         role: rec.role,
-        name: rec.playerName,
+        name: userPts.find(x => x.slotIdx === rec.userSlotIdx)?.name ?? rec.playerName,
         reinforced: reAnimP >= 0.40,
         lifted: true,
         scale: tScale,
@@ -5427,7 +5981,7 @@ export class PortalScreen {
       barY + 4,
       btnW,
       30,
-      '抓对手弱点 (-1点)',
+      t('portal.scout.mode_attack'),
       () => {
         if (this.tacticalBoardMode !== 'attack') {
           this.tacticalBoardMode = 'attack';
@@ -5443,7 +5997,7 @@ export class PortalScreen {
       barY + 4,
       btnW,
       30,
-      '加固我方防区 (-1点)',
+      t('portal.scout.mode_reinforce', { n: reinforces.length }),
       () => {
         if (this.tacticalBoardMode !== 'reinforce') {
           this.tacticalBoardMode = 'reinforce';
@@ -5477,7 +6031,7 @@ export class PortalScreen {
       ctx.drawImage(dossierImg, dx + 2, dy + 28, dw - 4, dh - 30);
       ctx.restore();
     }
-    drawText(ctx, `情报档案与行动记录 (命中 ${hitCount}/3 · 加固 ${reinforces.length})`, dx + 14, dy + 14, {
+    drawText(ctx, t('portal.scout.dossier_hdr', { h: hitCount, r: reinforces.length }), dx + 14, dy + 14, {
       size: 12.5,
       bold: true,
       color: THEME.PAPER_INK,
@@ -5494,12 +6048,12 @@ export class PortalScreen {
     });
     const tierDesc =
       hintTier === 3
-        ? '撕袋(-1点)看近几场战报并准星锁定弱点球员，攻守自由分配 4 点。'
+        ? t('portal.scout.desc_lv5')
         : hintTier === 2
-          ? '撕袋(-1点)看战报并圈出弱点位置（Lv.5 锁定球员），与攻守共享 4 点。'
+          ? t('portal.scout.desc_lv3')
           : hintTier === 1
-            ? '撕袋(-1点)看战报并标出前/中/后场（Lv.3 标位置），与攻守共享 4 点。'
-            : '拆袋看战报、抓弱点、加固我方共享 4 点；左下拨片可随时切攻守。';
+            ? t('portal.scout.desc_lv1')
+            : t('portal.scout.desc_lv0');
     drawWrappedText(ctx, tierDesc, dx + 24, dy + 65, dw - 48, 14, {
       size: 11,
       color: THEME.PAPER_MUTED,
@@ -5507,7 +6061,7 @@ export class PortalScreen {
     });
 
     // 4B. 3 份可撕开的「牛皮纸机密情报袋」（零 Emoji，矢量图标）
-    const lineCn: Record<TacticalPitchLine, string> = { DEF: '后场', MID: '中场', ATT: '前场' };
+    const lineCn: Record<TacticalPitchLine, string> = { DEF: t('portal.zone.def'), MID: t('portal.zone.mid'), ATT: t('portal.zone.att') };
     const flapImg = AssetLoader.get('scout_flap_kraft');
     weaknesses.slice(0, 3).forEach((w, wi) => {
       const wy = dy + 96 + wi * 67;
@@ -5526,7 +6080,8 @@ export class PortalScreen {
       }
 
       if (!isOpened) {
-        const canOpen = !isFinished && pointsLeft > 0;
+        const envCost = pts.nextEnvelopeCost;
+        const canOpen = !isFinished && pointsLeft >= envCost;
         const envHov = canOpen && hits.isHovered(cardX, wy, cardW, cardH);
         drawRoundRect(ctx, cardX + 2, wy + 3, cardW, cardH, 6, 'rgba(18, 14, 10, 0.26)');
         if (flapImg && typeof ctx.drawImage === 'function') {
@@ -5557,19 +6112,20 @@ export class PortalScreen {
         ctx.lineWidth = 1.2;
         ctx.stroke();
 
-        drawBadge(ctx, cardX + 10, wy + 8, 86, 20, `机密档案 #${wi + 1}`, '#2C1D11', THEME.PAPER_CREAM);
+        drawBadge(ctx, cardX + 10, wy + 8, 86, 20, t('portal.scout.env_title', { n: wi + 1 }), '#2C1D11', THEME.PAPER_CREAM);
         const tagBg = envHov ? '#14532D' : canOpen ? '#5C4026' : '#334155';
         const tagFg = envHov ? THEME.LIME : THEME.PAPER_CREAM;
         drawRoundRect(ctx, cardX + cardW - 96, wy + 8, 86, 20, 4, tagBg);
         drawIcon(ctx, 'book', cardX + cardW - 84, wy + 18, 11, tagFg);
-        drawText(ctx, canOpen ? '撕开 -1点' : '点数已尽', cardX + cardW - 46, wy + 18, {
+        const envTagTxt = canOpen ? t('portal.scout.env_open', { c: envCost }) : pointsLeft > 0 ? t('portal.scout.env_need', { c: envCost }) : t('portal.scout.env_empty');
+        drawText(ctx, envTagTxt, cardX + cardW - 46, wy + 18, {
           size: 11,
           bold: true,
           color: tagFg,
           align: 'center',
           rawSize: true,
         });
-        drawText(ctx, '含近几场球探录像、天气与对手阵型简报', cardX + cardW * 0.5, wy + 44, {
+        drawText(ctx, t('portal.scout.env_sub'), cardX + cardW * 0.5, wy + 44, {
           size: 10.8,
           bold: true,
           color: canOpen ? '#3B2816' : '#57534E',
@@ -5581,12 +6137,13 @@ export class PortalScreen {
           hits.addTouchTarget(cardX, wy, cardW, cardH, () => {
             const r = league.openTacticalEnvelope(w.id);
             if (r.ok) {
+              league.markTutorialStep('portal_scout');
               this.scoutEnvelopeAnims[w.id] = 0.24;
               SoundEngine.playPackRip();
               this.scoutNotice =
                 (r.pointsLeft ?? 0) > 0
-                  ? `已拆封机密档案，剩余 ${r.pointsLeft} 个战术点。`
-                  : '本轮 4 个战术点已全部用尽。';
+                  ? t('portal.scout.env_opened_rem', { c: r.cost ?? envCost, left: r.pointsLeft ?? 0 })
+                  : t('portal.scout.env_opened_zero', { max: maxPoints });
               actions.onSave?.();
             } else {
               SoundEngine.playWarning();
@@ -5598,14 +6155,15 @@ export class PortalScreen {
         drawRoundRect(ctx, cardX, wy, cardW, cardH, 6, 'rgba(20, 83, 45, 0.14)', '#15803D', 1.8);
         drawRoundRect(ctx, cardX + 8, wy + 8, 58, 20, 4, '#15803D');
         drawIcon(ctx, 'check', cardX + 19, wy + 18, 10, THEME.LIME);
-        drawText(ctx, '已命中', cardX + 43, wy + 18, { size: 10.5, bold: true, color: THEME.LIME, align: 'center', rawSize: true });
-        drawText(ctx, fitText(ctx, `#${w.shirtNumber} ${w.playerName} (${w.role}) · ${w.weaknessTitle}`, cardW - 78, 12, true), cardX + 72, wy + 18, {
+        drawText(ctx, t('portal.scout.hit_tag'), cardX + 43, wy + 18, { size: 10.5, bold: true, color: THEME.LIME, align: 'center', rawSize: true });
+        const wDispName = oppPts.find(x => x.slotIdx === w.oppSlotIdx)?.name ?? w.playerName;
+        drawText(ctx, fitText(ctx, `#${w.shirtNumber} ${wDispName} (${w.role}) · ${w.weaknessTitle}`, cardW - 78, 12, true), cardX + 72, wy + 18, {
           size: 12,
           bold: true,
           color: '#15803D',
           rawSize: true,
         });
-        drawText(ctx, fitText(ctx, `已生效：${w.rewardSummary}`, cardW - 18, 11.5, true), cardX + 10, wy + 45, {
+        drawText(ctx, fitText(ctx, t('portal.scout.active_reward', { reward: w.rewardSummary }), cardW - 18, 11.5, true), cardX + 10, wy + 45, {
           size: 11.5,
           bold: true,
           color: '#15803D',
@@ -5615,15 +6173,15 @@ export class PortalScreen {
         drawRoundRect(ctx, cardX, wy, cardW, cardH, 6, '#F7EFE0', THEME.BRASS, 1.5);
         const tagTxt =
           hintTier >= 3
-            ? `#${w.shirtNumber} ${w.playerName}`
+            ? `#${w.shirtNumber} ${oppPts.find(x => x.slotIdx === w.oppSlotIdx)?.name ?? w.playerName}`
             : hintTier === 2
-              ? `位置·${w.role}`
+              ? t('portal.scout.role_tag', { role: w.role })
               : hintTier === 1
-                ? `${lineCn[w.line]}线索`
-                : `战报 #${wi + 1}`;
+                ? t('portal.scout.line_clue', { line: lineCn[w.line] })
+                : t('portal.scout.report_tag', { n: wi + 1 });
         const tagW = hintTier >= 3 ? 86 : 66;
         drawBadge(ctx, cardX + 8, wy + 7, tagW, 18, tagTxt, THEME.BG_DEEP, hintTier >= 2 ? THEME.LIME : THEME.BRASS);
-        drawText(ctx, fitText(ctx, `奖励：${w.rewardSummary}`, cardW - tagW - 24, 10.5), cardX + tagW + 14, wy + 16, {
+        drawText(ctx, fitText(ctx, t('portal.scout.reward_prefix', { reward: w.rewardSummary }), cardW - tagW - 24, 10.5), cardX + tagW + 14, wy + 16, {
           size: 10.5,
           bold: true,
           color: '#8B5E12',
@@ -5638,14 +6196,8 @@ export class PortalScreen {
       ctx.restore();
     });
 
-    // 4C. 统一 4 点行动账本（合并显示进攻走棋 + 我方加固 + 拆袋计数）
+    // 4C. 自适应行动账本（合并显示进攻走棋 + 我方加固 + 拆袋计数，支持 4~8 点动态行高）
     const logTop = dy + 306;
-    drawText(ctx, `推演记录 · 攻 ${moves.length} / 守 ${reinforces.length} / 袋 ${pts.openedCount}`, dx + 16, logTop, {
-      size: 12.5,
-      bold: true,
-      color: THEME.PAPER_INK,
-      rawSize: true,
-    });
     const combinedEntries: Array<
       | { kind: 'attack'; order: number; mv: TacticalMoveRecord }
       | { kind: 'reinforce'; order: number; rec: TacticalReinforceRecord }
@@ -5654,8 +6206,16 @@ export class PortalScreen {
       ...reinforces.map(rec => ({ kind: 'reinforce' as const, order: rec.actionIndex, rec })),
     ].sort((a, b) => a.order - b.order);
 
+    const logHeaderSuffix = combinedEntries.length > 6 ? t('portal.scout.log_recent', { tot: combinedEntries.length }) : '';
+    drawText(ctx, t('portal.scout.log_hdr', { a: moves.length, d: reinforces.length, o: pts.openedCount, suf: logHeaderSuffix }), dx + 16, logTop, {
+      size: 12.2,
+      bold: true,
+      color: THEME.PAPER_INK,
+      rawSize: true,
+    });
+
     if (combinedEntries.length > 0 && !isAnyAnimPlaying) {
-      drawButton(ctx, hits, dx + dw - 96, logTop - 12, 80, 24, '回放', () => {
+      drawButton(ctx, hits, dx + dw - 96, logTop - 12, 80, 24, t('portal.scout.btn_replay'), () => {
         const latest = combinedEntries[combinedEntries.length - 1];
         if (latest.kind === 'attack') {
           this.tacticalBoardMode = 'attack';
@@ -5669,9 +6229,16 @@ export class PortalScreen {
       }, { variant: 'gold', icon: 'play', fontSize: 11 });
     }
 
-    for (let mi = 0; mi < 4; mi++) {
-      const ly = logTop + 16 + mi * 33;
-      const item = combinedEntries[mi];
+    const visibleEntries = combinedEntries.length > 6 ? combinedEntries.slice(-6) : combinedEntries;
+    const totalSlotsToShow = Math.max(4, Math.min(6, visibleEntries.length + (pointsLeft > 0 ? 1 : 0)));
+    const rowStep = totalSlotsToShow <= 4 ? 33 : totalSlotsToShow === 5 ? 27 : 23;
+    const rowH = rowStep - 4;
+    const badgeH = Math.min(18, rowH - 4);
+    const badgeYOff = Math.floor((rowH - badgeH) / 2);
+
+    for (let mi = 0; mi < totalSlotsToShow; mi++) {
+      const ly = logTop + 16 + mi * rowStep;
+      const item = visibleEntries[mi];
       const rowBg = !item
         ? 'rgba(26, 25, 23, 0.03)'
         : item.kind === 'reinforce'
@@ -5686,52 +6253,56 @@ export class PortalScreen {
           : item.mv.hit
             ? '#15803D'
             : 'rgba(26, 25, 23, 0.18)';
-      drawRoundRect(ctx, dx + 14, ly, dw - 28, 28, 5, rowBg, rowBorder, 1.1);
+      drawRoundRect(ctx, dx + 14, ly, dw - 28, rowH, 5, rowBg, rowBorder, 1.1);
 
+      const midRowY = ly + rowH * 0.5;
       if (item?.kind === 'attack') {
         const mv = item.mv;
-        drawRoundRect(ctx, dx + 20, ly + 5, 50, 18, 4, mv.hit ? '#15803D' : '#475569');
-        drawIcon(ctx, 'sword', dx + 30, ly + 14, 10, mv.hit ? THEME.LIME : THEME.PAPER_CREAM);
-        drawText(ctx, mv.hit ? '命中' : '未中', dx + 52, ly + 14, {
-          size: 10.5,
+        drawRoundRect(ctx, dx + 20, ly + badgeYOff, 50, badgeH, 4, mv.hit ? '#15803D' : '#475569');
+        drawIcon(ctx, 'sword', dx + 30, midRowY, 9.5, mv.hit ? THEME.LIME : THEME.PAPER_CREAM);
+        drawText(ctx, mv.hit ? t('portal.scout.tag_hit') : t('portal.scout.tag_miss'), dx + 52, midRowY, {
+          size: 10,
           bold: true,
           color: mv.hit ? THEME.LIME : THEME.PAPER_CREAM,
           align: 'center',
           rawSize: true,
         });
+        const mvUserDisp = userPts.find(x => x.slotIdx === mv.userSlotIdx)?.name ?? mv.userPlayerName;
+        const mvOppDisp = oppPts.find(x => x.slotIdx === mv.oppSlotIdx)?.name ?? mv.oppPlayerName;
         drawText(
           ctx,
-          fitText(ctx, `#${mv.userShirtNumber}${mv.userPlayerName} → #${mv.oppShirtNumber}${mv.oppPlayerName} (${mv.oppRole})`, dw - 102, 11.5, true),
+          fitText(ctx, `#${mv.userShirtNumber}${mvUserDisp} → #${mv.oppShirtNumber}${mvOppDisp} (${mv.oppRole})`, dw - 102, 11, true),
           dx + 76,
-          ly + 14,
-          { size: 11.5, bold: true, color: mv.hit ? '#15803D' : THEME.PAPER_INK, rawSize: true }
+          midRowY,
+          { size: 11, bold: true, color: mv.hit ? '#15803D' : THEME.PAPER_INK, rawSize: true }
         );
       } else if (item?.kind === 'reinforce') {
         const rec = item.rec;
-        drawRoundRect(ctx, dx + 20, ly + 5, 50, 18, 4, '#0C4A6E');
-        drawIcon(ctx, 'shield', dx + 30, ly + 14, 10, '#7DD3FC');
-        drawText(ctx, '加固', dx + 52, ly + 14, {
-          size: 10.5,
+        drawRoundRect(ctx, dx + 20, ly + badgeYOff, 50, badgeH, 4, '#0C4A6E');
+        drawIcon(ctx, 'shield', dx + 30, midRowY, 9.5, '#7DD3FC');
+        drawText(ctx, t('portal.scout.tag_guard'), dx + 52, midRowY, {
+          size: 10,
           bold: true,
           color: '#7DD3FC',
           align: 'center',
           rawSize: true,
         });
+        const recDisp = userPts.find(x => x.slotIdx === rec.userSlotIdx)?.name ?? rec.playerName;
         drawText(
           ctx,
-          fitText(ctx, `#${rec.shirtNumber}${rec.playerName} (${rec.role}) · ${rec.buffSummary}`, dw - 102, 11.5, true),
+          fitText(ctx, `#${rec.shirtNumber}${recDisp} (${rec.role}) · ${rec.buffSummary}`, dw - 102, 11, true),
           dx + 76,
-          ly + 14,
-          { size: 11.5, bold: true, color: '#0369A1', rawSize: true }
+          midRowY,
+          { size: 11, bold: true, color: '#0369A1', rawSize: true }
         );
       } else {
-        const usableSlot = mi < combinedEntries.length + pointsLeft;
+        const usableSlot = mi < visibleEntries.length + pointsLeft;
         drawText(
           ctx,
-          usableSlot ? `行动槽 ${mi + 1} · 可进攻或加固 (-1点)` : `行动槽 ${mi + 1} · 点数已用于拆机密袋`,
+          usableSlot ? t('portal.scout.slot_usable') : t('portal.scout.slot_spent'),
           dx + 22,
-          ly + 14,
-          { size: 11, color: THEME.PAPER_MUTED, rawSize: true }
+          midRowY,
+          { size: 10.5, color: THEME.PAPER_MUTED, rawSize: true }
         );
       }
     }
@@ -5740,15 +6311,15 @@ export class PortalScreen {
     const footY = dy + dh - 84;
     const buffParts: string[] = [];
     if (intel.v6DiscountZones?.length) {
-      buffParts.push(`${intel.v6DiscountZones.map(z => (z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场')).join('/')} -1TP`);
+      buffParts.push(`${intel.v6DiscountZones.map(z => (z === 'ATT' ? t('portal.zone.att') : z === 'MID' ? t('portal.zone.mid') : t('portal.zone.def'))).join('/')} -1TP`);
     }
-    if ((intel.v6BonusStartTp ?? 0) > 0) buffParts.push(`开场+${intel.v6BonusStartTp}TP`);
-    if (intel.v6SkillOverclock) buffParts.push('绝技超频');
-    if (reinforces.length > 0) buffParts.push(`我方加固 ×${reinforces.length}`);
+    if ((intel.v6BonusStartTp ?? 0) > 0) buffParts.push(t('portal.scout.start_tp', { n: intel.v6BonusStartTp ?? 0 }));
+    if (intel.v6SkillOverclock) buffParts.push(t('portal.scout.overclock'));
+    if (reinforces.length > 0) buffParts.push(t('portal.scout.reinforce_cnt', { n: reinforces.length }));
     const summaryLine =
       buffParts.length > 0
-        ? `本场已激活：${buffParts.join(' · ')}`
-        : this.scoutNotice || '切换黑板底部拨片选择攻守，或拆开上方机密袋';
+        ? t('portal.scout.active_buffs', { buffs: buffParts.join(' · ') })
+        : this.scoutNotice || t('portal.scout.default_notice');
     drawText(ctx, fitText(ctx, summaryLine, dw - 28, 12, true), dx + 14, footY + 11, {
       size: 12,
       bold: true,
@@ -5763,7 +6334,7 @@ export class PortalScreen {
       footY + 28,
       dw - 28,
       44,
-      isFinished ? '返回门户 · 准备开赛' : `暂离黑板（还剩 ${pointsLeft} 战术点）`,
+      isFinished ? t('portal.scout.btn_done') : t('portal.scout.btn_leave', { left: pointsLeft }),
       () => {
         SoundEngine.playClick();
         this.scoutModalOpen = false;
@@ -5864,7 +6435,7 @@ export class PortalScreen {
     const tagX = x + w - tagW - 6;
     const tagY = h <= 115 ? y + h - 26 : y + 6;
     drawRoundRect(ctx, tagX, tagY, tagW, 22, 3, alreadyClipped ? '#15803D' : THEME.VERMILION, '#1A1917', 1.3);
-    drawText(ctx, alreadyClipped ? '✓ 已收荣誉室' : '✂ 一键剪报', tagX + tagW / 2, tagY + 11, {
+    drawText(ctx, alreadyClipped ? t('portal.clip.saved_tag') : t('portal.clip.cut_tag'), tagX + tagW / 2, tagY + 11, {
       size: 11,
       bold: true,
       color: '#FAF6EC',
@@ -5969,19 +6540,19 @@ export class PortalScreen {
       mono: true,
       rawSize: true,
     });
-    drawText(ctx, '绿茵快报', mx + 24, my + 46, {
+    drawText(ctx, t('portal.news.masthead'), mx + 24, my + 46, {
       size: 23,
       bold: true,
       color: '#1A1917',
     });
     drawText(
       ctx,
-      issue ? `第 ${issue.season} 季 · 第 ${issue.round} 轮` : '创刊号 · 待印制',
+      issue ? t('portal.news.issue_date', { s: issue.season, r: issue.round }) : t('portal.news.issue_pending'),
       foldX - 22,
       my + 28,
       { size: 12, bold: true, color: '#1A1917', align: 'right', mono: true }
     );
-    drawText(ctx, 'A1 头版 · 定价 2 便士', foldX - 22, my + 47, {
+    drawText(ctx, t('portal.news.price_tag'), foldX - 22, my + 47, {
       size: 11,
       color: '#5C4D36',
       align: 'right',
@@ -6004,21 +6575,21 @@ export class PortalScreen {
 
     const leftContentW = halfW - 46; // 454px
     if (!issue) {
-      drawBadge(ctx, mx + 24, my + 78, 92, 22, '创刊筹备', THEME.VERMILION, THEME.PAPER_CREAM);
-      drawText(ctx, '《绿茵快报》新赛季特刊即将付印', mx + 24, my + 120, {
+      drawBadge(ctx, mx + 24, my + 78, 92, 22, t('portal.news.prep_badge'), THEME.VERMILION, THEME.PAPER_CREAM);
+      drawText(ctx, t('portal.news.prep_headline'), mx + 24, my + 120, {
         size: 19,
         bold: true,
         color: '#1A1917',
       });
       this.drawNewsprintPhoto(ctx, 'match', 101, mx + 24, my + 146, leftContentW, 176);
-      drawText(ctx, '▲ 本报档案库 · 绿茵球场开幕前夕现场传真', mx + 24, my + 332, {
+      drawText(ctx, t('portal.news.prep_caption'), mx + 24, my + 332, {
         size: 11.5,
         color: '#5C4D36',
         rawSize: true,
       });
       drawWrappedText(
         ctx,
-        '完成首轮联赛后，本报将自动采编本级战报、新星成长轨迹、宿敌德比火药味与上级豪门挖角风声，并配发特派黑白球场传真。',
+        t('portal.news.prep_body'),
         mx + 24,
         my + 362,
         leftContentW,
@@ -6028,15 +6599,15 @@ export class PortalScreen {
     } else {
       const lead = issue.lead;
       const catLabelMap: Record<string, string> = {
-        poach: '豪门邀约',
-        growth: '新星崛起',
-        rivalry: '德比焦点',
-        world: '金字塔风云',
-        alumni: '故人来讯',
-        scout: '球探专稿',
-        match: '头版头条',
+        poach: t('portal.news.cat.poach'),
+        growth: t('portal.news.cat.growth'),
+        rivalry: t('portal.news.cat.rivalry'),
+        world: t('portal.news.cat.world'),
+        alumni: t('portal.news.cat.alumni'),
+        scout: t('portal.news.cat.scout'),
+        match: t('portal.news.cat.match'),
       };
-      const catLabel = catLabelMap[lead.category] ?? '头版头条';
+      const catLabel = catLabelMap[lead.category] ?? t('portal.news.cat.match');
       drawBadge(ctx, mx + 24, my + 76, 86, 22, catLabel, lead.category === 'poach' ? THEME.VERMILION : '#1A1917', THEME.PAPER_CREAM);
       if (lead.statsBadge) {
         drawBadge(ctx, mx + 118, my + 76, 232, 22, lead.statsBadge, '#E1D5BC', '#1A1917');
@@ -6054,7 +6625,7 @@ export class PortalScreen {
       this.drawNewsprintPhoto(ctx, lead.category, leadPhotoSeed, mx + 24, my + 160, leftContentW, 158);
       drawText(
         ctx,
-        `▲ 本报特派摄影 · 第 ${issue.season} 季第 ${issue.round} 轮现场传真`,
+        t('portal.news.photo_cap', { s: issue.season, r: issue.round }),
         mx + 24,
         my + 328,
         { size: 11.5, color: '#5C4D36', rawSize: true }
@@ -6084,7 +6655,7 @@ export class PortalScreen {
       if (hasActivePrompt && lead.coachPrompt) {
         const cp = lead.coachPrompt;
         drawRoundRect(ctx, mx + 24, my + 462, leftContentW, 92, 4, 'rgba(26, 25, 23, 0.06)', '#1A1917', 1.4);
-        drawText(ctx, fitText(ctx, `主帅回应：${cp.question}`, leftContentW - 24, 13, true), mx + 36, my + 482, {
+        drawText(ctx, fitText(ctx, t('portal.news.coach_q', { q: cp.question }), leftContentW - 24, 13, true), mx + 36, my + 482, {
           size: 13,
           bold: true,
           color: '#1A1917',
@@ -6104,7 +6675,7 @@ export class PortalScreen {
           ctx,
           fitText(
             ctx,
-            `✓ 已回应媒体：${lead.coachPrompt.chosen === 'A' ? lead.coachPrompt.optA.effectNote : lead.coachPrompt.optB.effectNote}`,
+            t('portal.news.coach_replied', { note: lead.coachPrompt.chosen === 'A' ? lead.coachPrompt.optA.effectNote : lead.coachPrompt.optB.effectNote }),
             leftContentW,
             12.5,
             true
@@ -6119,12 +6690,12 @@ export class PortalScreen {
         const navTarget: NavRailTab = lead.actionTab === 'league' ? 'league' : 'transfer_hub';
         const btnLabel =
           lead.category === 'poach'
-            ? '前往处理豪门报价 ↗'
+            ? t('portal.news.btn_poach')
             : lead.actionTab === 'league'
               ? lead.actionTier
-                ? `前往 T${lead.actionTier} 演播室 ↗`
-                : '前往演播室榜单 ↗'
-              : '前往俱乐部查看 ↗';
+                ? t('portal.news.btn_tier', { tier: lead.actionTier })
+                : t('portal.news.btn_league')
+              : t('portal.news.btn_club');
         drawButton(ctx, hits, mx + 24, my + mh - 56, 224, 38, btnLabel, () => {
           this.closeNewspaperModalImmediate();
           actions.onNavigate(navTarget, lead.actionTab === 'league' && lead.actionTier ? { tier: lead.actionTier } : undefined);
@@ -6163,10 +6734,10 @@ export class PortalScreen {
             actions.onSave?.();
             actions.onToast?.(
               res.alreadyExists
-                ? '该头版剪报已在荣誉室，已确保贴上荣誉黑板'
+                ? t('portal.news.clip_lead_exists')
                 : res.pinnedToBoard
-                  ? '✂ 已裁剪头版头条并钉上荣誉室黑板！'
-                  : '✂ 已裁剪头版头条收进荣誉室夹板！',
+                  ? t('portal.news.clip_lead_pinned')
+                  : t('portal.news.clip_lead_saved'),
               THEME.LIME
             );
           }
@@ -6174,7 +6745,7 @@ export class PortalScreen {
       }
     }
 
-    drawText(ctx, 'A1 · 头版深度', foldX - 22, my + mh - 20, {
+    drawText(ctx, t('portal.news.a1_footer'), foldX - 22, my + mh - 20, {
       size: 11,
       color: '#6B5838',
       align: 'right',
@@ -6214,17 +6785,17 @@ export class PortalScreen {
       mono: true,
       rawSize: true,
     });
-    drawText(ctx, '金字塔瞭望与同轮简讯', foldX + 22, my + 46, {
+    drawText(ctx, t('portal.news.right_title'), foldX + 22, my + 46, {
       size: 17.5,
       bold: true,
       color: '#1A1917',
     });
 
     if (issues.length > 1) {
-      drawButton(ctx, hits, mx + mw - 348, my + 16, 62, 34, '‹ 上期', () => {
+      drawButton(ctx, hits, mx + mw - 348, my + 16, 62, 34, t('portal.news.prev_issue'), () => {
         if (this.newspaperIssueIdx < issues.length - 1) this.newspaperIssueIdx += 1;
       }, { variant: 'ghost', disabled: this.newspaperIssueIdx >= issues.length - 1, fontSize: 12 });
-      drawButton(ctx, hits, mx + mw - 282, my + 16, 62, 34, '下期 ›', () => {
+      drawButton(ctx, hits, mx + mw - 282, my + 16, 62, 34, t('portal.news.next_issue'), () => {
         if (this.newspaperIssueIdx > 0) this.newspaperIssueIdx -= 1;
       }, { variant: 'ghost', disabled: this.newspaperIssueIdx <= 0, fontSize: 12 });
     }
@@ -6235,14 +6806,14 @@ export class PortalScreen {
       my + 16,
       106,
       34,
-      this.newspaperClipMode ? '✓ 完成剪报' : '✂ 剪报',
+      this.newspaperClipMode ? t('portal.news.clip_done') : t('portal.news.clip_btn'),
       () => {
         SoundEngine.playClick();
         this.newspaperClipMode = !this.newspaperClipMode;
       },
       { variant: this.newspaperClipMode ? 'lime' : 'gold', fontSize: 12.5 }
     );
-    drawButton(ctx, hits, mx + mw - 102, my + 16, 80, 34, '收起', () => {
+    drawButton(ctx, hits, mx + mw - 102, my + 16, 80, 34, t('portal.news.close_btn'), () => {
       SoundEngine.playClick();
       this.startCloseNewspaperModal();
     }, { variant: 'primary', fontSize: 13, icon: 'close' });
@@ -6286,7 +6857,7 @@ export class PortalScreen {
         });
         if (!this.newspaperClipMode && br.actionTab === 'league' && br.actionTier) {
           const targetTier = br.actionTier;
-          drawBadge(ctx, foldX + 22 + rightContentW - 96, by + 72, 88, 20, `CH-${targetTier} 切台 ›`, '#1A1917', THEME.BRASS);
+          drawBadge(ctx, foldX + 22 + rightContentW - 96, by + 72, 88, 20, t('portal.news.ch_switch', { tier: targetTier }), '#1A1917', THEME.BRASS);
           if (interactive) {
             hits.add(foldX + 22, by, rightContentW, 98, () => {
               SoundEngine.playClick();
@@ -6315,7 +6886,7 @@ export class PortalScreen {
                   tier: issue.tier,
                   section: 'brief',
                   category: br.category,
-                  tag: '同轮简讯',
+                  tag: t('portal.news.brief_tag'),
                   headline: br.headline,
                   summary: br.summary,
                   body: br.body || br.summary,
@@ -6328,10 +6899,10 @@ export class PortalScreen {
               actions.onSave?.();
               actions.onToast?.(
                 res.alreadyExists
-                  ? '该简讯剪报已在荣誉室，已确保贴上荣誉黑板'
+                  ? t('portal.news.clip_brief_exists')
                   : res.pinnedToBoard
-                    ? '✂ 已裁剪简讯并钉上荣誉室黑板！'
-                    : '✂ 已裁剪简讯收进荣誉室夹板！',
+                    ? t('portal.news.clip_brief_pinned')
+                    : t('portal.news.clip_brief_saved'),
                 THEME.LIME
               );
             }
@@ -6340,9 +6911,9 @@ export class PortalScreen {
       });
     } else {
       const sampleBriefs: Array<{ cat: string; title: string; sub: string }> = [
-        { cat: 'growth', title: '青训营新星整装待发', sub: '多位 U21 潜力股进入各队大名单，球探将在首轮后更新金童榜。' },
-        { cat: 'rivalry', title: '新赛季球员通道蓄势待发', sub: '各支球队已完成赛前踩场训练，德比大战一触即发。' },
-        { cat: 'poach', title: '转会传真机保持待命', sub: '赛季中表现亮眼的球员可能引来上级联赛豪门的密切关注。' },
+        { cat: 'growth', title: t('portal.news.sample_1_t'), sub: t('portal.news.sample_1_s') },
+        { cat: 'rivalry', title: t('portal.news.sample_2_t'), sub: t('portal.news.sample_2_s') },
+        { cat: 'poach', title: t('portal.news.sample_3_t'), sub: t('portal.news.sample_3_s') },
       ];
       sampleBriefs.forEach((sb, bi) => {
         const by = my + 78 + bi * 108;
@@ -6363,7 +6934,7 @@ export class PortalScreen {
     drawRoundRect(ctx, foldX + 22, gbY, rightContentW, gbH, 3, 'rgba(216, 168, 66, 0.11)', '#1A1917', 1.6);
     ctx.fillStyle = '#1A1917';
     ctx.fillRect(foldX + 22, gbY, rightContentW, 30);
-    drawText(ctx, '本级 U21 金童榜 · 实时前瞻', foldX + 34, gbY + 15, {
+    drawText(ctx, t('portal.news.u21_title'), foldX + 34, gbY + 15, {
       size: 13.5,
       bold: true,
       color: '#F1E9D6',
@@ -6401,7 +6972,7 @@ export class PortalScreen {
         );
         drawText(
           ctx,
-          fitText(ctx, `${gb.name} (${gb.age}岁 · ${gb.clubName})`, 246, 13, gb.isUser),
+          fitText(ctx, t('portal.news.u21_row', { name: gb.name, age: gb.age, club: gb.clubName }), 246, 13, gb.isUser),
           foldX + 66,
           gy + 7,
           {
@@ -6410,7 +6981,7 @@ export class PortalScreen {
             color: gb.isUser ? '#15803D' : '#1A1917',
           }
         );
-        drawText(ctx, `CA${gb.ca} · ${gb.goals}球${gb.assists}助`, foldX + 22 + rightContentW - 14, gy + 7, {
+        drawText(ctx, t('portal.news.u21_stat', { ca: gb.ca, g: gb.goals, a: gb.assists }), foldX + 22 + rightContentW - 14, gy + 7, {
           size: 12,
           bold: true,
           color: '#8B5E12',
@@ -6419,7 +6990,7 @@ export class PortalScreen {
         });
       });
     } else {
-      drawText(ctx, '首轮开赛后将实时追踪本级 U21 新星表现', foldX + 22 + rightContentW / 2, gbY + 108, {
+      drawText(ctx, t('portal.news.u21_empty'), foldX + 22 + rightContentW / 2, gbY + 108, {
         size: 13,
         color: '#5C4D36',
         align: 'center',
@@ -6433,7 +7004,7 @@ export class PortalScreen {
       const gbTier = issue?.tier ?? (stCur.currentTier ?? 7);
       const gbClipId = `clip_s${gbSeason}_r${gbRound}_golden_boy`;
       const lines = gbList.map(
-        (gb, idx) => `#${idx + 1} ${gb.name}(${gb.age}岁·${gb.clubName}) CA${gb.ca} ${gb.goals}球${gb.assists}助`
+        (gb, idx) => t('portal.news.u21_clip_line', { i: idx + 1, name: gb.name, age: gb.age, club: gb.clubName, ca: gb.ca, g: gb.goals, a: gb.assists })
       );
       this.drawClippableSectionOverlay(
         ctx,
@@ -6452,9 +7023,9 @@ export class PortalScreen {
               tier: gbTier,
               section: 'golden_boy',
               category: 'growth',
-              tag: 'U21 金童榜',
-              headline: `S${gbSeason} 第 ${gbRound} 轮 · U21 金童榜`,
-              summary: lines[0] || '本级 U21 新星排行快照',
+              tag: t('portal.news.u21_tag'),
+              headline: t('portal.news.u21_hl', { s: gbSeason, r: gbRound }),
+              summary: lines[0] || t('portal.news.u21_sum_fb'),
               body: lines.join('\n'),
               photoSeed: gbSeason * 23 + gbRound * 11,
               leaderboardLines: lines,
@@ -6465,17 +7036,17 @@ export class PortalScreen {
           actions.onSave?.();
           actions.onToast?.(
             res.alreadyExists
-              ? '该期 U21 金童榜剪报已在荣誉室，已确保贴上荣誉黑板'
+              ? t('portal.news.clip_u21_exists')
               : res.pinnedToBoard
-                ? '✂ 已裁剪 U21 金童榜并钉上荣誉室黑板！'
-                : '✂ 已裁剪 U21 金童榜收进荣誉室夹板！',
+                ? t('portal.news.clip_u21_pinned')
+                : t('portal.news.clip_u21_saved'),
             THEME.LIME
           );
         }
       );
     }
 
-    drawText(ctx, 'A2 · 综合体育与球探专栏', mx + mw - 24, my + mh - 20, {
+    drawText(ctx, t('portal.news.a2_footer'), mx + mw - 24, my + mh - 20, {
       size: 11,
       color: '#6B5838',
       align: 'right',
@@ -6497,8 +7068,8 @@ export class PortalScreen {
     const issues = league.getNewspaperIssues();
     const issue = issues[this.newspaperIssueIdx] ?? issues[0] ?? null;
 
-    const t = Math.min(1, Math.max(0.001, this.newspaperOpenAnim));
-    const ease = easeOutCubic(t);
+    const openT = Math.min(1, Math.max(0.001, this.newspaperOpenAnim));
+    const ease = easeOutCubic(openT);
 
     ctx.fillStyle = `rgba(10, 26, 20, ${(0.86 * ease).toFixed(3)})`;
     ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
@@ -6667,7 +7238,7 @@ export class PortalScreen {
       const bannerX = Math.round((THEME.W - bannerW) / 2);
       const bannerY = 8;
       drawRoundRect(ctx, bannerX, bannerY, bannerW, 30, 15, '#1B1610', THEME.VERMILION, 1.8);
-      drawText(ctx, '✂ 剪报模式：点击任意红色虚线板块（头版 / 简讯 / U21 金童榜）即可一键收进荣誉室黑板', THEME.W / 2, bannerY + 15, {
+      drawText(ctx, t('portal.news.clip_banner'), THEME.W / 2, bannerY + 15, {
         size: 12.5,
         bold: true,
         color: '#FAF3E1',

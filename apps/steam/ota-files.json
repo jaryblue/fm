@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0+93024a7a0f30",
-  "hash": "93024a7a0f30",
+  "version": "0.1.0+4d47f6260c99",
+  "hash": "4d47f6260c99",
   "packMode": "full",
-  "totalFiles": 305,
-  "totalBytes": 86553033,
+  "totalFiles": 647,
+  "totalBytes": 104150155,
   "files": {
     "assets/art/ach/ach_blank.webp": {
       "sha256": "0e88a21d36a13cddd41a8ee504f3761c2ad9b9ab839359b5474840f2c0ab0e14",
@@ -57,17 +57,17 @@
       "sha256": "a083572c5b58f3620b764b057ea2efc8d208ec2e9418322cc1f48872b5d11a57",
       "size": 12996
     },
+    "assets/art/app_icon_mac.png": {
+      "sha256": "80e0b0fe2edfa8efd6728bce5f62d5a404cab812142ae424e6df111db0799d98",
+      "size": 757591
+    },
     "assets/art/app_icon.png": {
-      "sha256": "c272234c05c4144101d6c047f85e27d1b74057aefbcc27d6e8fde1d62f966846",
-      "size": 335054
+      "sha256": "68de526afe367368ffe61134d97146d0769924eefc8cd0c0196331aa971b6f71",
+      "size": 316483
     },
     "assets/art/bg_astrolabe_movement.webp": {
       "sha256": "d38bc266e850f6c7d228b91894793c19e4a581caea5b1aca1b589e91d033c772",
       "size": 110304
-    },
-    "assets/art/bg_champion.webp": {
-      "sha256": "e34eb2cf8b8ee8839b5f57fe861e2265d77fd9ec9d0c9f31a7ef44c526d6d9f7",
-      "size": 27460
     },
     "assets/art/bg_draft.webp": {
       "sha256": "2affdaa51ce805bd12a987407ae3a311cf24b0f891b333c3e00f373eff06a07f",
@@ -76,6 +76,10 @@
     "assets/art/bg_league_studio.webp": {
       "sha256": "3f2ee842e5969f27bf138b8e826a02a60790cb6d0837f30ec6d5644b04017605",
       "size": 64226
+    },
+    "assets/art/bg_manager_desk.webp": {
+      "sha256": "e11def5cc62ceb383464db007e4cffdc7312df242de543ce52c84dec88a36d31",
+      "size": 88480
     },
     "assets/art/bg_portal_sky_clear.webp": {
       "sha256": "17da76eb13fd66b799571aab16bb9c556f2a3211d7360d8f2f061e47bd4ba53d",
@@ -112,6 +116,10 @@
     "assets/art/bg_portal.webp": {
       "sha256": "2f18f35163967705eb3be219db7fc685f166d93c43e8ad2b48b2273b781892e7",
       "size": 39416
+    },
+    "assets/art/bg_prologue_coronation_faces_v2.png": {
+      "sha256": "570c57fad820ca67339a5b43917ac34bda73c5158848b7b57bab0de44b100c09",
+      "size": 2203124
     },
     "assets/art/bg_prologue_coronation.webp": {
       "sha256": "b7a9c52ffe96bc701fded1c718822412884795cf0061d4f0160b7378054ab1bf",
@@ -173,105 +181,377 @@
       "sha256": "9436ffce632fd9cc32fdcef261eccd62eef12a54370dc6f22c693b9af922d55e",
       "size": 66080
     },
-    "assets/art/card_bg_blue.webp": {
-      "sha256": "e26854a886c0fac95f77ca9976e1c6d0d5e44a03d815834760e1f17321b6cb59",
-      "size": 63522
-    },
-    "assets/art/card_bg_gold.webp": {
-      "sha256": "30a06d4364d6d1b707fec42d7853aada4f97763192c2a2a61d630ba0eacc3323",
-      "size": 68130
-    },
-    "assets/art/card_bg_purple.webp": {
-      "sha256": "6bf40c422bb663b783f7427f1c772cc28a63356b6a0b5771505307e6097a3036",
-      "size": 61808
-    },
-    "assets/art/card_frame_a.webp": {
-      "sha256": "25d64aa854311a09fdc8a3018468099a26bd9bd2018e699bef02ea05c954a1ab",
-      "size": 50426
-    },
-    "assets/art/card_frame_mythic.webp": {
-      "sha256": "8a51303630339dd4fc3f931bd166a55cd37d7fc4e2c51826950981dfef3f2703",
-      "size": 55572
-    },
-    "assets/art/card_frame_s.webp": {
-      "sha256": "2925c633643b6c912fc2617dff0c1343ed42cd460afcad8384b604bab3bd4a92",
-      "size": 43906
-    },
     "assets/art/cmd_blitz.webp": {
-      "sha256": "132db35e7c4d92c20260c93b1de1970c5a2a188ba8408506a700e73d305f76bb",
-      "size": 115980
+      "sha256": "cdf90759c58374a33bf3a7daccc12462167a0bf29e52b52e4443eb7b3e44d1e6",
+      "size": 52264
     },
     "assets/art/cmd_blood_frenzy.webp": {
-      "sha256": "bd3e7a11e490ab4590ddc511d5aa5785e0c7e65e41831b61d7d7272b7f16e1f8",
-      "size": 186526
+      "sha256": "1351fc9023637dc6777fd15689e92ab917bbe2af2bbda13db9c4520d924db783",
+      "size": 90688
     },
     "assets/art/cmd_captain_roar.webp": {
-      "sha256": "a00faf4679e0e3c7c4f7cb253405ec45152729e88cec7a1b2c954e85a37f11aa",
-      "size": 91458
+      "sha256": "87fbb41faf6a280fda7c54cd6a1aa0ecd14c8d8c0ec690135c642bd4601c1fd3",
+      "size": 91574
     },
     "assets/art/cmd_gegenpress.webp": {
-      "sha256": "116198aa221e5c840cbf4dba31f69d2bd1fbe6e5366849bc66c4377a0ebeb628",
-      "size": 137542
+      "sha256": "882349c131d60d609a006835496ff84c10cddb1b3827c5c22a962cb38165d59b",
+      "size": 51662
     },
     "assets/art/cmd_gk_launch.webp": {
-      "sha256": "97d60ce2b747c1760f2d9a5126cffa5b375d70f2e99abe0d446d8d079cb234ee",
-      "size": 130028
+      "sha256": "0e623eaaf6cfa077196c06237d20316c451872b27e65070ce01fba53e9dfe478",
+      "size": 54082
     },
     "assets/art/cmd_iron_wall.webp": {
-      "sha256": "6271676bbd6a24a8c5cf55f9b5786434de12e94bc36194f731e0f1bacb9b69bb",
-      "size": 172660
+      "sha256": "20cdd2cf85f207e7389d939914fd2f0cfb17784ba5e7bfe01c188d279ae7e557",
+      "size": 53692
     },
     "assets/art/cmd_long_shot.webp": {
-      "sha256": "d45f6833f187d6ef041f88a5a1d1e271975c8ca19aa05da4a50c2423d23a583f",
-      "size": 160272
+      "sha256": "33666e2d140aa6c3cd304ed12005f542438509ce8c719d5be147a60e11d452c4",
+      "size": 62904
     },
     "assets/art/cmd_offside_trap.webp": {
-      "sha256": "2da65b48b42016d8df197766e25f8ec7060d30629425fecf3717ef2c4d5a3649",
-      "size": 130400
+      "sha256": "b947e4bc6f788ce47c15fe853594e7166dc9004ad94c00ab3c84b9204808fa06",
+      "size": 51422
     },
     "assets/art/cmd_set_piece.webp": {
-      "sha256": "498d86a23adfec99fba1e04fcdf7c94fb5c2c675861be3684034692e40ce3d00",
-      "size": 169458
+      "sha256": "4929d00fd21d444e0ffe5256663ce1896b515a8f05d0ea26df07a98ed9dc9d95",
+      "size": 59238
     },
     "assets/art/cmd_super_sub.webp": {
-      "sha256": "4a42069d1dfa0252bba8d97d3b04d1d37958850d30450f689ca4c0f7eb9e516c",
-      "size": 136718
+      "sha256": "a0be0588474de55e6637db3dc9f157d0b4eb27710bae055a7ada21205b9500b4",
+      "size": 64860
     },
     "assets/art/cmd_tiki_taka.webp": {
-      "sha256": "486585bd5df848f67e7b871d640d2a2dc8d5a9e88c52b213ed8e5f31928e96b8",
-      "size": 164444
+      "sha256": "d0dfbfb8f4f5806c7fefae97a58c973f0d84aeb2eabc722b1ae5b6ed8766b813",
+      "size": 38746
     },
     "assets/art/cmd_wing_play.webp": {
-      "sha256": "1c4e002ae894ebd9c4adb128218824849dd03ba08a140a6c89533eab5a82ad67",
-      "size": 148670
+      "sha256": "12a13fc29331614858768e058bad8524c2423ac1316b0a7043a8cc60bed25d3b",
+      "size": 41998
     },
     "assets/art/command_card_back.webp": {
-      "sha256": "5732f5dc3c77535887e5635f6960c59d583943a4dfab9d03d5ad46513b4bc4ba",
-      "size": 110860
+      "sha256": "e7581a31960c28e86635eeec286d4191ca85d7bcd74c90a671d6c0dc7d69c5b8",
+      "size": 81500
+    },
+    "assets/art/directives/dir_bl_a_atk_1.webp": {
+      "sha256": "b935b3bb8ce2fad9daa204e7338d79a3b0bd83dac01b3acf0eb1b669635d9312",
+      "size": 15906
+    },
+    "assets/art/directives/dir_bl_a_atk_2.webp": {
+      "sha256": "c83b6b85d3f3fa4a47f45a45c7981a5eb88bad66ee15de99f4a44029128a1d2e",
+      "size": 22794
+    },
+    "assets/art/directives/dir_bl_a_def_1.webp": {
+      "sha256": "750958477c2818ffff7cb8d129bbfa03a94532dd0d2b148db31accfac9b989c2",
+      "size": 14294
+    },
+    "assets/art/directives/dir_bl_a_def_2.webp": {
+      "sha256": "6bbaa76aefd32060ec936e95ffae1dc5494cbb60999e8f9e22a5c87c807c961e",
+      "size": 15106
     },
     "assets/art/directives/dir_bl_atk.webp": {
       "sha256": "54a653cddab6612eb9187d26a7605f2bca87de4ab2807919cb10a8b67eb590e5",
       "size": 26906
     },
+    "assets/art/directives/dir_bl_d_atk_1.webp": {
+      "sha256": "6040c951081ed628304da46a18198c2f75fbb98de72bb937a23c6c6d1bfc3473",
+      "size": 11802
+    },
+    "assets/art/directives/dir_bl_d_atk_2.webp": {
+      "sha256": "467ec32901163e138d7b4f47b422a1015fc13cce4cf090bdfe2200fab7b5e2d7",
+      "size": 12822
+    },
+    "assets/art/directives/dir_bl_d_def_1.webp": {
+      "sha256": "e0981d361112a1e165148b7ca49b34236da144d312d37c855d623849ef62e520",
+      "size": 14824
+    },
+    "assets/art/directives/dir_bl_d_def_2.webp": {
+      "sha256": "9e3e8ad901346475b675f89419dffa6c9e26d4c07722e7c47707ceec7329dc14",
+      "size": 11752
+    },
     "assets/art/directives/dir_bl_def.webp": {
       "sha256": "02df535056863bf2d281738fee49f3be8e8b775823c6700a658b78819da10ca8",
       "size": 12224
+    },
+    "assets/art/directives/dir_bl_m_atk_1.webp": {
+      "sha256": "63265f8f6585b4673baeee3171e11aa6428db77da52eaf336c93f62b7603e411",
+      "size": 16146
+    },
+    "assets/art/directives/dir_bl_m_atk_2.webp": {
+      "sha256": "dd98cfb69487fd1093b8cceb4c41adf8d351e261a56a3b498699016c2e6b5f37",
+      "size": 12252
+    },
+    "assets/art/directives/dir_bl_m_def_1.webp": {
+      "sha256": "f0f16c7e32cd97773ea2c760d2915c33b56690eecc8733dc4521a409e80a21ed",
+      "size": 10372
+    },
+    "assets/art/directives/dir_bl_m_def_2.webp": {
+      "sha256": "c20b377b0af925b712eba5f443f0257296c37e25a094a57ca04b51a4e62cb366",
+      "size": 13800
+    },
+    "assets/art/directives/dir_ct_a_atk_1.webp": {
+      "sha256": "06011204f296416e9b0e3d54e8eba43a501a10fec3cf0795e215731b623da50a",
+      "size": 15916
+    },
+    "assets/art/directives/dir_ct_a_atk_2.webp": {
+      "sha256": "3802e112e4a5d93a1450e170fbde0dc7d5b95f820d98f1e327daed5036f76170",
+      "size": 10176
+    },
+    "assets/art/directives/dir_ct_a_def_1.webp": {
+      "sha256": "e3741c8a9f7890e6b6a2db36231df7274c2a7380c96e3c8dcff7705028a72a26",
+      "size": 9238
+    },
+    "assets/art/directives/dir_ct_a_def_2.webp": {
+      "sha256": "4f7b3f684839f68d4d8f1abe9249b3671dcac6f7c853741b4ff6107d6102909d",
+      "size": 12160
     },
     "assets/art/directives/dir_ct_atk.webp": {
       "sha256": "d92e74d8233328e28788dc723670092bddf772d6ae17a44d2dfaa456801d3cd3",
       "size": 19330
     },
+    "assets/art/directives/dir_ct_d_atk_1.webp": {
+      "sha256": "a2e23502f021184d1ab7a3d2b36ce47afe3e3fd8e6d220878b3aa52f2cc09cb7",
+      "size": 9632
+    },
+    "assets/art/directives/dir_ct_d_atk_2.webp": {
+      "sha256": "e249aa85e91f377cd6e1efca9386ce196bad17461a1ac2dedbd4d439461b2f03",
+      "size": 12790
+    },
+    "assets/art/directives/dir_ct_d_def_1.webp": {
+      "sha256": "8ed2f9d03886351b3dfa768e9ba864bcde550ae90f294420f64d66c33178f03f",
+      "size": 15102
+    },
+    "assets/art/directives/dir_ct_d_def_2.webp": {
+      "sha256": "48d2c6dfae71d8d5a19469e3b9dc564ae36aeb0c723ff7cf22c75afe66413e75",
+      "size": 11836
+    },
     "assets/art/directives/dir_ct_def.webp": {
       "sha256": "f02bf37018726278475948dc40ec27cbf198e815d77721f390929231c2c47522",
       "size": 18744
+    },
+    "assets/art/directives/dir_ct_m_atk_1.webp": {
+      "sha256": "b9f8680c55c1bc5894120befaf1bdba9a9252dedf58688e4334458e554cc868e",
+      "size": 13184
+    },
+    "assets/art/directives/dir_ct_m_atk_2.webp": {
+      "sha256": "b94f40bc52bb6e41944780c58580ca5e263ad3a01581f7c3f792364021da606b",
+      "size": 9628
+    },
+    "assets/art/directives/dir_ct_m_def_1.webp": {
+      "sha256": "3ba7f6ef74da69fe6ea05fbc0cef1bc43dded44352b2fe3a5d59fdffad9d7c7f",
+      "size": 12302
+    },
+    "assets/art/directives/dir_ct_m_def_2.webp": {
+      "sha256": "61fa226721e0c3cbf5b8a8bad5274b9334e4b8ec218ede56bc06a1b11717edb6",
+      "size": 9486
+    },
+    "assets/art/directives/dir_fm_3412_atk.webp": {
+      "sha256": "b93354fabe26cb2a0c3c58e65f414372fe3a9473a0038aba63757b12631c1e82",
+      "size": 8394
+    },
+    "assets/art/directives/dir_fm_3412_def.webp": {
+      "sha256": "3e9394a3cad06a271c764c3675ad568bf222a1ccfcb216b778aaad85b35dbd3a",
+      "size": 10978
+    },
+    "assets/art/directives/dir_fm_3421_atk.webp": {
+      "sha256": "9b9846040eeb0a5c90c1ccdbec0faf5205553db76bbe2eb01d262a1151c65d12",
+      "size": 8192
+    },
+    "assets/art/directives/dir_fm_3421_def.webp": {
+      "sha256": "9c62c4ee8339b9e018f7904b61cb50b03477ca8a15cebb0b253b386694897d30",
+      "size": 10256
+    },
+    "assets/art/directives/dir_fm_343_atk.webp": {
+      "sha256": "54eabd0c42fe3a7fa32bc17e10f8e0d366b07018d7b7c0565960c4bc13ac6a9f",
+      "size": 8442
+    },
+    "assets/art/directives/dir_fm_343_def.webp": {
+      "sha256": "77d4ebc1c83b73741b4132ef1948e48f3405f2993fde95e956bbeb976fd17519",
+      "size": 7422
+    },
+    "assets/art/directives/dir_fm_352_atk.webp": {
+      "sha256": "7f483bf0569bddac91dab4283fcfbdec7d3d9004fa74bcde1bf231fc9730d0cd",
+      "size": 10382
+    },
+    "assets/art/directives/dir_fm_352_def.webp": {
+      "sha256": "18c0d36897ddd46148d7e6bd6e11dea8a01137b02a5191906434a0575b31a813",
+      "size": 9016
+    },
+    "assets/art/directives/dir_fm_41212_atk.webp": {
+      "sha256": "dd257dbe126e1ad1af7461cdd6549cb80fa262dc9de69cbd50d982c677a4838e",
+      "size": 11186
+    },
+    "assets/art/directives/dir_fm_41212_def.webp": {
+      "sha256": "a05c25f1d71fb3fb2fb5755d6a3ab875c94db1c2b7cbe04ecd82363e56dbd339",
+      "size": 10050
+    },
+    "assets/art/directives/dir_fm_4141_atk.webp": {
+      "sha256": "35860bdbbdd348d858f4c0a73cb860630c430e82d062b9b79d4b0bc5d1776f27",
+      "size": 10556
+    },
+    "assets/art/directives/dir_fm_4141_def.webp": {
+      "sha256": "e5dcfcf5064781a5064be431587e02981f9fce32b38bcaa18439c9a72d12c567",
+      "size": 9708
+    },
+    "assets/art/directives/dir_fm_4222_atk.webp": {
+      "sha256": "29de6f56bcf570ec85d4d1b40c94cc645928c319ff0e46f602bb444837b2af11",
+      "size": 9128
+    },
+    "assets/art/directives/dir_fm_4222_def.webp": {
+      "sha256": "9d3cfe1335e6e636ddb054430c78153f1b41a4d526f6bc50b994a8b359c767ef",
+      "size": 8722
+    },
+    "assets/art/directives/dir_fm_4231_atk.webp": {
+      "sha256": "be5d8ba3faffcbf835a378ef24a9bc4de67b5ebae9a9b30ca4d6756eebf00d94",
+      "size": 9582
+    },
+    "assets/art/directives/dir_fm_4231_def.webp": {
+      "sha256": "3b37acf2a2fb6bcf6bbe9b69aaa3faa1f0cc8abbaec39b7eb46016a0c5deeaa8",
+      "size": 10446
+    },
+    "assets/art/directives/dir_fm_4321_atk.webp": {
+      "sha256": "d03b4c33042b9f2537bcd166c5be48765ca94790e53c5b3014d9c471ed368877",
+      "size": 9194
+    },
+    "assets/art/directives/dir_fm_4321_def.webp": {
+      "sha256": "a38b4ff9618db16c02a4dd71113eb828805a65c0dcd04b1f5a439be1fba31795",
+      "size": 9860
+    },
+    "assets/art/directives/dir_fm_433_atk.webp": {
+      "sha256": "183bfb11670192af9ddf0b6f09536a0edbc5120a13e3e0bf915081d10a7b0201",
+      "size": 10722
+    },
+    "assets/art/directives/dir_fm_433_def.webp": {
+      "sha256": "7d7321c32ef2bb8768f6fd0a99abf799a57c481fa3da9a2b949dd812980a8e5d",
+      "size": 13716
+    },
+    "assets/art/directives/dir_fm_4411_atk.webp": {
+      "sha256": "8931e3c66b4e7a2e04f0ba633a6218b67f3a3c5984445029c42d6266bdb085b4",
+      "size": 8550
+    },
+    "assets/art/directives/dir_fm_4411_def.webp": {
+      "sha256": "7cd572068d98d4241026f86e21bb31d38869d9eededa02954f18ffd72d1280a7",
+      "size": 10404
+    },
+    "assets/art/directives/dir_fm_442_atk.webp": {
+      "sha256": "d1c0063e0545e5a003e44a1dc06706d8f79945cf7205181836e4a6ff1a8d4471",
+      "size": 10842
+    },
+    "assets/art/directives/dir_fm_442_def.webp": {
+      "sha256": "1e01bcb1eb4996c6dbec21d0c46fd62165bfd696881f8a3987e34c06b64fd16d",
+      "size": 15902
+    },
+    "assets/art/directives/dir_fm_5212_atk.webp": {
+      "sha256": "4a050f0e6fdd2cc4ac3e0d15cb0f0a610671f9c0daee8807bd15a0f40731b6db",
+      "size": 10596
+    },
+    "assets/art/directives/dir_fm_5212_def.webp": {
+      "sha256": "27619d186ebf1b3604c2cac09e2ea5801154b750eb8ec8a6b19c734e07e66e68",
+      "size": 9758
+    },
+    "assets/art/directives/dir_fm_523_atk.webp": {
+      "sha256": "042f327ec71dfb0072ca8f47f814df7394fbd6d34ecd8d3d8c88fc3cc440fe5e",
+      "size": 10816
+    },
+    "assets/art/directives/dir_fm_523_def.webp": {
+      "sha256": "bfa65179e0a370da18234dbbcddd8b16dc83333065c2491763a800bc1584aa2f",
+      "size": 8406
+    },
+    "assets/art/directives/dir_fm_532_atk.webp": {
+      "sha256": "6f3b6146f3e1b582659151b85557163f485364022915d8488330b9d180647acf",
+      "size": 11832
+    },
+    "assets/art/directives/dir_fm_532_def.webp": {
+      "sha256": "d6b7fda5f3b72fcf188d436b7bf1f6b4b3ae3ac399554271fa05e2a3b3692661",
+      "size": 10190
+    },
+    "assets/art/directives/dir_fm_541_atk.webp": {
+      "sha256": "90216e771f56b9416c273c6e731d570ab183fe5217aea1502623f68b05be101d",
+      "size": 6552
+    },
+    "assets/art/directives/dir_fm_541_def.webp": {
+      "sha256": "726dc9850bca73b75bb6239c829b5c6634851bd4f38547a6606046791a2e9958",
+      "size": 11512
+    },
+    "assets/art/directives/dir_fu_3_bl.webp": {
+      "sha256": "7a347ca77dbb1ee2ef6279c00901287fa5184c38ff6b9565fad01db29bfe6637",
+      "size": 11628
+    },
+    "assets/art/directives/dir_fu_3_ct.webp": {
+      "sha256": "7d5ec5217c5b1e8a66c5333ea1ef63bd5b1fa8298e7351d26a31009e914d708b",
+      "size": 16686
+    },
+    "assets/art/directives/dir_fu_3_gp.webp": {
+      "sha256": "6aac98e04a5545d2c4ca6fd572db82888cb8f386fd66ecdeb581192d1edc05dd",
+      "size": 16132
+    },
+    "assets/art/directives/dir_fu_3_pb.webp": {
+      "sha256": "592023ca3ed2fa3856187b8cef25f973e1ad56f7fcf791dd68771ebeae03036a",
+      "size": 14828
+    },
+    "assets/art/directives/dir_fu_3_tt.webp": {
+      "sha256": "6cee5dd715f05d9842f51ffae8c11e9ec64247734402a321466b3c5218e4022e",
+      "size": 12734
+    },
+    "assets/art/directives/dir_fu_3_wp.webp": {
+      "sha256": "03a1039dbf7980eb29d3163a0a49dfcf30f3b0577bd2a06a69bb496a7071ea0c",
+      "size": 11556
     },
     "assets/art/directives/dir_fu_3back_blitz.webp": {
       "sha256": "78e9c32d28a92cf1d76a055f7bda1707e89d3be488958b1ebd124bcd7395a944",
       "size": 20008
     },
+    "assets/art/directives/dir_fu_4_bl.webp": {
+      "sha256": "ba94275781279b094a45da6c0ed4677e9f9d1c8d1abb3c3154be34803821a972",
+      "size": 14168
+    },
+    "assets/art/directives/dir_fu_4_ct.webp": {
+      "sha256": "496fb254872f490b72247b3f95de1d1a059c1d2af0e54f3d560f0e494ba7e6b4",
+      "size": 18044
+    },
+    "assets/art/directives/dir_fu_4_gp.webp": {
+      "sha256": "2b9ce24ef07a6e340d8458e820b4224472066386b1ceaf608045f39de698f8ae",
+      "size": 21694
+    },
+    "assets/art/directives/dir_fu_4_pb.webp": {
+      "sha256": "3264cb54f1fea0fecd6a6eb123ad406362cbdf14cc1c9294df73ae57775aac15",
+      "size": 16884
+    },
+    "assets/art/directives/dir_fu_4_tt.webp": {
+      "sha256": "b6aa4c8be994c8310cca2065047f036f995075cd0605d86bc07f92d364443133",
+      "size": 12406
+    },
+    "assets/art/directives/dir_fu_4_wp.webp": {
+      "sha256": "2f398445c8083f34ee7b175a66f75d859af3d0c6b5fcf362793c552eed434408",
+      "size": 14370
+    },
     "assets/art/directives/dir_fu_4back_control.webp": {
       "sha256": "03e83d51e21d4f48ef2f38ed2375d63e6012da359f8d71709d1c0686fe035ded",
       "size": 15106
+    },
+    "assets/art/directives/dir_fu_5_bl.webp": {
+      "sha256": "1759013f98d2a4616a99dce07665fc1895b785e406be573638e4f5f413ab7400",
+      "size": 11494
+    },
+    "assets/art/directives/dir_fu_5_ct.webp": {
+      "sha256": "b697c3ea8add46b82abd9319fecbad63587f4684de997b2d523ba1a5fa4b7bc8",
+      "size": 13488
+    },
+    "assets/art/directives/dir_fu_5_gp.webp": {
+      "sha256": "70806719822ac3b809f6b43bc3a5134cac7bb29244cc76d1dc37e74984fcfe96",
+      "size": 9920
+    },
+    "assets/art/directives/dir_fu_5_pb.webp": {
+      "sha256": "0923930dac9899c58d3326ebce908e137266a60ae801f0f0d6f23cc629581a9d",
+      "size": 14594
+    },
+    "assets/art/directives/dir_fu_5_tt.webp": {
+      "sha256": "2a22728741ab2293ad5dcb2ad922ed9dcee62766e637b030429930fecd7bdb01",
+      "size": 10808
+    },
+    "assets/art/directives/dir_fu_5_wp.webp": {
+      "sha256": "3fb36090ec0b5c0e3ef54d03585d2b950cc44b2674057ee12e275cb0c864a1b3",
+      "size": 10128
     },
     "assets/art/directives/dir_fu_5back_fortress.webp": {
       "sha256": "9b58f8a75e3a26ea73dd9733519993eb152661ba60ec724aaceddd5aaef5f91e",
@@ -281,61 +561,229 @@
       "sha256": "aebd9bd92db97c180e8a98d8840720b92c558fb9fe23048c64847b2742eeead8",
       "size": 17970
     },
+    "assets/art/directives/dir_gp_a_atk_1.webp": {
+      "sha256": "31e2e772797333616a7101a91a3936c5e045d3c2613b2d185b1ccb37d6d1fd02",
+      "size": 15604
+    },
+    "assets/art/directives/dir_gp_a_atk_2.webp": {
+      "sha256": "1748f7e382841e99e48f779fb4656cc0c5fb5aa45d3200fb4fc71fe7b07b7018",
+      "size": 13296
+    },
+    "assets/art/directives/dir_gp_a_def_1.webp": {
+      "sha256": "cc13d0627b342d9dd5918443a016862d3bf46dc48d847ae339db53280ac17d06",
+      "size": 12450
+    },
+    "assets/art/directives/dir_gp_a_def_2.webp": {
+      "sha256": "82f69be8751f2e2fc67f13511c16140c8ace8661fc687706dae79f9e2acf046b",
+      "size": 11338
+    },
     "assets/art/directives/dir_gp_atk.webp": {
       "sha256": "2fde9de83f6d143ef86cb5d72e99275ed5413d78203c0a775dd1361b6faa6fe6",
       "size": 20184
+    },
+    "assets/art/directives/dir_gp_d_atk_1.webp": {
+      "sha256": "07cf55a99448bfeea6bacdfd2141da4811daf4ac3f76260ed373ad1261d78163",
+      "size": 10776
+    },
+    "assets/art/directives/dir_gp_d_atk_2.webp": {
+      "sha256": "721cfc470eb6737282461ab9e8cb8e473f4cc936f218c811915602ee6808714b",
+      "size": 12054
+    },
+    "assets/art/directives/dir_gp_d_def_1.webp": {
+      "sha256": "c429c665d2bfa76c29c8c1d27b0f6e4ffca3603aa2aa22f32dce504746f221a3",
+      "size": 14500
+    },
+    "assets/art/directives/dir_gp_d_def_2.webp": {
+      "sha256": "721a7a70b85eb234a8e1e684fdb3a5c41feb1baf2c09db529ab48f1066cbe2c4",
+      "size": 12026
     },
     "assets/art/directives/dir_gp_def.webp": {
       "sha256": "e25e661a4d2dc3c75d3f860b8a2088209a4e9259378c48d1c998f640823a2146",
       "size": 17600
     },
+    "assets/art/directives/dir_gp_m_atk_1.webp": {
+      "sha256": "4f306e14e5d0e579d625bff25916df85713bfd4c8884b2da77cde740e2205752",
+      "size": 12414
+    },
+    "assets/art/directives/dir_gp_m_atk_2.webp": {
+      "sha256": "a813e4b4c6e51fdb37897fc9b55206fb36b448858bf2c84d0537eb858b6c1992",
+      "size": 20422
+    },
+    "assets/art/directives/dir_gp_m_def_1.webp": {
+      "sha256": "709c873aa5987b8a91a446be82eef4492f0ad42fc713f8e2c998a73399a7396d",
+      "size": 13856
+    },
+    "assets/art/directives/dir_gp_m_def_2.webp": {
+      "sha256": "c679748e7ebfb0f3067018a29815e50cd8e7196a140c29eeb2b65b9c795e140d",
+      "size": 16612
+    },
+    "assets/art/directives/dir_pb_a_atk_1.webp": {
+      "sha256": "6ee13b4111580068ad26d02e345f556d07f7ddcc4e1302d4e6fb16b8a3a49830",
+      "size": 14986
+    },
+    "assets/art/directives/dir_pb_a_atk_2.webp": {
+      "sha256": "3efcba981e0b4f3c3c387a7bcbcef18ff0d18438b5f81fe6987ef739f9952b84",
+      "size": 18576
+    },
+    "assets/art/directives/dir_pb_a_def_1.webp": {
+      "sha256": "769f3b9ae8a991dfa7c25af76a476681093846de129be7d1b005e8f5b97f49e0",
+      "size": 9442
+    },
+    "assets/art/directives/dir_pb_a_def_2.webp": {
+      "sha256": "49c5d9ff48afc6310d13959be970184654b9d2d04c04ce8cb39ff90ce51f1990",
+      "size": 9068
+    },
     "assets/art/directives/dir_pb_atk.webp": {
       "sha256": "25f72e6104ddec56bc0397a36fa5e8d9050f17d296bad65642293bfcf138e2bb",
       "size": 26352
+    },
+    "assets/art/directives/dir_pb_d_atk_1.webp": {
+      "sha256": "ea5659bac2f070a3a69f954887fe7327e3a52e9049d87f9fb1c5e2c9fa4fdd14",
+      "size": 12398
+    },
+    "assets/art/directives/dir_pb_d_atk_2.webp": {
+      "sha256": "c3d7b94f1d4bd971b96fa47076d86f22c3620dd951bca77d941162ada5629490",
+      "size": 12598
+    },
+    "assets/art/directives/dir_pb_d_def_1.webp": {
+      "sha256": "7cc8a3dbbb251acc4f0c879f2eb1e50a2cb7892c0db2b0322be9fcaafada78af",
+      "size": 13236
+    },
+    "assets/art/directives/dir_pb_d_def_2.webp": {
+      "sha256": "c42782e474fcb97bc5d019820666cb9c5c2c75e4d54e57fecaa975d32b14a445",
+      "size": 14534
     },
     "assets/art/directives/dir_pb_def.webp": {
       "sha256": "2c0017160236b9ff3e2c13d43e44a9151c9e276f9cf93fe62897bccb543d0ac3",
       "size": 26230
     },
+    "assets/art/directives/dir_pb_m_atk_1.webp": {
+      "sha256": "5a66cb7d9f6c79556a446a473544b77d997d981f17ceab622f7aabc64d6f6bb3",
+      "size": 12800
+    },
+    "assets/art/directives/dir_pb_m_atk_2.webp": {
+      "sha256": "2b10f35d2c732575a362e0112fee4f4187488c7f4d84f72ab4ef0c78ff7a9ba5",
+      "size": 16546
+    },
+    "assets/art/directives/dir_pb_m_def_1.webp": {
+      "sha256": "9d24d55ce1fc38396bcf977a0982253f44e515964fb52538f2afab146ebf3230",
+      "size": 12324
+    },
+    "assets/art/directives/dir_pb_m_def_2.webp": {
+      "sha256": "16c11cd7f231aba1c35982014cf1aafa049e327e49ac03e7deacfdd318b5e957",
+      "size": 11842
+    },
+    "assets/art/directives/dir_tt_a_atk_1.webp": {
+      "sha256": "7907f4eb62c2c841d46e61895d5ef6636c69c0c0d988e1bb43021123105b4c99",
+      "size": 9654
+    },
+    "assets/art/directives/dir_tt_a_atk_2.webp": {
+      "sha256": "d9af468aca14dfd7d4c4243c0b02eadd625eaaec1eb0779ca6c801647ebd3e6c",
+      "size": 10778
+    },
+    "assets/art/directives/dir_tt_a_def_1.webp": {
+      "sha256": "0c571a6fe2f8cee2423a560cae09c9ae79f07b2240f28d56d8ea0dcc8b5acbf0",
+      "size": 12408
+    },
+    "assets/art/directives/dir_tt_a_def_2.webp": {
+      "sha256": "77c132385ce9bdd945c34280f6f37a85335bebd739faec22dc8e037f603109f9",
+      "size": 10222
+    },
     "assets/art/directives/dir_tt_atk.webp": {
       "sha256": "765f255a25b966f76ed948a9459f97303ebc43439fe8eb241bb42ab1a2fbe229",
       "size": 17962
+    },
+    "assets/art/directives/dir_tt_d_atk_1.webp": {
+      "sha256": "7e6a8e42fbc6f01b1b48d63cba05e9e5bb7e1a595ef4e0264581dca8a8fa599b",
+      "size": 11802
+    },
+    "assets/art/directives/dir_tt_d_atk_2.webp": {
+      "sha256": "d2c318653b509d5ea2e65304a3c0d6a4d080f67ecfc98decc0130d64e30bd752",
+      "size": 8224
+    },
+    "assets/art/directives/dir_tt_d_def_1.webp": {
+      "sha256": "637c90f37de2e9582d8e22ec36d4237d90207e23386e8c92cbbd255b47dce20f",
+      "size": 8792
+    },
+    "assets/art/directives/dir_tt_d_def_2.webp": {
+      "sha256": "05435f6cc78b2ca94e5267fbb472dcb894265d76a3fff9d569339db92728d769",
+      "size": 6982
     },
     "assets/art/directives/dir_tt_def.webp": {
       "sha256": "dda1884fca932d1865618c15da93491ab8b5bc5562064e056ba99196c90bf9ef",
       "size": 17974
     },
+    "assets/art/directives/dir_tt_m_atk_1.webp": {
+      "sha256": "150c9d187ab8e6c9a032184bea9bbe6d4b3cfc9ec007e1b8b19c2582156fb269",
+      "size": 8746
+    },
+    "assets/art/directives/dir_tt_m_atk_2.webp": {
+      "sha256": "df818e6a4f7b3c1fedec661f0d7d0974d75f1a67e3421b5b937f90171435a031",
+      "size": 9918
+    },
+    "assets/art/directives/dir_tt_m_def_1.webp": {
+      "sha256": "3633f4205542e40e79d3539e60aa781d83b352b3a66cfb844c6e3b0a5c006ab3",
+      "size": 8920
+    },
+    "assets/art/directives/dir_tt_m_def_2.webp": {
+      "sha256": "2f627b02042890b0d948d8f1be6310a6b58597a7328247bc1b88644b4f754c1c",
+      "size": 12654
+    },
+    "assets/art/directives/dir_wp_a_atk_1.webp": {
+      "sha256": "c8d2e719464f923c54c3c9d96c137059fc1fbbc2f08cb6260d46ee6c325a9094",
+      "size": 14014
+    },
+    "assets/art/directives/dir_wp_a_atk_2.webp": {
+      "sha256": "66f13ba100f26bedb81e70ce2d6eb3097e11b4f45e7e93dde41ea4ce9eb19058",
+      "size": 21356
+    },
+    "assets/art/directives/dir_wp_a_def_1.webp": {
+      "sha256": "a348d2745dd8e745ea984bd191cf2c619feb981f2f5ad234fe888194415792df",
+      "size": 10130
+    },
+    "assets/art/directives/dir_wp_a_def_2.webp": {
+      "sha256": "625cf8a30c596af2b417246d12ff8ae21ca4798d4e18aef6d369c7bcb109417c",
+      "size": 10368
+    },
     "assets/art/directives/dir_wp_atk.webp": {
       "sha256": "afb936df3d197ac087943bdc40e00f5dd8afafceabf1a325b4fa2a861cb849ab",
       "size": 18196
+    },
+    "assets/art/directives/dir_wp_d_atk_1.webp": {
+      "sha256": "554bf36e55eedeebcd3bd9aea05d06dbcd8563c8a7a599591134f13e567acb32",
+      "size": 8046
+    },
+    "assets/art/directives/dir_wp_d_atk_2.webp": {
+      "sha256": "926ee86199b5f65dcb18cc6a77a24e2eae068671cae91a11d3b38f5e5790437b",
+      "size": 13846
+    },
+    "assets/art/directives/dir_wp_d_def_1.webp": {
+      "sha256": "cd3722c416953dbdf215278a9a2d39d62645393914d129afd81e1dfb266ecd9d",
+      "size": 10256
+    },
+    "assets/art/directives/dir_wp_d_def_2.webp": {
+      "sha256": "d7e6d6bbf13a6a50d2d84b67740a26bbfda4855cf215163886473fd5261aa53e",
+      "size": 9804
     },
     "assets/art/directives/dir_wp_def.webp": {
       "sha256": "6c8ad88caa304cf57632c46387dbebe0ea4ea99ce5f4c462280623eb04ebdc74",
       "size": 14880
     },
-    "assets/art/elem_blitz.webp": {
-      "sha256": "fe7bab9edc64cd3825ab4afb7e99575bb2a72447a606f0c541b5f9d9de1495d6",
-      "size": 23434
+    "assets/art/directives/dir_wp_m_atk_1.webp": {
+      "sha256": "17d08681a34f3bb2e03bbf31e4cbd9e29a92ee334f20528265ee514a3cb0089d",
+      "size": 7456
     },
-    "assets/art/elem_iron.webp": {
-      "sha256": "5caf3c9396be9d28f5581edd147202710b6081979602f21bf962254276bddd2e",
-      "size": 18840
+    "assets/art/directives/dir_wp_m_atk_2.webp": {
+      "sha256": "6cce0ec18b9c3d7ab6135bab6b37e692d54a66b1156240a8a3eda92434e80e3b",
+      "size": 12838
     },
-    "assets/art/elem_pass.webp": {
-      "sha256": "09209459137706a83496b21644987529eb66c587377773d6502f0d93ce7dc222",
-      "size": 24042
+    "assets/art/directives/dir_wp_m_def_1.webp": {
+      "sha256": "eb64cbe3ff6359cc24501656920c7f8728a71c9370429644ddee51d5501872c2",
+      "size": 11730
     },
-    "assets/art/elem_press.webp": {
-      "sha256": "29cd8ed431461e852eeaccf266b7c5f56f7d0b69fb0b109a8105c6db09af156a",
-      "size": 22710
-    },
-    "assets/art/elem_wing.webp": {
-      "sha256": "cfa57dee9dbe9249eba38479a214f81d20c30f0e270022bce418271c0e9c4e95",
-      "size": 24548
-    },
-    "assets/art/fixture_vs_bg.webp": {
-      "sha256": "5b2d97be751fa8b7d655f1b1cfd2f6aeec674abc1a111f62451224bffad2d615",
-      "size": 14056
+    "assets/art/directives/dir_wp_m_def_2.webp": {
+      "sha256": "421236f83a6c110c5b7c59fb7fb1e95fb38572c6f785fa0ee4b02d3cf9c5ae49",
+      "size": 10640
     },
     "assets/art/fx_prologue_last_dance.webp": {
       "sha256": "3b82a9922e69ab15d4a8225adfe8a9020b4c93c80a5a26ea4de044df0d1ebf4f",
@@ -354,72 +802,472 @@
       "size": 68148
     },
     "assets/art/game_logo_emblem.webp": {
-      "sha256": "8a47c9f64be71bd2cb5a025289e9c027ecbaeb13c2f9a06efb2bb576b73ef787",
-      "size": 40046
+      "sha256": "95faccfb7ecd42453330502a19c7b1f3e01b9b021ede2edcea318ae5c449408e",
+      "size": 39488
+    },
+    "assets/art/game_logo_en.webp": {
+      "sha256": "40ffed69507d1debf094a61a565c26a65062a9baec056a30a052eb3c75ecb2f8",
+      "size": 81564
     },
     "assets/art/game_logo.webp": {
-      "sha256": "819e0fd4ee884a1c4ff6c02763b64bdfd001da71e918254e89fa29176aadc6d9",
-      "size": 65534
+      "sha256": "c5f3cb0645714efa4f17e8606a2a7f34c8dca39795cb9bba13c7e185f48d9767",
+      "size": 60666
     },
     "assets/art/gear_watch_brass.webp": {
-      "sha256": "636020e536e7e42beffaea96a112a340b290df2ed2c2f7315df39fff47d2d6eb",
-      "size": 95428
+      "sha256": "6efba656536d51286da23012309149c4715169cb3b06643609ddd284a89ac768",
+      "size": 137718
     },
     "assets/art/gear_watch_steel.webp": {
-      "sha256": "277e77d72ffff7ad0a48e1d6c10983ecda91ab1fcad6b1a31df5a3a626835b00",
-      "size": 66802
-    },
-    "assets/art/goal_banner.webp": {
-      "sha256": "b5fb9d0bb0c82e083360ccafe65d6ece3f450eb61282492c89e89d2fa74dc753",
-      "size": 41088
+      "sha256": "3c22b53dde47b95de001f6389107446cf44eba949f0fea5c735845af6e0988ac",
+      "size": 97388
     },
     "assets/art/icon_node_fusion.webp": {
-      "sha256": "380901ceefaf7bf22869df64b4c6cf57d73305860977ef0aea6e22dd91ce0f7e",
-      "size": 27788
+      "sha256": "284f87456c940b4c6a93e145f9831b45ab4d68358a2ae3c5e53b497ca73fc08c",
+      "size": 16424
     },
     "assets/art/icon_node_keystone.webp": {
-      "sha256": "d4980317c3858b64a73dfffa60637e214e2b37f727627947903416f10d6737c3",
-      "size": 26116
+      "sha256": "463edbb3733eca7be5e48632a55e384886f0c6e7da916b4535a50e938b59c82e",
+      "size": 18712
     },
     "assets/art/icon_skill_master.webp": {
-      "sha256": "a091d460d2a6656dc2b017038c5468a598ad99be171638069ed9ce25eb9ec9cb",
-      "size": 25986
+      "sha256": "212e7d61717cda513f2a13a7b83b41da6c66d466079b2345294d6c1416b048df",
+      "size": 9246
     },
     "assets/art/icon_style_balanced.webp": {
-      "sha256": "f5c0d362992aa7ce6734b337010cfe2ef80d3329d0459daec9583afa92a55f3f",
-      "size": 24458
+      "sha256": "d31d391d2108d09f80db5fcf78e05e0316f6dcec4c5f54a0e1ee4c5a05963afb",
+      "size": 12452
     },
     "assets/art/icon_style_bus.webp": {
-      "sha256": "9ba16fa026eb566b1d4718ff843f0e2f7935c0eb61fdfc10577b4992c6f49555",
-      "size": 28062
+      "sha256": "80df928d51062da54cd01ccf012c719eaeca47565289f15ea6b28fd0fa06a06d",
+      "size": 20382
     },
     "assets/art/icon_style_counter.webp": {
-      "sha256": "27d745606a574c2bb587b41d8be3e303ff6e9900a966a1d45e0550d0c2486851",
-      "size": 26728
+      "sha256": "ef7d2faffc877e18ca3615f54f5ff893bdb3f9c41600e83f7d80e3fb2c960876",
+      "size": 17750
     },
     "assets/art/icon_style_press.webp": {
-      "sha256": "d0004630436f25c1cb9330b9cd0e3eda7cc8e4ad10f98a6c9d4dc74b77abcf20",
-      "size": 31974
+      "sha256": "5c2d3f2cc2b4f72520e4c6744631f2958ffbf9f8355f9b62e63890efbc4824e8",
+      "size": 7100
     },
     "assets/art/icon_style_tiki.webp": {
-      "sha256": "74bae926300de9904288fef19767aff10121548013be2b5a9d247170e8cdcaf5",
-      "size": 26102
+      "sha256": "4b1b71a480588f7b9fd42584bfe27529e47c189677fc6873b589d3100bd3f935",
+      "size": 6988
     },
     "assets/art/icon_style_wing.webp": {
-      "sha256": "b1b8b7b2ec91a06695f6179f5315b3125e9b40482ada27a0f8789c7f3962c00e",
-      "size": 29548
+      "sha256": "aa48a42b711c830322af7b289f808b0c3a471627841e08d4dec2d5411a1d4638",
+      "size": 16586
     },
     "assets/art/icon_sys_3back.webp": {
-      "sha256": "7b89728432e555d0545c0bba6adc7ed51ef92b54aac4f85b98fde71fed4418ad",
-      "size": 19140
+      "sha256": "c0b9d5c37d5eb38a1f56b05bdaa10ed83d1348d076d295a7c740ddb6901feb62",
+      "size": 17014
     },
     "assets/art/icon_sys_4back.webp": {
-      "sha256": "7ddeb5933906e0802c632da6c390d727e35f8107a357331fe16a4e0b245b1467",
-      "size": 25144
+      "sha256": "6397baa69366296fe3a10ac0e89a3222744379d1339c1d1531852f36e5351956",
+      "size": 6748
     },
     "assets/art/icon_sys_5back.webp": {
-      "sha256": "24d21ecf40279b3f521f681021483274eaf18168b91129b0a808e792dfa3083f",
-      "size": 33544
+      "sha256": "ceeef6171a3678a70f9d3f3231f4af712309df94555b48c4127afdf96d6f1a4f",
+      "size": 8606
+    },
+    "assets/art/infra/infra_academy_lv1.webp": {
+      "sha256": "4efebc6db7da9eaef6a64bbf623ee86949ec4e8f677e3162e4b0f4def82e063f",
+      "size": 15206
+    },
+    "assets/art/infra/infra_academy_lv2.webp": {
+      "sha256": "fa891d2b8c09ed6319158e72807b2b3a45af887187133b777d6e399911f6daae",
+      "size": 11618
+    },
+    "assets/art/infra/infra_academy_lv3.webp": {
+      "sha256": "0c1c5f1a2db2a199c6a18cec7adedb31d509ae30e744c125904a8262ac22e02b",
+      "size": 14012
+    },
+    "assets/art/infra/infra_academy_lv4.webp": {
+      "sha256": "4d095dd9ea671259a74210c5fa8c3a1fe04c3836bf483a40e537d4a917e517aa",
+      "size": 17130
+    },
+    "assets/art/infra/infra_academy_lv5.webp": {
+      "sha256": "533a757da05915b6754b27f858f933c2d05bcfb338d1d1a4f0f6e62005cf96df",
+      "size": 18120
+    },
+    "assets/art/infra/infra_academy_lv6.webp": {
+      "sha256": "afb8b8b8c925ed0987914acf7cb40f1d699cea327a276138536cff9df8bd3fc1",
+      "size": 16402
+    },
+    "assets/art/infra/infra_academy_lv7.webp": {
+      "sha256": "c189da6a3fcbd39f3d534c350700b06a33486b66368fd4900dd2b9609b86e593",
+      "size": 18816
+    },
+    "assets/art/infra/infra_academy_lv8.webp": {
+      "sha256": "ffd07a3f7646ed40d1d261e32359a3e7fc8d57d734e133e502e7c01709cf62b7",
+      "size": 20350
+    },
+    "assets/art/infra/infra_analytics_lv1.webp": {
+      "sha256": "cc5afd7ab0931327312dc25c58af27122c23951b566c85ead7e65cf9eb254b9b",
+      "size": 18854
+    },
+    "assets/art/infra/infra_analytics_lv2.webp": {
+      "sha256": "03b29ed62a86e260292d333189593b8ada76ea55a19f4925ae35c1bafaca04ee",
+      "size": 17578
+    },
+    "assets/art/infra/infra_analytics_lv3.webp": {
+      "sha256": "36f149cb073dd7be8217b4255d0291de5a500e609beded06b15842039c4e8ce2",
+      "size": 14970
+    },
+    "assets/art/infra/infra_analytics_lv4.webp": {
+      "sha256": "4d465defe4898e0e3c5a17171737136c4292f237b185820a67bf62fd6a9b0371",
+      "size": 14710
+    },
+    "assets/art/infra/infra_analytics_lv5.webp": {
+      "sha256": "8fce0d6a725404d3172ecf1e4c468a0e1f39dea1aa14e08740dc03d67c2bde44",
+      "size": 16728
+    },
+    "assets/art/infra/infra_analytics_lv6.webp": {
+      "sha256": "4479ecd40f79da559d5e93b34118487e39b0680cb57cec2f16574c621c4fb12a",
+      "size": 15866
+    },
+    "assets/art/infra/infra_analytics_lv7.webp": {
+      "sha256": "f2e5ffb4cba82aecfc9c36da6bd7c9808eb21ac17aea32a801b0e00587657614",
+      "size": 16304
+    },
+    "assets/art/infra/infra_analytics_lv8.webp": {
+      "sha256": "7b2116275df2ae99bbabcbc1f11fd8b5c7fa296039fc5b536521fc8fcb1632b7",
+      "size": 18714
+    },
+    "assets/art/infra/infra_finance_lv1.webp": {
+      "sha256": "5f9207f5563f6332021aba0748daae4a64d72b8229e38e0c45d7e184a34d1ce4",
+      "size": 14908
+    },
+    "assets/art/infra/infra_finance_lv2.webp": {
+      "sha256": "fab6cd6dd3f0db95e9003eb91a20192803c1649331898d47e0b89244abe49326",
+      "size": 16270
+    },
+    "assets/art/infra/infra_finance_lv3.webp": {
+      "sha256": "ae57653504139050451f3461b31318029f40a0786927c8a9d801d6b3696f6da8",
+      "size": 17924
+    },
+    "assets/art/infra/infra_finance_lv4.webp": {
+      "sha256": "dea36a5b9ac90df2b65e12cedd4a40600079253fc46fe0011a7979a192306463",
+      "size": 16682
+    },
+    "assets/art/infra/infra_finance_lv5.webp": {
+      "sha256": "7e9b907ff6ee526a4565b867bc6b56dc2b87c3aa458ec3db5f5a642bb38b2ef2",
+      "size": 20868
+    },
+    "assets/art/infra/infra_finance_lv6.webp": {
+      "sha256": "b142cd971ab2215cc0ce195e78fa5cb6c3431e02aa2dccbafc2c639e06359599",
+      "size": 14668
+    },
+    "assets/art/infra/infra_finance_lv7.webp": {
+      "sha256": "0eb8494083238f97aa438ce28cecdd181732f74d6b46c80b4247c859b50d0afd",
+      "size": 16910
+    },
+    "assets/art/infra/infra_finance_lv8.webp": {
+      "sha256": "cd6394e48012bce7d635ed76f26b60162774c80c7c1267af9007af8c91ae03ec",
+      "size": 18716
+    },
+    "assets/art/infra/infra_medical_lv1.webp": {
+      "sha256": "d2b9d2d781ea88b6522ddadca1123c806726071942c8f552b1ddde44a902c7a0",
+      "size": 14930
+    },
+    "assets/art/infra/infra_medical_lv2.webp": {
+      "sha256": "db14089849df760bdab2bf0e863799c4656b96fb70fb6b80884331abe6cbd916",
+      "size": 15870
+    },
+    "assets/art/infra/infra_medical_lv3.webp": {
+      "sha256": "11d0334c6de22205f92ed2ad5e3dddd111bc061e9f9c7d08226ba8c19002f979",
+      "size": 17336
+    },
+    "assets/art/infra/infra_medical_lv4.webp": {
+      "sha256": "fa35528d6e82b0314904d81d37e43e82b2e7fa3ca12736b21700e1d88fc2cc26",
+      "size": 15934
+    },
+    "assets/art/infra/infra_medical_lv5.webp": {
+      "sha256": "9a043f11dda8e179a1a81f64283a250224dd241242f2ba8a97e1eda5b620ece0",
+      "size": 16482
+    },
+    "assets/art/infra/infra_medical_lv6.webp": {
+      "sha256": "a53e6587b83852b135ef9cdee532f3b3d92d3cf2af242147a9e9adc78058cdc3",
+      "size": 16822
+    },
+    "assets/art/infra/infra_medical_lv7.webp": {
+      "sha256": "52f892e97fbcb39b886f325c24f32fbc81a2459655749bfc8e85840a0b549f95",
+      "size": 17072
+    },
+    "assets/art/infra/infra_medical_lv8.webp": {
+      "sha256": "b8928c66cd04ea70b40d6851a7f103dd013f71ec7766e443bda77ee80bd02bc8",
+      "size": 20658
+    },
+    "assets/art/infra/infra_scout_lv1.webp": {
+      "sha256": "09416576f986eeb83bdb8a119385ac5e7ca8519354ef3a3efc5842d9560e645d",
+      "size": 17412
+    },
+    "assets/art/infra/infra_scout_lv2.webp": {
+      "sha256": "e8c55fea56e25156d4984c781f9fbbd05bd95a2d11cd6746bd74cbd5365f163c",
+      "size": 16378
+    },
+    "assets/art/infra/infra_scout_lv3.webp": {
+      "sha256": "f518b36fc3ba6ca9bf41a5566c6baba15f21f0072b8669078ed8c8d49fc620f8",
+      "size": 20114
+    },
+    "assets/art/infra/infra_scout_lv4.webp": {
+      "sha256": "56aa8b9eff8b23826571ac98b617eaa83737a07cc3161ce3b04a7b627d3e4745",
+      "size": 13318
+    },
+    "assets/art/infra/infra_scout_lv5.webp": {
+      "sha256": "0492f7c4ded451fe4a03014a8fdd9304e9d57e44a3b3cbc3e06c81131ef399f1",
+      "size": 16946
+    },
+    "assets/art/infra/infra_scout_lv6.webp": {
+      "sha256": "1f677935449888b7f5f40ab17435f15866c9690cc247df3a845c30da24634ab8",
+      "size": 15960
+    },
+    "assets/art/infra/infra_scout_lv7.webp": {
+      "sha256": "c5589b3e0955a20c18460d577d802da54fa87d82ce7fd04808c4fd10cfc1ff57",
+      "size": 14798
+    },
+    "assets/art/infra/infra_scout_lv8.webp": {
+      "sha256": "931529407226f2afa6b59c8868a6398bf9be43f919467bba7a2f693e7f8b3df2",
+      "size": 15936
+    },
+    "assets/art/infra/infra_stadium_lv1.webp": {
+      "sha256": "279bb8314e166c94921b160c7fcb6369755d332716063257cdc515c819eb8580",
+      "size": 11188
+    },
+    "assets/art/infra/infra_stadium_lv2.webp": {
+      "sha256": "354f090c27729c687af653bce47618d1a6ae0e483518b0dd8e5aeba22d0ca14c",
+      "size": 13158
+    },
+    "assets/art/infra/infra_stadium_lv3.webp": {
+      "sha256": "94ea9a0a7e3b5847f1ef6f4cf84f9e62be5a8d53fdc41b460adfa40d07e11c35",
+      "size": 13900
+    },
+    "assets/art/infra/infra_stadium_lv4.webp": {
+      "sha256": "a1caf89b9a1cb665c16b25a9d52a4d279b1396007fe2db62ba9d3183010fb965",
+      "size": 15112
+    },
+    "assets/art/infra/infra_stadium_lv5.webp": {
+      "sha256": "6c393745c5c7cf649da8925c2ae3ed819475e467ad8f3344c7906d7c6b69e8a3",
+      "size": 15964
+    },
+    "assets/art/infra/infra_stadium_lv6.webp": {
+      "sha256": "12e6450a846a548a9ec5247c4c3f9bf3ba42fb16a48d4a3dc29c99ef0aa59469",
+      "size": 17678
+    },
+    "assets/art/infra/infra_stadium_lv7.webp": {
+      "sha256": "1d00c8226e9adf7eb99c4dd162e78f8cc601878506e479a0e4afc35d5fb5e877",
+      "size": 17760
+    },
+    "assets/art/infra/infra_stadium_lv8.webp": {
+      "sha256": "bc4cca8e277247fbbe94dc1ae69b21f5329d266b684d116d943dac1e149b4bc3",
+      "size": 19946
+    },
+    "assets/art/infra/infra_training_ground_lv1.webp": {
+      "sha256": "95c558a6357facf83890c2d95d4081bf86701dc88288ad124931263f26df2a31",
+      "size": 12458
+    },
+    "assets/art/infra/infra_training_ground_lv2.webp": {
+      "sha256": "72e36680aa5cb886e9e3780bbf1804fbeeb2b67f182e9e1473c37766742b91b3",
+      "size": 15250
+    },
+    "assets/art/infra/infra_training_ground_lv3.webp": {
+      "sha256": "1256da5172f852bae111744a0cb2aa3dec5f80f259271e673306cee7db318cbd",
+      "size": 12672
+    },
+    "assets/art/infra/infra_training_ground_lv4.webp": {
+      "sha256": "28f7afad3dbfbf697027edb31e57640d82187b2dde66185e9aaab697a3699b40",
+      "size": 16956
+    },
+    "assets/art/infra/infra_training_ground_lv5.webp": {
+      "sha256": "51619f066ff4dd2662b3731e7d89f199a24b2d51cd49352b72673285e943c153",
+      "size": 16546
+    },
+    "assets/art/infra/infra_training_ground_lv6.webp": {
+      "sha256": "07dfc93009598f5890a8b01fdc038eba0139f31a64fc254b4efff7caedb14a30",
+      "size": 16796
+    },
+    "assets/art/infra/infra_training_ground_lv7.webp": {
+      "sha256": "829ae9e3eb257446f484d2acc3d959920bb18fe8d5d510737356833ea41c1440",
+      "size": 21150
+    },
+    "assets/art/infra/infra_training_ground_lv8.webp": {
+      "sha256": "281aa05697a667a071cf5752644ce1e697a561c2f1f8344bad9d8ec60566d90a",
+      "size": 20978
+    },
+    "assets/art/infra/infra_transfer_lv1.webp": {
+      "sha256": "52e273d216097b43e1b4944ffbf782b3d4d3b0e2a941059a94d132bde9ff9b21",
+      "size": 16146
+    },
+    "assets/art/infra/infra_transfer_lv2.webp": {
+      "sha256": "8dd4d352849a8c891c0401589b11756ccb14460fd0614e845b6c0ae26869907e",
+      "size": 17622
+    },
+    "assets/art/infra/infra_transfer_lv3.webp": {
+      "sha256": "e567cb51fb178abfb7f22aa1586995515fa754749a69acb6faf1cd57918465f5",
+      "size": 17784
+    },
+    "assets/art/infra/infra_transfer_lv4.webp": {
+      "sha256": "582df1574d6050cbb243d0ad82993fee0015253b895397e4d409c36652a5309d",
+      "size": 15910
+    },
+    "assets/art/infra/infra_transfer_lv5.webp": {
+      "sha256": "07578e8b786a720650da53ff2d3484eb01cb564a2403ab3c2c9b40c231b6a7bb",
+      "size": 17750
+    },
+    "assets/art/infra/infra_transfer_lv6.webp": {
+      "sha256": "115dd529fd06e34ee1a7edea01cdf9b16b15b2f935f1f6a0852a3f21cdcb1288",
+      "size": 15476
+    },
+    "assets/art/infra/infra_transfer_lv7.webp": {
+      "sha256": "0427e78d274f3258c462f757c6f87104d9d8c65760a2dd00fb3b5449294037c3",
+      "size": 18686
+    },
+    "assets/art/infra/infra_transfer_lv8.webp": {
+      "sha256": "3cae39bab521114623931e304607fce406c256f82931e771691b37abc17035f3",
+      "size": 17008
+    },
+    "assets/art/medal_sheets/sheet_postmatch_medals_1.png": {
+      "sha256": "7884271f3b8bd23dec1e13001665077f5269f15dd1148ada71794ef21c7b4c7b",
+      "size": 295031
+    },
+    "assets/art/medal_sheets/sheet_postmatch_medals_2.png": {
+      "sha256": "ff8a3eeefb621af2659e0b855fac68160514a7a546944d76a91a930d58d3f0e0",
+      "size": 315089
+    },
+    "assets/art/medal_sheets/sheet_postmatch_medals_3.png": {
+      "sha256": "7fc3fbaaece36a52f50eba889715289ebc66c41b60cac6394e1fca2909cb0499",
+      "size": 305134
+    },
+    "assets/art/medal_sheets/sheet_postmatch_medals_4.png": {
+      "sha256": "114342b2a89de9e9e54847b5be13b2e71e1284b2e56a532a2be7c85188cb8e5a",
+      "size": 323422
+    },
+    "assets/art/medals/medal_blitz_start.webp": {
+      "sha256": "d8536dc377c28a37b136c6c0f5bcc7ec6240fafeabe326218cda390cbfef75e2",
+      "size": 15606
+    },
+    "assets/art/medals/medal_brace.webp": {
+      "sha256": "be937c06758e302bd0ad536b031a1c7733167476835af754f28ecfe51f3f0739",
+      "size": 15390
+    },
+    "assets/art/medals/medal_bus_parked.webp": {
+      "sha256": "cd6a1d43e341d5f9cdf86d931dcc74b6f83e51c40a80fe8c0d77890a221de5d6",
+      "size": 13296
+    },
+    "assets/art/medals/medal_chem_link.webp": {
+      "sha256": "3d619abdf7652c84b755c34e2da45e817174ae6c4485285f719cdc3cbac7e538",
+      "size": 16144
+    },
+    "assets/art/medals/medal_clean_game.webp": {
+      "sha256": "fc74f53040231b140547db9df06585ae902a2f5adb22b1b51046102fe38ccb7a",
+      "size": 20204
+    },
+    "assets/art/medals/medal_clean_sheet.webp": {
+      "sha256": "cbaba87a0bf657053856fd066022e1875092227ed8df717d8e2c6d79622d9c10",
+      "size": 13292
+    },
+    "assets/art/medals/medal_clinical.webp": {
+      "sha256": "761451eb8710df177df65b4aa1c4ab4dcc2a3721d709bfb0d5cff4725f909dd1",
+      "size": 14698
+    },
+    "assets/art/medals/medal_comeback.webp": {
+      "sha256": "8602d874c6831c9689ba7b9ab48bb42cb2bd50f78518024eb90a6810c5f43880",
+      "size": 18488
+    },
+    "assets/art/medals/medal_exploit_dribble.webp": {
+      "sha256": "6438773f10630fb63b02315556d59bfc133495da02857bf035e02f2e5546fb84",
+      "size": 15426
+    },
+    "assets/art/medals/medal_exploit_goal.webp": {
+      "sha256": "e9a1e8e1c3cc77c962db9cc7c3f30ea501d0a61756687209b3d403464432c3f1",
+      "size": 13798
+    },
+    "assets/art/medals/medal_exploit_surge.webp": {
+      "sha256": "3507adbdc6a2db57dd12f4c31162332734861a3b9a4b6f0d57b7a2c379ece860",
+      "size": 13388
+    },
+    "assets/art/medals/medal_exploit_tackle.webp": {
+      "sha256": "854db68ae683ceceebf5976263ffa737833f21c42f7ab4db781aa3a1f7d8b359",
+      "size": 13902
+    },
+    "assets/art/medals/medal_giant_killer.webp": {
+      "sha256": "8c43525fa468536bb5821f19ee35eb512637a4afcd899b9cf4b2539b2e1aaac9",
+      "size": 16868
+    },
+    "assets/art/medals/medal_gk_wall.webp": {
+      "sha256": "ebbe64c270d222c71ba99c91a3e83ef3fb2116069fe014a5818cd91c422ca110",
+      "size": 20610
+    },
+    "assets/art/medals/medal_goal_feast.webp": {
+      "sha256": "aff3697d130ec409645a31eec65f829f46c5f4583214aebf10fe1d4e2dc84164",
+      "size": 19776
+    },
+    "assets/art/medals/medal_hattrick.webp": {
+      "sha256": "f9ab5a3ecf322870422fe7ba615a25db0033cfe7696889a9f3e11665a747d3af",
+      "size": 20888
+    },
+    "assets/art/medals/medal_heroic_draw.webp": {
+      "sha256": "e0f545028eb44c56f94cf53802e7429b83d3feb03d9ab9127a4e03b86b4b5594",
+      "size": 19716
+    },
+    "assets/art/medals/medal_iron_lungs.webp": {
+      "sha256": "8b3aeec1ef725e43af4eeb18656e7d7acd747e1119b49d200109af46b5ca767c",
+      "size": 16972
+    },
+    "assets/art/medals/medal_late_winner.webp": {
+      "sha256": "0e6ded01eee44382c039d96919af823eb7a56f63ca5a999e23dc80dd8b7dc2cf",
+      "size": 16848
+    },
+    "assets/art/medals/medal_long_ranger.webp": {
+      "sha256": "a344a26dcef3a74125ea4a005b07f4252075186ef220436bcf0d790d2ac93b91",
+      "size": 14746
+    },
+    "assets/art/medals/medal_playmaker.webp": {
+      "sha256": "4fd5fbee200b8171b5f3f75afb70d5eeed15cd8130add487e9ae1d8b58265de2",
+      "size": 17474
+    },
+    "assets/art/medals/medal_set_piece.webp": {
+      "sha256": "9a0a66b16fc29dc0c77cd06735352b79534646e3c7c35d2c114f6792b764d322",
+      "size": 13334
+    },
+    "assets/art/medals/medal_sub_impact.webp": {
+      "sha256": "58160929f3ceb1e938fe704abdefe9b1f558e5de11268f9dd5abe4639fa54062",
+      "size": 13846
+    },
+    "assets/art/medals/medal_super_comeback.webp": {
+      "sha256": "5eeba57f16bb501be00750011c643c467c8b17b4a4a50c266d0a9e7eeea483e7",
+      "size": 18522
+    },
+    "assets/art/medals/medal_tactical_edge.webp": {
+      "sha256": "4d43ef831197da89c9f1dcbd81e7fa634601edc7e1e216dabb293a12ecd45d59",
+      "size": 11174
+    },
+    "assets/art/medals/medal_ten_men_win.webp": {
+      "sha256": "434b1cc596722eb95e7a0cd5c670f5acd55afa1e245a5e5bab71e8909335fa20",
+      "size": 13700
+    },
+    "assets/art/medals/medal_tiki_taka.webp": {
+      "sha256": "3f336c05414e224eb42d27d6615bf775dcab8b0fdf56549b2b60fbaaaad4b4dc",
+      "size": 17670
+    },
+    "assets/art/medals/medal_trait_surge.webp": {
+      "sha256": "f3d56802bb838f471f300ad622bb7a7e33180854f44ec419b129a02dceb77e60",
+      "size": 18476
+    },
+    "assets/art/medals/medal_ult_clutch.webp": {
+      "sha256": "ed428541b695b0766145086f469932d4dc22f4fc1241fe962e7ceb7e9595fe53",
+      "size": 19198
+    },
+    "assets/art/medals/medal_unlucky_xg.webp": {
+      "sha256": "6592d0d72c0e7e049228563047c636305f2273807a4ae6e8b5278c7de2598280",
+      "size": 16272
+    },
+    "assets/art/medals/medal_valiant_close.webp": {
+      "sha256": "1cb7720dd058a0a47893968037b0f12a9ef592f1d0c738a271c213aab1ce2368",
+      "size": 13692
+    },
+    "assets/art/medals/medal_valiant_lead.webp": {
+      "sha256": "962db7ec34351aee816bc1fdfb27d8dbf37c26437cb7350cdc8727eab174d05b",
+      "size": 17960
     },
     "assets/art/news/news_bg_01.webp": {
       "sha256": "dd44c5d4157451b7986426613ebf043c5086c97f4c46191139f78c8a2067dcd6",
@@ -657,14 +1505,6 @@
       "sha256": "8186b74922e8de14b17295c1eac37efa61ba15c72e5777fc360b07ca4d0a55a1",
       "size": 15282
     },
-    "assets/art/panel_carbon_bg.webp": {
-      "sha256": "7d3b2451030beebfea358e06c4ce1f037aa97787c51e970c8ea02ccba6533a11",
-      "size": 49208
-    },
-    "assets/art/perk_event.webp": {
-      "sha256": "138200248294bcaab554b858a5b540c008876cf7ee638a765cd353fbd60b6169",
-      "size": 61980
-    },
     "assets/art/pitch_grass_top.webp": {
       "sha256": "83dda5db47aaaafb3d79f568318bb7e9a10690a9f87b65f3fb1673d9eb2b05d6",
       "size": 161128
@@ -672,10 +1512,6 @@
     "assets/art/portrait_linfeng.webp": {
       "sha256": "b8eb6574e6667ac4dbb9324a9d477ae717e079487e45d6b7283bcfb9b12786f0",
       "size": 145174
-    },
-    "assets/art/portrait_mentor.webp": {
-      "sha256": "87e5de074c39c4d95852292441283236b6f684eb3acd64cff627e2803550adc4",
-      "size": 178210
     },
     "assets/art/portrait_xiaoyu.webp": {
       "sha256": "e867b17aec3c9d942db4ab43f75f26ab3a0380d40cad6050211448308e5133c7",
@@ -761,6 +1597,42 @@
       "sha256": "d9d68bd46f736788a79639cc13cc935537fbb4e689dc99d1b3e8f8890cf47efc",
       "size": 134034
     },
+    "assets/art/rewards/event_black_shop_scout.webp": {
+      "sha256": "47ca72650704f5e92c0e201d0d71ef0afdd6c3147adf95d1c52dababac607f1d",
+      "size": 19784
+    },
+    "assets/art/rewards/event_bus_tactics.webp": {
+      "sha256": "18cc3e7a374d5a166f4024fc57fff8d1bd49b481819f5cc00867b6295c59a24a",
+      "size": 17198
+    },
+    "assets/art/rewards/event_credit_union.webp": {
+      "sha256": "034c21dcc17ef31d659d6b864878bf7c8e1f6aa77be2c83967d0db6d55cf1ae8",
+      "size": 18314
+    },
+    "assets/art/rewards/event_fax_machine.webp": {
+      "sha256": "ba264b470b753cfd3276025d7e8b65a3d8d6fcb43e4e0cc39b8ccda5da441a52",
+      "size": 27202
+    },
+    "assets/art/rewards/event_floodlight_youth.webp": {
+      "sha256": "fb4d98baf03c4ce06b2869cee47b39f15145346a8904c424ad5bbdb322de710a",
+      "size": 16338
+    },
+    "assets/art/rewards/event_godfather_notebook.webp": {
+      "sha256": "0ca120bdb1a7e3fa005f0290b9d1efd1de7d2733db1202db5018358734cd5b8d",
+      "size": 25310
+    },
+    "assets/art/rewards/event_hairdryer.webp": {
+      "sha256": "39a81987da35aaaf88ef22b95a1a120afa43fc82dce5b3db71338c42bb9f90dc",
+      "size": 24876
+    },
+    "assets/art/rewards/event_tv_studio.webp": {
+      "sha256": "b903b9f838c759daf446a31cb0a21076dfac430778a47202b02bf8e2acb7bb38",
+      "size": 23254
+    },
+    "assets/art/rewards/event_var_room.webp": {
+      "sha256": "a13baf679f40431b1fcf2f3239f4b01166332acec451b89395d34892be19df7b",
+      "size": 18730
+    },
     "assets/art/rewards/perk_attack.webp": {
       "sha256": "b5ddd565392aa83e92d766ac7cc9cfd0134cd83723203e86446f5b3b4fdc13fc",
       "size": 16866
@@ -777,13 +1649,33 @@
       "sha256": "29b62b82f6b967d1613bb097b1be13a81e254846995b7f606621b15dc4dbb7fb",
       "size": 13298
     },
+    "assets/art/rewards/reward_delayed_tag.webp": {
+      "sha256": "d3920049e4eeab82f7bc70351c477b117da1f6a347914d58e922043ce8a9b2c2",
+      "size": 24136
+    },
     "assets/art/rewards/reward_event_morale.webp": {
       "sha256": "a2d20e6afd455e917e6eef6f565740986816583ef5e2fc3e59b0e2e3439bc376",
       "size": 13350
     },
+    "assets/art/rewards/reward_funds_sponsor.webp": {
+      "sha256": "dab1d0d1c122c7589b692e5dbd9d0ea2d0877a27fcb4ea9003af69e4b67ddd0e",
+      "size": 20686
+    },
     "assets/art/rewards/reward_line_boost.webp": {
       "sha256": "161086fbd610e673a4c4c0bdb4a8ecfe59f957d1d5e8d744cea651d849b29d3f",
       "size": 11374
+    },
+    "assets/art/rewards/reward_medical_recovery.webp": {
+      "sha256": "c09bf6c0d5c97c3906f32b189cdf41ac879ba9eb5381441b65fbdf35eeebd9ee",
+      "size": 17084
+    },
+    "assets/art/rewards/reward_role_convert.webp": {
+      "sha256": "e0e22794aaea06234597c4f0643b7853b80101471c6a74a4a21526a1d01ca608",
+      "size": 23076
+    },
+    "assets/art/rewards/reward_scout_intel.webp": {
+      "sha256": "609f566a08c9e2aeb61d48fb470cadd189974c84906a1a7b80001933a5b5df3d",
+      "size": 20244
     },
     "assets/art/rewards/reward_stat_boost.webp": {
       "sha256": "b4dceb7ad586d851f99607cc25a42c05576ead3cf313dd9d3b0ee6c4579a5da4",
@@ -800,22 +1692,6 @@
     "assets/art/rewards/v6_borrow_fusion.webp": {
       "sha256": "fd12d67b365292c6b9dc72e8c62420c22a145bf784154dce828462f16b7980e0",
       "size": 17278
-    },
-    "assets/art/role_att.webp": {
-      "sha256": "559765da6407dbe1d19fea003de883cbfff1b4bbd5076d99eb7d54c73804339e",
-      "size": 45618
-    },
-    "assets/art/role_def.webp": {
-      "sha256": "0ff421440643e8ecd9546cf19db6a4ab859bbb35af3efcbba97fd9693f2762f2",
-      "size": 62486
-    },
-    "assets/art/role_gk.webp": {
-      "sha256": "6148c22a08af73ffacd3ed49c0880b02d16da6dd22641492683ce609ce38bb5c",
-      "size": 45532
-    },
-    "assets/art/role_mid.webp": {
-      "sha256": "e03019a92e4a1cf0b4a829b353366b7bfc9eb0fd4697073ae06327bbbebc0b49",
-      "size": 59604
     },
     "assets/art/scout/bg_scout_locker_elite.webp": {
       "sha256": "6ca1612898b230ac8642c55667bb37462923229ee3fc0bb44ca81c9dad57cc85",
@@ -856,6 +1732,242 @@
     "assets/art/scout/scout_magnet_user_red.webp": {
       "sha256": "c60323c8ae7f3026fc267e78113068e45d72d444f1c08a06f37660aa7e43ad43",
       "size": 13030
+    },
+    "assets/art/skills/sk_sk_bl_1.webp": {
+      "sha256": "5a33f294182455164e5e12334b783b67359589084ebc353d79e3ca499cd6f4cc",
+      "size": 18880
+    },
+    "assets/art/skills/sk_sk_bl_2.webp": {
+      "sha256": "f6ddcec4e75afbcfed4463234fadb43d8c7a4be7a0858de600c645d3290eb4f6",
+      "size": 18512
+    },
+    "assets/art/skills/sk_sk_bl_3.webp": {
+      "sha256": "ab9bb7079cee92c25496dc65dd9c6bef6cd289c9511c442be9fe5bd7e9c29a12",
+      "size": 20798
+    },
+    "assets/art/skills/sk_sk_bl_4.webp": {
+      "sha256": "34ba02726e38aa2c6cd03f7a087c97ac4bbb5d0591f89b040dec34818ac813b0",
+      "size": 18100
+    },
+    "assets/art/skills/sk_sk_bl_5.webp": {
+      "sha256": "1d0cf7429975f2b70b9b7ce54fd0fb71e00645e6aeefb8e1a4af96c0a94f84a7",
+      "size": 16106
+    },
+    "assets/art/skills/sk_sk_bl_6.webp": {
+      "sha256": "b85573bfd2a9632eb5278c875e518d08396e0c37536090756cc713e7a20f912e",
+      "size": 13656
+    },
+    "assets/art/skills/sk_sk_ct_1.webp": {
+      "sha256": "a9b0c1dfccf038ad5ccf6e0340579303dcbd9ebe38d90816cf563bb12470148d",
+      "size": 21028
+    },
+    "assets/art/skills/sk_sk_ct_2.webp": {
+      "sha256": "267083a55404846ae2051a3176a757c4075e5bb5653d81c34e16ec8397c95e15",
+      "size": 20504
+    },
+    "assets/art/skills/sk_sk_ct_3.webp": {
+      "sha256": "cb62ce460be3077a0bd96a45abd628fe1922850c7ec66dd452b92b39c0331a83",
+      "size": 21488
+    },
+    "assets/art/skills/sk_sk_ct_4.webp": {
+      "sha256": "c7c40fffe1f433f9a060f71a1ad3dba7f97c981489dc5171c344921c91800a37",
+      "size": 22070
+    },
+    "assets/art/skills/sk_sk_ct_5.webp": {
+      "sha256": "8a7fdccf7380533a75b8ab7013824a428d9b0da0d23f6260082524b3cd45d594",
+      "size": 14350
+    },
+    "assets/art/skills/sk_sk_ct_6.webp": {
+      "sha256": "fc6740aa66c09845df26e0e63bb820dbcdfd284da88e3900048536e4c905a156",
+      "size": 20768
+    },
+    "assets/art/skills/sk_sk_f_3412.webp": {
+      "sha256": "4d30bcddd2ee7d4a19a79084d01c804ee1de7ed842d28af5f09807f907e2683e",
+      "size": 18580
+    },
+    "assets/art/skills/sk_sk_f_3421.webp": {
+      "sha256": "715bb26605868fb39a96f751dbebf62f3f9d40c1171fe78462ef45d8c46ecb8a",
+      "size": 17498
+    },
+    "assets/art/skills/sk_sk_f_343.webp": {
+      "sha256": "a921e816d074720c06881de52085624121973ee0b9f5f677d06ab372813fb09a",
+      "size": 18314
+    },
+    "assets/art/skills/sk_sk_f_352.webp": {
+      "sha256": "ba8a33e6aa29c61e84ac7128d44afc6b886772c3851c0ededbc66b3f12dc7a0d",
+      "size": 16118
+    },
+    "assets/art/skills/sk_sk_f_41212.webp": {
+      "sha256": "aac85026d142dec67ee8295f495d6a6015721be2c1316633488fc84cc2997d7f",
+      "size": 15476
+    },
+    "assets/art/skills/sk_sk_f_4141.webp": {
+      "sha256": "7e0c7d99fdf47f2cf7241f8e9e8c7f90568184060ee87da99a5e15057b872893",
+      "size": 15016
+    },
+    "assets/art/skills/sk_sk_f_4222.webp": {
+      "sha256": "b57f8ba7ceb60b46002298997eb1fab195a4dc285220ca6e841371dce94b175b",
+      "size": 19684
+    },
+    "assets/art/skills/sk_sk_f_4231.webp": {
+      "sha256": "3b735eb2879c530a39ceb39282227e8c693fb96b01338072cf2c1bd14a7e232d",
+      "size": 16224
+    },
+    "assets/art/skills/sk_sk_f_4321.webp": {
+      "sha256": "da4b039ab0fd0b08ffd641a6dc1c3a569220ae4be368dbdeca071f8b044d431e",
+      "size": 19752
+    },
+    "assets/art/skills/sk_sk_f_433.webp": {
+      "sha256": "e0132f992caa15a46ac45e5fd09c5a933e4d814c9ed043a7490fc3a1918e8e40",
+      "size": 20290
+    },
+    "assets/art/skills/sk_sk_f_4411.webp": {
+      "sha256": "84d27b8f36fc829fb4a3a6b16692a196278de9617570d184eda4e6d61d04816e",
+      "size": 16940
+    },
+    "assets/art/skills/sk_sk_f_442.webp": {
+      "sha256": "469806cceb9e0d4b3f63ee5cef37bee656f2e80127f54ed62155479f3ff33e5e",
+      "size": 18336
+    },
+    "assets/art/skills/sk_sk_f_5212.webp": {
+      "sha256": "7f1235b87a15f35aaf3a8485ce073d1dcb2e9302659bd444a9f3f7cc41f840c0",
+      "size": 20416
+    },
+    "assets/art/skills/sk_sk_f_523.webp": {
+      "sha256": "90f93dda338feb9aa2b3a1117097919e890b23cf66ec925791a01b6b68f2ee29",
+      "size": 14750
+    },
+    "assets/art/skills/sk_sk_f_532.webp": {
+      "sha256": "4e7f54fd22b44aba6e5b224a8f66b7a8193e279b50729a103fef0d6606dc6103",
+      "size": 18644
+    },
+    "assets/art/skills/sk_sk_f_541.webp": {
+      "sha256": "b8eebf2912d7cac74dfcea79592021c554b8cab6b9cbec77b629c5e2cb11dce0",
+      "size": 21746
+    },
+    "assets/art/skills/sk_sk_gp_1.webp": {
+      "sha256": "d75b3d45877cda808ad9eecb56e56fa831d3f80e5e438e2f5d93dfe9d825a4e4",
+      "size": 21236
+    },
+    "assets/art/skills/sk_sk_gp_2.webp": {
+      "sha256": "81411fdae147cf40c8019bacb3dabc683ae0ef27b591aa68169d41728633f8e5",
+      "size": 18182
+    },
+    "assets/art/skills/sk_sk_gp_3.webp": {
+      "sha256": "66bcf5f23023047dc46a871e226cab2d6eaa8f1c95053eab6dee403c59ef656b",
+      "size": 17254
+    },
+    "assets/art/skills/sk_sk_gp_4.webp": {
+      "sha256": "7d82f1f1bd8a0074aa96700bb05038300adf5fb3e3a2bee3206dedc16008b0cb",
+      "size": 19410
+    },
+    "assets/art/skills/sk_sk_gp_5.webp": {
+      "sha256": "05b915198d77cb6f6c6f6cca3fe9bd02c8fa3203505a09c2b0387592b6e7df67",
+      "size": 22362
+    },
+    "assets/art/skills/sk_sk_gp_6.webp": {
+      "sha256": "32148f4180e865a9cb2e0445ce58bae50cec5291e91a86176d0acb5078af49c2",
+      "size": 16204
+    },
+    "assets/art/skills/sk_sk_m_bl.webp": {
+      "sha256": "533d4c0087be01bda7a8f54fd1e6a4affbc4753310ca9432020e0b236fb6bc49",
+      "size": 19820
+    },
+    "assets/art/skills/sk_sk_m_ct.webp": {
+      "sha256": "5c97140cf1cce38482a6125a5fee209dec532e798fe18262cdbb89f062cb9d7a",
+      "size": 21172
+    },
+    "assets/art/skills/sk_sk_m_gp.webp": {
+      "sha256": "0de6fff856f7afb17bd3ce9b713a72ce50c936231ab97fc8bf7952f38fc9b4cd",
+      "size": 18460
+    },
+    "assets/art/skills/sk_sk_m_pb.webp": {
+      "sha256": "32a7f47f1c15702bd1df2d991fe2cf2dd0f4fc6a5e2332109dd1bbc039746da0",
+      "size": 16990
+    },
+    "assets/art/skills/sk_sk_m_tt.webp": {
+      "sha256": "cccd863f0b676aee3c586a00e92f7d65f44fde4e0d69d47b0f6376f3d367929d",
+      "size": 20444
+    },
+    "assets/art/skills/sk_sk_m_wp.webp": {
+      "sha256": "11aea990550ac92a297c6a926295d9caf7d8954c8d7d8abb5c4501efffca3565",
+      "size": 18118
+    },
+    "assets/art/skills/sk_sk_pb_1.webp": {
+      "sha256": "347b4801c6f28909c3d05bacd15c1294b57125bdb8e849eb26cad537a443aead",
+      "size": 19224
+    },
+    "assets/art/skills/sk_sk_pb_2.webp": {
+      "sha256": "fa3b86d9958ec4e8918075f475d78f0b293cafd07cee5fc4a3cbf36f620892c4",
+      "size": 18212
+    },
+    "assets/art/skills/sk_sk_pb_3.webp": {
+      "sha256": "bd9d272f306a9fe852f086eef8037bc460fd65b4d8fdcef19352f01534dbbf93",
+      "size": 16852
+    },
+    "assets/art/skills/sk_sk_pb_4.webp": {
+      "sha256": "1e784c29242a1ec80d7af720ed6926b20984139c9f1d822d48e81369653da518",
+      "size": 19840
+    },
+    "assets/art/skills/sk_sk_pb_5.webp": {
+      "sha256": "2f78971bb369664d038c18bf9dd55dccf4fefdf785320a04fd71f0cae094c6b0",
+      "size": 18396
+    },
+    "assets/art/skills/sk_sk_pb_6.webp": {
+      "sha256": "5fefb49b3c07a621024950350d0d5a4cb852bda45406ca9166590fcf90e29c34",
+      "size": 15810
+    },
+    "assets/art/skills/sk_sk_tt_1.webp": {
+      "sha256": "0a0672b3db4a5cd92df3b02d35da77d053123aec9d976736158490023e4d175a",
+      "size": 18002
+    },
+    "assets/art/skills/sk_sk_tt_2.webp": {
+      "sha256": "480fa8c2fed00226b7ba2c669fda136911c45f2612f717a5d3601444bf47753d",
+      "size": 16326
+    },
+    "assets/art/skills/sk_sk_tt_3.webp": {
+      "sha256": "8b4cef0c78e3cb7df46d328381313ac488e4a3f424bd9fd637a3e485e6c1b17b",
+      "size": 16728
+    },
+    "assets/art/skills/sk_sk_tt_4.webp": {
+      "sha256": "100ad8798a08ea83dd5559dc0c6808040ac6ce81b2d4cc0eb86018cdd930841e",
+      "size": 15704
+    },
+    "assets/art/skills/sk_sk_tt_5.webp": {
+      "sha256": "ad75a80a58b421f398b98cac5d30674c6889bfc0df22a62cfc3c3b37558fb5a8",
+      "size": 18404
+    },
+    "assets/art/skills/sk_sk_tt_6.webp": {
+      "sha256": "d1c78e8b9c124d78f9e28619aa44deb3c37f8be37611ed7b1d8c7fbb18d8a8a0",
+      "size": 15510
+    },
+    "assets/art/skills/sk_sk_ult_core.webp": {
+      "sha256": "98fce16191876060ef5fc34386a6556c20d405a60e6b49e04d79aa752a42af38",
+      "size": 19640
+    },
+    "assets/art/skills/sk_sk_wp_1.webp": {
+      "sha256": "53d1caaeedd4079999639f04f900e1aae29acf1871b66a8d882aad14bafc67f6",
+      "size": 22758
+    },
+    "assets/art/skills/sk_sk_wp_2.webp": {
+      "sha256": "966a2d6d8fa478937d762eaa307d5094901160b345dc818f029523d41ea80113",
+      "size": 19624
+    },
+    "assets/art/skills/sk_sk_wp_3.webp": {
+      "sha256": "c8dc644fc5bc33655e10e999cfb38151b5b1cc8d4467362eaafaec26770e24f3",
+      "size": 12140
+    },
+    "assets/art/skills/sk_sk_wp_4.webp": {
+      "sha256": "5917a03dd79595d2140e6aa82781249b0884e4b4d441ad4647a6fbea78fde04b",
+      "size": 18336
+    },
+    "assets/art/skills/sk_sk_wp_5.webp": {
+      "sha256": "f96a17bc8c0231c40b168a1018d40ef1ef17db6d8bb1bb2d0fad0455ddfb03b2",
+      "size": 18532
+    },
+    "assets/art/skills/sk_sk_wp_6.webp": {
+      "sha256": "c51d286d2cd882988763f02eec16d0d9e6c5716bf4d6099de101e19393176b04",
+      "size": 17212
     },
     "assets/art/skills/skill_aerial_header.webp": {
       "sha256": "2eabbbafb3eafb1eedcd5d1724a39ab8bbb01f8244e0acb218d64fda84461088",
@@ -954,40 +2066,304 @@
       "size": 117976
     },
     "assets/art/story_academy.webp": {
-      "sha256": "a66bfad5a73a9326c560a1a238e90590e2f837c42e3ca6d77feec7e3e192049a",
-      "size": 74484
+      "sha256": "218417e6636e594ecf26da51fce858e2fc7f44eeee6e71f09df16fef05012b33",
+      "size": 176992
     },
     "assets/art/story_poach.webp": {
-      "sha256": "7a62b95808c1a03c33d69a273ba73ad722c659552db27ecf12757bf05b6e1549",
-      "size": 98238
+      "sha256": "7926ce685c1033292ba3d0d11e54f24ec036a37ca9edc046737031e8566a801c",
+      "size": 163354
     },
     "assets/art/story_relegation.webp": {
-      "sha256": "b7ee7d6c02e529d4425f543e7c242589cc232b257848aee52f59298090fa4f82",
-      "size": 124908
+      "sha256": "26ba8811d58ecf011d480297294748c049bfdfc72987caa43d335be645d988d1",
+      "size": 204360
+    },
+    "assets/art/story_revenge_glory.webp": {
+      "sha256": "af4a940afe024aa5617094119ecb953a27a8af91439dbac81750fe577fcaf0f2",
+      "size": 165372
     },
     "assets/art/story_revenge.webp": {
-      "sha256": "c0b2666226e73c3162ee9ef999b88541e7096903b97124aa6dfddbeabaf47333",
-      "size": 106454
+      "sha256": "84c68c57f02fa8f13de84cdb4e1a48d7b3d247913a07770947df0f7de6567fbe",
+      "size": 163498
     },
     "assets/art/story_tactician.webp": {
-      "sha256": "efbc256cb0cdc0f9c1fb47a475e23eed33881a23d5e9a3d88fbc5d4457fe7071",
-      "size": 56942
+      "sha256": "63a952aa58b87594a832e7f10dde71fb7b276c6385d841c785698e7cc814ff31",
+      "size": 163292
+    },
+    "assets/art/story_underdog_glory.webp": {
+      "sha256": "3d9a5ec0ab804644b33435dea65026268a0e0ee1f071cd9b04cd6f15e2d27dc8",
+      "size": 181500
     },
     "assets/art/story_underdog.webp": {
-      "sha256": "c06c4784e71ee9d482528cdd8564f4014f88c3ebc5cf03af2807f744cf4423f6",
-      "size": 100712
+      "sha256": "22c6dad08de97d127cc9b3406393c08a7e6db23f1bfd669163e161e144312e6d",
+      "size": 164752
+    },
+    "assets/art/story_veteran_glory.webp": {
+      "sha256": "b4fe3da375be5682e68a01cbd923abb8626e57b165545b273c32b6c8d618033c",
+      "size": 170188
     },
     "assets/art/story_veteran.webp": {
-      "sha256": "4d0c7b4bb26f60bdebb3d00fb6c96bc4b6f555906ccb099ec0e067dff6419925",
-      "size": 74768
+      "sha256": "a23d69bcf6d2e26e07ee70497f1d22e920c9f8e2fac9b23eb55ccd97b348d4be",
+      "size": 139398
+    },
+    "assets/art/story_wonderkid_glory.webp": {
+      "sha256": "d97f3dd9f287df9f571891e2f0f086fc2e2ad7b71e33e96471e22eaceee86893",
+      "size": 175228
     },
     "assets/art/story_wonderkid.webp": {
-      "sha256": "104a00af0e26a79f071d9e1f9751b54a37deda4fbb0397ed8c4d0600471848f6",
-      "size": 117284
+      "sha256": "8c1aa25a49e279729301dd548f240fadb3064ff84de40dc1d965f85b03d147ab",
+      "size": 110634
+    },
+    "assets/art/study/bg_study_desk.webp": {
+      "sha256": "a86d926fcaa6c607eb069bd95fbd0e0e495065dfc81e02e8b36a975767e5d38a",
+      "size": 48112
+    },
+    "assets/art/study/book_spine_3back.webp": {
+      "sha256": "97387a8194a2d03bccd3105e158a7b960d5313c28f603db360c99b9abd1cec9a",
+      "size": 3866
+    },
+    "assets/art/study/book_spine_4back.webp": {
+      "sha256": "49b9491d34ebf459c8803d051ba61c16296a28c48027bf373e550c003ecb936c",
+      "size": 2962
+    },
+    "assets/art/study/book_spine_5back.webp": {
+      "sha256": "06e9cd9d7fb5c9b6df08ad024ed030361f35c9cb7f109da4ea181741fad7c64f",
+      "size": 3934
+    },
+    "assets/art/study/book_spine_balanced.webp": {
+      "sha256": "5c0438bc1012fdfdfe62469bef261b66ee4e9f432d1094c4cd20fd065bd3671b",
+      "size": 75050
+    },
+    "assets/art/study/book_spine_counter.webp": {
+      "sha256": "910b88ae9cdba595497e965ded4f41255b5fd4615bd315502cc653cd19eccc91",
+      "size": 73612
+    },
+    "assets/art/study/book_spine_gegenpress.webp": {
+      "sha256": "be82379cbd74b6185adbfd8aade9f08b6e4c3e0dd2c23ae30125ac78ff7a4c7f",
+      "size": 87082
+    },
+    "assets/art/study/book_spine_gold_overlay.webp": {
+      "sha256": "b8b5b66c019131fecc180bddbd0ea942a269999f79fb271f6c9667dbceb97675",
+      "size": 5780
+    },
+    "assets/art/study/book_spine_park_bus.webp": {
+      "sha256": "f0982f6c0bbc68a50a9f326ec44d9bbb3e7283ad344fc98f9c53485aec662021",
+      "size": 96428
+    },
+    "assets/art/study/book_spine_tiki_taka.webp": {
+      "sha256": "7015f518a7b6ebb92ccdd1061062a6e94c2b4293b001c70058b53cac94a87c66",
+      "size": 98348
+    },
+    "assets/art/study/book_spine_wing_play.webp": {
+      "sha256": "0500c80d2e5e78013f1ddcf6d9087b496a853aa732f326f75ae02ef5a067f450",
+      "size": 110740
+    },
+    "assets/art/study/seal_rank_lv0.webp": {
+      "sha256": "d6dfea49b242f0d291419b4a6951dc12a899482883bd5a0dc6a5d0dc4838431b",
+      "size": 10052
+    },
+    "assets/art/study/seal_rank_lv1_2.webp": {
+      "sha256": "caa51c732900c8043107bd7e351208e00eb4b2c665309b8bc18d849c558eb985",
+      "size": 13288
+    },
+    "assets/art/study/seal_rank_lv3_5.webp": {
+      "sha256": "a2c8d3d390eaf68e4dca15cfa2c58fa62a2ea9a04057d49d33420d188e9ca448",
+      "size": 15738
+    },
+    "assets/art/study/seal_rank_lv6_8.webp": {
+      "sha256": "3b32e0e4cfb95921d1b6d182309349977bd5ddca1c78ae06b0a40725af645cca",
+      "size": 17822
+    },
+    "assets/art/study/seal_rank_lv9.webp": {
+      "sha256": "b5b0acde5c1f6b2712ffcc46280830b87c309cdc8b7bef7f3c9ad3880ed64370",
+      "size": 16170
+    },
+    "assets/art/study/stamp_completed_100.webp": {
+      "sha256": "d6fc9e910e924ac519233b586b6f912ed9185539e01a08597ecbe80976e8a310",
+      "size": 41162
+    },
+    "assets/art/study/stamp_fusion_wax.webp": {
+      "sha256": "99248b7f5a18b6ffac087f803cba901510e58f98350f1f8a102bed84a0a7a6ae",
+      "size": 22156
+    },
+    "assets/art/study/study_manuscript_bg.webp": {
+      "sha256": "0e9446d97b7ac2944e44ed9d296cd2715b8e372bab97017b55612d332f8415ab",
+      "size": 14266
+    },
+    "assets/art/study/study_notebook_paper.webp": {
+      "sha256": "2faaaeffb8a383ac66e05683a05ecd1b70fa0b04d1368fd84b1c75dadd8e237c",
+      "size": 19342
+    },
+    "assets/art/study/study_redpen_star.webp": {
+      "sha256": "c99f8a9a9e80908d55662f9d73b916226c9a3d05c0ad03ec870333415d500b77",
+      "size": 4366
+    },
+    "assets/art/study/study_shelf_rail.webp": {
+      "sha256": "d442df1da804dfa229b889a1843094ba360960ec05e79002f4895aa7236f4d4d",
+      "size": 8108
     },
     "assets/art/tex_astrolabe_enamel.webp": {
       "sha256": "a42525fafaa02ed6910a453b26e1205fe9079027701cc2a373e1686c98b94849",
       "size": 145370
+    },
+    "assets/art/traits/frame_gold.png": {
+      "sha256": "9c641384ec373de7491ee1d12c459d23b9973a8517d18f6455b3dd262a64c653",
+      "size": 18774
+    },
+    "assets/art/traits/frame_hidden.png": {
+      "sha256": "fe6af9deff8fedcea8e8b633f89d87d19f7bd88b63b2c016d4371ef17a1f01be",
+      "size": 16137
+    },
+    "assets/art/traits/frame_silver.png": {
+      "sha256": "54abd9cbac4f2607ac1c80b4fc9a6ad77ae4a7346c71327498abb994947cc1e9",
+      "size": 18459
+    },
+    "assets/art/traits/icon_aerial_fortress.png": {
+      "sha256": "d1c27464e7bff5246c7369f5ce29c4aaf7f8d679e641176e5a35bf7856e8362d",
+      "size": 6890
+    },
+    "assets/art/traits/icon_aerial_titan.png": {
+      "sha256": "025d39a8e9ede51096b2c06698bdfa5d86c55afed25b1309a914cbae033dfc42",
+      "size": 12055
+    },
+    "assets/art/traits/icon_assist_maestro.png": {
+      "sha256": "13fece2fc7d2471d78c1f7612ba7d0058db3aeb21a3e7827f706d407f54fce50",
+      "size": 13908
+    },
+    "assets/art/traits/icon_big_game.png": {
+      "sha256": "6e793826bb36266a6038fba955f53dab2d734b16f7ff1aa345a592f9a2e4a28f",
+      "size": 12030
+    },
+    "assets/art/traits/icon_box_sweeper.png": {
+      "sha256": "6df267ca25db55a02344f6eb0a9d7a6f65a092b464d456edfd0e8c0cf6c6d7f5",
+      "size": 14321
+    },
+    "assets/art/traits/icon_brick_wall_gk.png": {
+      "sha256": "8b92368a51f10688951c7379d421e83672cf65deced4b22f4d4400b21419f119",
+      "size": 16388
+    },
+    "assets/art/traits/icon_bruiser.png": {
+      "sha256": "c7fb9aca39e44593b3c6de94df3a59bbc2a5bf59e46c43103f3dc05d7858e7c6",
+      "size": 15798
+    },
+    "assets/art/traits/icon_comeback_king.png": {
+      "sha256": "7a558da6dad01bcdb013f14b10f356c5dfd86d749ed2924cfea5369015a2c06e",
+      "size": 9870
+    },
+    "assets/art/traits/icon_cross_claimer.png": {
+      "sha256": "c2267284f49cfd212b56a38f6df0e35227cf490da9dc6301c1cfc2635cf87f6c",
+      "size": 13144
+    },
+    "assets/art/traits/icon_dead_ball.png": {
+      "sha256": "cf85b788c83579201c86ba3643422d3dc4120d86ec485172c5caa02fd44fe169",
+      "size": 11594
+    },
+    "assets/art/traits/icon_enforcer.png": {
+      "sha256": "55c2006207bb02f0e97aa9a2a9ae97e28ed70e075f82ca5527b96ead59a65ff6",
+      "size": 13165
+    },
+    "assets/art/traits/icon_fast_starter.png": {
+      "sha256": "99106be86728d74d60f6da04f8df62691fb2360f84f906cdd3cc9017513ff32f",
+      "size": 12301
+    },
+    "assets/art/traits/icon_first_touch.png": {
+      "sha256": "4c9a3c4be93871fe3f4a18d796ae2b2620a8fe1e14e1bba097b7b6094b0f89a4",
+      "size": 13425
+    },
+    "assets/art/traits/icon_fox_in_box.png": {
+      "sha256": "f227c9c6f440732bd49334a0f6d91e7f5c3d1153ae68d05a0003e113791f97c7",
+      "size": 18124
+    },
+    "assets/art/traits/icon_gk_launch.png": {
+      "sha256": "3718007191f9018a39240adea55e84c759d72dd609330bf0373ce1a8bb3a31d6",
+      "size": 12425
+    },
+    "assets/art/traits/icon_interceptor.png": {
+      "sha256": "d4573b44ee5523345511935a5d119586b43eabf3da43fb4a8e0ac16d0f22d57d",
+      "size": 6512
+    },
+    "assets/art/traits/icon_iron_lungs.png": {
+      "sha256": "4e211db5d306c1f6ad1811b43bb2394d3e1622221c15d7ad8904ca2b536b0d47",
+      "size": 7223
+    },
+    "assets/art/traits/icon_iron_warrior.png": {
+      "sha256": "f030d3f5ef290f7936000aa0e2b3c9c32b57fe7e01c949787a551d7e07c05558",
+      "size": 10560
+    },
+    "assets/art/traits/icon_killer_pass.png": {
+      "sha256": "2ae4fd47a97cc5b768ec4b2c2e8a838f9b8b820f132f05e35f781b6fc7fb4c54",
+      "size": 13320
+    },
+    "assets/art/traits/icon_long_ball.png": {
+      "sha256": "4ca7ff42725b94b0158a21d2775b90b9ab654df5faf3c35cb86a66aea680aaa9",
+      "size": 7568
+    },
+    "assets/art/traits/icon_long_shot.png": {
+      "sha256": "707096e6e42ba92a698a9a7b8eeae3fc960d704c811315d8a278fc780dc3ba72",
+      "size": 17207
+    },
+    "assets/art/traits/icon_metronome.png": {
+      "sha256": "178566d52617cbf45bdcd0ec8b16fb3b2be463a52184d7d7a37ef27ef3965f17",
+      "size": 14203
+    },
+    "assets/art/traits/icon_pass_machine.png": {
+      "sha256": "e8f20a0fc66a7a12a5eb41195ad24f1f2af4e15d6405bb69afb35c803bfc56e3",
+      "size": 12438
+    },
+    "assets/art/traits/icon_pitch_leader.png": {
+      "sha256": "84dc24c3b168d3cd7865376a357ce85744dda5eff5708b53b92fe1cf174c2dae",
+      "size": 12720
+    },
+    "assets/art/traits/icon_precision_header.png": {
+      "sha256": "587af8237abe9b66db401ce2b90a47473ba16b019f1cd5d97ce55341485c5029",
+      "size": 13303
+    },
+    "assets/art/traits/icon_press_hound.png": {
+      "sha256": "8d6b545021ffa1bbd5e6bb9f2b8fb568688841aa656e1db4f1b3b5ace7019f7b",
+      "size": 6319
+    },
+    "assets/art/traits/icon_press_proven.png": {
+      "sha256": "e34d3f53af1972767db0a3b9412d9797219d2734cf6a12ff05432ee23b266d13",
+      "size": 16169
+    },
+    "assets/art/traits/icon_quick_step.png": {
+      "sha256": "fe6a8bac7962711bd90d7fbae30e8871e84ddb3ec70128dfe0d0c991c3c3b27b",
+      "size": 14992
+    },
+    "assets/art/traits/icon_relentless.png": {
+      "sha256": "300df54446899ac69eb6e24e1afd03863b17faad67918b4e255a6fd462e23d2b",
+      "size": 13833
+    },
+    "assets/art/traits/icon_screamer_hunter.png": {
+      "sha256": "c374c4075d7a8bb8b8e070f19f481c5305f2afb0a90dd49dd982cbeea03476b7",
+      "size": 15759
+    },
+    "assets/art/traits/icon_shadow_striker.png": {
+      "sha256": "bfd31f23e587cc282f656b6353c218729321d6563b5499f68b03cbff91442347",
+      "size": 11000
+    },
+    "assets/art/traits/icon_shot_stopper.png": {
+      "sha256": "bc21b768c9edbc758ebaf77ceba3a3a1a58b8d31af8040a3862dc6deb2553ee9",
+      "size": 16765
+    },
+    "assets/art/traits/icon_slide_tackle.png": {
+      "sha256": "b06fe02d16c4c63ce75b350b0eebf1c1795ae03368ab6f076f219abcf09c0c2c",
+      "size": 12538
+    },
+    "assets/art/traits/icon_speed_dribbler.png": {
+      "sha256": "1cfa9522165941195b5602467d22943d22b28677df49e6fe6faad9b201edbc66",
+      "size": 12499
+    },
+    "assets/art/traits/icon_super_sub.png": {
+      "sha256": "157acf5b3839bd9cbea012e07ba52522f72bd6f9332e459034f4723ad3733ca3",
+      "size": 9112
+    },
+    "assets/art/traits/icon_sweeper_gk.png": {
+      "sha256": "16e3e477a5920ad7a6e6367a0a09dc8a4825b6ac254f7d5328b121671252fb17",
+      "size": 12547
+    },
+    "assets/art/traits/icon_whipped_cross.png": {
+      "sha256": "9608f757a878a9c6a0898ffb36f9dba9e448c7da45a1c9b63f88cf58946cb0f5",
+      "size": 12176
     },
     "assets/art/trophy_bronze_wood.webp": {
       "sha256": "408d35436e48c4f904f3e8d0e7e01803826cfb8ccb6a94aa01f026b3d926ec27",
@@ -1024,10 +2400,6 @@
     "assets/art/trophy_golden_glove.webp": {
       "sha256": "4fe670b46ae782a783379181a0d63313024af9fcf8713aa500a14c97ddd054d8",
       "size": 9060
-    },
-    "assets/art/trophy_grand_cup.webp": {
-      "sha256": "af589176d7e7639f17de9ac3568f5142de76ff3fca692b3558eec9a39dd5baf0",
-      "size": 11912
     },
     "assets/art/trophy_league_t1_super.webp": {
       "sha256": "ecd40ca321c9178b9d682d6619d50e734b7a9b54fe3e23f98217bfee82d87f46",
@@ -1072,14 +2444,6 @@
     "assets/art/trophy_tactical_master.webp": {
       "sha256": "4f8f3e348512cb8f870a1604df9a6d167ea5c8aa86498344477a08553d7664ce",
       "size": 7484
-    },
-    "assets/art/trophy_tier1.webp": {
-      "sha256": "c9e5a99268ec8273a78b8fe043d77bbcd79fff26b4eadaa0667eb6024172a161",
-      "size": 10928
-    },
-    "assets/art/trophy_tier2_4.webp": {
-      "sha256": "5fb590b4ff20c2fc7679528cb864628304f9dd7378e7ba916a3c1898d6b8ca54",
-      "size": 12550
     },
     "assets/art/trophy_twin_pillar.webp": {
       "sha256": "a4318bd372ff70be408b7479ed058c33c11673dd3911593153f577e5b2bac794",
@@ -1197,13 +2561,17 @@
       "sha256": "19c42e55ee42e98dbb1ce7681fba967ed06dc0ae7b3658b4a8e6dd74ec5b644a",
       "size": 2372782
     },
+    "assets/video/bg_prologue_coronation.mp4": {
+      "sha256": "383e8869696fb045536bc5a80e944594edf0366e3bee897e16400133b55bbe0d",
+      "size": 6508121
+    },
     "engine.iife.js": {
-      "sha256": "e68b3bd17898e5077426c692e39c0ce6da4f50d66e7ca285357a12c0e402bb78",
-      "size": 165212
+      "sha256": "7d3e971701aa5585e447adbc401bc74c7a868f78f54fbf6b503e8f77bccd83d8",
+      "size": 168533
     },
     "index.html": {
-      "sha256": "892107f8c9be50dc5656d96483fd468fb81f88069c2f3175c844df9401f30b52",
-      "size": 2618
+      "sha256": "be26c9323eb892f8a31af404e943b9e024f119f225adf73751cc092ddc86dca7",
+      "size": 3604
     },
     "manifest.webmanifest": {
       "sha256": "ee29358db7faa00cf8f7206374ac288a28a45dc14f1398b5e61f5ce915d9296f",
@@ -1214,16 +2582,16 @@
       "size": 47
     },
     "ota-manifest.json": {
-      "sha256": "cd9a604eef805320828952201e368affb018dc411e0966b31ae0e6471e0e1ba3",
+      "sha256": "76067d3b0a34d599c93128ae4ff8c26caf2bb97c31d478104fc29b5fd68afbb9",
       "size": 187
     },
     "ota-native.js": {
-      "sha256": "6131151cf5e33f3ac5ba49477fb837a73c57565c3b49db02b46f23e036cca48a",
+      "sha256": "754dafcd0f444076ff32d5a8d0dbf1f600c23cb17ab99dff7d66225b3095007e",
       "size": 97
     },
     "steam.bundle.js": {
-      "sha256": "93024a7a0f3057ac2be1d23fe4c127a33703b4efd7f5459ce65897dbe4fbf16e",
-      "size": 3301708
+      "sha256": "4d47f6260c99b55b141e8b7a868c52b011694ae1350fbdfeaf1c4a6b6dd8b3fc",
+      "size": 5311681
     }
   }
 }

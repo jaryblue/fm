@@ -6,10 +6,12 @@
  * - 常规赛 (REGULAR_SEASON)：锁窗禁止交易，但可随时浏览及付费球探考察迷雾
  */
 
-import { t, tAttrShort, tTrait } from '../../../core/src/i18n';
+import { t, tAttrShort, tStyleName, tTrait } from '../../../core/src/i18n';
 import { LeagueManager, MAX_CLUB_ROSTER, SEASON_SQUAD_SIZE } from '../../../core/src/LeagueManager';
 import { getClubDisplayName, getPlayerDisplayName } from '../../../core/src/regions';
-import { BrokerOutcomeTier, DraftPlayer } from '../../../core/src/types';
+import { BrokerOutcomeTier, DraftPlayer, YouthTargetPositionGroup } from '../../../core/src/types';
+import { FORMATIONS } from '../../../engine/src/formations';
+import { FormationName, TacticalStyle } from '../../../engine/src/types';
 import { ArtAssetId, AssetLoader, drawTraitBadge } from '../AssetLoader';
 import { getArchetypeTraitPool } from '../../../core/src/PlayerPool';
 
@@ -42,6 +44,7 @@ function drawCoverPropArt(
   return true;
 }
 import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
+import { drawPlayerTraitStrip } from '../components/PlayerCardView';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -57,6 +60,7 @@ import {
   drawText,
   drawWrappedText,
   fitText,
+  fitTextWithShrink,
   FONT,
   formatFunds,
   getHalftonePattern,
@@ -467,8 +471,9 @@ export class ClubRosterScreen {
         color: THEME.PAPER_INK,
         rawSize: true,
       });
-      drawText(ctx, statusText, cardX + 10, cardY + 37, {
-        size: 12,
+      const fStatus = fitTextWithShrink(ctx, statusText, Math.max(52, tagW - 82), 12, { minSize: 9, bold: isUrgent });
+      drawText(ctx, fStatus.text, cardX + 10, cardY + 37, {
+        size: fStatus.size,
         bold: isUrgent,
         color: isUrgent ? THEME.VERMILION : '#15803D',
         rawSize: true,
@@ -973,9 +978,10 @@ export class ClubRosterScreen {
           const traitId = upgradeTrait ?? learnTrait!;
           const tCost = isUpg ? Math.round(quota.cost * 1.5) : quota.cost;
           const canTraitDrill = quota.used < quota.max && funds >= tCost;
-          const btnLbl = isUpg
+          const rawBtnLbl = isUpg
             ? t('roster.trait_train_upgrade', { trait: tTrait(traitId), cost: formatFunds(tCost) })
             : t('roster.trait_train_learn', { trait: tTrait(traitId), cost: formatFunds(tCost) });
+          const btnLbl = `    ${rawBtnLbl}`;
           drawButton(ctx, hits, baseX + 12, drillY, lbW - 24, 34, btnLbl, () => {
             const res = league.trainPlayerTrait(targetP.id, traitId);
             if (res.ok) {
@@ -986,7 +992,7 @@ export class ClubRosterScreen {
               actions.onToast?.(res.reason || t('roster.toast_train_fail'), THEME.RED_LIGHT);
             }
           }, { variant: canTraitDrill ? 'gold' : 'ghost', disabled: !canTraitDrill, fontSize: 11.5 });
-          drawTraitBadge(ctx, traitId, isUpg ? 'gold' : 'silver', baseX + 26, drillY + 17, 20);
+          drawTraitBadge(ctx, traitId, isUpg ? 'gold' : 'silver', baseX + 24, drillY + 17, 18);
         } else {
           drawText(ctx, t('roster.trait_train_full'), baseX + lbW / 2, drillY + 16, { size: 11.5, color: THEME.TX2, align: 'center' });
         }
@@ -1362,6 +1368,8 @@ export class ClubRosterScreen {
 
         const apps = p.seasonStats.appearances ?? 0;
         const botY = py + ch - 11;
+        // 放在体力条（px + cw - 78）左侧，避免遮挡体力进度条与百分比文字
+        drawPlayerTraitStrip(ctx, p, px + cw - 86, botY, { size: 16, step: 17, align: 'right', maxCount: 4 });
         let lx = px + 12;
         drawText(ctx, t('roster.apps_short', { n: apps }), lx, botY, { size: 12, bold: true, color: THEME.PAPER_MUTED, mono: true });
         lx += 40;
@@ -1538,6 +1546,64 @@ export class ClubRosterScreen {
       }
     }, { variant: 'primary', disabled: !isWindowOpen || (!isFreeReroll && funds < nextRerollCost), fontSize: 12, icon: 'refresh' });
 
+    // 定向青训配置条（位置组 + 目标阵型 + 目标战术流派）
+    const focusCfg = league.getYouthTargetConfig();
+    const focusY = panelY + 62;
+    drawRoundRect(ctx, baseX + 18, focusY, totalW - 36, 34, 6, 'rgba(10, 22, 18, 0.72)', THEME.BORDER, 1.2);
+    drawText(ctx, t('roster.ya_focus_lbl'), baseX + 30, focusY + 17, {
+      size: 12,
+      bold: true,
+      color: THEME.GOLD_LIGHT,
+    });
+
+    const posItems: Array<{ key: YouthTargetPositionGroup; label: string }> = [
+      { key: 'ALL', label: t('roster.ya_pos_all') },
+      { key: 'GK', label: t('roster.ya_pos_gk') },
+      { key: 'DEF', label: t('roster.ya_pos_def') },
+      { key: 'MID', label: t('roster.ya_pos_mid') },
+      { key: 'ATT', label: t('roster.ya_pos_att') },
+    ];
+    const notifyFocus = (next: ReturnType<typeof league.setYouthTargetConfig>) => {
+      SoundEngine.playClick();
+      actions.onSave();
+      const posTxt = posItems.find(it => it.key === next.positionGroup)?.label ?? next.positionGroup;
+      const formTxt = next.formation === 'AUTO' ? club.formation : next.formation;
+      const styleTxt = tStyleName(next.style === 'AUTO' ? club.style : next.style);
+      actions.onToast?.(t('roster.toast_ya_focus_saved', { pos: posTxt, form: formTxt, style: styleTxt }), THEME.LIME);
+    };
+
+    let fx = baseX + 104;
+    for (const pi of posItems) {
+      const active = focusCfg.positionGroup === pi.key;
+      const pw = pi.key === 'ALL' ? 56 : 48;
+      drawButton(ctx, hits, fx, focusY + 4, pw, 26, pi.label, () => {
+        notifyFocus(league.setYouthTargetConfig({ positionGroup: pi.key }));
+      }, { active, variant: active ? 'primary' : 'ghost', fontSize: 11.5 });
+      fx += pw + 6;
+    }
+
+    const allFormations: Array<FormationName | 'AUTO'> = ['AUTO', ...(Object.keys(FORMATIONS) as FormationName[])];
+    const formBtnLabel = focusCfg.formation === 'AUTO'
+      ? t('roster.ya_form_auto', { form: club.formation })
+      : t('roster.ya_form_set', { form: focusCfg.formation });
+    drawButton(ctx, hits, fx + 8, focusY + 4, 174, 26, formBtnLabel, () => {
+      const curIdx = allFormations.indexOf(focusCfg.formation);
+      const nextForm = allFormations[(curIdx + 1) % allFormations.length];
+      notifyFocus(league.setYouthTargetConfig({ formation: nextForm }));
+    }, { active: focusCfg.formation !== 'AUTO', variant: 'ghost', fontSize: 11.5 });
+
+    const allStyles: Array<TacticalStyle | 'AUTO'> = ['AUTO', 'tiki_taka', 'gegenpress', 'wing_play', 'counter', 'park_bus', 'balanced'];
+    const styleBtnLabel = focusCfg.style === 'AUTO'
+      ? t('roster.ya_style_auto', { style: tStyleName(club.style) })
+      : t('roster.ya_style_set', { style: tStyleName(focusCfg.style) });
+    const styleX = fx + 190;
+    const styleW = Math.max(150, baseX + totalW - 24 - styleX);
+    drawButton(ctx, hits, styleX, focusY + 4, styleW, 26, styleBtnLabel, () => {
+      const curIdx = allStyles.indexOf(focusCfg.style);
+      const nextStyle = allStyles[(curIdx + 1) % allStyles.length];
+      notifyFocus(league.setYouthTargetConfig({ style: nextStyle }));
+    }, { active: focusCfg.style !== 'AUTO', variant: 'ghost', fontSize: 11.5 });
+
     if (ya.candidates.length === 0) {
       drawText(ctx, t('roster.ya_empty'), baseX + totalW / 2, panelY + 260, {
         size: 14,
@@ -1554,13 +1620,13 @@ export class ClubRosterScreen {
     const yaVisible = ya.candidates.slice(this.academyPage * yaPageSize, (this.academyPage + 1) * yaPageSize);
     const gap = 14;
     const cw = Math.floor((totalW - 40 - gap * (cols - 1)) / cols);
-    const ch = 204;
+    const ch = 186;
     const nowMs = performance.now();
 
     const rarityStyleMap = {
       bronze: { border: '#B45309', bg: '#78350F', fg: '#FDE68A' },
       silver: { border: '#94A3B8', bg: '#334155', fg: '#F1F5F9' },
-      gold: { border: '#EAB308', bg: '#713F12', fg: '#FEF08A' },
+      gold: { border: '#EAB308', bg: '#713F12', fg: THEME.GOLD_HOT },
       prismatic: { border: '#F472B6', bg: '#581C87', fg: '#FDE047' },
     } as const;
     const ticketStyleMap = {
@@ -1573,7 +1639,7 @@ export class ClubRosterScreen {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
       const cx = baseX + 20 + col * (cw + gap);
-      const cy = panelY + 64 + row * 212;
+      const cy = panelY + 104 + row * 194;
       const fog = p.scoutFogLevel ?? 0;
       const scratched = !!p.youthScratched;
       const rarity = p.youthRarity ?? 'silver';
@@ -1684,6 +1750,10 @@ export class ClubRosterScreen {
       drawBadge(ctx, cx + 78, cy + 48, 24, 18, fog >= 2 ? p.tier : '?', fog >= 2 ? tierColor(p.tier) : THEME.BG_DEEP, THEME.GOLD_LIGHT);
       drawBadge(ctx, cx + 106, cy + 48, 36, 18, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
       drawBadge(ctx, cx + 146, cy + 48, 44, 18, t('player.age_val', { age: p.age }), p.age >= 19 ? THEME.VERMILION : THEME.PAPER_WARM, p.age >= 19 ? THEME.PAPER_CREAM : THEME.PAPER_INK);
+      const yaTraitMax = Math.max(0, Math.min(4, Math.floor((cw - 276) / 17)));
+      if (yaTraitMax > 0) {
+        drawPlayerTraitStrip(ctx, p, cx + 196, cy + 57, { size: 16, step: 17, align: 'left', maxCount: yaTraitMax, includeHidden: fog >= 2 });
+      }
       drawText(ctx, pDisp, cx + 78, cy + 80, { size: 15.5, bold: true, color: THEME.PAPER_INK });
       const yaTraits = p.traits && p.traits.length > 0 ? p.traits.slice(0, 2).map(tr => tTrait(tr)).join(' · ') : t('roster.ya_traits_fog');
       drawText(ctx, fitText(ctx, t('roster.ya_traits', { traits: yaTraits }), cw - 190, 11.5), cx + 78, cy + 106, { size: 11.5, color: THEME.PAPER_MUTED });
@@ -1706,13 +1776,12 @@ export class ClubRosterScreen {
         actions.onInspectPlayer(p, { scoutFog: fog < 2, revealCount: fog === 2 ? 10 : 6 });
       });
 
-      // 底部三键：精测PA | 签入一线队 | 转让赚补偿费
+      // 底部双键：精测PA | 签入一线队
       const bGap = 8;
-      const bW1 = Math.floor((cw - 24 - bGap * 2) * 0.30);
-      const bW2 = Math.floor((cw - 24 - bGap * 2) * 0.40);
-      const bW3 = cw - 24 - bGap * 2 - bW1 - bW2;
-      const by = cy + 138;
-      const bh = 52;
+      const bW1 = Math.floor((cw - 24 - bGap) * 0.42);
+      const bW2 = cw - 24 - bGap - bW1;
+      const by = cy + 132;
+      const bh = 44;
 
       if (fog < 2) {
         const scoutLv = meta.scout ?? 0;
@@ -1749,16 +1818,6 @@ export class ClubRosterScreen {
         }
       }, { variant: canSign ? 'green' : 'ghost', disabled: !canSign, fontSize: 11.5 });
 
-      drawButton(ctx, hits, cx + 12 + bW1 + bGap + bW2 + bGap, by, bW3, bh, t('roster.ya_sell_btn', { amt: formatFunds(compFee) }), () => {
-        const res = league.sellYouthProspect(p.id);
-        if (res.ok) {
-          SoundEngine.playClick();
-          actions.onSave();
-          actions.onToast?.(t('roster.toast_ya_sold', { name: res.playerName ?? pDisp, amt: formatFunds(res.revenue ?? compFee) }), THEME.GOLD_LIGHT);
-        } else {
-          actions.onToast?.(res.reason || t('roster.toast_buy_fail'), THEME.RED_LIGHT);
-        }
-      }, { variant: 'ghost', fontSize: 11.5 });
     });
 
     if (yaTotalPages > 1) {
@@ -1926,11 +1985,13 @@ export class ClubRosterScreen {
         const srcClubText = p.sourceClubName ? `${p.sourceClubName}${p.sourceClubTier ? ` (T${p.sourceClubTier})` : ''}` : '';
         const traitLine = isClear ? (p.traits?.slice(0, 2).map(tr => tTrait(tr)).join(' · ') || t('roster.market_trait_fallback')) : t('roster.market_trait_fog');
         drawRoundRect(ctx, cx + 12, cy + 94, cardW - 24, 46, 5, 'rgba(30, 41, 59, 0.06)');
+        const tmBadgeCount = drawPlayerTraitStrip(ctx, p, cx + cardW - 20, cy + 117, { size: 20, step: 21, align: 'right', maxCount: 4, includeHidden: isClear });
+        const infoTextMaxW = cardW - 40 - (tmBadgeCount > 0 ? tmBadgeCount * 21 + 8 : 0);
         if (srcClubText) {
-          drawText(ctx, fitText(ctx, srcClubText, cardW - 40, 11.5, true), cx + 20, cy + 108, { size: 11.5, bold: true, color: THEME.PAPER_MUTED });
-          drawText(ctx, fitText(ctx, traitLine, cardW - 40, 11.5), cx + 20, cy + 127, { size: 11.5, color: THEME.PAPER_INK });
+          drawText(ctx, fitText(ctx, srcClubText, infoTextMaxW, 12, true), cx + 20, cy + 108, { size: 12, bold: true, color: THEME.PAPER_MUTED });
+          drawText(ctx, fitText(ctx, traitLine, infoTextMaxW, 12), cx + 20, cy + 127, { size: 12, color: THEME.PAPER_INK });
         } else {
-          drawWrappedText(ctx, traitLine, cx + 20, cy + 112, cardW - 40, 17, { size: 12, color: THEME.PAPER_INK, maxLines: 2 });
+          drawWrappedText(ctx, traitLine, cx + 20, cy + 112, infoTextMaxW, 17, { size: 12, color: THEME.PAPER_INK, maxLines: 2 });
         }
 
         hits.add(cx, cy, cardW, cardH - 50, () => {
@@ -2048,13 +2109,23 @@ export class ClubRosterScreen {
       for (const po of poachOffers) {
         if (faxIdx >= 5) break;
         const fy = drawSlipY(faxIdx++);
+        const riskPct = league.computePoachForceRisk(po);
         drawPrintCard(ctx, rightX + 20, fy, rightW - 40, 66, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 5, radius: 5, shadowOffset: 3 });
         drawText(ctx, fitText(ctx, t('roster.fax_poach', { club: po.clubName, tier: po.clubTier, player: po.playerName }), rightW - 196, 13, true), rightX + 30, fy + 22, { size: 13, bold: true, color: THEME.VERMILION });
-        drawText(ctx, t('roster.fax_poach_sub', { offer: formatFunds(po.offerPrice), val: formatFunds(po.marketValue), ca: po.ca, pa: po.pa }), rightX + 30, fy + 44, { size: 11.5, color: THEME.PAPER_MUTED, mono: true });
+        const riskTag = riskPct <= 0
+          ? t('roster.poach_risk_safe')
+          : po.isAcademy
+            ? t('roster.poach_risk_academy', { pct: riskPct })
+            : t('roster.poach_risk_badge', { pct: riskPct });
+        drawText(ctx, fitText(ctx, `${t('roster.fax_poach_sub', { offer: formatFunds(po.offerPrice), val: formatFunds(po.marketValue), ca: po.ca, pa: po.pa })} · ${riskTag}`, rightW - 220, 11.5), rightX + 30, fy + 44, {
+          size: 11.5,
+          color: riskPct >= 15 ? THEME.VERMILION : po.isAcademy ? '#15803D' : THEME.PAPER_MUTED,
+          mono: true,
+        });
         drawButton(ctx, hits, rightX + rightW - 186, fy + 16, 74, 34, t('roster.btn_reject'), () => {
           const res = league.respondToPoachOffer(po.id, 'reject');
           actions.onSave();
-          actions.onToast?.(res.note, THEME.LIME);
+          actions.onToast?.(res.note, res.forced ? THEME.RED_LIGHT : THEME.LIME);
         }, { variant: 'ghost', fontSize: 12 });
         drawButton(ctx, hits, rightX + rightW - 106, fy + 16, 76, 34, t('roster.btn_accept'), () => {
           const res = league.respondToPoachOffer(po.id, 'accept');
@@ -2177,6 +2248,7 @@ export class ClubRosterScreen {
       drawBadge(ctx, cardX + 134, cardY + 68, 30, 22, p.tier, tierColor(p.tier));
       drawBadge(ctx, cardX + 170, cardY + 68, 46, 22, p.role, THEME.INK_LINE, THEME.PAPER_CREAM);
       drawBadge(ctx, cardX + 222, cardY + 68, 52, 22, t('player.age_val', { age: p.age }), THEME.PAPER_WARM, THEME.PAPER_INK);
+      drawPlayerTraitStrip(ctx, p, cardX + 284, cardY + 79, { size: 22, step: 24, align: 'left', maxCount: 5 });
       drawText(ctx, pDisp, cardX + 134, cardY + 114, { size: 24, bold: true, color: THEME.PAPER_INK });
       drawText(ctx, t('roster.broker_stats', { ca: p.ca, pa: p.pa ?? p.ca, val: formatFunds(p.marketValue ?? p.cost) }), cardX + 134, cardY + 146, {
         size: 14.5,
@@ -2468,6 +2540,7 @@ export class ClubRosterScreen {
         ? `CA ${p.ca} / PA ${p.paEstMin ?? p.ca}~${p.paEstMax ?? (p.pa ?? p.ca)}`
         : `CA ~${Math.round(p.ca / 5) * 5} / PA ???`;
     drawText(ctx, `${t('player.age_val', { age: p.age })} · ${caPaStr}`, mx + 104, my + 102, { size: 12.5, color: THEME.GOLD_LIGHT, mono: true });
+    drawPlayerTraitStrip(ctx, p, mx + mw - 26, my + 102, { size: 20, step: 22, align: 'right', maxCount: 4, includeHidden: isClear });
 
     // 3 格耐心进度条
     drawText(ctx, t('roster.neg_patience', { cur: neg.patience, max: neg.maxPatience }), mx + 104, my + 128, { size: 12, bold: true, color: THEME.TX2 });

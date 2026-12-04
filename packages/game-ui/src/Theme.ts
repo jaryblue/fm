@@ -71,10 +71,23 @@ export const THEME = {
   HUD_SHADOW: 'rgba(4, 10, 8, 0.34)',
 
   FONT_FAMILY: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif',
+  FONT_FAMILY_EN: '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   NUM_FONT_FAMILY: '"DIN Alternate", "SF Pro Display", "Segoe UI", -apple-system, "PingFang SC", sans-serif',
   DISPLAY_FONT_CN: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Heiti SC", sans-serif',
+  DISPLAY_FONT_EN: '"DIN Alternate", "Oswald", "Arial Narrow", "Helvetica Neue", sans-serif',
   DISPLAY_FONT_NUM: '"DIN Alternate", "Impact", "Arial Black", "Helvetica Neue", sans-serif',
 } as const;
+
+import { isCJKLocale } from '../../core/src/i18n';
+
+export function getActiveFontFamily(mono = false): string {
+  if (mono) return THEME.NUM_FONT_FAMILY;
+  return isCJKLocale() ? THEME.FONT_FAMILY : THEME.FONT_FAMILY_EN;
+}
+
+export function getActiveDisplayFont(): string {
+  return isCJKLocale() ? THEME.DISPLAY_FONT_CN : THEME.DISPLAY_FONT_EN;
+}
 
 /**
  * 动态宽屏自适应视口（以 1280×720 为居中核心安全区，左右/上下按真实屏幕宽高比自然延展）

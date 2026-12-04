@@ -4,6 +4,7 @@
  * 禁用 shadowBlur，结合 bg_skill_constellation 星轨底图、双层黄铜倒角环、方向箭头与全套透明金属雕纹
  */
 
+import { t } from '../../core/src/i18n';
 import type { V6PassiveDef, V6SatelliteKey } from '../../core/src/v6';
 import type { DefenseSystem, DirectiveTendency, DirectiveZone, TacticalStyle } from '../../engine/src/types';
 import { AssetLoader } from './AssetLoader';
@@ -33,10 +34,14 @@ export const ASTROLABE_ZONE_COLOR: Record<DirectiveZone, string> = {
 };
 
 export const ASTROLABE_ZONE_LABEL: Record<DirectiveZone, string> = {
-  ATT: '前场',
-  MID: '中场',
-  DEF: '后场',
+  ATT: 'astro.zone.ATT',
+  MID: 'astro.zone.MID',
+  DEF: 'astro.zone.DEF',
 };
+
+export function getAstrolabeZoneLabel(zone: DirectiveZone): string {
+  return t(ASTROLABE_ZONE_LABEL[zone]);
+}
 
 export function getAstrolabePassiveGlyph(p: V6PassiveDef): SkillGlyphKind {
   if (p.tier === 'origin') {
@@ -460,6 +465,169 @@ export interface AstrolabeBackdropOpts {
   innerRingRatio?: number;
   /** 当前 12 点钟流派主题色（用于宽扇微光染色） */
   accentColor?: string;
+  /** PITCH PRINT v1.0 扁平黄铜线雕罗盘模式（去 3D 齿轮、深松柏绿粉笔战术桌 + 哑光黄铜粗墨线双环） */
+  pitchPrintMode?: boolean;
+}
+
+/**
+ * 独立解耦的 PITCH PRINT 舞台底盘渲染器（未来若要将黄铜罗盘替换为黑胶盘/战术磁板等物件，只需替换此函数）
+ */
+export function drawPitchPrintAstrolabeBackdrop(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  baseR: number,
+  rect: { x: number; y: number; w: number; h: number },
+  outerAngle: number,
+  innerAngle: number,
+  innerRingRatio = 0.43
+): void {
+  ctx.save();
+  // 1. 深松柏绿哑光战术黑板底 (#112920) + 极细球场粉笔网格线
+  ctx.fillStyle = THEME.BG_PANEL;
+  ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+  const ht = getHalftonePattern(ctx, true);
+  if (ht) {
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = ht;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.globalAlpha = 1;
+  }
+
+  // 粉笔球场战术辅助线（呼应战术室黑板）
+  const pad = 16;
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.10)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(rect.x + pad, rect.y + pad, rect.w - pad * 2, rect.h - pad * 2);
+  // 中线与中圈虚影
+  ctx.beginPath();
+  ctx.moveTo(cx, rect.y + pad);
+  ctx.lineTo(cx, rect.y + rect.h - pad);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.08)';
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseR * 0.72, -Math.PI, 0);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 2. 硬偏移纯色投影（PITCH PRINT 标志性实体感，零 shadowBlur）
+  const outerR = baseR * 1.02;
+  ctx.fillStyle = THEME.HARD_SHADOW;
+  ctx.beginPath();
+  ctx.arc(cx + 5, cy + 6, outerR + 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3. 外环哑光黄铜双层线雕表圈（粗黑硬墨线 #111412 + 纯色哑光黄铜 #D8A842）
+  ctx.fillStyle = THEME.BRASS;
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  // 外环内盘面：深松石绿绒面 (#0E231B)
+  const dialR = baseR * 0.965;
+  ctx.fillStyle = THEME.BG_MID;
+  ctx.beginPath();
+  ctx.arc(cx, cy, dialR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // 4. 12 点钟活跃扇区浅荧光青/黄铜微染聚光（-164° ~ -16°）
+  const halfSpan = (74 * Math.PI) / 180;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, dialR - 2, -Math.PI / 2 - halfSpan, -Math.PI / 2 + halfSpan);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(200, 242, 48, 0.045)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(216, 168, 66, 0.28)';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([5, 5]);
+  for (const edgeAng of [-Math.PI / 2 - halfSpan, -Math.PI / 2 + halfSpan]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(edgeAng) * (baseR * innerRingRatio), cy + Math.sin(edgeAng) * (baseR * innerRingRatio));
+    ctx.lineTo(cx + Math.cos(edgeAng) * (dialR - 4), cy + Math.sin(edgeAng) * (dialR - 4));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 5. 极简粉笔同心轨道参考圈
+  for (const ratio of [0.64, 0.85]) {
+    ctx.strokeStyle = 'rgba(244, 239, 228, 0.11)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 7]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR * ratio, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // 6. 外环 72 刻度线雕（随外环旋转，60° 处加粗黄铜铆钉）
+  for (let i = 0; i < 72; i++) {
+    const rad = outerAngle + (i * Math.PI * 2) / 72 - Math.PI / 2;
+    const major = i % 12 === 0;
+    const mid = i % 6 === 0;
+    ctx.strokeStyle = major ? THEME.INK_LINE : mid ? 'rgba(17, 20, 18, 0.72)' : 'rgba(17, 20, 18, 0.36)';
+    ctx.lineWidth = major ? 2.4 : mid ? 1.5 : 1;
+    const r0 = baseR * (major ? 0.968 : mid ? 0.980 : 0.992);
+    const r1 = outerR - 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(rad) * r0, cy + Math.sin(rad) * r0);
+    ctx.lineTo(cx + Math.cos(rad) * r1, cy + Math.sin(rad) * r1);
+    ctx.stroke();
+  }
+
+  // 7. 内环（防线体系）哑光黄铜粗墨线圈 + 深绿内盘
+  const innerR = baseR * innerRingRatio;
+  ctx.fillStyle = THEME.BRASS;
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR + 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  ctx.fillStyle = THEME.BG_DEEP;
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR - 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 内环 12 刻度（随内环旋转）
+  for (let i = 0; i < 12; i++) {
+    const irad = innerAngle + (i * Math.PI * 2) / 12 - Math.PI / 2;
+    ctx.strokeStyle = i % 4 === 0 ? THEME.INK_LINE : 'rgba(17, 20, 18, 0.45)';
+    ctx.lineWidth = i % 4 === 0 ? 2 : 1.1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(irad) * (innerR - 1.5), cy + Math.sin(irad) * (innerR - 1.5));
+    ctx.lineTo(cx + Math.cos(irad) * (innerR + 3.5), cy + Math.sin(irad) * (innerR + 3.5));
+    ctx.stroke();
+  }
+
+  // 8. 12 点钟朱红硬墨线对齐指针
+  const ptrY = cy - outerR - 2;
+  ctx.fillStyle = THEME.VERMILION;
+  ctx.beginPath();
+  ctx.moveTo(cx, ptrY + 14);
+  ctx.lineTo(cx - 8, ptrY - 2);
+  ctx.lineTo(cx + 8, ptrY - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = THEME.INK_LINE;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 export function drawAstrolabeBackdropAndRings(
@@ -480,6 +648,12 @@ export function drawAstrolabeBackdropAndRings(
   const wideFanMode = !!opts?.wideFanMode;
   const innerRingRatio = opts?.innerRingRatio ?? (wideFanMode ? 0.44 : 0.50);
   const accentColor = opts?.accentColor ?? '#22D3EE';
+  const pitchPrintMode = !!opts?.pitchPrintMode;
+  if (pitchPrintMode) {
+    drawPitchPrintAstrolabeBackdrop(ctx, cx, cy, baseR, rect, outerAngle, innerAngle, innerRingRatio);
+    drawAstrolabeRotFlash(ctx, cx, cy, baseR, rotFlashTimer, rotFlashRing, topArchOnly);
+    return;
+  }
   const gearAnimTime = IS_MOBILE ? 0 : Math.round(animTime * 15) / 15;
 
   const canCache =

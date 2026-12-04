@@ -3,30 +3,33 @@
  * - 仅在普通浏览器访问 Web 版时显示（自动隐藏于 Electron、Capacitor 原生壳、独立 PWA、自动化测试）
  */
 
+import { t } from '../../../packages/core/src/i18n';
+
 const DOWNLOAD_BASE = 'https://iisliu.cloud/fm-downloads/';
 
 interface DownloadItem {
   title: string;
-  subtitle: string;
-  badge: string;
+  subtitleKey?: string;
+  subtitleRaw?: string;
+  badgeKey: string;
   filename: string;
-  desc: string;
+  descKey: string;
 }
 
 const DOWNLOAD_ITEMS: DownloadItem[] = [
   {
     title: 'Android (.apk)',
-    subtitle: '安卓手机 / 平板直接安装',
-    badge: '完整离线包',
-    filename: '再开一局-android-debug.apk',
-    desc: '内置全量资源，安装后无需重复下载即可离线游玩',
+    subtitleKey: 'dl.android_sub',
+    badgeKey: 'dl.badge_lite',
+    filename: '\u518d\u5f00\u4e00\u5c40-android-minimal-debug.apk',
+    descKey: 'dl.android_desc',
   },
   {
-    title: 'macOS (.dmg)',
-    subtitle: 'Apple Silicon (M1 / M2 / M3 / M4)',
-    badge: '桌面完整版',
-    filename: '再开一局-0.1.0-arm64.dmg',
-    desc: '打开后拖入「应用程序」即可运行，支持本地多槽位存档',
+    title: 'macOS (.zip)',
+    subtitleRaw: 'Apple Silicon (M1 / M2 / M3 / M4)',
+    badgeKey: 'dl.badge_lite',
+    filename: '\u518d\u5f00\u4e00\u5c40 (\u6781\u901f\u6700\u5c0f\u5305)-0.1.0-arm64-mac.zip',
+    descKey: 'dl.mac_desc',
   },
 ];
 
@@ -73,17 +76,15 @@ export function mountClientDownloadOverlay(): void {
       align-items: center;
       gap: 8px;
       padding: 7px 12px;
-      border-radius: 999px;
-      background: rgba(10, 26, 20, 0.88);
-      border: 1px solid rgba(212, 175, 55, 0.55);
-      color: #F4EFE6;
+      border-radius: 4px;
+      background: #0A1A14;
+      border: 2px solid #D8A842;
+      color: #F4EFE4;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: 0.3px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 3px 3px 0 #07100C;
       user-select: none;
     }
     #fmClientDownloadPillBtn {
@@ -98,19 +99,19 @@ export function mountClientDownloadOverlay(): void {
       gap: 6px;
     }
     #fmClientDownloadPillBtn:hover {
-      color: #F6D878;
+      color: #E7C266;
     }
     #fmClientDownloadPillClose {
       background: none;
       border: none;
-      color: rgba(244, 239, 230, 0.65);
+      color: #9AB0A3;
       font-size: 14px;
       line-height: 1;
       padding: 0 2px;
       cursor: pointer;
     }
     #fmClientDownloadPillClose:hover {
-      color: #FFFFFF;
+      color: #F4EFE4;
     }
     #fmClientDownloadBackdrop {
       position: fixed;
@@ -120,9 +121,7 @@ export function mountClientDownloadOverlay(): void {
       align-items: center;
       justify-content: center;
       padding: 16px;
-      background: rgba(4, 12, 9, 0.78);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(7, 16, 12, 0.84);
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     }
     #fmClientDownloadBackdrop.open {
@@ -132,12 +131,13 @@ export function mountClientDownloadOverlay(): void {
       width: min(580px, 100%);
       max-height: 88vh;
       overflow-y: auto;
-      background: linear-gradient(160deg, #10261E 0%, #0A1812 100%);
-      border: 1px solid rgba(212, 175, 55, 0.45);
-      border-radius: 14px;
-      color: #F4EFE6;
+      background: #112920;
+      border: 2.5px solid #111412;
+      outline: 1.5px solid rgba(216, 168, 66, 0.55);
+      border-radius: 6px;
+      color: #F4EFE4;
       padding: 20px 22px;
-      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
+      box-shadow: 6px 6px 0 #07100C;
     }
     .fm-dl-header {
       display: flex;
@@ -146,24 +146,24 @@ export function mountClientDownloadOverlay(): void {
       gap: 12px;
       margin-bottom: 14px;
       padding-bottom: 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1.5px solid rgba(244, 239, 228, 0.20);
     }
     .fm-dl-title {
       margin: 0;
       font-size: 18px;
-      font-weight: 700;
-      color: #F6D878;
+      font-weight: 800;
+      color: #E7C266;
     }
     .fm-dl-sub {
       margin: 4px 0 0;
       font-size: 12px;
-      color: rgba(244, 239, 230, 0.72);
+      color: #9AB0A3;
     }
     .fm-dl-close {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      color: #F4EFE6;
-      border-radius: 8px;
+      background: #16231D;
+      border: 1.5px solid #111412;
+      color: #F4EFE4;
+      border-radius: 4px;
       width: 30px;
       height: 30px;
       font-size: 16px;
@@ -171,7 +171,7 @@ export function mountClientDownloadOverlay(): void {
       flex-shrink: 0;
     }
     .fm-dl-close:hover {
-      background: rgba(255, 255, 255, 0.16);
+      background: #1E3128;
     }
     .fm-dl-grid {
       display: grid;
@@ -182,15 +182,16 @@ export function mountClientDownloadOverlay(): void {
       display: block;
       text-decoration: none;
       padding: 12px 14px;
-      border-radius: 10px;
-      background: rgba(16, 48, 36, 0.75);
-      border: 1px solid rgba(212, 175, 55, 0.32);
-      color: #F4EFE6;
+      border-radius: 4px;
+      background: #16231D;
+      border: 2px solid #111412;
+      box-shadow: 3px 3px 0 #07100C;
+      color: #F4EFE4;
       transition: border-color 0.15s, background 0.15s;
     }
     .fm-dl-link:hover {
-      border-color: #F6D878;
-      background: rgba(24, 68, 51, 0.92);
+      border-color: #D8A842;
+      background: #1E3128;
     }
     .fm-dl-link-top {
       display: flex;
@@ -199,72 +200,74 @@ export function mountClientDownloadOverlay(): void {
       gap: 8px;
       font-size: 14px;
       font-weight: 700;
-      color: #FFFFFF;
+      color: #F4EFE4;
     }
     .fm-dl-badge {
-      font-size: 10px;
+      font-size: 12px;
+      font-weight: 700;
       padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(212, 175, 55, 0.22);
-      color: #F6D878;
-      border: 1px solid rgba(212, 175, 55, 0.45);
+      border-radius: 3px;
+      background: rgba(216, 168, 66, 0.20);
+      color: #E7C266;
+      border: 1px solid rgba(216, 168, 66, 0.55);
       white-space: nowrap;
     }
     .fm-dl-card-sub {
       margin-top: 4px;
-      font-size: 11px;
-      color: rgba(244, 239, 230, 0.72);
+      font-size: 12px;
+      color: #9AB0A3;
     }
     .fm-dl-link-desc {
       margin-top: 8px;
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.45;
-      color: rgba(244, 239, 230, 0.85);
+      color: #F4EFE4;
     }
     .fm-dl-ios {
       margin-top: 12px;
       padding: 12px 14px;
-      border-radius: 10px;
-      background: rgba(212, 175, 55, 0.08);
-      border: 1px solid rgba(212, 175, 55, 0.28);
+      border-radius: 4px;
+      background: #0E231B;
+      border: 1.5px solid rgba(216, 168, 66, 0.55);
     }
     .fm-dl-ios h3 {
       margin: 0 0 6px;
       font-size: 13px;
-      color: #F6D878;
+      color: #E7C266;
     }
     .fm-dl-ios ol {
       margin: 0;
       padding-left: 18px;
       font-size: 12px;
       line-height: 1.6;
-      color: rgba(244, 239, 230, 0.88);
+      color: #F4EFE4;
     }
   `;
 
   const pill = document.createElement('div');
   pill.id = 'fmClientDownloadPill';
   pill.innerHTML = `
-    <button id="fmClientDownloadPillBtn" type="button">⬇ 下载客户端</button>
-    <button id="fmClientDownloadPillClose" type="button" aria-label="隐藏下载提示">×</button>
+    <button id="fmClientDownloadPillBtn" type="button">${t('dl.pill_btn')}</button>
+    <button id="fmClientDownloadPillClose" type="button" aria-label="${t('dl.pill_hide_aria')}">×</button>
   `;
 
   const backdrop = document.createElement('div');
   backdrop.id = 'fmClientDownloadBackdrop';
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
-  backdrop.setAttribute('aria-label', '客户端下载');
+  backdrop.setAttribute('aria-label', t('dl.modal_aria'));
 
   const cardsHtml = DOWNLOAD_ITEMS.map(item => {
     const href = `${DOWNLOAD_BASE}${encodeURIComponent(item.filename)}`;
+    const sub = item.subtitleKey ? t(item.subtitleKey) : (item.subtitleRaw ?? '');
     return `
       <a class="fm-dl-link" href="${href}" target="_blank" rel="noopener noreferrer" download="${item.filename}">
         <div class="fm-dl-link-top">
           <span>${item.title}</span>
-          <span class="fm-dl-badge">${item.badge}</span>
+          <span class="fm-dl-badge">${t(item.badgeKey)}</span>
         </div>
-        <div class="fm-dl-card-sub">${item.subtitle}</div>
-        <div class="fm-dl-link-desc">${item.desc}</div>
+        <div class="fm-dl-card-sub">${sub}</div>
+        <div class="fm-dl-link-desc">${t(item.descKey)}</div>
       </a>
     `;
   }).join('');
@@ -273,20 +276,20 @@ export function mountClientDownloadOverlay(): void {
     <div id="fmClientDownloadModal">
       <div class="fm-dl-header">
         <div>
-          <h2 class="fm-dl-title">下载《再开一局》客户端</h2>
-          <p class="fm-dl-sub">支持桌面与移动端离线运行，存档可通过设置页同步密钥跨端迁移</p>
+          <h2 class="fm-dl-title">${t('dl.modal_title')}</h2>
+          <p class="fm-dl-sub">${t('dl.modal_sub')}</p>
         </div>
-        <button class="fm-dl-close" id="fmClientDownloadModalClose" type="button" aria-label="关闭">×</button>
+        <button class="fm-dl-close" id="fmClientDownloadModalClose" type="button" aria-label="${t('dl.close_aria')}">×</button>
       </div>
       <div class="fm-dl-grid">
         ${cardsHtml}
       </div>
       <div class="fm-dl-ios">
-        <h3>iOS（iPhone / iPad 全屏免签版 · PWA）</h3>
+        <h3>${t('dl.ios_title')}</h3>
         <ol>
-          <li>使用 <strong>Safari</strong> 浏览器打开当前网页；</li>
-          <li>点击底部或右上角<strong>分享按钮</strong>；</li>
-          <li>选择<strong>「添加到主屏幕」</strong>，从桌面图标启动即可全屏横屏游玩。</li>
+          <li>${t('dl.ios_step1')}</li>
+          <li>${t('dl.ios_step2')}</li>
+          <li>${t('dl.ios_step3')}</li>
         </ol>
       </div>
     </div>

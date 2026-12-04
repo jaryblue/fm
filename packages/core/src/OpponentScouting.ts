@@ -4,6 +4,8 @@
 
 import { FORMATIONS } from '../../engine/src/formations';
 import { MatchState, TACTICAL_PRESETS, TacticalStyle } from '../../engine/src/types';
+import { t, tAttrShort, tStyleName } from './i18n';
+import { getClubDisplayName, getPlayerDisplayName } from './regions';
 import {
   DraftPlayer,
   LeagueClub,
@@ -31,7 +33,7 @@ export function getOpponentIntelRecord(state: LeagueSaveState, oppClubId: string
     const analyticsLv = state.metaLevels?.analytics ?? 0;
     state.opponentIntel[oppClubId] = {
       clubId: oppClubId,
-      familiarity: Math.min(85, 15 + scoutLv * 7 + analyticsLv * 6),
+      familiarity: Math.min(42, 10 + scoutLv * 2 + analyticsLv * 2),
       playedCount: 0,
       wins: 0,
       draws: 0,
@@ -59,7 +61,11 @@ export function updateOpponentIntelAfterMatch(
 export function generatePostMatchReview(
   m: MatchState,
   userClubName: string,
-  opts?: { scoutedCorrect?: boolean }
+  opts?: {
+    scoutedCorrect?: boolean;
+    hitWeaknesses?: Array<{ shirtNumber: number; playerName: string; role: string; weaknessTitle: string }>;
+    oppClubName?: string;
+  }
 ): string {
   const isHome = m.homeName === userClubName;
   const myGoals = isHome ? m.homeScore : m.awayScore;
@@ -69,52 +75,115 @@ export function generatePostMatchReview(
   const totPoss = myStats.possessionTicks + oppStats.possessionTicks || 1;
   const myPoss = Math.round((myStats.possessionTicks / totPoss) * 100);
   const diff = myGoals - oppGoals;
-  const scoutNote = opts?.scoutedCorrect ? '赛前破绽抓捕已生效，' : '';
+  const es = m.scoutExploitStats;
+  const totalHits = es
+    ? es.targetedTackles + es.targetedBeatDefenders + es.targetedPasses + es.targetedShots
+    : (m.tacticalStats?.scoutCounters ?? 0);
+  const hitsList = opts?.hitWeaknesses ?? [];
+  const primaryW = hitsList[0];
+  const primaryLabel = primaryW
+    ? `#${primaryW.shirtNumber} ${primaryW.playerName}(${primaryW.role})·${primaryW.weaknessTitle}`
+    : (m.scoutExploit?.label || t('scout.rev.weak_fb'));
+  const detailParts: string[] = [];
+  if (es?.targetedBeatDefenders) detailParts.push(t('scout.rev.d_beat', { n: es.targetedBeatDefenders }));
+  if (es?.targetedTackles) detailParts.push(t('scout.rev.d_tackle', { n: es.targetedTackles }));
+  if (es?.targetedPasses) detailParts.push(t('scout.rev.d_pass', { n: es.targetedPasses }));
+  if (es?.targetedShots) detailParts.push(t('scout.rev.d_shot', { n: es.targetedShots }));
+  if (es && es.exploitGoals > 0) detailParts.push(t('scout.rev.d_goal', { n: es.exploitGoals }));
+  else if (es && es.exploitXG >= 0.15) detailParts.push(t('scout.rev.d_xg', { xg: es.exploitXG.toFixed(2) }));
+  const detailStr = detailParts.slice(0, 3).join(t('scout.rev.sep'));
+  const detailWrap = detailStr ? t('scout.rev.detail_wrap', { detail: detailStr }) : '';
+
+  const oppName = opts?.oppClubName || (isHome ? m.awayName : m.homeName);
+  const hasRichScout = (opts?.scoutedCorrect || hitsList.length > 0) && totalHits > 0;
+  const coachConcede =
+    diff > 0 && (hitsList.length >= 2 || (es?.exploitGoals ?? 0) >= 1 || totalHits >= 6)
+      ? t('scout.rev.concede', { opp: oppName })
+      : '';
+
+  if (diff > 0 && hasRichScout) {
+    if (oppGoals === 0) {
+      return t('scout.rev.win_scout_cs', { label: primaryLabel, hits: totalHits, detail: detailWrap, my: myGoals, og: oppGoals, concede: coachConcede });
+    }
+    return t('scout.rev.win_scout', { label: primaryLabel, hits: totalHits, detail: detailWrap, my: myGoals, og: oppGoals, opp: oppName, concede: coachConcede });
+  }
+
+  const scoutNote = hasRichScout
+    ? t('scout.rev.note_rich', { label: primaryLabel, hits: totalHits, detail: detailWrap })
+    : opts?.scoutedCorrect
+    ? t('scout.rev.note_ok')
+    : '';
+
+  const mxg = myStats.xG.toFixed(2);
+  const oxg = oppStats.xG.toFixed(2);
+  const msot = myStats.shotsOnTarget;
+  const osot = oppStats.shotsOnTarget;
 
   if (diff > 0) {
     if (oppGoals === 0 && diff >= 2) {
-      if (oppStats.xG > myStats.xG + 0.25 || oppStats.shotsOnTarget > myStats.shotsOnTarget + 1) {
-        return `复盘：${scoutNote}顶住对手猛攻（预期进球 ${myStats.xG.toFixed(2)} : ${oppStats.xG.toFixed(2)}），凭借稳健门线与高效反击 ${myGoals}:${oppGoals} 零封完胜！`;
+      if (oppStats.xG > myStats.xG + 0.25 || osot > msot + 1) {
+        return t('scout.rev.win_cs2_hold', { note: scoutNote, mxg, oxg, my: myGoals, og: oppGoals });
       }
-      return `复盘：${scoutNote}零封对手并以 ${myGoals}:${oppGoals} 完胜（射正 ${myStats.shotsOnTarget}:${oppStats.shotsOnTarget}），攻防两端统治比赛！`;
+      return t('scout.rev.win_cs2_dom', { note: scoutNote, my: myGoals, og: oppGoals, msot, osot });
     }
     if (oppGoals === 0) {
       if (oppStats.xG > myStats.xG + 0.35) {
-        return `复盘：${scoutNote}顶住对手反扑（门将 ${myStats.saves} 次扑救），${myGoals}:${oppGoals} 零封险胜带走三分！`;
+        return t('scout.rev.win_cs1_hold', { note: scoutNote, saves: myStats.saves, my: myGoals, og: oppGoals });
       }
       if (myStats.xG >= 1.15) {
-        return `复盘：${scoutNote}全场创造 ${myStats.xG.toFixed(2)} 预期进球并实现零封，${myGoals}:${oppGoals} 稳健拿下三分！`;
+        return t('scout.rev.win_cs1_xg', { note: scoutNote, mxg, my: myGoals, og: oppGoals });
       }
-      return `复盘：${scoutNote}防守端滴水不漏实现零封，${myGoals}:${oppGoals} 稳稳拿下三分！`;
+      return t('scout.rev.win_cs1_def', { note: scoutNote, my: myGoals, og: oppGoals });
     }
     if (oppStats.xG > myStats.xG + 0.4) {
-      return `复盘：门将贡献 ${myStats.saves} 次关键扑救守住胜果，虽 ${myGoals}:${oppGoals} 取胜，下场仍需留意防线保护。`;
+      return t('scout.rev.win_gk', { saves: myStats.saves, my: myGoals, og: oppGoals });
     }
-    return `复盘：${scoutNote}控球 ${myPoss}%、预期进球 ${myStats.xG.toFixed(2)}，高质量执行战术拿下三分！`;
+    return t('scout.rev.win_std', { note: scoutNote, poss: myPoss, mxg });
   }
   if (diff === 0) {
     if (myStats.saves >= 4) {
-      return `复盘：门将献上 ${myStats.saves} 次高光扑救力保不败，${myGoals}:${oppGoals} 拼下宝贵 1 分！`;
+      return t('scout.rev.draw_gk', { saves: myStats.saves, my: myGoals, og: oppGoals });
     }
-    return `复盘：${scoutNote}双方 ${myGoals}:${oppGoals} 激战成和（射正 ${myStats.shotsOnTarget}:${oppStats.shotsOnTarget}），临门一脚把握将决定下次胜负。`;
+    return t('scout.rev.draw_std', { note: scoutNote, my: myGoals, og: oppGoals, msot, osot });
   }
-  // 失利场次：区分惜败/防守高光/门前效率/压制
+  // 从进球时间线追踪我方是否曾领先（不改存档结构）
+  const userSide: 'home' | 'away' = isHome ? 'home' : 'away';
+  let runMy = 0;
+  let runOpp = 0;
+  let maxLead = 0;
+  for (const ev of m.events) {
+    if (ev.type !== 'goal') continue;
+    if (ev.team === userSide) runMy++;
+    else runOpp++;
+    if (runMy - runOpp > maxLead) maxLead = runMy - runOpp;
+  }
+  const wasLeading = maxLead > 0;
+
+  if (wasLeading) {
+    return t('scout.rev.loss_lead_blown', { note: scoutNote, maxLead, my: myGoals, og: oppGoals });
+  }
+  if (hasRichScout && totalHits >= 3) {
+    return t('scout.rev.loss_tactical_hit', { label: primaryLabel, hits: totalHits, detail: detailWrap });
+  }
   if (myPoss >= 55 && oppStats.xG >= myStats.xG) {
-    return `复盘：${scoutNote}控球占优 (${myPoss}%) 却 ${myGoals}:${oppGoals} 惜败，对手反击效率极高，需收紧防线身后空间。`;
+    return t('scout.rev.loss_poss', { note: scoutNote, poss: myPoss, my: myGoals, og: oppGoals });
   }
   if (myStats.xG > oppStats.xG + 0.35) {
-    return `复盘：${scoutNote}创造出 ${myStats.xG.toFixed(2)} 预期进球占据主动却惜败，门前冷静度与射门终结可再加强。`;
+    return t('scout.rev.loss_xg', { note: scoutNote, mxg });
   }
-  if (diff === -1 && myStats.shotsOnTarget >= oppStats.shotsOnTarget && myStats.shotsOnTarget >= 3) {
-    return `复盘：${scoutNote}射正 ${myStats.shotsOnTarget}:${oppStats.shotsOnTarget} 毫不逊色且仅丢 1 球惜败，离抢分只差一次致命终结！`;
+  if (diff === -1 && msot >= osot && msot >= 3) {
+    return t('scout.rev.loss_close', { note: scoutNote, msot, osot });
   }
   if (myStats.saves >= 4) {
-    return `复盘：${scoutNote}虽 ${myGoals}:${oppGoals} 告负，但门将全场 ${myStats.saves} 次扑救表现顽强，下轮可强化前场推进分担防守压力。`;
+    return t('scout.rev.loss_gk', { note: scoutNote, my: myGoals, og: oppGoals, saves: myStats.saves });
   }
   if (opts?.scoutedCorrect) {
-    return `复盘：赛前侦察已压制对手部分威慑，但场上对抗仍处下风（预期进球 ${myStats.xG.toFixed(2)} : ${oppStats.xG.toFixed(2)}），下轮可考虑调整阵型站位或轮换体能更佳的首发。`;
+    return t('scout.rev.loss_scout', { mxg, oxg });
   }
-  return `复盘：本场攻防节奏被对手压制（预期进球 ${myStats.xG.toFixed(2)} : ${oppStats.xG.toFixed(2)}），下轮建议赛前侦察抓对手弱点。`;
+  if (diff === -1 && (myStats.shots >= 8 || myStats.xG >= 0.8)) {
+    return t('scout.rev.loss_valiant', { note: scoutNote, my: myGoals, og: oppGoals, shots: myStats.shots });
+  }
+  return t('scout.rev.loss_std', { mxg, oxg });
 }
 
 type WeaknessArchetypeId =
@@ -168,432 +237,196 @@ interface ArchetypeContext {
   streakText: string;
 }
 
-interface ArchetypeDef {
+interface ArchetypeMeta {
   id: WeaknessArchetypeId;
   targetZone: ScoutingZoneId;
   counterElements: TacticalElementKey[];
   counterStyles: TacticalStyle[];
-  oppDebuff: OpponentWeaknessDebuff;
-  counterLabels: string[];
-  counterDesc: string;
-  buff: OpponentCounterOption['buff'];
-  evidences: Array<(c: ArchetypeContext) => string>;
-  decoys: Array<(c: ArchetypeContext) => string>;
+  oppDebuffBase: Omit<OpponentWeaknessDebuff, 'label'>;
+  buffBase: Omit<OpponentCounterOption['buff'], 'note'>;
 }
 
-const CLUE_CHANNELS = [
-  '【训练场线报】',
-  '【录像分析师笔记】',
-  '【更衣室匿名消息】',
-  '【随队记者专栏】',
-  '【球探现场观察】',
-  '【数据模型预警】',
-  '【热身赛情报】',
-  '【赛前发布会细节】',
-] as const;
-
-const ARCHETYPES: Record<WeaknessArchetypeId, ArchetypeDef> = {
+const ARCHETYPE_METAS: Record<WeaknessArchetypeId, ArchetypeMeta> = {
   high_line_behind: {
     id: 'high_line_behind',
     targetZone: 'defense',
     counterElements: ['blitz', 'wing'],
     counterStyles: ['counter', 'wing_play'],
-    oppDebuff: { targetLine: 'DEF', pacePenalty: 5, label: '对手防线回追 -5' },
-    counterLabels: ['指证：直塞打高位身后', '指证：反击突击防线空当', '指证：斜长传吊打身后'],
-    counterDesc: '速度+3、传球+2、开局能量+1',
-    buff: { paceBonus: 3, passingBonus: 2, energyBonus: 1, note: '抓准高位防线身后空当！全队速度+3、传球+2，开局能量+1' },
-    evidences: [
-      c => `${c.opp.name}防线前压极深，中卫${c.cbName}速度仅${c.cbPace}，转身追防极吃力`,
-      c => `${c.form}体系压上过猛，近${c.recentLen || 1}轮屡次被对手直塞打穿防线身后`,
-      c => `后防线平均回追速度偏慢(${c.cbPace})，一旦中场丢球身后就是大片开阔地`,
-      c => `主帅执迷高位造越位，但${c.cbName}起速慢，反越位斜插一打一个准`,
-      c => `防线与门将之间空当巨大，快速反击与直塞球是撕开${c.opp.name}的最佳钥匙`,
-    ],
-    decoys: [
-      c => `传闻${c.opp.name}本周改练五后卫深度退守，禁区前沿几乎不留冲刺空间`,
-      c => `消息称中卫${c.cbName}近期加练了回追冲刺，防线身后保护非常严密`,
-      c => `赛前风声显示对手准备全面回收半场打铁桶，直塞球很难找到空当`,
-      c => `热身观察称${c.opp.name}大幅下调了防线高度，宁可放弃控球也要守住身后`,
-      c => `内部人士透露对手本轮忌惮速度型前锋，已安排专人拖后扫荡防直塞`,
-      c => `线报称${c.opp.name}后防协同极佳，近阶段几乎没有被对手反越位成功过`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', pacePenalty: 5 },
+    buffBase: { paceBonus: 3, passingBonus: 2, energyBonus: 1 },
   },
   flank_fatigue: {
     id: 'flank_fatigue',
     targetZone: 'wings',
     counterElements: ['wing', 'press'],
     counterStyles: ['wing_play', 'gegenpress'],
-    oppDebuff: { targetLine: 'DEF', pacePenalty: 4, defendingPenalty: 4, label: '对手两翼边防 -4' },
-    counterLabels: ['指证：两翼轮番冲击边路', '指证：边路强吃体能短板', '指证：边中结合撕开肋部'],
-    counterDesc: '速度+3、射门+2、开局能量+1',
-    buff: { paceBonus: 3, shootingBonus: 2, energyBonus: 1, note: '撕开对手边路防线！全队速度+3、射门+2，开局能量+1' },
-    evidences: [
-      c => `边卫${c.fbName}体能仅剩${c.fbFit}%且防守${c.fbDef}，边路上下往返已力不从心`,
-      c => `${c.form}阵型边路保护薄弱，${c.fbName}身后经常出现一对二的无解局面`,
-      c => `对手边后卫连续作战体能疲惫，下半场边路回防速度明显掉档`,
-      c => `${c.opp.name}两翼协防脱节，边锋与边卫之间的肋部通道频频漏风`,
-      c => `针对${c.fbName}所在侧持续下底传中或内切，能迅速耗空对手边路防线`,
-    ],
-    decoys: [
-      c => `球探简报称${c.fbName}体能恢复极佳，边路一对一防守几乎滴水不漏`,
-      c => `消息称对手本轮在两翼安排了双人协防锁边，边路强突很难占到便宜`,
-      c => `赛前风声显示${c.opp.name}重点强化了边路折返跑，两翼防线固若金汤`,
-      c => `线报透露对手边后卫本场得到充分轮休，速度与体能均处于巅峰`,
-      c => `观察显示${c.opp.name}边路退防极快，强打两翼反而容易陷入包夹丢球`,
-      c => `内部消息称对手宁可放空禁区弧顶，也要死守两侧边路走廊`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', pacePenalty: 4, defendingPenalty: 4 },
+    buffBase: { paceBonus: 3, shootingBonus: 2, energyBonus: 1 },
   },
   midfield_press: {
     id: 'midfield_press',
     targetZone: 'midfield',
     counterElements: ['press', 'blitz'],
     counterStyles: ['gegenpress', 'counter'],
-    oppDebuff: { targetLine: 'MID', composurePenalty: 5, passingPenalty: 4, label: '对手中场出球/冷静 -5' },
-    counterLabels: ['指证：中路高压绞杀出球', '指证：贴身逼抢切断节拍', '指证：封锁中场出球轴心'],
-    counterDesc: '传球+3、防守+2、开局能量+1',
-    buff: { passingBonus: 3, defendingBonus: 2, energyBonus: 1, note: '切断对手中场出球轴心！全队传球+3、防守+2，开局能量+1' },
-    evidences: [
-      c => `中场${c.midName}抗压冷静度仅${c.midComp}，遭高位贴身逼抢极易传球失误`,
-      c => `${c.opp.name}中场衔接生涩(均传${c.midPass})，一被中路绞杀前后场就彻底脱节`,
-      c => `核心出球点${c.midName}缺少接应点，中路施压能直接就地打成反击`,
-      c => `对手中场推进节奏偏慢且护球不稳，高强度对抗下失误率飙升`,
-      c => `切断${c.midName}的拿球转身路线，${c.opp.name}的进攻组织便会陷入瘫痪`,
-    ],
-    decoys: [
-      c => `坊间传闻${c.midName}近期脚感火热，中场短传渗透极其稳健不怕逼抢`,
-      c => `消息称${c.opp.name}中场出球点众多，正面高位绞杀反而容易被一脚打穿`,
-      c => `线报称对手中场线对抗强硬，中路肉搏很难从${c.midName}脚下断球`,
-      c => `赛前评估显示对手擅长利用长传直接跳过中场，逼抢中路收效甚微`,
-      c => `内部人士透露${c.opp.name}专门演练了破解高压逼抢的三角出球套路`,
-      c => `热身观察称${c.midName}状态沉稳，面对包夹也能从容完成摆脱分球`,
-    ],
+    oppDebuffBase: { targetLine: 'MID', composurePenalty: 5, passingPenalty: 4 },
+    buffBase: { passingBonus: 3, defendingBonus: 2, energyBonus: 1 },
   },
   gk_longshot: {
     id: 'gk_longshot',
     targetZone: 'gk_core',
     counterElements: ['blitz', 'pass'],
     counterStyles: ['tiki_taka', 'balanced'],
-    oppDebuff: { targetLine: 'GK', goalkeepingPenalty: 6, label: '对手门将扑救 -6' },
-    counterLabels: ['指证：外围远射轰门试探', '指证：弧顶重炮打击门将', '指证：多起脚考验门线站位'],
-    counterDesc: '射门+4、传球+1、开局能量+1',
-    buff: { shootingBonus: 4, passingBonus: 1, energyBonus: 1, note: '瞄准门将站位与扑救短板！全队射门+4、传球+1，开局能量+1' },
-    evidences: [
-      c => `门将${c.gkName}扑救仅${c.gkSave}、站位${c.gkPos}，面对禁区外重炮远射反应偏慢`,
-      c => `${c.gkName}选位习惯过于靠前，弧顶一带果断起脚远射或吊射威胁极大`,
-      c => `对手门将脱手率偏高(${c.gkSave})，外围大力射门能制造大量补射良机`,
-      c => `近几轮对手远射失球偏多，${c.gkName}对贴地斩与弧线球的判断存在明显盲区`,
-      c => `无需非要渗透进小禁区，在20米外果断起脚就能直接动摇${c.gkName}的防线`,
-    ],
-    decoys: [
-      c => `赛前消息称门将${c.gkName}近期扑救手感爆棚，禁区外远射几乎毫无威胁`,
-      c => `线报称${c.gkName}门线反应极快，想破门必须耐心地传导渗透到小禁区`,
-      c => `专栏指出${c.opp.name}门将最擅长扑救远射，外围起脚只会白白交出球权`,
-      c => `内部消息称${c.gkName}训练中连续扑出重炮轰门，心理信心正处于巅峰`,
-      c => `观察显示对手禁区前沿封堵极其积极，几乎不给对手起脚远射的视野`,
-      c => `传闻${c.opp.name}门将高接低挡状态神勇，只有近距离抢点才能攻破十指关`,
-    ],
+    oppDebuffBase: { targetLine: 'GK', goalkeepingPenalty: 6 },
+    buffBase: { shootingBonus: 4, passingBonus: 1, energyBonus: 1 },
   },
   park_bus_cross: {
     id: 'park_bus_cross',
     targetZone: 'defense',
     counterElements: ['wing', 'pass'],
     counterStyles: ['wing_play', 'tiki_taka'],
-    oppDebuff: { targetLine: 'DEF', defendingPenalty: 5, label: '对手禁区防空 -5' },
-    counterLabels: ['指证：边路起球破密集防线', '指证：高空轰炸砸开铁桶', '指证：转移调度拉扯大巴'],
-    counterDesc: '传球+3、射门+2、开局能量+1',
-    buff: { passingBonus: 3, shootingBonus: 2, energyBonus: 1, note: '两翼传中撕破铁桶阵！全队传球+3、射门+2，开局能量+1' },
-    evidences: [
-      c => `${c.opp.name}摆出${c.form}密集铁桶阵，中路堆满防守队员但两翼传中点防不住`,
-      c => `对手禁区正面人山人海，唯有大范围横向转移与高空传中能拉开防线`,
-      c => `${c.styleName}打法过度收缩中路，二点球保护和后点包抄经常无人盯防`,
-      c => `面对${c.opp.name}的${c.form}低位防线，强走中路只会陷入泥潭，边路起球才是正解`,
-      c => `对手防线虽密但防空层次混乱，高空轰炸与下底倒三角能制造决定性杀机`,
-    ],
-    decoys: [
-      c => `小道消息称${c.opp.name}中卫防空能力极强，边路高空球基本会被直接解围`,
-      c => `线报称对手本轮准备高位压出对攻，中路地面短传渗透空间非常充裕`,
-      c => `传闻${c.opp.name}禁区制空权垄断级存在，传中打法完全占不到半点便宜`,
-      c => `消息称对手阵型拉得很散，直接中路直塞就能打穿，根本不必费力起高球`,
-      c => `热身观察称${c.opp.name}边路拦截传中成功率极高，建议坚持中路地面配合`,
-      c => `内部消息称对手中卫头球解围精准，边路传中反而容易送给对手反击起点`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', defendingPenalty: 5 },
+    buffBase: { passingBonus: 3, shootingBonus: 2, energyBonus: 1 },
   },
   leaky_box: {
     id: 'leaky_box',
     targetZone: 'defense',
     counterElements: ['blitz', 'pass'],
     counterStyles: ['tiki_taka', 'counter'],
-    oppDebuff: { targetLine: 'DEF', defendingPenalty: 5, composurePenalty: 4, label: '对手中卫盯防 -5' },
-    counterLabels: ['指证：肋部渗透强攻禁区', '指证：直捣漏洞百出的禁区', '指证：小范围配合打穿中卫'],
-    counterDesc: '射门+3、速度+2、开局能量+1',
-    buff: { shootingBonus: 3, paceBonus: 2, energyBonus: 1, note: '直捣脆弱禁区腹地！全队射门+3、速度+2，开局能量+1' },
-    evidences: [
-      c => `近${c.recentLen || 1}轮狂丢${c.ga}球，中卫${c.cbName}(防${c.cbDef})禁区内盯人频频走神漏人`,
-      c => `${c.opp.name}禁区防守沟通混乱${c.suspendedCount > 0 ? `且有${c.suspendedCount}人缺阵` : ''}，肋部斜插极易获单刀`,
-      c => `中卫线平均防守仅${c.cbDef}，面对禁区内二过一撞墙配合几乎毫无招架之力`,
-      c => `对手门前解围不干净、补位缓慢，持续冲击禁区腹地就能逼出致命失误`,
-      c => `${c.cbName}领衔的防线近期失球不断，只要把球送入危险区域就有极高转化率`,
-    ],
-    decoys: [
-      c => `内部传闻${c.opp.name}重点加练了禁区协防，中路渗透很难找到起脚空当`,
-      c => `线报称中卫${c.cbName}近期状态回勇，禁区内一对一防守成功率大幅提升`,
-      c => `消息称对手门前筑起铜墙铁壁，想靠禁区配合打穿几乎是不可能完成的任务`,
-      c => `专栏分析认为${c.opp.name}防线整体性极强，近期丢球多纯属门将个人偶然失误`,
-      c => `赛前风声显示对手准备在禁区前布置双后腰屏障，中路渗透将寸步难行`,
-      c => `观察表明${c.opp.name}中卫盯人极为贴身，进攻端很难在禁区内得到转身空间`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', defendingPenalty: 5, composurePenalty: 4 },
+    buffBase: { shootingBonus: 3, paceBonus: 2, energyBonus: 1 },
   },
   drought_attack: {
     id: 'drought_attack',
     targetZone: 'gk_core',
     counterElements: ['iron', 'press'],
     counterStyles: ['park_bus', 'gegenpress'],
-    oppDebuff: { targetLine: 'ATT', shootingPenalty: 5, composurePenalty: 4, label: '对手锋线信心 -5' },
-    counterLabels: ['指证：全线压上围攻半场', '指证：大胆前压碾压攻势', '指证：趁对手哑火猛攻抢分'],
-    counterDesc: '传球+2、射门+2、开局能量+1',
-    buff: { passingBonus: 2, shootingBonus: 2, energyBonus: 1, note: '趁对手锋线哑火大胆压上！全队传球+2、射门+2，开局能量+1' },
-    evidences: [
-      c => `近${c.recentLen || 1}轮仅进${c.gf}球，锋线均射${c.attShoot}，进攻端缺乏一锤定音的爆点`,
-      c => `主力前锋${c.attName}射门仅${c.attShoot}，面对压上围攻也难以打出高质量反击`,
-      c => `${c.opp.name}前场终结效率跌入谷底，我方完全可以放心前压把战火烧到对方半场`,
-      c => `对手进攻线配合脱节、支点拿不住球，大举压上围攻几乎没有后顾之忧`,
-      c => `锋线哑火让${c.opp.name}心态愈发保守，持续半场围攻极易击溃其心理防线`,
-    ],
-    decoys: [
-      c => `球探警告称${c.opp.name}锋线反击极其锐利，大举压上极易被对手偷袭得手`,
-      c => `消息称前锋${c.attName}训练中射门脚感滚烫，防线必须留足重兵严防反击`,
-      c => `线报显示对手专打以弱胜强的快速防反，前压围攻正中${c.opp.name}下怀`,
-      c => `赛前风声称对手前场速度奇快，我方防线不宜过分压上以免后院起火`,
-      c => `内部人士透露${c.opp.name}本轮蓄力反击，近期进球少只是战术性收力`,
-      c => `观察指出${c.attName}反越位嗅觉敏锐，稍有松懈就会被对手打成致命反击`,
-    ],
+    oppDebuffBase: { targetLine: 'ATT', shootingPenalty: 5, composurePenalty: 4 },
+    buffBase: { passingBonus: 2, shootingBonus: 2, energyBonus: 1 },
   },
   card_prone: {
     id: 'card_prone',
     targetZone: 'defense',
     counterElements: ['wing', 'blitz'],
     counterStyles: ['wing_play', 'counter'],
-    oppDebuff: { targetLine: 'DEF', composurePenalty: 6, defendingPenalty: 3, label: '对手防线焦躁 -6冷' },
-    counterLabels: ['指证：突破造犯规抢定位球', '指证：冲击毛躁防线造黄牌', '指证：盘带贴身诱发犯规'],
-    counterDesc: '射门+2、速度+2、传球+1、开局能量+1',
-    buff: { shootingBonus: 2, paceBonus: 2, passingBonus: 1, energyBonus: 1, note: '利用对手防线毛躁制造定位球！全队攻传+2、速度+2，开局能量+1' },
-    evidences: [
-      c => `${c.opp.name}本季已狂领${c.yellows}张黄牌，防线动作偏大极易在危险区域送定位球`,
-      c => `对手防守习惯鲁莽下脚，多用突破与变向冲击能制造大量前场任意球甚至红黄牌`,
-      c => `面对${c.opp.name}的粗野防守，大胆一对一强突能迅速让对手主力背上黄牌束手束脚`,
-      c => `对手犯规数居高不下，利用前场定位球和点球压力能轻松打破比赛平衡`,
-      c => `后卫${c.cbName}拦截动作过大，正面带球加速变向极易骗出犯规良机`,
-    ],
-    decoys: [
-      c => `赛前评估显示${c.opp.name}防线纪律极其严明，极少在禁区前送出任意球`,
-      c => `线报称对手防守强调站位卡线而不盲目下脚，造犯规战术很难奏效`,
-      c => `消息称${c.opp.name}主帅严格整顿了防守纪律，本场犯规率将大幅下降`,
-      c => `观察显示对手裁判尺度偏宽松，盲目寻求身体对抗突破容易吃亏`,
-      c => `内部消息称对手中卫下脚极其精准干脆，一对一强突造犯规成功率很低`,
-      c => `专栏指出${c.opp.name}定位球防守严密，即使送出任意球也难以对其造成实质威胁`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', composurePenalty: 6, defendingPenalty: 3 },
+    buffBase: { shootingBonus: 2, paceBonus: 2, passingBonus: 1, energyBonus: 1 },
   },
   slow_cb_turn: {
     id: 'slow_cb_turn',
     targetZone: 'defense',
     counterElements: ['blitz', 'wing'],
     counterStyles: ['counter', 'wing_play'],
-    oppDebuff: { targetLine: 'DEF', pacePenalty: 6, label: '对手中卫转身 -6速' },
-    counterLabels: ['指证：变向与小快灵戏耍中卫', '指证：地面斜塞打中卫转身', '指证：高频换位撕扯笨重中卫'],
-    counterDesc: '速度+3、射门+2、开局能量+1',
-    buff: { paceBonus: 3, shootingBonus: 2, energyBonus: 1, note: '专打中卫转身笨重！全队速度+3、射门+2，开局能量+1' },
-    evidences: [
-      c => `中卫${c.cbName}虽然高大但速度仅${c.cbPace}，面对灵巧型前锋的连续变向极其笨重`,
-      c => `${c.opp.name}双中卫转身速率偏慢，禁区前突然撞墙二过一能瞬间甩开半个身位`,
-      c => `与其和${c.cbName}拼高空对抗，不如多打地面脚下配合与斜向穿插`,
-      c => `对手中卫习惯上抢却回身慢，假动作晃动与横向拉扯能让其频频失位`,
-      c => `${c.cbName}在开放空间内一对一防守吃亏，把阵型拉开打快节奏反击效果拔群`,
-    ],
-    decoys: [
-      c => `线报称中卫${c.cbName}卡位意识极强，小快灵前锋很难在其面前完成转身`,
-      c => `消息显示${c.opp.name}防线采用双中卫一前一后保护，完全不怕地面穿插`,
-      c => `专栏认为对手中卫脚下频率不慢，盲目追求地面单兵突破容易陷入包夹`,
-      c => `赛前风声称${c.opp.name}专门安排了防守型后腰替中卫扫荡补位`,
-      c => `内部人士透露对手防线收得很窄，地面渗透几乎没有闪转腾挪的缝隙`,
-      c => `热身观察称${c.cbName}动作敏捷灵活，正面突破很难轻易将其过掉`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', pacePenalty: 6 },
+    buffBase: { paceBonus: 3, shootingBonus: 2, energyBonus: 1 },
   },
   tired_core_legs: {
     id: 'tired_core_legs',
     targetZone: 'wings',
     counterElements: ['press', 'wing'],
     counterStyles: ['gegenpress', 'wing_play'],
-    oppDebuff: { targetLine: 'ALL', pacePenalty: 4, label: '对手疲惫线跑动 -4' },
-    counterLabels: ['指证：高节奏拉锯拖垮体能', '指证：重点冲击疲惫主力点', '指证：加快转换消耗对手残血'],
-    counterDesc: '速度+2、传球+3、开局能量+1',
-    buff: { paceBonus: 2, passingBonus: 3, energyBonus: 1, note: '精准打击体能透支点！全队速度+2、传球+3，开局能量+1' },
-    evidences: [
-      c => `核心${c.tiredName}体能仅剩${c.tiredFit}%，连续征战已显露疲态，60分钟后必然大幅掉速`,
-      c => `${c.opp.name}多名主力体能亮起黄灯(${c.tiredName} ${c.tiredFit}%)，开场加快传递就能拖垮对方`,
-      c => `对手上周消耗过大、恢复不足，中后段比赛的回追与逼抢强度将明显下滑`,
-      c => `把球频繁调度到${c.tiredName}防区，反复消耗就能在下半场收割胜局`,
-      c => `体能储备处于劣势的${c.opp.name}最怕高节奏攻防转换，保持跑动就能压垮对手`,
-    ],
-    decoys: [
-      c => `线报称${c.opp.name}本轮进行了大面积体能轮休，全队活力非常充沛`,
-      c => `消息透露${c.tiredName}经过理疗师加急恢复，体能已重回满格状态`,
-      c => `赛前风声显示对手储备体能极佳，打高节奏消耗战我方未必占优`,
-      c => `内部人士称${c.opp.name}本场打算靠体能冲垮对手，开场逼抢会非常凶猛`,
-      c => `观察指出对手替补席生力军充足，体能问题根本不会成为本场隐患`,
-      c => `专栏分析认为${c.opp.name}节奏控制老道，懂得在场上合理分配体能`,
-    ],
+    oppDebuffBase: { targetLine: 'ALL', pacePenalty: 4 },
+    buffBase: { paceBonus: 2, passingBonus: 3, energyBonus: 1 },
   },
   weak_foot_turnover: {
     id: 'weak_foot_turnover',
     targetZone: 'midfield',
     counterElements: ['press', 'iron'],
     counterStyles: ['gegenpress', 'balanced'],
-    oppDebuff: { targetLine: 'MID', passingPenalty: 5, label: '对手中场传控 -5' },
-    counterLabels: ['指证：围堵出球弱点打反击', '指证：压迫失误率高发区', '指证：断球就地发起快攻'],
-    counterDesc: '防守+3、速度+2、开局能量+1',
-    buff: { defendingBonus: 3, paceBonus: 2, energyBonus: 1, note: '精准断球反击！全队防守+3、速度+2，开局能量+1' },
-    evidences: [
-      c => `对手中前场传球均分仅${c.midPass}，${c.midName}逆足与长传失误频发，是天然的反击发起点`,
-      c => `${c.opp.name}由守转攻第一脚出球粗糙，前场贴防逼其仓促起脚就能直接断下球权`,
-      c => `多名进攻队员技术粗糙、盘带丢球率高，只要阵型紧凑拦截就能频频打反击`,
-      c => `${c.midName}在压迫下传球成功率骤降，放其最不擅长的侧翼持球就能轻松断球`,
-      c => `对手进攻端失误偏多，稳固拦截后迅速直塞前锋能打出极高效率的反击`,
-    ],
-    decoys: [
-      c => `球探报告称${c.midName}脚法细腻、出球失误率极低，逼抢很难讨到便宜`,
-      c => `消息称${c.opp.name}近期重点打磨了由守转攻的短传衔接，流畅度极高`,
-      c => `线报透露对手前场球员护球能力很强，抢断不成功反而会暴露身后`,
-      c => `赛前风声称${c.opp.name}减少冒险传球，整体传球成功率高居联赛前列`,
-      c => `内部消息显示对手中前场技术功底扎实，盲目上抢容易被对手连续过人`,
-      c => `专栏指出${c.opp.name}擅长诱导对手上抢后再打空当，需谨慎防守`,
-    ],
+    oppDebuffBase: { targetLine: 'MID', passingPenalty: 5 },
+    buffBase: { defendingBonus: 3, paceBonus: 2, energyBonus: 1 },
   },
   rookie_inexperience: {
     id: 'rookie_inexperience',
     targetZone: 'midfield',
     counterElements: ['press', 'blitz'],
     counterStyles: ['gegenpress', 'counter'],
-    oppDebuff: { targetLine: 'MID', composurePenalty: 6, label: '对手新秀心慌 -6冷' },
-    counterLabels: ['指证：老道施压考验年轻球员', '指证：针对U21新星心态盲区', '指证：节奏变化打乱新秀防线'],
-    counterDesc: '传球+2、射门+2、防守+1、开局能量+1',
-    buff: { passingBonus: 2, shootingBonus: 2, defendingBonus: 1, energyBonus: 1, note: '老辣针对年轻新星！全队传射+2、防守+1，开局能量+1' },
-    evidences: [
-      c => `年轻首发${c.rookieName}(${c.rookieAge}岁)大赛经验尚浅，面对连续压迫极易判断失误`,
-      c => `${c.opp.name}启用多名年轻球员挑大梁，比赛陷入胶着时容易出现站位失神`,
-      c => `${c.rookieName}虽然有冲劲但阅读比赛不足，假跑动与节奏变化能轻松调动其失位`,
-      c => `对手年轻防线在客场/高压环境下抗压能力薄弱，开局抢攻能迅速打乱其部署`,
-      c => `针对${c.rookieName}所在区域多做穿插配合，年轻球员的协防交接极易出错`,
-    ],
-    decoys: [
-      c => `随队记者盛赞${c.rookieName}(${c.rookieAge}岁)球风极其老练，丝毫看不出年轻球员的青涩`,
-      c => `消息称${c.opp.name}这批年轻球员初生牛犊不怕虎，越是高压越能超常发挥`,
-      c => `线报称${c.rookieName}在队内老将带领下站位非常稳健，几乎没有低级失误`,
-      c => `赛前风声显示对手年轻阵容跑动覆盖惊人，老道控节奏反而可能被冲散`,
-      c => `内部人士透露${c.opp.name}青年军默契度极高，长期配合让其防线严丝合缝`,
-      c => `观察指出${c.rookieName}心理素质过硬，常规的节奏变化很难欺骗到他`,
-    ],
+    oppDebuffBase: { targetLine: 'MID', composurePenalty: 6 },
+    buffBase: { passingBonus: 2, shootingBonus: 2, defendingBonus: 1, energyBonus: 1 },
   },
   low_composure_panic: {
     id: 'low_composure_panic',
     targetZone: 'midfield',
     counterElements: ['press', 'wing'],
     counterStyles: ['gegenpress', 'wing_play'],
-    oppDebuff: { targetLine: 'ALL', composurePenalty: 5, label: '对手关键球冷静 -5' },
-    counterLabels: ['指证：高压抢攻逼出防线慌乱', '指证：针对冷静度不足强行施压', '指证：连续冲击击溃心理防线'],
-    counterDesc: '射门+3、传球+2、开局能量+1',
-    buff: { shootingBonus: 3, passingBonus: 2, energyBonus: 1, note: '高压击溃脆弱心态！全队射门+3、传球+2，开局能量+1' },
-    evidences: [
-      c => `${c.lowCompName}冷静度仅${c.lowCompVal}，一旦被对手连续射门或先丢球，全队防守极易慌乱`,
-      c => `对手中后场心理承压能力偏弱(${c.lowCompName} ${c.lowCompVal})，开场猛攻能迅速制造混乱`,
-      c => `${c.opp.name}关键时刻容易解围踢呲或传球回传失误，高压逼抢收益极高`,
-      c => `球员心态普遍偏急躁，一旦比分僵持或落后，防守站位就会开始脱节`,
-      c => `不断向${c.lowCompName}施压，就能迫使对手在门前犯下致命的低级错误`,
-    ],
-    decoys: [
-      c => `线报称${c.opp.name}队内心理辅导效果显著，球员在逆境下依然极其沉稳`,
-      c => `消息称${c.lowCompName}近期表现十分冷静老道，抗压能力在队内名列前茅`,
-      c => `赛前风声显示对手主打沉稳防守反击，开场抢攻很难让其阵脚大乱`,
-      c => `内部人士透露${c.opp.name}越到关键球处理越果断，几乎不会出现慌乱解围`,
-      c => `观察指出对手后防核心情绪控制极佳，连续冲击也无法动摇其防守体系`,
-      c => `专栏称赞${c.opp.name}具备强队心态，领先或落后都能严格执行既定战术`,
-    ],
+    oppDebuffBase: { targetLine: 'ALL', composurePenalty: 5 },
+    buffBase: { shootingBonus: 3, passingBonus: 2, energyBonus: 1 },
   },
   drought_striker_tilt: {
     id: 'drought_striker_tilt',
     targetZone: 'gk_core',
     counterElements: ['iron', 'pass'],
     counterStyles: ['park_bus', 'balanced'],
-    oppDebuff: { targetLine: 'ATT', shootingPenalty: 6, label: '对手射手心态 -6射' },
-    counterLabels: ['指证：孤立球荒前锋诱导浪射', '指证：放突不放传锁死锋线心态', '指证：针对急躁射手稳守反击'],
-    counterDesc: '防守+3、传球+2、开局能量+1',
-    buff: { defendingBonus: 3, passingBonus: 2, energyBonus: 1, note: '利用前锋球荒急躁心态！全队防守+3、传球+2，开局能量+1' },
-    evidences: [
-      c => `当家前锋${c.attName}近期球荒焦虑明显(本季${c.attGoals}球)，拿球后急躁浪射不愿分球`,
-      c => `${c.attName}心态失衡急于证明自己，贴身限制其内切角度即可逼其频繁浪射交出球权`,
-      c => `${c.opp.name}锋线因长期破门乏术产生内耗，切断前锋与中场连线即可彻底熄火`,
-      c => `对手进攻过于依赖急躁的${c.attName}，守住禁区正面就能稳稳化解危机`,
-      c => `当家射手久疏球门导致信心动摇，门前面对门将时冷静度大打折扣`,
-    ],
-    decoys: [
-      c => `线报称前锋${c.attName}心态极其放松，主动为队友做球策应，团队配合流畅`,
-      c => `消息显示${c.attName}射门效率正在稳步回升，本轮极有可能迎来爆发`,
-      c => `赛前风声称对手锋线多点开花，并非只靠${c.attName}一人解决战斗`,
-      c => `内部人士透露主帅对${c.attName}给予绝对信任，其状态已无任何心理包袱`,
-      c => `观察指出${c.attName}无球跑动非常无私，若盲目盯死他反而会漏掉后插上`,
-      c => `专栏认为${c.opp.name}前场传切默契极高，锋线心态并未受到任何外界影响`,
-    ],
+    oppDebuffBase: { targetLine: 'ATT', shootingPenalty: 6 },
+    buffBase: { defendingBonus: 3, passingBonus: 2, energyBonus: 1 },
   },
   dressing_room_rift: {
     id: 'dressing_room_rift',
     targetZone: 'gk_core',
     counterElements: ['press', 'blitz'],
     counterStyles: ['gegenpress', 'counter'],
-    oppDebuff: { targetLine: 'ALL', composurePenalty: 5, passingPenalty: 3, label: '对手更衣室失和 -5冷' },
-    counterLabels: ['指证：抢开局击穿低迷士气', '指证：乘更衣室动荡痛打落水狗', '指证：前15分钟强攻抢先手'],
-    counterDesc: '射门+3、速度+2、开局能量+1',
-    buff: { shootingBonus: 3, paceBonus: 2, energyBonus: 1, note: '趁对手士气低迷抢下先手！全队射门+3、速度+2，开局能量+1' },
-    evidences: [
-      c => `${c.opp.name}${c.streakText}导致更衣室气氛压抑，球员场上互相抱怨、协防积极性大减`,
-      c => `连续丢分让对手全队士气跌入谷底，只要我方率先破门对手就会迅速溃散`,
-      c => `更衣室传出主帅与部分主力战术分歧，场上执行力与回防意愿明显不足`,
-      c => `低迷的战绩令${c.opp.name}球员信心不足，开场高强度压迫就能迅速建立优势`,
-      c => `对手目前处于心理脆弱期，前20分钟抢攻得手基本就能锁定比赛基调`,
-    ],
-    decoys: [
-      c => `随队记者表示${c.opp.name}更衣室异常团结，全队正憋着一股劲准备触底反弹`,
-      c => `线报称对手赛前召开了全队动员大会，目前士气高昂战意十足`,
-      c => `内部消息透露主帅完全掌控着更衣室，球员在场上拼抢会比以往更凶狠`,
-      c => `赛前风声显示${c.opp.name}众志成城，这轮比赛绝不会轻易在心理上崩盘`,
-      c => `观察称对手热身时氛围轻松专注，毫无所谓更衣室矛盾的迹象`,
-      c => `专栏指出低谷中的${c.opp.name}往往更具韧性，抢开局小心反被对手偷袭`,
-    ],
+    oppDebuffBase: { targetLine: 'ALL', composurePenalty: 5, passingPenalty: 3 },
+    buffBase: { shootingBonus: 3, paceBonus: 2, energyBonus: 1 },
   },
   overconfident_complacency: {
     id: 'overconfident_complacency',
     targetZone: 'gk_core',
     counterElements: ['iron', 'blitz'],
     counterStyles: ['counter', 'park_bus'],
-    oppDebuff: { targetLine: 'DEF', defendingPenalty: 4, composurePenalty: 4, label: '对手轻敌漏防 -4' },
-    counterLabels: ['指证：诱敌深入打轻敌反击', '指证：抓对手大意冒进打身后', '指证：稳固阵脚惩罚对手轻敌'],
-    counterDesc: '防守+2、速度+3、开局能量+1',
-    buff: { defendingBonus: 2, paceBonus: 3, energyBonus: 1, note: '惩罚对手连胜轻敌冒进！全队防守+2、速度+3，开局能量+1' },
-    evidences: [
-      c => `${c.opp.name}${c.streakText}后全队明显轻敌飘飘然，防守回位懒散且喜欢全员压上`,
-      c => `连胜光环让对手过度自信，边后卫与后腰经常盲目插上留出巨大反击空间`,
-      c => `对手赛前普遍看轻本场对决，防守端专注度不够，反击偷袭一抓一个准`,
-      c => `全队心态过于冒进贪功，只要稳住前20分钟防守，对手自己就会露出破绽`,
-      c => `骄兵必败，利用${c.opp.name}大举压上的傲慢心态打快速防反胜算极大`,
-    ],
-    decoys: [
-      c => `线报称${c.opp.name}主帅在连胜后依然严厉敲打全队，防守态度极其谨慎`,
-      c => `消息称对手对本场比赛做足了功课，绝不会犯轻敌冒进的低级错误`,
-      c => `赛前风声显示${c.opp.name}虽然战绩出色但踢法依然务实稳健`,
-      c => `内部人士透露对手本轮打算先稳固防守再图进攻，不会轻易全员压上`,
-      c => `观察显示对手训练强度不减反增，心态专注度维持在极高水准`,
-      c => `专栏分析认为${c.opp.name}已形成成熟赢球习惯，打法严谨很少留反击空当`,
-    ],
+    oppDebuffBase: { targetLine: 'DEF', defendingPenalty: 4, composurePenalty: 4 },
+    buffBase: { defendingBonus: 2, paceBonus: 3, energyBonus: 1 },
   },
 };
+
+function getArchetypeParams(c: ArchetypeContext): Record<string, string | number> {
+  return {
+    opp: getClubDisplayName(c.opp),
+    form: c.form,
+    styleName: c.styleName,
+    gf: c.gf,
+    ga: c.ga,
+    recentLen: c.recentLen || 1,
+    cbName: c.cbName,
+    cbPace: c.cbPace,
+    cbDef: c.cbDef,
+    fbName: c.fbName,
+    fbFit: c.fbFit,
+    fbDef: c.fbDef,
+    midName: c.midName,
+    midComp: c.midComp,
+    midPass: c.midPass,
+    gkName: c.gkName,
+    gkSave: c.gkSave,
+    gkPos: c.gkPos,
+    attName: c.attName,
+    attShoot: c.attShoot,
+    attGoals: c.attGoals,
+    tiredName: c.tiredName,
+    tiredFit: c.tiredFit,
+    rookieName: c.rookieName,
+    rookieAge: c.rookieAge,
+    lowCompName: c.lowCompName,
+    lowCompVal: c.lowCompVal,
+    yellows: c.yellows,
+    susClause: c.suspendedCount > 0 ? t('scout.arch.leaky_box.sus_clause', { n: c.suspendedCount }) : '',
+    streakText: c.streakText,
+  };
+}
+
+function getArchetypeLabels(id: WeaknessArchetypeId): string[] {
+  return [
+    t(`scout.arch.${id}.lbl.0`),
+    t(`scout.arch.${id}.lbl.1`),
+    t(`scout.arch.${id}.lbl.2`),
+  ];
+}
+
+function getArchetypeDebuff(meta: ArchetypeMeta): OpponentWeaknessDebuff {
+  return { ...meta.oppDebuffBase, label: t(`scout.arch.${meta.id}.debuff`) };
+}
+
+function getArchetypeBuff(meta: ArchetypeMeta): OpponentCounterOption['buff'] {
+  return { ...meta.buffBase, note: t(`scout.arch.${meta.id}.note`) };
+}
 
 export function buildOpponentMatchupIntel(
   state: LeagueSaveState,
@@ -628,21 +461,27 @@ export function buildOpponentMatchupIntel(
     scoreDetails.push(`${myG}:${opG}`);
   }
   const recentFormText = oppRecent.length === 0
-    ? '赛季初轮，暂无近期联赛样本'
+    ? t('scout.intel.recent_none')
     : fam >= 35
-      ? `近${oppRecent.length}轮 [${formChars.join('-')}] (${scoreDetails.join(' / ')}) · 进${gf}失${ga}`
-      : `近${oppRecent.length}轮走势 [${formChars.join('-')}] (深度侦察解锁比分详情)`;
+      ? t('scout.intel.recent_full', { n: oppRecent.length, form: formChars.join('-'), scores: scoreDetails.join(' / '), gf, ga })
+      : t('scout.intel.recent_fog', { n: oppRecent.length, form: formChars.join('-') });
 
   const famBonusDesc =
-    fam >= 75
-      ? `【深度了解 ${fam}%】战术点 +2（共6点）· 命中弱点大幅提升针对红利与对手减益`
-      : fam >= 45
-        ? `【熟悉对手 ${fam}%】战术点 +1（共5点）· 命中弱点提升针对减益`
-        : `【初探情报 ${fam}%】战术点 4 点（了解度达 45%/75% 可解锁额外战术点与针对红利）`;
+    fam >= 65
+      ? t('scout.intel.fam_high', { fam })
+      : fam >= 40
+        ? t('scout.intel.fam_mid', { fam })
+        : t('scout.intel.fam_low', { fam });
   const h2hBase = rec.playedCount === 0
-    ? '首次交锋 · 暂无过往战绩'
-    : `历史交锋 ${rec.playedCount}场 (${rec.wins}胜${rec.draws}平${rec.losses}负${rec.lastScore ? ` · 上次 ${rec.lastScore}` : ''})`;
-  const h2hText = `${h2hBase} ｜ ${famBonusDesc}`;
+    ? t('scout.intel.h2h_none')
+    : t('scout.intel.h2h_rec', {
+        n: rec.playedCount,
+        w: rec.wins,
+        d: rec.draws,
+        l: rec.losses,
+        last: rec.lastScore ? t('scout.intel.h2h_last', { score: rec.lastScore }) : '',
+      });
+  const h2hText = `${h2hBase} | ${famBonusDesc}`;
 
   const squadMap = new Map(opp.squad.map(p => [p.id, p]));
   const starters = opp.starterIds.map(id => squadMap.get(id)).filter((p): p is DraftPlayer => !!p);
@@ -677,51 +516,45 @@ export function buildOpponentMatchupIntel(
 
   const winsRecent = formChars.filter(c => c === 'W').length;
   const lossesRecent = formChars.filter(c => c === 'L').length;
-  const streakText = winsRecent >= 2 ? `近${oppRecent.length}轮${winsRecent}胜` : lossesRecent >= 2 ? `近${oppRecent.length}轮${lossesRecent}负` : '近期状态起伏';
-
-  const styleMap: Record<string, string> = {
-    tiki_taka: '传控渗透',
-    gegenpress: '高位逼抢',
-    balanced: '均衡阵地',
-    wing_play: '两翼齐飞',
-    counter: '快速反击',
-    park_bus: '铁桶防反',
-  };
+  const streakText = winsRecent >= 2
+    ? t('scout.intel.streak_win', { n: oppRecent.length, w: winsRecent })
+    : lossesRecent >= 2
+    ? t('scout.intel.streak_loss', { n: oppRecent.length, l: lossesRecent })
+    : t('scout.intel.streak_mix');
 
   const ctxObj: ArchetypeContext = {
     opp,
     form: opp.formation,
-    styleName: styleMap[opp.style] || opp.style,
+    styleName: tStyleName(opp.style),
     gf,
     ga,
     recentLen: oppRecent.length,
-    cbName: slowestCb?.name ?? '主力中卫',
+    cbName: slowestCb ? getPlayerDisplayName(slowestCb) : t('scout.intel.fb_cb'),
     cbPace,
     cbDef,
-    fbName: weakFb?.name ?? '边后卫',
+    fbName: weakFb ? getPlayerDisplayName(weakFb) : t('scout.intel.fb_fb'),
     fbFit,
     fbDef,
-    midName: weakMid?.name ?? '中场枢纽',
+    midName: weakMid ? getPlayerDisplayName(weakMid) : t('scout.intel.fb_mid'),
     midComp,
     midPass,
-    gkName: gk?.name ?? '主力门将',
+    gkName: gk ? getPlayerDisplayName(gk) : t('scout.intel.fb_gk'),
     gkSave,
     gkPos,
-    attName: mainAtt?.name ?? '头号射手',
+    attName: mainAtt ? getPlayerDisplayName(mainAtt) : t('scout.intel.fb_att'),
     attShoot,
     attGoals: mainAtt?.seasonStats.goals ?? 0,
-    tiredName: tiredStarter?.name ?? '主力球员',
+    tiredName: tiredStarter ? getPlayerDisplayName(tiredStarter) : t('scout.intel.fb_starter'),
     tiredFit: Math.round(tiredStarter?.fitness ?? 88),
-    rookieName: youngestStarter?.name ?? '年轻首发',
+    rookieName: youngestStarter ? getPlayerDisplayName(youngestStarter) : t('scout.intel.fb_rookie'),
     rookieAge: youngestStarter?.age ?? 21,
-    lowCompName: lowCompStarter?.name ?? '后防主力',
+    lowCompName: lowCompStarter ? getPlayerDisplayName(lowCompStarter) : t('scout.intel.fb_def'),
     lowCompVal: lowCompStarter?.attributes.composure ?? 60,
     yellows,
     suspendedCount,
     streakText,
   };
 
-  // 为 16 个战术/球员/心态维度动态评分（加入少量伪随机权重让每场切入点更丰富）
   const pseudoNoise = (idx: number) => ((state.currentRound * 17 + state.seasonNumber * 31 + opp.name.charCodeAt(0) + idx * 7) % 9);
 
   const candidates: Array<{ id: WeaknessArchetypeId; score: number }> = [
@@ -745,20 +578,21 @@ export function buildOpponentMatchupIntel(
 
   candidates.sort((a, b) => b.score - a.score);
   const topPick = candidates[0];
-  const arch = ARCHETYPES[topPick.id];
+  const arch = ARCHETYPE_METAS[topPick.id];
+  const archParams = getArchetypeParams(ctxObj);
 
-  // 随机挑取渠道前缀 + 线索文案 + 干扰项文案（组合数 > 1400）
   const pickRand = <T,>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
-  const ch1 = pickRand(CLUE_CHANNELS);
-  const ch2 = pickRand(CLUE_CHANNELS.filter(c => c !== ch1));
-  const ch3 = pickRand(CLUE_CHANNELS.filter(c => c !== ch1 && c !== ch2));
+  const channels = [0, 1, 2, 3, 4, 5, 6, 7].map(i => t(`scout.ch.${i}`));
+  const ch1 = pickRand(channels);
+  const ch2 = pickRand(channels.filter(c => c !== ch1));
+  const ch3 = pickRand(channels.filter(c => c !== ch1 && c !== ch2));
 
   const starOpp = [...starters].filter(p => p.role !== 'GK').sort((a, b) => b.ca - a.ca)[0];
   const avgAge = starters.length ? Math.round(starters.reduce((s, p) => s + p.age, 0) / starters.length) : 25;
   const styleTemplates = [
-    `${ch1} 惯用 ${opp.formation}【${ctxObj.styleName}】，核心 ${starOpp?.name ?? '主力'}(CA ${starOpp?.ca ?? 60})，全队均龄 ${avgAge} 岁`,
-    `${ch1} ${opp.name}本轮预计排出 ${opp.formation}（${ctxObj.styleName}），${ctxObj.streakText}`,
-    `${ch1} 阵型 ${opp.formation} 主打${ctxObj.styleName}，门将 ${ctxObj.gkName}(${ctxObj.gkSave}) 领衔防线`,
+    t('scout.intel.st_tpl.0', { ch: ch1, form: opp.formation, style: ctxObj.styleName, star: starOpp ? getPlayerDisplayName(starOpp) : t('scout.intel.fb_core'), ca: starOpp?.ca ?? 60, age: avgAge }),
+    t('scout.intel.st_tpl.1', { ch: ch1, opp: getClubDisplayName(opp), form: opp.formation, style: ctxObj.styleName, streak: ctxObj.streakText }),
+    t('scout.intel.st_tpl.2', { ch: ch1, form: opp.formation, style: ctxObj.styleName, gk: ctxObj.gkName, save: ctxObj.gkSave }),
   ];
 
   const clueStyle: OpponentClueItem = {
@@ -768,24 +602,28 @@ export function buildOpponentMatchupIntel(
     confidence: fam >= 40 ? 'high' : 'mid',
   };
 
+  const evIdx = Math.floor(Math.random() * 5);
   const clueReal: OpponentClueItem = {
     id: 'clue_real',
-    text: `${ch2} ${pickRand(arch.evidences)(ctxObj)}`,
+    text: `${ch2} ${t(`scout.arch.${arch.id}.ev.${evIdx}`, archParams)}`,
     isSmoke: false,
     confidence: fam >= 70 ? 'high' : fam >= 40 ? 'mid' : 'low',
   };
 
-  const chosenLabel = pickRand(arch.counterLabels);
+  const chosenLabel = pickRand(getArchetypeLabels(arch.id));
+  const accusePrefix = t('scout.accuse_prefix');
+  const weakLabel = chosenLabel.startsWith(accusePrefix) ? chosenLabel.slice(accusePrefix.length) : chosenLabel;
+  const decIdx = Math.floor(Math.random() * 6);
   const thirdClue: OpponentClueItem = fam >= 70
     ? {
         id: 'clue_verified',
-        text: `${ch3} 交叉核实完毕：核心破绽指向【${chosenLabel.replace('指证：', '')}】`,
+        text: t('scout.intel.verified', { ch: ch3, label: weakLabel }),
         isSmoke: false,
         confidence: 'high',
       }
     : {
         id: 'clue_decoy',
-        text: `${ch3} ${pickRand(arch.decoys)(ctxObj)}`,
+        text: `${ch3} ${t(`scout.arch.${arch.id}.dec.${decIdx}`, archParams)}`,
         isSmoke: true,
         confidence: 'low',
       };
@@ -799,8 +637,7 @@ export function buildOpponentMatchupIntel(
         ? [thirdClue, clueReal, clueStyle]
         : [clueReal, clueStyle, thirdClue];
 
-  // 从其余 15 个维度中随机挑 2 个干扰选项（每次标题也会随词库变化）
-  const wrongPool = Object.values(ARCHETYPES).filter(a => a.id !== topPick.id);
+  const wrongPool = Object.values(ARCHETYPE_METAS).filter(a => a.id !== topPick.id);
   for (let i = wrongPool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [wrongPool[i], wrongPool[j]] = [wrongPool[j], wrongPool[i]];
@@ -812,35 +649,35 @@ export function buildOpponentMatchupIntel(
     {
       id: `cnt_${arch.id}`,
       label: chosenLabel,
-      desc: arch.counterDesc,
+      desc: t(`scout.arch.${arch.id}.desc`),
       isCorrect: true,
       targetZone: arch.targetZone,
       counterElements: arch.counterElements,
       counterStyles: arch.counterStyles,
-      oppDebuff: arch.oppDebuff,
-      buff: arch.buff,
+      oppDebuff: getArchetypeDebuff(arch),
+      buff: getArchetypeBuff(arch),
     },
     {
       id: `cnt_${w1.id}`,
-      label: pickRand(w1.counterLabels),
-      desc: w1.counterDesc,
+      label: pickRand(getArchetypeLabels(w1.id)),
+      desc: t(`scout.arch.${w1.id}.desc`),
       isCorrect: false,
       targetZone: w1.targetZone,
       counterElements: w1.counterElements,
       counterStyles: w1.counterStyles,
-      oppDebuff: w1.oppDebuff,
-      buff: w1.buff,
+      oppDebuff: getArchetypeDebuff(w1),
+      buff: getArchetypeBuff(w1),
     },
     {
       id: `cnt_${w2.id}`,
-      label: pickRand(w2.counterLabels),
-      desc: w2.counterDesc,
+      label: pickRand(getArchetypeLabels(w2.id)),
+      desc: t(`scout.arch.${w2.id}.desc`),
       isCorrect: false,
       targetZone: w2.targetZone,
       counterElements: w2.counterElements,
       counterStyles: w2.counterStyles,
-      oppDebuff: w2.oppDebuff,
-      buff: w2.buff,
+      oppDebuff: getArchetypeDebuff(w2),
+      buff: getArchetypeBuff(w2),
     },
   ];
   for (let i = rawCounters.length - 1; i > 0; i--) {
@@ -848,41 +685,40 @@ export function buildOpponentMatchupIntel(
     [rawCounters[i], rawCounters[j]] = [rawCounters[j], rawCounters[i]];
   }
 
-  const weakLabel = chosenLabel.replace('指证：', '');
   const zones: ScoutingZoneIntel[] = [
     {
       id: 'gk_core',
-      label: '门将与锋线核心',
+      label: t('scout.zone.gk_core.lbl'),
       scanned: fam >= 70,
       keyPlayerName: `${ctxObj.gkName} / ${ctxObj.attName}`,
-      summary: `门将 ${ctxObj.gkName} 扑${ctxObj.gkSave} · 锋线${ctxObj.attName}(${ctxObj.attGoals}球)`,
+      summary: t('scout.zone.gk_core.sum', { gk: ctxObj.gkName, save: ctxObj.gkSave, att: ctxObj.attName, goals: ctxObj.attGoals }),
       anomalyTag: arch.targetZone === 'gk_core' ? weakLabel : undefined,
       isWeakZone: arch.targetZone === 'gk_core',
     },
     {
       id: 'defense',
-      label: '防线与中卫肋部',
+      label: t('scout.zone.defense.lbl'),
       scanned: fam >= 70,
       keyPlayerName: ctxObj.cbName,
-      summary: `中卫 ${ctxObj.cbName} 速${ctxObj.cbPace}/防${ctxObj.cbDef}`,
+      summary: t('scout.zone.defense.sum', { cb: ctxObj.cbName, pace: ctxObj.cbPace, def: ctxObj.cbDef }),
       anomalyTag: arch.targetZone === 'defense' ? weakLabel : undefined,
       isWeakZone: arch.targetZone === 'defense',
     },
     {
       id: 'midfield',
-      label: '中场轴心与抗压',
+      label: t('scout.zone.midfield.lbl'),
       scanned: fam >= 70,
       keyPlayerName: ctxObj.midName,
-      summary: `中场 ${ctxObj.midName} 传${ctxObj.midPass}/冷${ctxObj.midComp}`,
+      summary: t('scout.zone.midfield.sum', { mid: ctxObj.midName, pass: ctxObj.midPass, comp: ctxObj.midComp }),
       anomalyTag: arch.targetZone === 'midfield' ? weakLabel : undefined,
       isWeakZone: arch.targetZone === 'midfield',
     },
     {
       id: 'wings',
-      label: '两翼走廊与体能',
+      label: t('scout.zone.wings.lbl'),
       scanned: fam >= 70,
       keyPlayerName: ctxObj.fbName,
-      summary: `边防 ${ctxObj.fbName} 体能${ctxObj.fbFit}%/防${ctxObj.fbDef}`,
+      summary: t('scout.zone.wings.sum', { fb: ctxObj.fbName, fit: ctxObj.fbFit, def: ctxObj.fbDef }),
       anomalyTag: arch.targetZone === 'wings' ? weakLabel : undefined,
       isWeakZone: arch.targetZone === 'wings',
     },
@@ -891,7 +727,6 @@ export function buildOpponentMatchupIntel(
   const maxAnalysisPoints = 2 + (analyticsLv >= 1 ? 1 : 0) + (analyticsLv >= 5 ? 1 : 0);
   const maxBoardLinks = analyticsLv >= 3 ? 2 : 1;
 
-  // 构建「更衣室磁力对位黑板」双方 4 枚核心真实球员磁扣
   const oppFbPlayer = weakFb ?? starters.find(p => ['LB', 'RB', 'LWB', 'RWB', 'LM', 'RM'].includes(p.role)) ?? starters[1] ?? opp.squad[0];
   const oppCbPlayer = slowestCb ?? starters.find(p => p.role === 'CB') ?? starters[2] ?? opp.squad[0];
   const oppMidPlayer = weakMid ?? starters.find(p => ['CDM', 'CM', 'CAM'].includes(p.role)) ?? starters[5] ?? opp.squad[0];
@@ -929,23 +764,23 @@ export function buildOpponentMatchupIntel(
     const isSmoke = zoneId === smokeZoneId;
     const kind = isWeak ? 'weakness' : isThreat ? 'threat' : isSmoke ? 'smoke' : 'solid';
     const tag = isWeak
-      ? weakLabel.slice(0, 8)
+      ? weakLabel.slice(0, 12)
       : isThreat
-        ? '对手真核'
+        ? t('scout.tok.tag_threat')
         : isSmoke
-          ? '假情报烟雾'
-          : '稳健常规';
+          ? t('scout.tok.tag_smoke')
+          : t('scout.tok.tag_solid');
     const detail = isWeak
       ? `${weakLabel} · ${baseDetail}`
       : isThreat
-        ? `头号强点(CA${pl?.ca ?? 65})，派铁卫/后腰专人兑子可锁死节奏`
+        ? t('scout.tok.det_threat', { ca: pl?.ca ?? 65 })
         : isSmoke
-          ? '交叉核实为虚假烟雾弹，切勿在此浪费箭头'
-          : `防区稳健(${baseDetail})，无明显短板`;
+          ? t('scout.tok.det_smoke')
+          : t('scout.tok.det_solid', { base: baseDetail });
     return {
       zoneId,
       zoneLabel,
-      playerName: pl?.name ?? '主力球员',
+      playerName: pl ? getPlayerDisplayName(pl) : t('scout.intel.fb_starter'),
       shirtNumber: pl?.shirtNumber ?? 4,
       role: pl?.role ?? 'CM',
       ca: pl?.ca ?? 64,
@@ -961,61 +796,66 @@ export function buildOpponentMatchupIntel(
     };
   };
 
+  const wingVal = Math.min(fbDef, Math.round(fbFit * 0.85));
   const oppTokens: ScoutBoardOppToken[] = [
     makeOppToken(
       'wings',
-      '两翼走廊',
+      t('scout.tok.z_wings'),
       oppFbPlayer,
-      `边防 ${Math.min(fbDef, Math.round(fbFit * 0.85))}`,
-      Math.min(fbDef, Math.round(fbFit * 0.85)),
+      t('scout.tok.st_wing', { v: wingVal }),
+      wingVal,
       'pace',
-      '速度',
+      t('scout.tok.attr_pace'),
       'ATT',
-      `体能${fbFit}% · 防守${fbDef}`
+      t('scout.tok.base_wing', { fit: fbFit, def: fbDef })
     ),
     makeOppToken(
       'defense',
-      '中卫防线',
+      t('scout.tok.z_def'),
       oppCbPlayer,
-      `转身 ${cbPace}`,
+      t('scout.tok.st_cb', { v: cbPace }),
       Math.min(cbPace, cbDef),
       'pace',
-      '速度',
+      t('scout.tok.attr_pace'),
       'ATT',
-      `速度${cbPace} · 防守${cbDef}`
+      t('scout.tok.base_cb', { pace: cbPace, def: cbDef })
     ),
     makeOppToken(
       'midfield',
-      '中场轴心',
+      t('scout.tok.z_mid'),
       oppMidPlayer,
-      `抗压 ${midComp}`,
+      t('scout.tok.st_mid', { v: midComp }),
       Math.min(midComp, midPass),
       'passing',
-      '传球',
+      t('scout.tok.attr_pass'),
       'MID',
-      `传球${midPass} · 冷静${midComp}`
+      t('scout.tok.base_mid', { pass: midPass, comp: midComp })
     ),
     makeOppToken(
       'gk_core',
-      arch.id === 'gk_longshot' ? '门线禁区' : '锋线真核',
+      arch.id === 'gk_longshot' ? t('scout.tok.z_gk') : t('scout.tok.z_att'),
       oppCorePlayer,
-      arch.id === 'gk_longshot' ? `扑救 ${gkSave}` : `射门 ${attShoot}`,
+      arch.id === 'gk_longshot' ? t('scout.tok.st_gk', { v: gkSave }) : t('scout.tok.st_att', { v: attShoot }),
       arch.id === 'gk_longshot' ? gkSave : attShoot,
       arch.id === 'gk_longshot' ? 'shooting' : 'defending',
-      arch.id === 'gk_longshot' ? '射门' : '防守',
+      arch.id === 'gk_longshot' ? t('scout.tok.attr_shot') : t('scout.tok.attr_def'),
       arch.id === 'gk_longshot' ? 'ATT' : 'DEF',
-      arch.id === 'gk_longshot' ? `门将扑救${gkSave} · 站位${gkPos}` : `锋线射门${attShoot} · 赛季${ctxObj.attGoals}球`
+      arch.id === 'gk_longshot'
+        ? t('scout.tok.base_gk', { save: gkSave, pos: gkPos })
+        : t('scout.tok.base_att', { shot: attShoot, goals: ctxObj.attGoals })
     ),
   ];
 
   const userTokens = buildUserScoutTokens(userClub);
   const roundSeed = state.seasonNumber * 41 + state.currentRound * 17;
   const tacticalWeaknesses = buildTacticalWeaknesses(opp, roundSeed, weather);
-  const maxTacticalMoves = fam >= 75 ? 6 : fam >= 45 ? 5 : 4;
+  const analyticsTacticalBonus = (analyticsLv >= 3 ? 1 : 0) + (analyticsLv >= 7 ? 1 : 0);
+  const famTacticalBonus = fam >= 65 ? 1 : 0;
+  const maxTacticalMoves = 4 + analyticsTacticalBonus + famTacticalBonus;
 
   return {
     oppClubId: oppId,
-    oppClubName: opp.name,
+    oppClubName: getClubDisplayName(opp),
     oppFormation: opp.formation,
     familiarity: fam,
     recentFormText,
@@ -1040,15 +880,8 @@ export function buildOpponentMatchupIntel(
   };
 }
 
-/**
- * 基于对手真实 11 人首发阵型生成 3 个战术弱点（优先覆盖前中后不同线路，命中即解锁对应 V6 比赛日红利）
- */
 type ClueRoleGroup = 'GK' | 'CB' | 'FB' | 'MID' | 'ATT';
 
-/**
- * 组合式球探机密简报生成器（来源/时间窗 10 × 对方情况 7 × 赛况数据 7 × 实战后果 6 × 5 位置群 = 14,700+ 种不重复组合）
- * 兼顾「对方近况/背景」与「可推理的真实比赛数据」，避免连续多轮出现雷同文案
- */
 function composeTacticalDossierClue(params: {
   group: ClueRoleGroup;
   flank: string;
@@ -1061,235 +894,77 @@ function composeTacticalDossierClue(params: {
   seed: number;
 }): string {
   const { group, flank, cbSide, fit, age, formation, styleName, weather, seed } = params;
-  // 使用互质哈希切分各层索引，确保四层独立正交组合
   const h1 = Math.abs((seed * 17 + 7) % 997);
   const h2 = Math.abs((seed * 31 + 19) % 991);
   const h3 = Math.abs((seed * 53 + 37) % 983);
   const h4 = Math.abs((seed * 71 + 43) % 977);
   const h5 = Math.abs((seed * 89 + 61) % 971);
 
-  const winGames = 2 + (h1 % 4); // 2..5
-  const subMin = 53 + (h2 % 15); // 53..67
+  const winGames = 2 + (h1 % 4);
+  const subMin = 53 + (h2 % 15);
   const disposs = (3.2 + (h3 % 18) * 0.1).toFixed(1);
-  const lossPct = 57 + (h2 % 21); // 57..77
-  const savePct = 51 + (h3 % 15); // 51..65
-  const passPct = 55 + (h4 % 13); // 55..67
-  const aerialPct = 34 + (h3 % 15); // 34..48
-  const tacklePct = 39 + (h4 % 14); // 39..52
+  const lossPct = 57 + (h2 % 21);
+  const savePct = 51 + (h3 % 15);
+  const passPct = 55 + (h4 % 13);
+  const aerialPct = 34 + (h3 % 15);
+  const tacklePct = 39 + (h4 % 14);
   const clearAvg = (1.3 + (h2 % 10) * 0.1).toFixed(1);
   const foulsAvg = (2.5 + (h4 % 13) * 0.1).toFixed(1);
-  const cardsCnt = 2 + (h1 % 3); // 2..4
+  const cardsCnt = 2 + (h1 % 3);
 
-  const weatherSources: Record<MatchWeather, string[]> = {
-    rain: ['本场雨战草皮湿滑，', '结合今日雨天湿滑场地，', '雨战球速变幻下，'],
-    heat: ['今日酷暑高温消耗翻倍，', '高温闷热赛况下，', '酷暑天气体能承压，'],
-    wind: ['本轮大风侧风呼啸，', '大风天气长传飘忽，', '逆风/侧风干扰下，'],
-    sunny: ['今日晴好快草利于提速，', '结合本场干爽草皮，'],
-  };
-  const weatherEffects: Record<MatchWeather, Record<ClueRoleGroup, string>> = {
-    rain: {
-      GK: '湿滑球面贴地远射极易脱手造补射',
-      CB: '湿滑草皮急停转身极易打滑送单刀',
-      FB: '雨战边路变向内切极易晃倒防守人',
-      MID: '湿滑场地一脚出球失误率直线上升',
-      ATT: '雨天停球发滑，贴身紧逼极易直接断球',
-    },
-    heat: {
-      GK: '高温久战后门线专注度与反应明显下降',
-      CB: '酷暑下半场回追体能断崖极易漏身后',
-      FB: '高温下边路往返冲刺抽筋风险激增',
-      MID: '闷热天气跑动覆盖骤降，中路空当大开',
-      ATT: '酷暑消耗下锋线冲刺掉档、威胁锐减',
-    },
-    wind: {
-      GK: '大风中高空传中与远射弧线令其出击犹豫',
-      CB: '侧风长传落点飘忽，防空判断极易失位',
-      FB: '大风天斜长传转移身后更难提前预判',
-      MID: '逆风大脚解围滞空极易被二点反抢',
-      ATT: '大风干扰高空找点，前场支点基本孤立',
-    },
-    sunny: {
-      GK: '干爽快草外围贴地斩球速更快难扑救',
-      CB: '快草节奏下直塞打身后优势成倍放大',
-      FB: '晴好快草边路叠瓦冲击很快打穿该侧',
-      MID: '快节奏传切逼抢极易打乱其中场节拍',
-      ATT: '切断快草地面渗透线路即可令其哑火',
-    },
+  const dosVars = {
+    winGames,
+    subMin,
+    disposs,
+    lossPct,
+    savePct,
+    passPct,
+    errPct: 100 - passPct,
+    aerialPct,
+    tacklePct,
+    clearAvg,
+    foulsAvg,
+    cardsCnt,
+    thruCnt: 3 + (h3 % 4),
+    pressCnt: 3 + (h2 % 4),
+    turnCnt: 4 + (h3 % 4),
+    flank,
+    cbSide,
+    fit,
+    formation,
+    styleName,
   };
 
-  const timeSources = [
-    `近 ${winGames} 轮录像：`,
-    `球探近 ${winGames} 场跟踪：`,
-    `过去 ${winGames} 场客战：`,
-    `连轴首发后，`,
-    `近 5 轮数据复盘：`,
-    `上轮高强度激战后，`,
-    `内部球探简报：`,
-    `近期热区监测：`,
-    `针对对手 ${formation} ${styleName}：`,
-    `近 ${winGames} 场对抗统计：`,
-  ];
+  const weatherSrcCounts: Record<MatchWeather, number> = { rain: 3, heat: 3, wind: 3, sunny: 2 };
+  const timeSources: string[] = [];
+  for (let i = 0; i < 10; i++) timeSources.push(t(`scout.dos.ts.${i}`, dosVars));
   if (weather) {
-    timeSources.push(...weatherSources[weather]);
+    const cnt = weatherSrcCounts[weather];
+    for (let i = 0; i < cnt; i++) timeSources.push(t(`scout.dos.w_src.${weather}.${i}`));
     if (weather !== 'sunny') {
-      timeSources.push(...weatherSources[weather]);
+      for (let i = 0; i < cnt; i++) timeSources.push(t(`scout.dos.w_src.${weather}.${i}`));
     }
   }
 
-  const pools: Record<ClueRoleGroup, { situations: string[]; metrics: string[]; effects: string[] }> = {
-    GK: {
-      situations: [
-        '对手门将近期刚从手指轻伤复出',
-        `对手 ${formation} ${styleName} 体系频繁回传考验门线脚下`,
-        '对方门将面对高位逼抢时脚下明显发紧',
-        '对方门将连续多轮打满且扑救负荷偏高',
-        '对手近期定位球人墙与门将沟通屡有分歧',
-        '对方门将对禁区外远射线路预判偏保守',
-        '对手年轻门将大赛客场心理起伏偏大',
-      ],
-      metrics: [
-        `禁区外低平球扑救率仅 ${savePct}%`,
-        `近 ${winGames} 场有 3 粒失球来自远射贴地斩`,
-        `角球高空出击 2 次摘球脱手`,
-        `受压开大脚失误率高达 ${100 - passPct}%`,
-        `小禁区近角封堵成功率跌至 ${savePct}%`,
-        `门线横移与下地反应较赛季初慢 0.2 秒`,
-        `近 ${winGames} 轮场均送出 ${clearAvg} 次危险解围`,
-      ],
-      effects: [
-        '外围突施冷箭极易造补射',
-        '压迫回传常直接送出球权',
-        '传中砸后点令其出击犹豫',
-        '低平球打近角威胁极大',
-        '二点球保护频现门前险情',
-        '持续远射施压易致其脱手',
-      ],
-    },
-    CB: {
-      situations: [
-        `对手 ${formation} ${styleName} 前压导致${cbSide}身后空阔`,
-        `对手${cbSide}防线连轴首发显露疲态`,
-        `${cbSide}防守队员近 4 场已背 ${cardsCnt} 张黄牌`,
-        `对方${cbSide}中路防区近期刚更换搭档磨合生疏`,
-        `${age >= 30 ? `对手${cbSide}老将` : `对方${cbSide}防线`}高位造越位时重心偏高`,
-        `对手${cbSide}防区面对快马前锋时习惯退守`,
-        `${fit < 84 ? `${cbSide}防线体能储备仅余 ${fit}%` : `${cbSide}防区背身出球习惯单一`}`,
-      ],
-      metrics: [
-        `被直塞打穿身后达 ${3 + (h3 % 4)} 次`,
-        `连续在第 ${subMin} 分钟前后体能见底被换下`,
-        `高空争顶成功率仅 ${aerialPct}%`,
-        `场均有效解围跌至 ${clearAvg} 次`,
-        `1v1 拦截成功率下滑至 ${tacklePct}%`,
-        `禁区前沿场均送出 ${foulsAvg} 次犯规`,
-        `近 ${winGames} 轮造越位 2 次拖在最后失误`,
-      ],
-      effects: [
-        '回追普遍落后半个身位',
-        '贴身逼抢时明显收脚不敢下铲',
-        '禁区肋部撞墙配合极易漏人',
-        '后点传中争顶频频失位',
-        '斜插身后即可撕开单刀空间',
-        '持续拉扯后下半场防线易崩',
-      ],
-    },
-    FB: {
-      situations: [
-        `对手 ${formation} ${styleName} 下${flank}边路频繁前插助攻`,
-        `对方${flank}后场球员连场打满高负荷`,
-        `${flank}防线近 4 场已吃 ${cardsCnt} 张黄牌`,
-        `对手${flank}边防刚经历轻伤恢复期`,
-        `对方${flank}边路逆足处理球明显僵硬`,
-        `对手阵型前压时${flank}身后保护单薄`,
-        `${flank}边路面对斜长传转移时习惯内收`,
-      ],
-      metrics: [
-        `全队 ${lossPct}% 失球源自${flank}传中`,
-        `连续在第 ${subMin} 分钟前抽筋被提前换下`,
-        `${flank}边线 1v1 抢断成功率仅 ${tacklePct}%`,
-        `场均犯规 ${foulsAvg} 次被迫收脚防守`,
-        `下半场回追冲刺次数较上半场腰斩`,
-        `近 ${winGames} 场在该侧被反抢打穿 ${3 + (h2 % 4)} 次`,
-        `${flank}向前出球成功率跌至 ${passPct}%`,
-      ],
-      effects: [
-        '攻守转换瞬间身后大片草皮真空',
-        '面对边锋内切与套边屡屡吃晃',
-        '远端肋部补防总是慢半拍',
-        '高位反抢边线极易直接造险',
-        '双人叠瓦冲击很快打穿该侧',
-        '贴身防守动作趋于保守易漏传中',
-      ],
-    },
-    MID: {
-      situations: [
-        `对手 ${formation} ${styleName} 高度依赖${flank}中场单核出球`,
-        `对方${flank}衔接点近 4 场身背 ${cardsCnt} 张黄牌`,
-        `对手${flank}中场连轴作战跑动覆盖明显下滑`,
-        `对方${flank}组织核心习惯背身接球转身`,
-        `对手阵型拉开时${flank}中路保护间距过大`,
-        `${fit < 84 ? `${flank}中场体能已亮红灯` : `${flank}中场年轻球员抗压经验不足`}`,
-        `对方${flank}中场在贴身夹击下出球节拍偏慢`,
-      ],
-      metrics: [
-        `场均被高位逼抢抢断高达 ${disposs} 次`,
-        `向前穿透传球成功率仅 ${passPct}%`,
-        `连续在第 ${subMin} 分钟前后被提前换下`,
-        `中场高空二点球争顶率跌至 ${aerialPct}%`,
-        `中路对抗成功率仅 ${tacklePct}%`,
-        `近 ${winGames} 场在危险区丢失球权 ${4 + (h3 % 4)} 次`,
-        `反击回防时场均被迫战术犯规 ${foulsAvg} 次`,
-      ],
-      effects: [
-        '中路贴身逼抢可直接断球打反击',
-        '弧顶保护形同虚设易遭远射',
-        '被迫仓促起大脚频繁交出球权',
-        '肋部插上跟防总是慢半拍',
-        '强硬拼抢即可打乱全队进攻节拍',
-        '反击拦截不敢下脚留出推进通道',
-      ],
-    },
-    ATT: {
-      situations: [
-        `对手 ${formation} ${styleName} 进攻高度依赖${flank}前场单点`,
-        `对方${flank}锋线连场苦战体能消耗巨大`,
-        `对手${flank}进攻点极度依赖顺足起脚`,
-        `对方${flank}前锋回撤接应时身后支援稀少`,
-        `对手${flank}锋线近期陷入进球荒心态急躁`,
-        `对方${flank}进攻核心在客场对抗中偏软`,
-        `对手${flank}前场在密集防守下活动空间受限`,
-      ],
-      metrics: [
-        `全队 ${lossPct}% 威胁射门由该点发起`,
-        `场均越位与停球失误达 ${disposs} 次`,
-        `下半场冲刺腰斩并在第 ${subMin} 分钟离场`,
-        `遭贴身紧逼时近 ${winGames} 场射正挂零`,
-        `前场高空支点争顶成功率仅 ${aerialPct}%`,
-        `背身护球对抗成功率跌至 ${tacklePct}%`,
-        `近 ${winGames} 场被切断传球后触球数不足 20 次`,
-      ],
-      effects: [
-        '切断接球线路即可令对手进攻哑火',
-        '上抢断球可直接发动快速反击',
-        '封死其顺足内切路线后威胁锐减',
-        '专人贴防很容易迫使其频频回传',
-        '长传找点基本会被防线轻松化解',
-        '持续身体对抗下失误率直线上升',
-      ],
-    },
-  };
+  const sitIdx = h2 % 7;
+  let sitKey = `scout.dos.${group}.sit.${sitIdx}`;
+  if (group === 'CB' && sitIdx === 4) sitKey = age >= 30 ? 'scout.dos.CB.sit.4_vet' : 'scout.dos.CB.sit.4_std';
+  else if (group === 'CB' && sitIdx === 6) sitKey = fit < 84 ? 'scout.dos.CB.sit.6_fit' : 'scout.dos.CB.sit.6_std';
+  else if (group === 'MID' && sitIdx === 5) sitKey = fit < 84 ? 'scout.dos.MID.sit.5_fit' : 'scout.dos.MID.sit.5_std';
 
-  const pool = pools[group];
-  const effectsList = weather ? [...pool.effects, weatherEffects[weather][group], weatherEffects[weather][group]] : pool.effects;
+  const effectsList: string[] = [];
+  for (let i = 0; i < 6; i++) effectsList.push(t(`scout.dos.${group}.eff.${i}`));
+  if (weather) {
+    const wEff = t(`scout.dos.w_eff.${weather}.${group}`);
+    effectsList.push(wEff, wEff);
+  }
+
   const src = timeSources[h1 % timeSources.length];
-  const sit = pool.situations[h2 % pool.situations.length];
-  const met = pool.metrics[h3 % pool.metrics.length];
+  const sit = t(sitKey, dosVars);
+  const met = t(`scout.dos.${group}.met.${h3 % 7}`, dosVars);
   const eff = effectsList[h4 % effectsList.length];
 
-  const pattern = h5 % 3;
-  if (pattern === 0) return `${src}${sit}，${met}，${eff}`;
-  if (pattern === 1) return `${sit}；${src}${met}（${eff}）`;
-  return `${src}${met}；因${sit}，${eff}`;
+  return t(`scout.dos.pat.${h5 % 3}`, { src, sit, met, eff });
 }
 
 export function buildTacticalWeaknesses(
@@ -1327,8 +1002,8 @@ export function buildTacticalWeaknesses(
     const noise = ((opp.name.charCodeAt(0) * 13 + i * 19 + pl.ca * 7 + roundSeed * 5) % 11) * 0.6;
 
     let score = noise;
-    let title = '防区空当';
-    let detail = `${role} ${pl.name} 协防覆盖不足`;
+    let title = t('scout.tw.def_title');
+    let detail = t('scout.tw.def_detail', { role, name: getPlayerDisplayName(pl) });
     let rewardZone: 'ATT' | 'MID' | 'DEF' = line === 'DEF' ? 'ATT' : line === 'MID' ? 'MID' : 'DEF';
     let group: ClueRoleGroup = 'MID';
 
@@ -1340,44 +1015,44 @@ export function buildTacticalWeaknesses(
       pl.ca * 3 +
       roundSeed * 23
     );
-    const flankText = slots[i].baseY < 26 ? '左路' : slots[i].baseY > 42 ? '右路' : '中路';
-    const cbSide = slots[i].baseY < 30 ? '偏左中路' : slots[i].baseY > 38 ? '偏右中路' : '防线正中';
+    const flankText = slots[i].baseY < 26 ? t('scout.tw.flank_l') : slots[i].baseY > 42 ? t('scout.tw.flank_r') : t('scout.tw.flank_c');
+    const cbSide = slots[i].baseY < 30 ? t('scout.tw.cb_l') : slots[i].baseY > 38 ? t('scout.tw.cb_r') : t('scout.tw.cb_c');
 
     if (role === 'GK') {
       group = 'GK';
       score += Math.max(0, 76 - a.goalkeeping) * 1.15 + Math.max(0, 72 - a.positioning) * 0.45;
-      title = '门线盲区';
-      detail = `扑救 ${a.goalkeeping} · 站位 ${a.positioning}，外围远射与贴地斩易脱手`;
+      title = t('scout.tw.gk_title');
+      detail = t('scout.tw.gk_detail', { gk: a.goalkeeping, pos: a.positioning });
       rewardZone = 'ATT';
     } else if (role === 'CB') {
       group = 'CB';
       if (a.pace <= a.defending) {
         score += Math.max(0, 74 - a.pace) * 1.25;
-        title = '转身偏慢';
-        detail = `速度 ${a.pace} · 防守 ${a.defending}，直塞身后与变向切入极易打穿`;
+        title = t('scout.tw.cb_pace_title');
+        detail = t('scout.tw.cb_pace_detail', { pace: a.pace, def: a.defending });
       } else {
         score += Math.max(0, 74 - a.defending) * 1.2;
-        title = '盯人漏防';
-        detail = `防守 ${a.defending} · 冷静 ${a.composure}，肋部撞墙配合易造单刀`;
+        title = t('scout.tw.cb_def_title');
+        detail = t('scout.tw.cb_def_detail', { def: a.defending, comp: a.composure });
       }
       rewardZone = 'ATT';
     } else if (['LB', 'RB', 'LWB', 'RWB'].includes(role)) {
       group = 'FB';
       score += Math.max(0, 90 - fit) * 0.9 + Math.max(0, 74 - a.defending) * 1.1;
-      title = fit < 82 ? '边防体能告急' : '边路身后空当';
-      detail = `体能 ${fit}% · 防守 ${a.defending}，两翼套边传中极易形成以多打少`;
+      title = fit < 82 ? t('scout.tw.fb_fit_title') : t('scout.tw.fb_space_title');
+      detail = t('scout.tw.fb_detail', { fit, def: a.defending });
       rewardZone = 'ATT';
     } else if (line === 'MID') {
       group = 'MID';
       score += Math.max(0, 74 - a.composure) * 1.15 + Math.max(0, 74 - a.passing) * 0.85;
-      title = a.composure <= a.passing ? '抗压易失误' : '出球节拍慢';
-      detail = `传球 ${a.passing} · 冷静 ${a.composure}，中路贴身逼抢可直接断球打反击`;
+      title = a.composure <= a.passing ? t('scout.tw.mid_comp_title') : t('scout.tw.mid_pass_title');
+      detail = t('scout.tw.mid_detail', { pass: a.passing, comp: a.composure });
       rewardZone = 'MID';
     } else {
       group = 'ATT';
       score += Math.max(0, 74 - a.composure) * 0.9 + (pl.ca >= 66 ? 12 : 4);
-      title = pl.ca >= 68 ? '锋线真核孤立' : '接应支点薄弱';
-      detail = `射门 ${a.shooting} · 冷静 ${a.composure}，专人贴防切断传球即可令对手进攻哑火`;
+      title = pl.ca >= 68 ? t('scout.tw.att_iso_title') : t('scout.tw.att_link_title');
+      detail = t('scout.tw.att_detail', { shot: a.shooting, comp: a.composure });
       rewardZone = 'DEF';
     }
     if (fit < 78) score += 10;
@@ -1388,7 +1063,7 @@ export function buildTacticalWeaknesses(
       fit,
       age: pl.age,
       formation: opp.formation,
-      styleName: TACTICAL_PRESETS[opp.style]?.name ?? opp.style,
+      styleName: TACTICAL_PRESETS[opp.style]?.name ?? tStyleName(opp.style),
       weather,
       seed,
     });
@@ -1414,10 +1089,11 @@ export function buildTacticalWeaknesses(
     }
   }
 
+  const zoneLabel = (z: 'ATT' | 'MID' | 'DEF') => t(`astro.zone.${z}`);
   const rewardTemplates: Array<{ type: TacticalWeaknessNode['rewardType']; summary: (z: 'ATT' | 'MID' | 'DEF') => string }> = [
-    { type: 'discount_zone', summary: z => `${z === 'ATT' ? '前场' : z === 'MID' ? '中场' : '后场'}指令本场 -1 TP` },
-    { type: 'bonus_tp', summary: () => '开场额外 +1 TP 战术点' },
-    { type: 'skill_overclock', summary: () => '克制主动技 +1 Rank & 首放免CD' },
+    { type: 'discount_zone', summary: z => t('scout.tw.rew_disc', { zone: zoneLabel(z) }) },
+    { type: 'bonus_tp', summary: () => t('scout.tw.rew_tp') },
+    { type: 'skill_overclock', summary: () => t('scout.tw.rew_oc') },
   ];
 
   return picked.slice(0, 3).map((item, idx) => {
@@ -1426,7 +1102,7 @@ export function buildTacticalWeaknesses(
       id: `tw_${opp.id}_${item.oppSlotIdx}`,
       oppSlotIdx: item.oppSlotIdx,
       playerId: item.player.id,
-      playerName: item.player.name,
+      playerName: getPlayerDisplayName(item.player),
       shirtNumber: item.player.shirtNumber,
       role: item.role,
       line: item.line,
@@ -1467,7 +1143,7 @@ export function buildUserScoutTokens(userClub: LeagueClub): ScoutBoardUserToken[
     if (!p) return null;
     return {
       playerId: p.id,
-      playerName: p.name,
+      playerName: getPlayerDisplayName(p),
       shirtNumber: p.shirtNumber,
       role: p.role,
       ca: p.ca,
@@ -1484,10 +1160,10 @@ export function buildUserScoutTokens(userClub: LeagueClub): ScoutBoardUserToken[
   };
 
   const out: ScoutBoardUserToken[] = [];
-  const t1 = toToken(winger, '边路刃', winger ? `速${winger.attributes.pace}` : '速70');
-  const t2 = toToken(striker, '锋线矛', striker ? `射${striker.attributes.shooting}` : '射70');
-  const t3 = toToken(midCore, '中场枢', midCore ? `传${midCore.attributes.passing}` : '传70');
-  const t4 = toToken(defAnchor, '防线盾', defAnchor ? `防${defAnchor.attributes.defending}` : '防70');
+  const t1 = toToken(winger, t('scout.slot.winger'), `${tAttrShort('pace')}${winger ? winger.attributes.pace : 70}`);
+  const t2 = toToken(striker, t('scout.slot.striker'), `${tAttrShort('shooting')}${striker ? striker.attributes.shooting : 70}`);
+  const t3 = toToken(midCore, t('scout.slot.mid'), `${tAttrShort('passing')}${midCore ? midCore.attributes.passing : 70}`);
+  const t4 = toToken(defAnchor, t('scout.slot.def'), `${tAttrShort('defending')}${defAnchor ? defAnchor.attributes.defending : 70}`);
   if (t1) out.push(t1);
   if (t2) out.push(t2);
   if (t3) out.push(t3);
@@ -1505,7 +1181,9 @@ export function evaluateScoutMatchup(
   const diff = myVal - oppVal;
   const diffStr = diff >= 0 ? `+${diff}` : `${diff}`;
   const compareText = `${oppToken.counterAttrLabel} ${myVal} vs ${oppVal} (${diffStr})`;
-  const zoneCn = oppToken.rewardZone === 'ATT' ? '前场' : oppToken.rewardZone === 'MID' ? '中场' : '后场';
+  const zoneLabel = t(`astro.zone.${oppToken.rewardZone}`);
+  const isMidPivot = userToken.slotTag === t('scout.slot.mid') || userToken.slotTag === '\u4e2d\u573a\u67a2';
+  const isDefShield = userToken.slotTag === t('scout.slot.def') || userToken.slotTag === '\u9632\u7ebf\u76fe';
 
   if (oppToken.kind === 'smoke') {
     return {
@@ -1514,23 +1192,23 @@ export function evaluateScoutMatchup(
       oppZoneId: oppToken.zoneId,
       oppPlayerName: oppToken.playerName,
       outcome: 'smoke_trap',
-      headline: '踩中烟雾弹 · 扑空无功',
+      headline: t('scout.eval.smoke_hl'),
       compareText,
-      rewardSummary: '此点为假情报，未触发 V6 红利（无惩罚）',
+      rewardSummary: t('scout.eval.smoke_rew'),
     };
   }
 
   if (oppToken.kind === 'weakness') {
-    if (oppToken.zoneId === 'midfield' && (userToken.slotTag === '中场枢' || diff >= 0)) {
+    if (oppToken.zoneId === 'midfield' && (isMidPivot || diff >= 0)) {
       return {
         userPlayerId: userToken.playerId,
         userPlayerName: userToken.playerName,
         oppZoneId: oppToken.zoneId,
         oppPlayerName: oppToken.playerName,
         outcome: 'overclock',
-        headline: '中路压制 · 绝技超频',
+        headline: t('scout.eval.oc_hl'),
         compareText,
-        rewardSummary: `中场指令 -1 TP · 克制主动技 +1 Rank & 首放免CD`,
+        rewardSummary: t('scout.eval.oc_rew'),
         discountZone: 'MID',
         skillOverclock: true,
       };
@@ -1541,15 +1219,15 @@ export function evaluateScoutMatchup(
       oppZoneId: oppToken.zoneId,
       oppPlayerName: oppToken.playerName,
       outcome: 'exploit',
-      headline: diff >= 6 ? '错位碾压 · 撕裂破绽' : '精准抓隙 · 击穿弱点',
+      headline: diff >= 6 ? t('scout.eval.exp_hl_big') : t('scout.eval.exp_hl_std'),
       compareText,
-      rewardSummary: `${zoneCn}指令本场 -1 TP · ${oppDebuffLabel ?? '削弱对手弱点线'}`,
+      rewardSummary: t('scout.eval.exp_rew', { zone: zoneLabel, debuff: oppDebuffLabel ?? t('scout.eval.exp_debuff_fb') }),
       discountZone: oppToken.rewardZone,
     };
   }
 
   if (oppToken.kind === 'threat') {
-    const isGoodMarker = userToken.slotTag === '防线盾' || userToken.slotTag === '中场枢' || userToken.attrs.defending >= oppVal - 5;
+    const isGoodMarker = isDefShield || isMidPivot || userToken.attrs.defending >= oppVal - 5;
     if (isGoodMarker) {
       return {
         userPlayerId: userToken.playerId,
@@ -1557,9 +1235,9 @@ export function evaluateScoutMatchup(
         oppZoneId: oppToken.zoneId,
         oppPlayerName: oppToken.playerName,
         outcome: 'lockdown',
-        headline: '专人兑子 · 锁死真核',
-        compareText: `防守 ${userToken.attrs.defending} vs 威胁 ${oppVal}`,
-        rewardSummary: `开场额外 +1 TP · 压制对手核心发挥`,
+        headline: t('scout.eval.lock_hl'),
+        compareText: t('scout.eval.lock_cmp', { my: userToken.attrs.defending, opp: oppVal }),
+        rewardSummary: t('scout.eval.lock_rew'),
         bonusStartTp: 1,
       };
     }
@@ -1569,9 +1247,9 @@ export function evaluateScoutMatchup(
       oppZoneId: oppToken.zoneId,
       oppPlayerName: oppToken.playerName,
       outcome: 'clash',
-      headline: '攻强对飙 · 贴身牵制',
+      headline: t('scout.eval.threat_hl'),
       compareText,
-      rewardSummary: '全队士气提振（改派防线盾/中场枢兑子可得开场 +1 TP）',
+      rewardSummary: t('scout.eval.threat_rew'),
     };
   }
 
@@ -1582,9 +1260,9 @@ export function evaluateScoutMatchup(
       oppZoneId: oppToken.zoneId,
       oppPlayerName: oppToken.playerName,
       outcome: 'exploit',
-      headline: '硬实力强吃 · 局部占优',
+      headline: t('scout.eval.dom_hl'),
       compareText,
-      rewardSummary: `${zoneCn}指令本场 -1 TP`,
+      rewardSummary: t('scout.eval.dom_rew', { zone: zoneLabel }),
       discountZone: oppToken.rewardZone,
     };
   }
@@ -1594,8 +1272,8 @@ export function evaluateScoutMatchup(
     oppZoneId: oppToken.zoneId,
     oppPlayerName: oppToken.playerName,
     outcome: 'clash',
-    headline: '势均力敌 · 常规拉锯',
+    headline: t('scout.eval.even_hl'),
     compareText,
-    rewardSummary: '对手此防区稳健，建议翻开暗棋寻找真实破绽',
+    rewardSummary: t('scout.eval.even_rew'),
   };
 }

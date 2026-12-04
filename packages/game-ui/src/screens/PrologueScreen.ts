@@ -8,6 +8,7 @@
  *   4: 隐藏结局「功成身退 · 绿茵归隐」（慢镜头横移 + 暖金粒子 + 电影落幕滚屏，预留 prologue_05_retired_ending 替换位）
  */
 
+import { t } from '../../../core/src/i18n';
 import { AssetLoader, ArtAssetId } from '../AssetLoader';
 import { drawOldCoachAvatar, drawPlayerAvatar } from '../AvatarRenderer';
 import {
@@ -54,11 +55,11 @@ interface ConfettiPiece {
   vrot: number;
 }
 
-const ACT_META: Record<0 | 1 | 2 | 3, { act: string; label: string }> = {
-  0: { act: 'ACT I', label: 'THE LAST WALKOUT · 最后一次出场' },
-  1: { act: 'ACT II', label: '90+2\' STOPPAGE TIME · 终场绝唱' },
-  2: { act: 'ACT III', label: 'MIDNIGHT CALL · 更衣室未接来电' },
-  3: { act: 'ACT IV', label: 'HOMECOMING · 清晨的泥地球场' },
+const ACT_META: Record<0 | 1 | 2 | 3, { act: string; labelKey: string }> = {
+  0: { act: 'ACT I', labelKey: 'prologue.act0' },
+  1: { act: 'ACT II', labelKey: 'prologue.act1' },
+  2: { act: 'ACT III', labelKey: 'prologue.act2' },
+  3: { act: 'ACT IV', labelKey: 'prologue.act3' },
 };
 
 export class PrologueScreen {
@@ -201,7 +202,7 @@ export class PrologueScreen {
     this.actionsRef?.onBurst?.(440, 240, '#EF4444');
     this.actionsRef?.onBurst?.(840, 240, '#38BDF8');
 
-    const colors = ['#FACC15', '#FEF08A', '#38BDF8', '#4ADE80', '#F97316'];
+    const colors = ['#FACC15', THEME.GOLD_HOT, '#38BDF8', '#4ADE80', '#F97316'];
     for (let i = 0; i < 42; i++) {
       const ang = -Math.PI + Math.random() * Math.PI * 2;
       const spd = 140 + Math.random() * 340;
@@ -282,7 +283,7 @@ export class PrologueScreen {
           : 1;
       ctx.save();
       ctx.globalAlpha = alpha;
-      drawText(ctx, `${meta.act}  ·  ${meta.label}`, 640, 62, {
+      drawText(ctx, `${meta.act}  ·  ${t(meta.labelKey)}`, 640, 62, {
         size: 13,
         bold: true,
         color: '#FDE68A',
@@ -357,8 +358,8 @@ export class PrologueScreen {
       ctx.restore();
 
       this.drawCinemaFrame(ctx, 0);
-      drawBadge(ctx, 40, 36, 232, 28, 'PROLOGUE · 老将序章 (1/4)', THEME.BG_PANEL, THEME.GOLD_LIGHT);
-      drawButton(ctx, hits, 1110, 34, 134, 32, '跳过序章 ▶', () => {
+      drawBadge(ctx, 40, 36, 232, 28, t('prologue.badge_1'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
+      drawButton(ctx, hits, 1110, 34, 134, 32, t('prologue.skip'), () => {
         SoundEngine.playClick();
         actions.onSkipPrologue();
       }, { variant: 'ghost', fontSize: 12 });
@@ -367,12 +368,12 @@ export class PrologueScreen {
       ctx.save();
       ctx.globalAlpha = fade;
       drawPrintCard(ctx, 110, 456, 1060, 226, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 6, radius: 8, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-      drawBadge(ctx, 138, 478, 178, 24, '第一幕 · 最后一次出场', THEME.BG_PANEL, THEME.GOLD_LIGHT);
-      drawText(ctx, '38岁，最后一次把队长袖标缠在左臂', 138, 520, { size: 22, bold: true, color: THEME.PAPER_INK });
-      const story0 = '职业生涯第 612 场。队医昨夜警告你膝盖软骨早已磨平——但这更是联赛收官决战，只有赢下这场比赛才能捧起冠军奖杯！通道尽头泛着刺眼白光，八万人的合唱已在震动鞋底。';
+      drawBadge(ctx, 138, 478, 196, 24, t('prologue.s0_act_badge'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
+      drawText(ctx, t('prologue.s0_title'), 138, 520, { size: 22, bold: true, color: THEME.PAPER_INK });
+      const story0 = t('prologue.s0_body');
       drawWrappedText(ctx, story0, 138, 548, 752, 24, { size: 15, color: THEME.PAPER_MUTED, maxLines: 4 });
       hits.add(110, 456, 780, 226, () => { this.skipReveal = true; });
-      drawButton(ctx, hits, 916, 584, 224, 52, '踏上球场 · 最后一战 ▶', () => {
+      drawButton(ctx, hits, 916, 584, 224, 52, t('prologue.s0_cta'), () => {
         if (actions.onEnterAct2Match) {
           SoundEngine.playClick();
           actions.onEnterAct2Match();
@@ -462,15 +463,15 @@ export class PrologueScreen {
         ctx.arc(cx, cy, 64, 0, Math.PI * 2);
         ctx.stroke();
         // 动态缩放瞄准圈
-        ctx.strokeStyle = inSweet ? '#FEF08A' : '#38BDF8';
+        ctx.strokeStyle = inSweet ? THEME.GOLD_HOT : '#38BDF8';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
         ctx.stroke();
-        drawText(ctx, inSweet ? 'PERFECT VOLLEY!' : 'TIMING · 瞄准甜区', cx, cy + 92, {
+        drawText(ctx, inSweet ? 'PERFECT VOLLEY!' : t('prologue.s1_timing'), cx, cy + 92, {
           size: 12,
           bold: true,
-          color: inSweet ? '#FEF08A' : '#BAE6FD',
+          color: inSweet ? THEME.GOLD_HOT : '#BAE6FD',
           align: 'center',
           mono: true,
         });
@@ -478,14 +479,14 @@ export class PrologueScreen {
       }
 
       this.drawCinemaFrame(ctx, 1);
-      drawBadge(ctx, 40, 36, 232, 28, 'PROLOGUE · 终场绝唱 (2/4)', THEME.BG_PANEL, THEME.GOLD_LIGHT);
-      drawButton(ctx, hits, 1110, 34, 134, 32, '跳过序章 ▶', () => actions.onSkipPrologue(), { variant: 'ghost', fontSize: 12 });
+      drawBadge(ctx, 40, 36, 232, 28, t('prologue.badge_2'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
+      drawButton(ctx, hits, 1110, 34, 134, 32, t('prologue.skip'), () => actions.onSkipPrologue(), { variant: 'ghost', fontSize: 12 });
 
       if (!this.climaxShotTriggered) {
         drawPrintCard(ctx, 210, 444, 860, 232, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 6, radius: 8, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-        drawBadge(ctx, 240, 466, 224, 24, '90+2\' 伤停补时 · 1 : 1 平', THEME.VERMILION, THEME.PAPER_CREAM);
-        drawText(ctx, '边路传中穿过雨幕砸向门前！抓紧子弹时间在黄金圈内轰出最后一脚——', 640, 514, {
-          size: 18.5,
+        drawBadge(ctx, 240, 466, 224, 24, t('prologue.s1_score_badge'), THEME.VERMILION, THEME.PAPER_CREAM);
+        drawText(ctx, t('prologue.s1_prompt'), 640, 514, {
+          size: 17.5,
           bold: true,
           color: THEME.TX1,
           align: 'center',
@@ -501,7 +502,7 @@ export class PrologueScreen {
         ctx.arc(bx + bw * pos, by + bh / 2, 8.5, 0, Math.PI * 2);
         ctx.fill();
 
-        drawButton(ctx, hits, 410, 580, 460, 58, '凌空爆射 · 终结这场比赛！(点击 / Space)', () => {
+        drawButton(ctx, hits, 410, 580, 460, 58, t('prologue.s1_shoot_cta'), () => {
           this.triggerClimaxShot();
         }, { variant: 'primary', fontSize: 16 });
       } else {
@@ -512,27 +513,27 @@ export class PrologueScreen {
           478,
           this.perfectShot ? 264 : 232,
           24,
-          this.perfectShot ? 'GOOOAL!! 完美世界波 · 死角绝杀！' : 'GOOOAL!! 90+2\' 绝杀世界波！',
+          this.perfectShot ? t('prologue.s1_goal_perfect_badge') : t('prologue.s1_goal_normal_badge'),
           THEME.BG_PANEL,
           THEME.LIME
         );
         drawText(
           ctx,
-          this.perfectShot ? '教科书般完美谢幕 · 皮球直挂死角，全场山呼海啸' : '完美谢幕 · 球网震颤，全场起立献上最后掌声',
+          this.perfectShot ? t('prologue.s1_goal_perfect_title') : t('prologue.s1_goal_normal_title'),
           138,
           520,
-          { size: 22, bold: true, color: THEME.PAPER_INK }
+          { size: 21, bold: true, color: THEME.PAPER_INK }
         );
         drawWrappedText(
           ctx,
-          '大雨里你双膝滑跪在草皮上，全队扑上来抱住你。主裁判随后吹响终场哨音——你赢下了属于球员时代的最后一座奖杯，也终于要把战靴脱下了。',
+          t('prologue.s1_goal_body'),
           138,
           548,
           752,
           24,
           { size: 15, color: THEME.PAPER_MUTED, maxLines: 4 }
         );
-        drawButton(ctx, hits, 916, 584, 224, 52, '走进更衣室 · 挂靴告别 ▶', () => this.goStage(2, 'white'), {
+        drawButton(ctx, hits, 916, 584, 224, 52, t('prologue.s1_next_cta'), () => this.goStage(2, 'white'), {
           variant: 'gold',
           fontSize: 14,
         });
@@ -563,7 +564,7 @@ export class PrologueScreen {
       // 拟真通话语音波形浮条（接入新版 PITCH PRINT 老恩师头像）
       drawRoundRect(ctx, 444, 392, 392, 52, 8, THEME.BG_PANEL, THEME.INK_LINE, 2.2);
       drawOldCoachAvatar(ctx, 452, 396, 42, 44, { radius: 6, showFrame: true });
-      drawText(ctx, '老恩师 · 来电通话中', 504, 418, { size: 13, bold: true, color: THEME.LIME });
+      drawText(ctx, t('prologue.s2_call_banner'), 504, 418, { size: 13, bold: true, color: THEME.LIME });
       for (let bi = 0; bi < 14; bi++) {
         const amp = 4 + Math.abs(Math.sin(this.animTime * 8.5 + bi * 0.9)) * 16;
         ctx.fillStyle = bi % 2 === 0 ? THEME.LIME : THEME.BRASS;
@@ -572,16 +573,16 @@ export class PrologueScreen {
       ctx.restore();
 
       this.drawCinemaFrame(ctx, 2);
-      drawBadge(ctx, 40, 36, 232, 28, 'PROLOGUE · 更衣室余温 (3/4)', THEME.BG_PANEL, THEME.LIME);
-      drawButton(ctx, hits, 1110, 34, 134, 32, '跳过序章 ▶', () => actions.onSkipPrologue(), { variant: 'ghost', fontSize: 12 });
+      drawBadge(ctx, 40, 36, 232, 28, t('prologue.badge_3'), THEME.BG_PANEL, THEME.LIME);
+      drawButton(ctx, hits, 1110, 34, 134, 32, t('prologue.skip'), () => actions.onSkipPrologue(), { variant: 'ghost', fontSize: 12 });
 
       drawPrintCard(ctx, 110, 456, 1060, 226, { paper: true, topBandColor: THEME.COBALT, topBandHeight: 6, radius: 8, shadowOffset: 6, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-      drawBadge(ctx, 138, 478, 188, 24, '第三幕 · 深夜的未接来电', THEME.BG_PANEL, THEME.GOLD_LIGHT);
-      drawText(ctx, '泥泞战靴放在长凳旁，屏幕突然亮起老恩师的来电', 138, 520, { size: 22, bold: true, color: THEME.PAPER_INK });
-      const story2 = '「看见你那脚绝杀了，小子。」老恩师的声音沙哑又熟悉，「镇上那支你当年踢青训出来的草根小队快挺不住了——七级联赛垫底、没预算、没人愿接。哪怕再踢最后一个赛季也好，回来带着这群孩子打回来吧？」';
+      drawBadge(ctx, 138, 478, 198, 24, t('prologue.s2_act_badge'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
+      drawText(ctx, t('prologue.s2_title'), 138, 520, { size: 21, bold: true, color: THEME.PAPER_INK });
+      const story2 = t('prologue.s2_body');
       drawWrappedText(ctx, story2, 138, 548, 752, 24, { size: 15, color: THEME.PAPER_MUTED, maxLines: 4 });
       hits.add(110, 456, 780, 226, () => { this.skipReveal = true; });
-      drawButton(ctx, hits, 916, 584, 224, 52, '回到故乡 · 推开铁门 ▶', () => this.goStage(3), {
+      drawButton(ctx, hits, 916, 584, 224, 52, t('prologue.s2_next_cta'), () => this.goStage(3), {
         variant: 'primary',
         fontSize: 14,
       });
@@ -637,64 +638,65 @@ export class PrologueScreen {
       ctx.restore();
 
       this.drawCinemaFrame(ctx, 3);
-      drawBadge(ctx, 40, 36, 232, 28, 'PROLOGUE · 命运分岔口 (4/4)', THEME.BG_PANEL, THEME.GOLD_LIGHT);
+      drawBadge(ctx, 40, 36, 232, 28, t('prologue.badge_4'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
 
       drawPrintCard(ctx, 220, 56, 840, 104, { paper: false, topBandColor: THEME.BRASS, topBandHeight: 5, radius: 8, shadowOffset: 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-      drawText(ctx, '清晨的泥地球场，等待你的回答', 640, 88, { size: 22, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
+      drawText(ctx, t('prologue.s3_header_title'), 640, 88, { size: 22, bold: true, color: THEME.GOLD_LIGHT, align: 'center' });
       drawText(
         ctx,
-        '雾气里一群十五六岁的孩子还在自己加练射门。老恩师递过战术板：是再燃烧一次执掌教鞭，还是彻底告别绿茵？',
+        t('prologue.s3_header_body'),
         640,
         124,
         { size: 13.5, color: THEME.TX1, align: 'center' }
       );
 
       // 左卡：接受邀约，重返家乡执教（PITCH PRINT 暖纸 + 朱红主钮）
+      const capName = t('prologue.captain_name');
       drawPrintCard(ctx, lx, ly, lw, lh, { paper: true, topBandColor: THEME.VERMILION, topBandHeight: 7, radius: 8, shadowOffset: lHover ? 7 : 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
       drawFoilShimmer(ctx, lx, ly, lw, lh, this.animTime * 0.8, 'rgba(216, 168, 66, 0.16)');
-      drawBadge(ctx, lx + 22, ly + 18, 192, 24, '开启执教生涯 · 主线起点', THEME.BG_PANEL, THEME.GOLD_LIGHT);
+      drawBadge(ctx, lx + 22, ly + 18, 196, 24, t('prologue.s3_left_badge'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
       drawPlayerAvatar(
         ctx,
         lx + 24,
         ly + 48,
         110,
         94,
-        { id: 'captain_lin_feng', name: '梅利纳', age: 38, role: 'ST', tier: 'S', isCaptain: true },
+        { id: 'captain_lin_feng', name: capName, age: 38, role: 'ST', tier: 'S', isCaptain: true },
         { primaryColor: '#DC2626', secondaryColor: '#FACC15' },
         { radius: 6, showFrame: true }
       );
-      drawText(ctx, '游子归家，再踢最后一季', lx + 156, ly + 70, { size: 18, bold: true, color: THEME.PAPER_INK });
-      drawBadge(ctx, lx + 156, ly + 88, 266, 22, '老队长 #10 梅利纳亲自上阵 · S1限定', THEME.BG_PANEL, THEME.LIME);
-      drawText(ctx, 'CA 84 中轴全能(ST/CAM/CM/CDM/CB) · 季末转教练', lx + 156, ly + 126, { size: 12.5, bold: true, color: THEME.COBALT });
+      drawText(ctx, t('prologue.s3_left_title'), lx + 156, ly + 70, { size: 18, bold: true, color: THEME.PAPER_INK });
+      drawBadge(ctx, lx + 156, ly + 88, 286, 22, t('prologue.s3_left_cap_badge', { name: capName }), THEME.BG_PANEL, THEME.LIME);
+      drawText(ctx, t('prologue.s3_left_stats'), lx + 156, ly + 126, { size: 12, bold: true, color: THEME.COBALT });
       drawWrappedText(
         ctx,
-        '第1赛季化身80+中轴碾压卡带领家乡小队起飞，季末传奇退役转教练并传承【老队长的怒吼】！',
+        t('prologue.s3_left_body'),
         lx + 22,
         ly + 152,
         lw - 44,
         20,
         { size: 13, color: THEME.PAPER_MUTED, maxLines: 2 }
       );
-      drawButton(ctx, hits, lx + 22, ly + lh - 58, lw - 44, 46, '接过教鞭，回到家乡执教 ▶', () => {
+      drawButton(ctx, hits, lx + 22, ly + lh - 58, lw - 44, 46, t('prologue.s3_left_cta'), () => {
         SoundEngine.playGoalCheer();
         actions.onAcceptHometown();
       }, { variant: 'primary', fontSize: 15 });
 
       // 右卡：彩蛋抉择 — 婉拒邀约，体面归隐结局（PITCH PRINT 暖纸 + 黄铜钮）
       drawPrintCard(ctx, rx, ry, rw, rh, { paper: true, topBandColor: THEME.BRASS, topBandHeight: 7, radius: 8, shadowOffset: rHover ? 7 : 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-      drawBadge(ctx, rx + 22, ry + 18, 182, 24, '★ 彩蛋分支 · 另一种人生', THEME.BG_PANEL, THEME.PAPER_CREAM);
-      drawText(ctx, '「谢谢老师，我想先回家陪陪家人」', rx + 22, ry + 70, { size: 18, bold: true, color: THEME.PAPER_INK });
+      drawBadge(ctx, rx + 22, ry + 18, 196, 24, t('prologue.s3_right_badge'), THEME.BG_PANEL, THEME.PAPER_CREAM);
+      drawText(ctx, t('prologue.s3_right_title'), rx + 22, ry + 70, { size: 17.5, bold: true, color: THEME.PAPER_INK });
       drawWrappedText(
         ctx,
-        '你已经替这座城市与那群球迷踢完了所有硬仗。也许比起再一次背负胜负的重担，现在正是转身走进阳光与日常的最好时刻。',
+        t('prologue.s3_right_body'),
         rx + 22,
         ry + 102,
         rw - 44,
         22,
         { size: 13.5, color: THEME.PAPER_MUTED, maxLines: 3 }
       );
-      drawText(ctx, '解锁独立隐藏结局：《功成身退 · 绿茵归隐》（全剧终）', rx + 22, ry + 180, { size: 12.5, bold: true, color: THEME.VERMILION });
-      drawButton(ctx, hits, rx + 22, ry + rh - 58, rw - 44, 46, '婉拒邀约，挂靴体面归隐 ✦', () => {
+      drawText(ctx, t('prologue.s3_right_unlock'), rx + 22, ry + 180, { size: 12.5, bold: true, color: THEME.VERMILION });
+      drawButton(ctx, hits, rx + 22, ry + rh - 58, rw - 44, 46, t('prologue.s3_right_cta'), () => {
         SoundEngine.playFanfare();
         actions.onDeclineSecretEnding();
         this.goStage(4);
@@ -726,9 +728,9 @@ export class PrologueScreen {
     ctx.save();
     ctx.globalAlpha = enterAlpha;
 
-    drawBadge(ctx, 84, 34, 252, 28, '★ SECRET ENDING · 隐藏彩蛋结局', THEME.BG_PANEL, THEME.GOLD_LIGHT);
+    drawBadge(ctx, 84, 34, 252, 28, t('prologue.s4_badge'), THEME.BG_PANEL, THEME.GOLD_LIGHT);
     ctx.save();
-    drawText(ctx, '功成身退 · 绿茵归隐', 84, 96, { size: 34, bold: true, italic: true, color: '#FEF08A' });
+    drawText(ctx, t('prologue.s4_title'), 84, 96, { size: 34, bold: true, italic: true, color: THEME.GOLD_HOT });
     drawText(ctx, 'SOME LEGENDS KEEP FIGHTING — OTHERS KNOW WHEN TO TAKE A BOW', 84, 130, {
       size: 12,
       bold: true,
@@ -744,7 +746,7 @@ export class PrologueScreen {
     drawPrintCard(ctx, px + 26, py + 22, pw - 52, 128, { paper: true, radius: 8, shadowOffset: 3, strokeColor: THEME.INK_LINE, lineWidth: 2 });
     drawWrappedText(
       ctx,
-      '老恩师愣了三秒，随即爽朗地拍了拍你的肩膀：「也是，你小子早就替大家踢完所有硬仗了，好好过日子去。」你把那只印着汗渍的队长袖标轻轻放回替补席长椅，挥了挥手，头也不回地走出了清晨的雾气。\n三个月后，你在海边小城盘下一间能看见球场的咖啡馆。偶尔会有少年抱着踢旧的足球害羞地请前任传奇签名——你笑着签完，总会在最后添上一句：「开心最重要。」',
+      t('prologue.s4_body'),
       px + 48,
       py + 40,
       pw - 96,
@@ -753,10 +755,10 @@ export class PrologueScreen {
     );
 
     const stats: Array<[string, string]> = [
-      ['职业生涯出场', '612 场'],
-      ['生涯正式进球', '218 粒'],
-      ['终场绝杀谢幕', '90+2\''],
-      ['彩蛋结局达成', '体面归隐 ✓'],
+      [t('prologue.s4_stat1_lbl'), t('prologue.s4_stat1_val')],
+      [t('prologue.s4_stat2_lbl'), t('prologue.s4_stat2_val')],
+      [t('prologue.s4_stat3_lbl'), t('prologue.s4_stat3_val')],
+      [t('prologue.s4_stat4_lbl'), t('prologue.s4_stat4_val')],
     ];
     stats.forEach(([lbl, val], si) => {
       const sx = px + 26 + si * 268;
@@ -766,18 +768,18 @@ export class PrologueScreen {
       drawText(ctx, val, sx + 126, sy + 42, { size: 16.5, bold: true, color: si === 3 ? THEME.BRASS : THEME.TX1, align: 'center' });
     });
 
-    drawText(ctx, '—— THE END · 感谢游玩，你的传奇已体面落幕 ——', 640, py + 244, {
+    drawText(ctx, t('prologue.s4_end_line'), 640, py + 244, {
       size: 13,
       bold: true,
-      color: '#FEF08A',
+      color: THEME.GOLD_HOT,
       align: 'center',
     });
 
-    drawButton(ctx, hits, px + 26, py + ph - 58, 340, 44, '结束游戏 · 返回主界面', () => {
+    drawButton(ctx, hits, px + 26, py + ph - 58, 340, 44, t('prologue.s4_return_cta'), () => {
       SoundEngine.playClick();
       actions.onReturnTitle();
     }, { variant: 'gold', fontSize: 14, icon: 'home' });
-    drawButton(ctx, hits, px + pw - 396, py + ph - 58, 370, 44, '回心转意：接过家乡教鞭 ▶', () => {
+    drawButton(ctx, hits, px + pw - 396, py + ph - 58, 370, 44, t('prologue.s4_reconsider_cta'), () => {
       SoundEngine.playGoalCheer();
       actions.onAcceptHometown();
     }, { variant: 'ghost', fontSize: 13.5 });

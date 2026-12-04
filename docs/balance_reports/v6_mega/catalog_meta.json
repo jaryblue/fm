@@ -1,0 +1,303 @@
+{
+  "formations": [
+    "4-3-3",
+    "4-2-3-1",
+    "4-4-2",
+    "4-1-2-1-2",
+    "4-4-1-1",
+    "4-1-4-1",
+    "4-2-2-2",
+    "4-3-2-1",
+    "3-5-2",
+    "3-4-3",
+    "3-4-2-1",
+    "3-4-1-2",
+    "5-4-1",
+    "5-3-2",
+    "5-2-3",
+    "5-2-1-2"
+  ],
+  "styles": [
+    "balanced",
+    "tiki_taka",
+    "gegenpress",
+    "counter",
+    "wing_play",
+    "park_bus"
+  ],
+  "systems": [
+    "4-back",
+    "3-back",
+    "5-back"
+  ],
+  "fusions": [
+    {
+      "id": "fuse_4_tt",
+      "name": "梦三伪九传控",
+      "style": "tiki_taka",
+      "system": "4-back",
+      "branchA": "伪九减冷却",
+      "branchB": "传控续航"
+    },
+    {
+      "id": "fuse_4_gp",
+      "name": "重金属前场绞肉",
+      "style": "gegenpress",
+      "system": "4-back",
+      "branchA": "抢断核爆",
+      "branchB": "铁肺高压"
+    },
+    {
+      "id": "fuse_4_wp",
+      "name": "双边卫走廊狂潮",
+      "style": "wing_play",
+      "system": "4-back",
+      "branchA": "走廊蓄威",
+      "branchB": "传中回气"
+    },
+    {
+      "id": "fuse_4_ct",
+      "name": "安氏猎豹防反",
+      "style": "counter",
+      "system": "4-back",
+      "branchA": "神扑蓄威",
+      "branchB": "链式防反"
+    },
+    {
+      "id": "fuse_4_pb",
+      "name": "钢铁四卫链式防",
+      "style": "park_bus",
+      "system": "4-back",
+      "branchA": "封堵反击",
+      "branchB": "链式护盾"
+    },
+    {
+      "id": "fuse_4_bl",
+      "name": "全能中轴协奏曲",
+      "style": "balanced",
+      "system": "4-back",
+      "branchA": "中轴双效",
+      "branchB": "长效指令"
+    },
+    {
+      "id": "fuse_3_tt",
+      "name": "瓜式 3-2-4-1 倒三角",
+      "style": "tiki_taka",
+      "system": "3-back",
+      "branchA": "双质变觉醒",
+      "branchB": "控球吸体"
+    },
+    {
+      "id": "fuse_3_gp",
+      "name": "三卫五人狂暴前压",
+      "style": "gegenpress",
+      "system": "3-back",
+      "branchA": "五人窒息",
+      "branchB": "三卫稳守"
+    },
+    {
+      "id": "fuse_3_wp",
+      "name": "孔蒂双翼卫永动机",
+      "style": "wing_play",
+      "system": "3-back",
+      "branchA": "传中减冷却",
+      "branchB": "翼卫铁肺"
+    },
+    {
+      "id": "fuse_3_ct",
+      "name": "三卫直刺反击刃",
+      "style": "counter",
+      "system": "3-back",
+      "branchA": "三层威能",
+      "branchB": "拦截反越"
+    },
+    {
+      "id": "fuse_3_pb",
+      "name": "三塔禁区空霸阵",
+      "style": "park_bus",
+      "system": "3-back",
+      "branchA": "三塔轰炸",
+      "branchB": "三塔铁墙"
+    },
+    {
+      "id": "fuse_3_bl",
+      "name": "动态三后卫引擎",
+      "style": "balanced",
+      "system": "3-back",
+      "branchA": "换人进攻",
+      "branchB": "换人稳守"
+    },
+    {
+      "id": "fuse_5_tt",
+      "name": "后场倒脚反压迫",
+      "style": "tiki_taka",
+      "system": "5-back",
+      "branchA": "四连减冷却",
+      "branchB": "免疫高压"
+    },
+    {
+      "id": "fuse_5_gp",
+      "name": "五盾中场绞肉网",
+      "style": "gegenpress",
+      "system": "5-back",
+      "branchA": "绞杀冲刺",
+      "branchB": "三卫兜底"
+    },
+    {
+      "id": "fuse_5_wp",
+      "name": "五卫弹射双飞翼",
+      "style": "wing_play",
+      "system": "5-back",
+      "branchA": "弹射进攻",
+      "branchB": "回收成盾"
+    },
+    {
+      "id": "fuse_5_ct",
+      "name": "希腊神话大巴偷鸡",
+      "style": "counter",
+      "system": "5-back",
+      "branchA": "大巴反咬",
+      "branchB": "门神反打"
+    },
+    {
+      "id": "fuse_5_pb",
+      "name": "绝对零封要塞",
+      "style": "park_bus",
+      "system": "5-back",
+      "branchA": "双盾开局",
+      "branchB": "零封回血"
+    },
+    {
+      "id": "fuse_5_bl",
+      "name": "五卫全能宗师冠",
+      "style": "balanced",
+      "system": "5-back",
+      "branchA": "主动升阶",
+      "branchB": "天平铁幕"
+    }
+  ],
+  "relics": [
+    {
+      "id": "board_expand",
+      "name": "战术板扩容",
+      "rarity": "mythic"
+    },
+    {
+      "id": "rich_budget",
+      "name": "充裕指挥预算",
+      "rarity": "gold"
+    },
+    {
+      "id": "hairdryer",
+      "name": "弗格森吹风机",
+      "rarity": "gold"
+    },
+    {
+      "id": "comeback_gene",
+      "name": "逆转基因",
+      "rarity": "mythic"
+    },
+    {
+      "id": "deadball_mage",
+      "name": "死球魔术师",
+      "rarity": "purple"
+    },
+    {
+      "id": "san_siro_gloves",
+      "name": "圣西罗门神手套",
+      "rarity": "gold"
+    },
+    {
+      "id": "super_bench",
+      "name": "超级替补席",
+      "rarity": "purple"
+    },
+    {
+      "id": "clutch_clock",
+      "name": "压哨绝杀时钟",
+      "rarity": "mythic"
+    },
+    {
+      "id": "home_crowd",
+      "name": "主场助威号角",
+      "rarity": "purple"
+    },
+    {
+      "id": "allweather_boots",
+      "name": "全天候球鞋",
+      "rarity": "purple"
+    },
+    {
+      "id": "scout_wire",
+      "name": "球探热线",
+      "rarity": "purple"
+    },
+    {
+      "id": "captain_armband",
+      "name": "队长袖标",
+      "rarity": "purple"
+    }
+  ],
+  "enchants": [
+    {
+      "id": "fergie_time",
+      "name": "弗格森时间"
+    },
+    {
+      "id": "zero_risk",
+      "name": "零代价违禁品"
+    },
+    {
+      "id": "minus_cost",
+      "name": "零费奇兵"
+    },
+    {
+      "id": "long_duration",
+      "name": "跨半场长效"
+    },
+    {
+      "id": "lead_fortress",
+      "name": "大巴死守令"
+    },
+    {
+      "id": "trail_frenzy",
+      "name": "绝境血怒"
+    },
+    {
+      "id": "cd_charge",
+      "name": "连携充能"
+    }
+  ],
+  "seals": [
+    {
+      "id": "seal_tt",
+      "name": "传控宗师印",
+      "style": "tiki_taka"
+    },
+    {
+      "id": "seal_gp",
+      "name": "高压宗师印",
+      "style": "gegenpress"
+    },
+    {
+      "id": "seal_wp",
+      "name": "两翼宗师印",
+      "style": "wing_play"
+    },
+    {
+      "id": "seal_ct",
+      "name": "反击宗师印",
+      "style": "counter"
+    },
+    {
+      "id": "seal_pb",
+      "name": "铁桶宗师印",
+      "style": "park_bus"
+    },
+    {
+      "id": "seal_bl",
+      "name": "均衡宗师印",
+      "style": "balanced"
+    }
+  ]
+}

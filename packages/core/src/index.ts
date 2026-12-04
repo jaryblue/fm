@@ -1,4 +1,6 @@
 export * from './types';
+export * from './i18n';
+export * from './regions';
 export * from './namePool';
 export * from './MetaTree';
 export * from './StoryEvents';

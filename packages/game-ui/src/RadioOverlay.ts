@@ -5,6 +5,7 @@
  * - 展开式车载 FM 调谐器与歌单抽屉（模拟频率刻度指针 + 4 大电台/AUTO 切换 + 单曲点播/屏蔽）
  */
 
+import { t } from '../../core/src/i18n';
 import {
   drawBadge,
   drawButton,
@@ -95,8 +96,8 @@ export class RadioOverlay {
 
   private getMiniRect(route: string): { x: number; y: number; w: number; h: number } | null {
     if (route === 'prologue') return null;
-    // 全页面统一锁定顶部中段安全区，确保跨页面位置与 NOW PLAYING 浮条完全一致
-    return { x: 556, y: 12, w: 248, h: 44 };
+    // 全页面统一锁定顶部中段安全区，避开开局向导步骤条与比赛日计分板
+    return { x: 564, y: 12, w: 244, h: 44 };
   }
 
   private drawEqBars(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, active: boolean): void {
@@ -144,7 +145,7 @@ export class RadioOverlay {
     this.drawEqBars(ctx, x + 11, y + 14, accent, st.isPlaying);
 
     // 频段与模式行
-    const freqText = `${st.activeStation.freq} · ${st.activeStation.name}`;
+    const freqText = `${st.activeStation.freq} · ${t(st.activeStation.name)}`;
     drawText(ctx, fitText(ctx, freqText, bodyW - 84, 11.5, true, true), x + 31, y + 14, {
       size: 11.5,
       bold: true,
@@ -157,12 +158,12 @@ export class RadioOverlay {
 
     // 曲名行（超长时平滑滚动跑马灯）
     const trackLabel = !st.audioEnabled
-      ? 'BGM 已关闭 · 点此调频'
+      ? t('radio.bgm_off')
       : st.isPaused
-      ? `已暂停 · ${st.currentTrack?.title ?? 'PITCH FM'}`
+      ? t('radio.paused', { title: st.currentTrack?.title ?? 'PITCH FM' })
       : st.currentTrack
-      ? `${st.currentTrack.title} · ${st.currentTrack.subtitle}`
-      : '点击开启 PITCH FM 电台';
+      ? `${st.currentTrack.title} · ${t(st.currentTrack.subtitle)}`
+      : t('radio.click_open');
 
     const clipX = x + 31;
     const clipW = bodyW - 38;
@@ -228,12 +229,13 @@ export class RadioOverlay {
     const enterP = easeOutCubic(Math.min(1, age / 0.28));
     const exitP = this.nowPlayingTimer < 0.35 ? easeOutCubic(this.nowPlayingTimer / 0.35) : 1;
     const alpha = Math.max(0, Math.min(1, enterP * exitP));
-    const slideY = (1 - enterP) * -12;
+    const slideX = (1 - enterP) * 10;
 
-    const bw = 314;
-    const bh = 54;
-    const bx = Math.max(14, Math.min(THEME.W - bw - 14, rect.x));
-    const by = rect.y + rect.h + 8 + slideY;
+    // 锁定在顶部中段安全区槽位内，覆盖迷你胶囊而不下探遮挡下方页面大标题
+    const bw = 282;
+    const bh = 48;
+    const bx = Math.max(14, Math.min(THEME.W - bw - 14, rect.x - 6 + slideX));
+    const by = Math.max(8, rect.y - 2);
     const accent = st.activeStation.color;
 
     ctx.save();
@@ -247,14 +249,14 @@ export class RadioOverlay {
     });
 
     // 旋转黑胶微图标
-    const vx = bx + 26;
+    const vx = bx + 24;
     const vy = by + bh / 2;
     ctx.save();
     ctx.translate(vx, vy);
     ctx.rotate(this.elapsed * 2.4);
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.6;
@@ -262,31 +264,31 @@ export class RadioOverlay {
     ctx.strokeStyle = 'rgba(244, 239, 228, 0.24)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(0, 0, 10, 0.2, 2.2);
+    ctx.arc(0, 0, 8.5, 0.2, 2.2);
     ctx.stroke();
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.arc(0, 0, 1.6, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     drawText(
       ctx,
-      `NOW PLAYING · ${st.activeStation.freq} ${st.activeStation.name}`,
-      bx + 50,
-      by + 17,
+      fitText(ctx, `NOW PLAYING · ${st.activeStation.freq} ${t(st.activeStation.name)}`, bw - 54, 11.5, true, true),
+      bx + 46,
+      by + 15,
       { size: 11.5, bold: true, color: accent, mono: true, rawSize: true }
     );
     drawText(
       ctx,
-      fitText(ctx, `${st.currentTrack.title}  ·  ${st.currentTrack.subtitle}`, bw - 62, 13.5, true, true),
-      bx + 50,
-      by + 37,
-      { size: 13.5, bold: true, color: THEME.TX1, rawSize: true }
+      fitText(ctx, `${st.currentTrack.title}  ·  ${t(st.currentTrack.subtitle)}`, bw - 54, 13, true, true),
+      bx + 46,
+      by + 33,
+      { size: 13, bold: true, color: THEME.TX1, rawSize: true }
     );
     ctx.restore();
   }
@@ -331,7 +333,7 @@ export class RadioOverlay {
     hits.add(mx, my, mw, mh, () => {});
 
     // 1. 顶部标题与模式状态
-    drawText(ctx, 'PITCH FM · 车载电台调谐器', mx + 24, my + 32, {
+    drawText(ctx, t('radio.title'), mx + 24, my + 32, {
       size: 19,
       bold: true,
       color: THEME.GOLD_LIGHT,
@@ -343,11 +345,11 @@ export class RadioOverlay {
       my + 20,
       146,
       24,
-      st.mode === 'auto' ? 'AUTO · 智能随场景' : `锁定 · ${st.activeStation.freq}`,
+      st.mode === 'auto' ? t('radio.mode_auto') : t('radio.mode_locked', { freq: st.activeStation.freq }),
       THEME.BG_DEEP,
       st.mode === 'auto' ? THEME.LIME : st.activeStation.color
     );
-    drawButton(ctx, hits, mx + mw - 100, my + 14, 78, 36, '关闭', () => {
+    drawButton(ctx, hits, mx + mw - 100, my + 14, 78, 36, t('common.close'), () => {
       this.close();
     }, { variant: 'ghost', fontSize: 12.5, icon: 'close' });
 
@@ -401,8 +403,8 @@ export class RadioOverlay {
     // 3. 频道切换按钮排（AUTO + 4 大电台）
     const tabY = dialY + dialH + 10;
     const modeItems: Array<{ mode: RadioMode; label: string; color: string }> = [
-      { mode: 'auto', label: 'AUTO 智能', color: THEME.LIME },
-      ...RADIO_STATIONS.map(s => ({ mode: s.id as RadioMode, label: `${s.freq.replace('FM ', '')} ${s.name.slice(0, 4)}`, color: s.color })),
+      { mode: 'auto', label: t('radio.tab_auto'), color: THEME.LIME },
+      ...RADIO_STATIONS.map(s => ({ mode: s.id as RadioMode, label: `${s.freq.replace('FM ', '')} ${t(s.name)}`, color: s.color })),
     ];
     const tabGap = 8;
     const tabW = Math.floor((dialW - tabGap * (modeItems.length - 1)) / modeItems.length);
@@ -444,8 +446,8 @@ export class RadioOverlay {
     drawRoundRect(ctx, dialX, deckY, dialW, deckH, 8, 'rgba(10, 26, 20, 0.88)', THEME.HUD_BORDER, 1.5);
     this.drawEqBars(ctx, dialX + 14, deckY + 14, st.activeStation.color, st.isPlaying);
     const curTitle = st.currentTrack
-      ? `${st.currentTrack.title}  ·  ${st.currentTrack.subtitle}`
-      : '尚未开始播放';
+      ? `${st.currentTrack.title}  ·  ${t(st.currentTrack.subtitle)}`
+      : t('radio.not_playing');
     drawText(ctx, fitText(ctx, curTitle, 340, 14.5, true, true), dialX + 36, deckY + 22, {
       size: 14.5,
       bold: true,
@@ -453,8 +455,8 @@ export class RadioOverlay {
       rawSize: true,
     });
     const curMeta = st.currentTrack
-      ? `${st.activeStation.freq} ${st.activeStation.name}  |  ${st.currentTrack.artist}`
-      : st.activeStation.tagline;
+      ? `${st.activeStation.freq} ${t(st.activeStation.name)}  |  ${st.currentTrack.artist}`
+      : t(st.activeStation.tagline);
     drawText(ctx, fitText(ctx, curMeta, 340, 12, false, true), dialX + 36, deckY + 42, {
       size: 12,
       color: st.activeStation.color,
@@ -503,13 +505,13 @@ export class RadioOverlay {
 
     // 5. 当前电台歌单列表（最多 7 首，全部一屏展示无需滚动）
     const listY = deckY + deckH + 14;
-    drawText(ctx, `${viewStation.freq} · ${viewStation.name} 歌单`, dialX, listY, {
+    drawText(ctx, t('radio.playlist_hdr', { freq: viewStation.freq, name: t(viewStation.name) }), dialX, listY, {
       size: 13.5,
       bold: true,
       color: viewStation.color,
       rawSize: true,
     });
-    drawText(ctx, viewStation.tagline, dialX + dialW, listY, {
+    drawText(ctx, t(viewStation.tagline), dialX + dialW, listY, {
       size: 12,
       color: THEME.TX2,
       align: 'right',
@@ -557,7 +559,7 @@ export class RadioOverlay {
         color: isBlocked ? THEME.TX3 : isCurrent ? THEME.LIME : THEME.TX1,
         rawSize: true,
       });
-      drawText(ctx, fitText(ctx, tr.subtitle, 140, 12, false, true), dialX + 312, ry + rowH / 2, {
+      drawText(ctx, fitText(ctx, t(tr.subtitle), 140, 12, false, true), dialX + 312, ry + rowH / 2, {
         size: 12,
         color: isBlocked ? THEME.TX3 : THEME.TX2,
         rawSize: true,
@@ -582,7 +584,7 @@ export class RadioOverlay {
         ry + 4,
         62,
         26,
-        isBlocked ? '已跳过' : '跳过',
+        isBlocked ? t('radio.skipped') : t('radio.skip'),
         () => {
           SoundEngine.toggleTrackBlocked(tr.id);
           onPersist();
@@ -594,7 +596,7 @@ export class RadioOverlay {
     // 6. 底部快捷键提示
     drawText(
       ctx,
-      '快捷键：R 切换电台   ·   [ / ] 上一首 / 下一首   ·   M 展开/收起车载电台   ·   ESC 关闭',
+      t('radio.shortcuts'),
       mx + mw / 2,
       my + mh - 18,
       { size: 12, color: THEME.TX2, align: 'center', rawSize: true }

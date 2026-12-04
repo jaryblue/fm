@@ -1,4 +1,7 @@
+import { TRAIT_ID } from '../../engine/src/traitIds';
 import { FormationName, TacticalStyle } from '../../engine/src/types';
+import { t } from './i18n';
+import { getClubDisplayName } from './regions';
 import {
   generateRoundRobinFixtures,
   getLeagueTierInfo,
@@ -18,6 +21,13 @@ import {
   generateTierPyramid,
   stripRedundantAIPlayerFields,
 } from './PlayerPool';
+import {
+  BIO_EVENT,
+  BIO_VAL_TAG,
+  recordBioEvent,
+  recordBioSeasonLog,
+  recordBioValuePoint,
+} from './PlayerBiography';
 import {
   ClubDirectoryEntry,
   DraftPlayer,
@@ -63,7 +73,7 @@ function computeWorldStandings(
   for (const e of entries) {
     map.set(e.id, {
       clubId: e.id,
-      clubName: e.name,
+      clubName: getClubDisplayName(e),
       isUser: e.id === userClubId,
       played: 0,
       won: 0,
@@ -156,10 +166,11 @@ export function ensureWorldPyramidIntegrity(state: LeagueSaveState): void {
     const xiaoyu = createChenXiaoyuPlayer();
     if (stIdx >= 0) squad[stIdx] = xiaoyu;
     else squad[squad.length - 1] = xiaoyu;
+    const dawnName = t('world.dawn_name');
     t1[idx] = {
       id: DAWN_CLUB_ID,
-      name: state.clubs?.some(c => c.name === '曙光竞技') ? '新曙光竞技' : '曙光竞技',
-      shortName: '曙光',
+      name: state.clubs?.some(c => c.name === dawnName || c.name === '\u66d9\u5149\u7ade\u6280') ? t('world.dawn_name_new') : dawnName,
+      shortName: t('world.dawn_short'),
       primaryColor: '#B91C1C',
       secondaryColor: '#F59E0B',
       awayPrimaryColor: '#F8FAFC',
@@ -564,16 +575,16 @@ function advanceChenXiaoyuOffSeason(p: DraftPlayer, nextSeason: number): void {
   p.silverTraits = p.silverTraits ?? [];
   p.traits = p.traits ?? [];
 
-  if (age >= 23 && !p.goldTraits.includes('禁区狐狸')) {
-    p.silverTraits = p.silverTraits.filter(t => t !== '禁区狐狸');
-    p.goldTraits.push('禁区狐狸');
-    if (!p.traits.includes('禁区狐狸')) p.traits.push('禁区狐狸');
+  if (age >= 23 && !p.goldTraits.includes(TRAIT_ID.FOX_IN_BOX)) {
+    p.silverTraits = p.silverTraits.filter(tr => tr !== TRAIT_ID.FOX_IN_BOX);
+    p.goldTraits.push(TRAIT_ID.FOX_IN_BOX);
+    if (!p.traits.includes(TRAIT_ID.FOX_IN_BOX)) p.traits.push(TRAIT_ID.FOX_IN_BOX);
   }
   if (age >= 25) {
-    if (!p.goldTraits.includes('远射重炮')) {
-      p.silverTraits = p.silverTraits.filter(t => t !== '远射重炮');
-      p.goldTraits.push('远射重炮');
-      if (!p.traits.includes('远射重炮')) p.traits.push('远射重炮');
+    if (!p.goldTraits.includes(TRAIT_ID.LONG_SHOT)) {
+      p.silverTraits = p.silverTraits.filter(tr => tr !== TRAIT_ID.LONG_SHOT);
+      p.goldTraits.push(TRAIT_ID.LONG_SHOT);
+      if (!p.traits.includes(TRAIT_ID.LONG_SHOT)) p.traits.push(TRAIT_ID.LONG_SHOT);
     }
     p.shirtNumber = 10;
   }
@@ -613,9 +624,29 @@ export function advanceWorldOffSeason(state: LeagueSaveState): void {
             const drop = p.age >= 33 ? 2 : 1;
             p.attributes.pace = Math.max(25, p.attributes.pace - drop);
             p.attributes.stamina = Math.max(25, p.attributes.stamina - drop);
-            p.ca = computeWeightedCA(p.role, p.attributes);
+            p.ca = Math.min(pa, computeWeightedCA(p.role, p.attributes));
           }
           p.marketValue = calcTransferValue(p);
+        }
+
+        // 归档其他 6 个级别 AI 球员的本季台账与季末身价点
+        const st = p.seasonStats;
+        if (st && st.appearances > 0) {
+          const avgR = st.ratingMatches && st.ratingMatches > 0 ? (st.ratingSum ?? 0) / st.ratingMatches : 0;
+          const mv = p.marketValue ?? calcTransferValue(p);
+          recordBioSeasonLog(state, p, {
+            season: state.seasonNumber ?? 1,
+            tier: t,
+            clubName: e.name,
+            appearances: st.appearances,
+            goals: st.goals,
+            assists: st.assists,
+            cleanSheets: st.cleanSheets ?? 0,
+            avgRating: avgR,
+            ca: p.ca,
+            marketValue: mv,
+          });
+          recordBioValuePoint(p, state.seasonNumber ?? 1, getTierRegularRounds(t), mv, p.ca, BIO_VAL_TAG.SEASON_END);
         }
 
         const shouldRetire =
@@ -667,6 +698,9 @@ export function advanceWorldOffSeason(state: LeagueSaveState): void {
     if (buyerWeakIdx < 0) continue;
 
     const outgoing = buyer.squad![buyerWeakIdx];
+    const fee = star.marketValue ?? calcTransferValue(star);
+    recordBioEvent(state, star, nextSeason, 0, BIO_EVENT.AI_TRANSFER, buyer.name, fee, buyerTier);
+    recordBioValuePoint(star, nextSeason, 0, fee, star.ca, BIO_VAL_TAG.TRANSFER);
     buyer.squad![buyerWeakIdx] = star;
     seller.squad![starIdx] = outgoing;
   }
@@ -710,7 +744,7 @@ export function placeSoldUserPlayerInPyramid(
     }
   }
   if (!destEntry) {
-    return { clubName: destClubName ?? '上级联赛劲旅', tier: destTierHint ?? Math.max(1, (state.currentTier ?? 7) - 1) };
+    return { clubName: destClubName ?? t('world.upper_club_fallback'), tier: destTierHint ?? Math.max(1, (state.currentTier ?? 7) - 1) };
   }
 
   const copy = stripRedundantAIPlayerFields(JSON.parse(JSON.stringify(player)) as DraftPlayer);

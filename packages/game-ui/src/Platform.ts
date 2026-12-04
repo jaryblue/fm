@@ -45,6 +45,12 @@ export interface PlatformAdapter {
     maxLen: number,
     onChange: (val: string) => void,
     onSubmit: () => void,
-    onCancel: () => void
+    onCancel: () => void,
+    opts?: {
+      rect?: { x: number; y: number; w: number; h: number };
+      placeholder?: string;
+      mode?: 'text' | 'code';
+    }
   ): () => void;
+  syncImeInputValue?(val: string): void;
 }

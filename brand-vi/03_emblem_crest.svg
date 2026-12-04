@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet">
+  <title>再开一局 / ONE MORE MATCH — 独立盾徽标识</title>
+  
+  <defs>
+    <linearGradient id="cr_goldBevel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6DC88"/>
+      <stop offset="45%" stop-color="#D5A43F"/>
+      <stop offset="100%" stop-color="#9A6B1D"/>
+    </linearGradient>
+    <linearGradient id="cr_goldStripe" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ECC564"/>
+      <stop offset="50%" stop-color="#C9922F"/>
+      <stop offset="100%" stop-color="#E3B852"/>
+    </linearGradient>
+    <linearGradient id="cr_crimson" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CC3026"/>
+      <stop offset="100%" stop-color="#941C16"/>
+    </linearGradient>
+    <linearGradient id="cr_creamText" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDF6DA"/>
+      <stop offset="58%" stop-color="#F2E2AA"/>
+      <stop offset="100%" stop-color="#E0C374"/>
+    </linearGradient>
+    <linearGradient id="cr_plaqueBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#192520"/>
+      <stop offset="55%" stop-color="#121B17"/>
+      <stop offset="100%" stop-color="#0D1512"/>
+    </linearGradient>
+    <radialGradient id="cr_ballShade" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="65%" stop-color="#EFE6CE"/>
+      <stop offset="100%" stop-color="#C8BA99"/>
+    </radialGradient>
+    <pattern id="cr_halftoneDark" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#050807" opacity="0.55"/>
+      <circle cx="6" cy="6" r="1.2" fill="#050807" opacity="0.55"/>
+    </pattern>
+    <pattern id="cr_halftoneLight" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2.5" cy="2.5" r="1.1" fill="#F4EFE4" opacity="0.055"/>
+      <circle cx="7.5" cy="7.5" r="1.1" fill="#F4EFE4" opacity="0.055"/>
+    </pattern>
+    <clipPath id="cr_shieldClip">
+      <path d="M 104,72 C 74,84 48,91 34,94 L 34,166 C 34,212 62,240 104,257 C 146,240 174,212 174,166 L 174,94 C 160,91 134,84 104,72 Z"/>
+    </clipPath>
+    <clipPath id="cr_ballClip">
+      <circle cx="104" cy="164" r="43"/>
+    </clipPath>
+    <clipPath id="cr_plaqueClip">
+      <polygon points="145,42 1171,42 1107.5,296 81.5,296"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(256, 256) scale(2.05) translate(-104, -163)">
+    
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#cr_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#cr_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#cr_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#cr_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#cr_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#cr_ballShade)"/>
+    <g clip-path="url(#cr_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+  </g>
+</svg>

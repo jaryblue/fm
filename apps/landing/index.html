@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《再开一局》— 90 分钟全场实时模拟的新世代足球经理</title>
+  <meta name="description" content="不靠文字掷骰，不填电子表格。直接在首屏体验 22 人 10Hz 全场实时模拟单局试玩 · 9 卷精装战术手册 · 全 7 级 106 队持久世界 · 纯单机策略无氪金抽卡。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="《再开一局》— 90 分钟全场实时模拟的新世代足球经理" />
+  <meta property="og:description" content="22 人 10Hz 全场实时模拟 · 9 卷精装战术手册 · 全 7 级 106 队持久世界 · 纯单机策略无氪金抽卡。" />
+  <meta property="og:image" content="./assets/og_banner.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="./assets/og_banner.jpg" />
+  <link rel="icon" type="image/png" href="./assets/app_icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 顶部转播导航条 -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" aria-label="再开一局首页">
+        <img src="./assets/game_logo.webp" alt="再开一局" class="brand-logo" />
+        <span class="version-pill" id="liveVersionPill" title="自动同步线上最新版本">v0.1.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#top">大屏试玩</a>
+        <a href="#engine">真引擎对比</a>
+        <a href="#study">战术书房</a>
+        <a href="#world">持久世界</a>
+        <a href="#download">多端下载</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a class="btn btn-primary btn-sm" href="/fm/" target="_blank" rel="noopener noreferrer">
+          进入完整赛季
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero 首屏：大屏单局真实试玩竞技场 -->
+    <section class="hero-arena-section">
+      <div class="container">
+        <!-- 紧凑头版标题栏 -->
+        <div class="hero-masthead">
+          <div class="masthead-left">
+            <div class="stamp-row">
+              <span class="stamp stamp-vermilion">纯单机策略 · 零氪金抽卡</span>
+              <span class="stamp stamp-brass">10Hz 真实物理引擎直驱</span>
+            </div>
+            <h1 class="hero-title">
+              不靠文字掷骰，不填电子表格——<span class="accent-lime">现在就踢一场 90 分钟全场实时模拟</span>
+            </h1>
+          </div>
+          <div class="masthead-ctas">
+            <a class="btn btn-primary btn-md" href="/fm/" target="_blank" rel="noopener noreferrer">
+              开启完整王朝 <span class="btn-sub">免下载网页版</span>
+            </a>
+            <a class="btn btn-paper btn-md" href="#download">
+              下载桌面端 / Android
+            </a>
+          </div>
+        </div>
+
+        <!-- 大屏单局可玩比赛窗口 -->
+        <div class="arena-frame">
+          <!-- 1. 顶部转播记分与播控条 -->
+          <div class="arena-topbar">
+            <div class="arena-live-tag">
+              <span class="on-air-dot"></span>
+              <span>LIVE PLAYABLE DEMO · 10Hz</span>
+            </div>
+
+            <div class="arena-scoreboard">
+              <span class="club-pill home">曙光竞技 (我方)</span>
+              <span class="score-box" id="demoScore">0 : 0</span>
+              <span class="club-pill away">铁幕联</span>
+              <span class="clock-pill" id="demoClock">上 1'</span>
+            </div>
+
+            <div class="arena-playback">
+              <button type="button" class="ctrl-pill" id="demoPauseBtn">⏸ 暂停</button>
+              <button type="button" class="ctrl-pill" id="demoSpeedBtn" title="切换比赛倍速">2x</button>
+              <button type="button" class="ctrl-pill" id="demoRestartBtn" title="重新开球">↻ 重开</button>
+            </div>
+          </div>
+
+          <!-- 2. 16:9 满幅 T1 球场碗 Canvas + 悬浮转播 HUD -->
+          <div class="arena-pitch-wrap">
+            <canvas id="pitchDemoCanvas" width="1280" height="720" aria-label="22人10Hz实时物理球场单局试玩"></canvas>
+
+            <!-- 左上悬浮实时战报胶囊 -->
+            <div class="hud-float hud-left">
+              <div class="hud-title">
+                <span class="hud-dot"></span>
+                <span>实时文字直播</span>
+              </div>
+              <div class="hud-feed" id="hudFeed">
+                <div class="feed-line">双方 22 人列阵完毕，主裁判吹响开场哨！</div>
+              </div>
+            </div>
+
+            <!-- 右上悬浮实时统计胶囊 -->
+            <div class="hud-float hud-right">
+              <div class="hud-stat-row">
+                <span>控球 <strong id="statPoss">50:50</strong></span>
+                <span>射门 <strong id="statShots">0:0</strong></span>
+                <span>xG <strong id="statXg">0.0:0.0</strong></span>
+              </div>
+              <div class="poss-bar">
+                <div class="poss-home" id="possHomeBar" style="width: 50%"></div>
+                <div class="poss-away" id="possAwayBar" style="width: 50%"></div>
+              </div>
+            </div>
+
+            <!-- 进球 / 拍板顶部横幅 -->
+            <div class="pitch-event-banner" id="pitchEventBanner" hidden></div>
+
+            <!-- 终场结算浮层 -->
+            <div class="fulltime-overlay" id="fulltimeOverlay" hidden>
+              <div class="fulltime-card">
+                <span class="ft-kicker">FULL TIME · 单局试玩结束</span>
+                <h2 class="ft-title" id="ftTitle">终场哨响！</h2>
+                <div class="ft-score" id="ftScore">2 : 1</div>
+                <p class="ft-stats" id="ftStats">控球 54% : 46% · 射门 12 : 8 · xG 1.85 : 0.92</p>
+                <div class="ft-actions">
+                  <button type="button" class="btn btn-paper btn-md" id="ftReplayBtn">↻ 换套战术再踢一场</button>
+                  <a class="btn btn-primary btn-md" href="/fm/" target="_blank" rel="noopener noreferrer">
+                    进入完整版 · 开启 T7→T1 王朝 ▶
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 底部边线指挥台：阵型风格 + 四赛段 3 TP 手牌拍板 + 换人奇兵 -->
+          <div class="arena-deck">
+            <!-- 左：阵型与战术风格实时切换 -->
+            <div class="deck-tactics">
+              <div class="deck-label">临场阵型与风格（实时生效）</div>
+              <div class="mini-btn-row" id="demoFormBtns">
+                <button type="button" class="mini-btn active" data-form="4-3-3">4-3-3</button>
+                <button type="button" class="mini-btn" data-form="3-5-2">3-5-2</button>
+                <button type="button" class="mini-btn" data-form="5-4-1">5-4-1</button>
+              </div>
+              <div class="mini-btn-row" id="demoStyleBtns">
+                <button type="button" class="mini-btn active" data-style="gegenpress">高位逼抢</button>
+                <button type="button" class="mini-btn" data-style="tiki_taka">传控渗透</button>
+                <button type="button" class="mini-btn" data-style="park_bus">铁桶防反</button>
+              </div>
+            </div>
+
+            <!-- 中：真实四赛段 3 TP 指挥手牌 -->
+            <div class="deck-hand">
+              <div class="hand-meta">
+                <div class="seg-pills" id="segPills">
+                  <span class="seg-pill active" data-seg="s1">0'-20'</span>
+                  <span class="seg-pill" data-seg="s2">21'-45'</span>
+                  <span class="seg-pill" data-seg="s3">46'-70'</span>
+                  <span class="seg-pill" data-seg="s4">71'-90'+</span>
+                </div>
+                <div class="tp-live-badge" id="arenaTpText">指挥费 3⚡ · 本段 0/2</div>
+              </div>
+
+              <div class="hand-cards" id="arenaHandCards">
+                <button type="button" class="play-card" data-card="tt_steady">
+                  <img src="./assets/dir_tt_m_atk_1.webp" alt="手术刀中路渗透" />
+                  <div class="play-card-info">
+                    <div class="play-card-top">
+                      <strong>手术刀渗透</strong>
+                      <span class="pc-cost c1">1⚡</span>
+                    </div>
+                    <span class="pc-eff">+直塞/短传 · 中场控球</span>
+                  </div>
+                </button>
+
+                <button type="button" class="play-card" data-card="gp_gamble">
+                  <img src="./assets/dir_gp_m_atk_2.webp" alt="重金属中场海啸" />
+                  <div class="play-card-info">
+                    <div class="play-card-top">
+                      <strong>重金属海啸</strong>
+                      <span class="pc-cost c2">2⚡</span>
+                    </div>
+                    <span class="pc-eff">+速10 射8 · 耗体×1.3</span>
+                  </div>
+                </button>
+
+                <button type="button" class="play-card play-card-ace" data-card="fu_ace">
+                  <img src="./assets/dir_fu_5_gp.webp" alt="五盾无忧中场绞肉机" />
+                  <div class="play-card-info">
+                    <div class="play-card-top">
+                      <strong>五盾绞肉机</strong>
+                      <span class="pc-cost c3">3⚡</span>
+                    </div>
+                    <span class="pc-eff">防+12 压迫封锁 · 王牌</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <!-- 右：替补奇兵换人（触发第四官员电子换人牌） -->
+            <div class="deck-sub">
+              <div class="deck-label">边线换人（电子换人牌）</div>
+              <button type="button" class="sub-trigger-btn" id="demoSubBtn">
+                <span class="sub-tag">超级替补</span>
+                <strong>换上 #22 闪电边锋</strong>
+                <span class="sub-hint">换下体能最低球员</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部 4 条核心卖点速览 -->
+        <div class="hero-metrics-bar">
+          <div class="metric-item">
+            <strong>2,700+ 物理帧</strong>
+            <span>10Hz 固定步长 · 绝非文字掷骰</span>
+          </div>
+          <div class="metric-item">
+            <strong>9 卷战术手册</strong>
+            <span>18 合参王牌 · 跨流派代价删除线</span>
+          </div>
+          <div class="metric-item">
+            <strong>全 7 级 106 队</strong>
+            <span>固定班底持久化 · 旧将真实转会</span>
+          </div>
+          <div class="metric-item">
+            <strong>0 废话邮件</strong>
+            <span>砍掉假发布会 · 一晚踢完一赛季</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: 为什么敢说「真引擎」 -->
+    <section class="section" id="engine">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">01 · REAL-TIME MATCH ENGINE</span>
+          <h2 class="section-title">拒绝「随机事件抽签」，每一个进球都是在球场上真踢出来的</h2>
+          <p class="section-desc">
+            市面上大多数轻量与肉鸽足球游戏都用概率表和文字事件驱动比赛；《再开一局》把完整 2D 物理引擎塞进轻量跨端包体，让你既不用忍受 40 小时慢热，也不会失去真正执教的临场掌控感。
+          </p>
+        </div>
+
+        <div class="compare-grid">
+          <article class="paper-card compare-old">
+            <div class="card-kicker">传统轻量 / 肉鸽足球 &amp; 臃肿模拟器的痛点</div>
+            <ul class="check-list cross">
+              <li><strong>后台掷骰播文字：</strong>比赛只是随机事件抽签，换战术像在玄学祈祷。</li>
+              <li><strong>每周 60 封废话邮件：</strong>不停应付假新闻发布会和莫名其妙的更衣室闹情绪。</li>
+              <li><strong>干坐着「被 FM」：</strong>全场狂轰门柱却毫无还手之力，只能被动看录像。</li>
+              <li><strong>氪金开包味太重：</strong>一进游戏就弹抽卡包、拼战力数值，毫无战术博弈。</li>
+            </ul>
+          </article>
+
+          <article class="paper-card compare-new">
+            <div class="card-kicker kicker-green">《再开一局》的解法</div>
+            <ul class="check-list tick">
+              <li><strong>10Hz 固定物理步长：</strong>22 人实时跑位、越位线几何计算、球高 &lt;2.1m 才能拦截、9.15m 排人墙。</li>
+              <li><strong>零垃圾时间：</strong>砍掉废话邮件与嵌套菜单，极速夏窗建队，一晚踢完完整赛季。</li>
+              <li><strong>有代价的临场指挥权：</strong>每段 3 TP 预算，拍下指令即刻改写球场空间与节奏。</li>
+              <li><strong>纯单机策略构筑：</strong>无任何内购抽卡，全靠球探慧眼、魔鬼特训与战术手册破局。</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="skill-strip" style="margin-top: 22px;">
+          <div class="skill-strip-badge">
+            <img src="./assets/sk_sk_bl_1.webp" alt="电梯世界波" loading="lazy" />
+            <div>
+              <strong>59 个真实窗口主动绝技</strong>
+              <span>绝非随时乱按——仅在「连续 4 脚传导」「失球后 4 分钟内」「70' 后领先守胜」等真实球场窗口瞬间亮起，物理干预当下这一脚。</span>
+            </div>
+          </div>
+          <div class="skill-strip-badge">
+            <img src="./assets/sk_sk_m_gp.webp" alt="九十秒地狱窒息" loading="lazy" />
+            <div>
+              <strong>122 张独立插画临场手牌</strong>
+              <span>6 大流派 + 16 套阵型专属 + 18 张双书合参王牌，每一张都拥有独立 Risograph 印刷风插画与明确的攻防双刃剑取舍。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: 战术书房 × 跨流派「代价删除线」互动演示 -->
+    <section class="section study-section" id="study">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">02 · MANAGER'S TACTICAL STUDY</span>
+          <h2 class="section-title">翻开 9 卷精装战术手册，亲手用「删除线」划掉战术短板</h2>
+          <p class="section-desc">
+            告别千篇一律的 4-2-3-1 模板。开局 4 点自主研习 6 大流派 × 3 套防线手册，解锁 18 张「双书合参」名帅王牌；当宗师印达标后，你可以用<strong>另一本手册的被动节点去对冲当前手牌的负面代价</strong>——而且游戏内<strong>故意不给任何保姆提示</strong>，等你自己悟出来。
+          </p>
+        </div>
+
+        <div class="study-workbench">
+          <!-- 左：书架组合选择器 -->
+          <div class="bookshelf-panel">
+            <div class="shelf-group">
+              <div class="shelf-label">1. 选一本流派战术手册</div>
+              <div class="book-grid" id="styleBooks">
+                <button type="button" class="book-btn active" data-style="gp">
+                  <img src="./assets/book_spine_gegenpress.webp" alt="高位逼抢" loading="lazy" />
+                  <span>高位逼抢</span>
+                </button>
+                <button type="button" class="book-btn" data-style="tt">
+                  <img src="./assets/book_spine_tiki_taka.webp" alt="传控渗透" loading="lazy" />
+                  <span>传控渗透</span>
+                </button>
+                <button type="button" class="book-btn" data-style="ct">
+                  <img src="./assets/book_spine_counter.webp" alt="快速反击" loading="lazy" />
+                  <span>快速反击</span>
+                </button>
+                <button type="button" class="book-btn" data-style="wp">
+                  <img src="./assets/book_spine_wing_play.webp" alt="两翼齐飞" loading="lazy" />
+                  <span>两翼齐飞</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="shelf-group">
+              <div class="shelf-label">2. 选一本防线体系手册（双书合参）</div>
+              <div class="book-grid book-grid-3" id="defBooks">
+                <button type="button" class="book-btn active" data-def="5">
+                  <img src="./assets/book_spine_5back.webp" alt="五后卫体系" loading="lazy" />
+                  <span>五后卫体系</span>
+                </button>
+                <button type="button" class="book-btn" data-def="4">
+                  <img src="./assets/book_spine_4back.webp" alt="四后卫体系" loading="lazy" />
+                  <span>四后卫体系</span>
+                </button>
+                <button type="button" class="book-btn" data-def="3">
+                  <img src="./assets/book_spine_3back.webp" alt="三中卫体系" loading="lazy" />
+                  <span>三中卫体系</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="seal-banner">
+              <img src="./assets/seal_rank_lv9.webp" alt="宗师印 Lv.9" loading="lazy" />
+              <div>
+                <strong>第 10 本《足球大师》与宗师印 Lv.0–Lv.9</strong>
+                <p>每 100% 完本一卷手册，宗师印永久 +1 级，逐步解锁跨流派对冲权限、全攻全守觉醒与额外赛段 TP。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右：摊开的教练笔记 + 跨流派对冲删除线演示 -->
+          <div class="notebook-panel">
+            <img src="./assets/stamp_fusion_wax.webp" alt="双书合参火漆印" class="wax-stamp" loading="lazy" />
+
+            <div class="fusion-preview">
+              <div class="fusion-art-box">
+                <img id="fusionImg" src="./assets/dir_fu_5_gp.webp" alt="双书合参王牌" />
+              </div>
+              <div class="fusion-meta">
+                <span class="fusion-tag" id="fusionCombo">高位逼抢 × 五后卫体系</span>
+                <h3 class="fusion-title" id="fusionTitle">五盾无忧中场绞肉机</h3>
+                <p class="fusion-desc" id="fusionDesc">五后卫弧形铁闸兜底，解放中前场五人全场绞杀，打破「五后卫只能摆大巴」的刻板印象。</p>
+              </div>
+            </div>
+
+            <div class="hedge-box">
+              <div class="hedge-head">
+                <div>
+                  <span class="hedge-kicker">硬核构筑演示 · 跨流派对冲删除线</span>
+                  <p class="hedge-sub">尝试切换下方开关，体验「用另一本手册被动抵消副作用」的真实反馈：</p>
+                </div>
+                <button type="button" class="hedge-toggle" id="hedgeToggle" aria-pressed="false">
+                  <span class="toggle-dot"></span>
+                  <span id="hedgeToggleText">未解锁跨流派被动</span>
+                </button>
+              </div>
+
+              <div class="hedge-rows" id="hedgeRows">
+                <div class="hedge-row">
+                  <span class="hedge-metric">高位逼抢 · 重金属海啸</span>
+                  <span class="hedge-val">
+                    <span class="raw-risk">体能消耗 ×1.30</span>
+                    <span class="net-risk">→ ×1.12 <small>(已由《传控》体能分配被动对冲)</small></span>
+                  </span>
+                </div>
+                <div class="hedge-row">
+                  <span class="hedge-metric">压上造越位 · 风险暴露</span>
+                  <span class="hedge-val">
+                    <span class="raw-risk">对手直塞 +10%</span>
+                    <span class="net-risk">→ +4% <small>(已由《铁桶》中路封锁被动对冲)</small></span>
+                  </span>
+                </div>
+                <div class="hedge-row">
+                  <span class="hedge-metric">疯狂贴身绞杀 · 吃牌风险</span>
+                  <span class="hedge-val">
+                    <span class="raw-risk">犯规率 ×1.60</span>
+                    <span class="net-risk">→ ×1.31 <small>(已由《均衡》钢铁纪律被动对冲)</small></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: 全 7 级 106 队持久世界 × 复古电视演播室 -->
+    <section class="section section-alt" id="world">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">03 · PERSISTENT 7-TIER PYRAMID</span>
+          <h2 class="section-title">全 7 级 106 队真实演化，这片绿茵记得每一个人</h2>
+          <p class="section-desc">
+            不是升一级就重抽一批假对手。全金字塔 106 支俱乐部拥有持久化固定阵容与严格守恒的升降级名额——打开复古电视演播室 <strong>PITCH TV</strong>，随时切台追踪你卖出的旧将与顶级联赛的序章故人。
+          </p>
+        </div>
+
+        <div class="tv-studio">
+          <div class="tv-channels" role="tablist" aria-label="演播室频道切换">
+            <button type="button" class="ch-btn active" data-ch="t7" role="tab" aria-selected="true">
+              <span class="ch-code">CH-7</span>
+              <span class="ch-name">T7 社区业余</span>
+              <span class="ch-badge live">LIVE · 起步</span>
+            </button>
+            <button type="button" class="ch-btn" data-ch="t4" role="tab" aria-selected="false">
+              <span class="ch-code">CH-4</span>
+              <span class="ch-name">T4 乙级联赛</span>
+              <span class="ch-badge alumni">旧将追踪</span>
+            </button>
+            <button type="button" class="ch-btn" data-ch="t1" role="tab" aria-selected="false">
+              <span class="ch-code">CH-1</span>
+              <span class="ch-name">T1 超级联赛</span>
+              <span class="ch-badge star">★ 序章故人</span>
+            </button>
+          </div>
+
+          <div class="tv-screen" id="tvScreen">
+            <div class="tv-scanline" id="tvScanline"></div>
+            <img id="tvBg" src="./assets/bg_portal_stadium_t7.webp" alt="球场背景" class="tv-bg" />
+            <div class="tv-overlay">
+              <div class="tv-top-bar">
+                <span class="tv-program" id="tvProgram">PITCH TV · CH-7 社区业余联赛</span>
+                <span class="tv-scale" id="tvScale">10 支球队 · 18 轮双循环 · 升 3 名额</span>
+              </div>
+
+              <div class="tv-body">
+                <div class="tv-story-card">
+                  <h3 id="tvHeadline">从草皮坑洼的社区球场出发，一晚开启草根王朝</h3>
+                  <p id="tvDesc">
+                    用有限预算在转会市场淘高潜小妖、安排魔鬼特训突破上限。每一支你在这里交手过的对手，都拥有持久化班底，未来升级或杯赛依然会狭路相逢。
+                  </p>
+                  <div class="tv-tags" id="tvTags">
+                    <span>球探淘妖人</span>
+                    <span>魔鬼特训破上限</span>
+                    <span>老队长梅利纳传火</span>
+                  </div>
+                </div>
+
+                <div class="tv-trophy-chip">
+                  <img src="./assets/trophy_dynasty_crown.webp" alt="王朝奖杯" loading="lazy" />
+                  <div>
+                    <strong>荣誉室 × 7 大跨赛季编年史</strong>
+                    <span>把完本手册、59 绝技贴纸、122 手牌插画与 T7→T1 球场明信片全部挂上你的主帅黑板。</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tv-ticker">
+                <span class="ticker-tag">绿茵快报</span>
+                <span class="ticker-text" id="tvTicker">点击早报新闻即可一键切台直达对应演播室频道，查真实积分榜、射手榜与旧将履历。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: 多端下载与自动版本台 -->
+    <section class="section download-section" id="download">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">04 · PLAY ANYWHERE</span>
+          <h2 class="section-title">网页免下载即开即踢，电脑与手机随时「再开一局」</h2>
+          <p class="section-desc">
+            支持通过游戏内设置页「跨端同步密钥」在网页版、Android 与 macOS 间自由迁移存档。当前线上版本：<strong id="downloadVersionText">v0.1.0+79166496d85b</strong>
+          </p>
+        </div>
+
+        <div class="download-grid">
+          <a class="dl-card dl-featured" href="/fm/" target="_blank" rel="noopener noreferrer">
+            <div class="dl-head">
+              <span class="dl-title">Web 网页版</span>
+              <span class="dl-badge badge-lime">推荐 · 免下载</span>
+            </div>
+            <p class="dl-sub">PC / 手机浏览器直接打开</p>
+            <p class="dl-desc">零安装、全功能一致，支持键鼠与触屏横屏操作，打开即刻进入新赛季。</p>
+            <span class="dl-cta">立即网页开踢 →</span>
+          </a>
+
+          <a class="dl-card" href="/fm-downloads/%E5%86%8D%E5%BC%80%E4%B8%80%E5%B1%80-android-minimal-debug.apk" target="_blank" rel="noopener noreferrer" download>
+            <div class="dl-head">
+              <span class="dl-title">Android (.apk)</span>
+              <span class="dl-badge badge-brass">极速版 · 支持差量热更</span>
+            </div>
+            <p class="dl-sub">安卓手机 / 平板直接安装</p>
+            <p class="dl-desc">轻量安装包，内置文件级差量 OTA 热更新，后续版本秒级自动同步，无需重装 APK。</p>
+            <span class="dl-cta">下载 Android APK ↓</span>
+          </a>
+
+          <a class="dl-card" href="/fm-downloads/%E5%86%8D%E5%BC%80%E4%B8%80%E5%B1%80%20(%E6%9E%81%E9%80%9F%E6%9C%80%E5%B0%8F%E5%8C%85)-0.1.0-arm64-mac.zip" target="_blank" rel="noopener noreferrer" download>
+            <div class="dl-head">
+              <span class="dl-title">macOS (.zip)</span>
+              <span class="dl-badge badge-brass">Apple Silicon (M1–M4)</span>
+            </div>
+            <p class="dl-sub">独立桌面客户端</p>
+            <p class="dl-desc">解压后拖入「应用程序」即可离线游玩，支持本地多槽位持久化存档与自动更新提示。</p>
+            <span class="dl-cta">下载 macOS 客户端 ↓</span>
+          </a>
+
+          <div class="dl-card dl-ios">
+            <div class="dl-head">
+              <span class="dl-title">iOS 全屏版 (PWA)</span>
+              <span class="dl-badge badge-paper">iPhone / iPad 免签</span>
+            </div>
+            <p class="dl-sub">Safari 3 步添加至主屏幕</p>
+            <ol class="ios-steps">
+              <li>用 Safari 打开 <a href="/fm/" target="_blank" rel="noopener noreferrer">网页版</a>；</li>
+              <li>点击底部/顶部的「分享」按钮；</li>
+              <li>选择「添加到主屏幕」，从图标启动即可全屏横屏游玩。</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/game_logo.webp" alt="再开一局" class="footer-logo" loading="lazy" />
+        <p>PITCH PRINT v1.0 · 90 分钟全场实时模拟的独立足球经理</p>
+      </div>
+      <div class="footer-meta">
+        <span>纯单机策略 · 无氪金抽卡</span>
+        <span>·</span>
+        <a href="/fm/" target="_blank" rel="noopener noreferrer">线上试玩</a>
+        <span>·</span>
+        <a href="#download">客户端下载</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./assets/engine.iife.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

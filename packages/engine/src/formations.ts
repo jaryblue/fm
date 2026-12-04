@@ -3,6 +3,7 @@
  * 根据 球的位置 + 控球状态 + 战术风格 + 技能网行为修正 实时计算 11 名球员的理想战术站位
  */
 
+import { et } from './i18nBridge';
 import {
   AttackDir,
   DefenseSystem,
@@ -16,68 +17,76 @@ import {
   Vec2,
 } from './types';
 
+function makeDuty(group: string, duty: PlayerDuty, fallbackLabel: string, fallbackDesc: string) {
+  return {
+    duty,
+    get label() { return et(`form.duty.${group}.${duty}.label`, fallbackLabel); },
+    get desc() { return et(`form.duty.${group}.${duty}.desc`, fallbackDesc); },
+  };
+}
+
 export const ROLE_DUTY_OPTIONS: Partial<Record<PlayerRole, Array<{ duty: PlayerDuty; label: string; desc: string }>>> = {
   ST: [
-    { duty: 'default', label: '全能前锋', desc: '均衡串联与抢点' },
-    { duty: 'false_nine', label: '伪九号', desc: '回撤接应组织，拉空防线' },
-    { duty: 'target_man', label: '站桩支点', desc: '禁区前沿护球做墙' },
-    { duty: 'poacher', label: '禁区之王', desc: '埋伏越位线极限抢点' },
+    makeDuty('ST', 'default', 'Complete Forward', 'Balanced link-up and finishing'),
+    makeDuty('ST', 'false_nine', 'False Nine', 'Drops deep to link play and drag defenders'),
+    makeDuty('ST', 'target_man', 'Target Man', 'Holds up play on the edge of the box'),
+    makeDuty('ST', 'poacher', 'Poacher', 'Plays on the shoulder for clinical box finishes'),
   ],
   LW: [
-    { duty: 'default', label: '均衡边锋', desc: '内切与传中兼顾' },
-    { duty: 'inside_forward', label: '内锋内切', desc: '切入肋部频繁起脚' },
-    { duty: 'classic_winger', label: '传统下底', desc: '拉边高速传中' },
+    makeDuty('W', 'default', 'Balanced Winger', 'Balances cutting inside and crossing'),
+    makeDuty('W', 'inside_forward', 'Inside Forward', 'Cuts into half-spaces to shoot frequently'),
+    makeDuty('W', 'classic_winger', 'Classic Winger', 'Hugs the touchline for high-speed crosses'),
   ],
   RW: [
-    { duty: 'default', label: '均衡边锋', desc: '内切与传中兼顾' },
-    { duty: 'inside_forward', label: '内锋内切', desc: '切入肋部频繁起脚' },
-    { duty: 'classic_winger', label: '传统下底', desc: '拉边高速传中' },
+    makeDuty('W', 'default', 'Balanced Winger', 'Balances cutting inside and crossing'),
+    makeDuty('W', 'inside_forward', 'Inside Forward', 'Cuts into half-spaces to shoot frequently'),
+    makeDuty('W', 'classic_winger', 'Classic Winger', 'Hugs the touchline for high-speed crosses'),
   ],
   LM: [
-    { duty: 'default', label: '均衡边前卫', desc: '攻守平衡' },
-    { duty: 'inside_forward', label: '肋部内切', desc: '内收支援禁区' },
-    { duty: 'classic_winger', label: '边路走廊', desc: '拉宽阵型传中' },
+    makeDuty('WM', 'default', 'Balanced Wide Mid', 'Balanced attack and defense'),
+    makeDuty('WM', 'inside_forward', 'Inverted Wide Mid', 'Tucks inside to support the box'),
+    makeDuty('WM', 'classic_winger', 'Touchline Mid', 'Stretches the pitch and delivers crosses'),
   ],
   RM: [
-    { duty: 'default', label: '均衡边前卫', desc: '攻守平衡' },
-    { duty: 'inside_forward', label: '肋部内切', desc: '内收支援禁区' },
-    { duty: 'classic_winger', label: '边路走廊', desc: '拉宽阵型传中' },
+    makeDuty('WM', 'default', 'Balanced Wide Mid', 'Balanced attack and defense'),
+    makeDuty('WM', 'inside_forward', 'Inverted Wide Mid', 'Tucks inside to support the box'),
+    makeDuty('WM', 'classic_winger', 'Touchline Mid', 'Stretches the pitch and delivers crosses'),
   ],
   CM: [
-    { duty: 'default', label: '全能中场', desc: '均衡调度与覆盖' },
-    { duty: 'regista', label: '拖后核心', desc: '深位控球发牌直塞' },
-    { duty: 'box_to_box', label: 'B2B奔袭', desc: '大范围前插与回防' },
-    { duty: 'mezzala', label: '肋部攻击手', desc: '前插半空间威胁球门' },
+    makeDuty('CM', 'default', 'Complete Midfielder', 'Balanced distribution and coverage'),
+    makeDuty('CM', 'regista', 'Regista', 'Deep-lying playmaker threading through balls'),
+    makeDuty('CM', 'box_to_box', 'Box-to-Box', 'Covers both boxes with relentless runs'),
+    makeDuty('CM', 'mezzala', 'Mezzala', 'Attacks half-spaces to threaten goal'),
   ],
   CDM: [
-    { duty: 'default', label: '防守后腰', desc: '稳固中路屏障' },
-    { duty: 'regista', label: '节拍器', desc: '深位精准调度长短传' },
-    { duty: 'box_to_box', label: '扫荡B2B', desc: '积极前压拦截反抢' },
+    makeDuty('CDM', 'default', 'Anchor Man', 'Shields the central defensive corridor'),
+    makeDuty('CDM', 'regista', 'Metronome', 'Dictates tempo with crisp short and long passes'),
+    makeDuty('CDM', 'box_to_box', 'Ball-Winning B2B', 'Presses aggressively to intercept and counter-press'),
   ],
   CAM: [
-    { duty: 'default', label: '经典前腰', desc: '中路串联最后一传' },
-    { duty: 'false_nine', label: '影锋串联', desc: '游走肋部策应前锋' },
-    { duty: 'mezzala', label: '肋部突击', desc: '斜插禁区抢点射门' },
+    makeDuty('CAM', 'default', 'Classic No. 10', 'Links midfield and delivers the killer pass'),
+    makeDuty('CAM', 'false_nine', 'Shadow Striker', 'Roams half-spaces to support the striker'),
+    makeDuty('CAM', 'mezzala', 'Half-Space Raider', 'Makes diagonal runs into the box to score'),
   ],
   LB: [
-    { duty: 'default', label: '传统边卫', desc: '稳守边路适度套上' },
-    { duty: 'wing_back', label: '进攻翼卫', desc: '高频下底套边传中' },
-    { duty: 'inverted_fb', label: '内收边卫', desc: '持球内收中路增援后腰' },
+    makeDuty('FB', 'default', 'Classic Fullback', 'Defends the flank with measured overlaps'),
+    makeDuty('FB', 'wing_back', 'Attacking Wingback', 'Overlaps relentlessly to deliver crosses'),
+    makeDuty('FB', 'inverted_fb', 'Inverted Fullback', 'Tucks into midfield in possession'),
   ],
   RB: [
-    { duty: 'default', label: '传统边卫', desc: '稳守边路适度套上' },
-    { duty: 'wing_back', label: '进攻翼卫', desc: '高频下底套边传中' },
-    { duty: 'inverted_fb', label: '内收边卫', desc: '持球内收中路增援后腰' },
+    makeDuty('FB', 'default', 'Classic Fullback', 'Defends the flank with measured overlaps'),
+    makeDuty('FB', 'wing_back', 'Attacking Wingback', 'Overlaps relentlessly to deliver crosses'),
+    makeDuty('FB', 'inverted_fb', 'Inverted Fullback', 'Tucks into midfield in possession'),
   ],
   LWB: [
-    { duty: 'default', label: '全能翼卫', desc: '边路攻防全覆盖' },
-    { duty: 'wing_back', label: '爆破翼卫', desc: '极限套上纵深传中' },
-    { duty: 'inverted_fb', label: '内收翼卫', desc: '内切中路配合渗透' },
+    makeDuty('WB', 'default', 'Complete Wingback', 'Full two-way flank coverage'),
+    makeDuty('WB', 'wing_back', 'Explosive Wingback', 'Pushes high for deep overlapping crosses'),
+    makeDuty('WB', 'inverted_fb', 'Inverted Wingback', 'Cuts inside to combine through the center'),
   ],
   RWB: [
-    { duty: 'default', label: '全能翼卫', desc: '边路攻防全覆盖' },
-    { duty: 'wing_back', label: '爆破翼卫', desc: '极限套上纵深传中' },
-    { duty: 'inverted_fb', label: '内收翼卫', desc: '内切中路配合渗透' },
+    makeDuty('WB', 'default', 'Complete Wingback', 'Full two-way flank coverage'),
+    makeDuty('WB', 'wing_back', 'Explosive Wingback', 'Pushes high for deep overlapping crosses'),
+    makeDuty('WB', 'inverted_fb', 'Inverted Wingback', 'Cuts inside to combine through the center'),
   ],
 };
 
@@ -106,15 +115,15 @@ export interface FormationSlot {
 
 export const FORMATION_SYSTEMS: Record<DefenseSystem, { label: string; formations: FormationName[] }> = {
   '4-back': {
-    label: '四后卫体系',
+    get label() { return et('form.sys.4-back', '4-Back System'); },
     formations: ['4-3-3', '4-2-3-1', '4-4-2', '4-1-2-1-2', '4-4-1-1', '4-1-4-1', '4-2-2-2', '4-3-2-1'],
   },
   '3-back': {
-    label: '三后卫体系',
+    get label() { return et('form.sys.3-back', '3-Back System'); },
     formations: ['3-5-2', '3-4-3', '3-4-2-1', '3-4-1-2'],
   },
   '5-back': {
-    label: '五后卫体系',
+    get label() { return et('form.sys.5-back', '5-Back System'); },
     formations: ['5-4-1', '5-3-2', '5-2-3', '5-2-1-2'],
   },
 };
@@ -173,9 +182,9 @@ export const FORMATIONS: Record<FormationName, FormationSlot[]> = {
     { role: 'CB', baseX: 22, baseY: 42 },
     { role: 'RB', baseX: 25, baseY: 58 },
     { role: 'CDM', baseX: 38, baseY: 34 },
-    { role: 'CM', baseX: 50, baseY: 22 },
-    { role: 'CM', baseX: 50, baseY: 46 },
-    { role: 'CAM', baseX: 61, baseY: 34 },
+    { role: 'CM', baseX: 50, baseY: 20 },
+    { role: 'CM', baseX: 50, baseY: 48 },
+    { role: 'CAM', baseX: 59, baseY: 34 },
     { role: 'ST', baseX: 74, baseY: 26 },
     { role: 'ST', baseX: 74, baseY: 42 },
   ],
@@ -251,10 +260,10 @@ export const FORMATIONS: Record<FormationName, FormationSlot[]> = {
     { role: 'CB', baseX: 22, baseY: 17 },
     { role: 'CB', baseX: 20, baseY: 34 },
     { role: 'CB', baseX: 22, baseY: 51 },
-    { role: 'LWB', baseX: 46, baseY: 9 },
-    { role: 'CM', baseX: 47, baseY: 27 },
-    { role: 'CM', baseX: 47, baseY: 41 },
-    { role: 'RWB', baseX: 46, baseY: 59 },
+    { role: 'LWB', baseX: 42, baseY: 9 },
+    { role: 'CM', baseX: 44, baseY: 27 },
+    { role: 'CM', baseX: 44, baseY: 41 },
+    { role: 'RWB', baseX: 42, baseY: 59 },
     { role: 'LW', baseX: 69, baseY: 14 },
     { role: 'ST', baseX: 74, baseY: 34 },
     { role: 'RW', baseX: 69, baseY: 54 },

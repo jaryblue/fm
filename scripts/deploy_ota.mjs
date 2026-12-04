@@ -30,6 +30,7 @@ const MIN_MANIFEST_PATH = path.join(OUT_DIR, 'ota-manifest-minimal.json');
 const MIN_FILES_MANIFEST_PATH = path.join(OUT_DIR, 'ota-files-minimal.json');
 
 const SERVER = process.env.FM_OTA_HOST || 'root@101.43.29.170';
+const SSH_PORT = process.env.FM_SSH_PORT || '';
 const REMOTE_DIR = '/www/wwwroot/fm-ota';
 const REMOTE_FILES_DIR = `${REMOTE_DIR}/files`;
 const PUBLIC_BASE = 'https://iisliu.cloud/fm-ota';
@@ -56,21 +57,27 @@ function fail(msg) {
   process.exit(1);
 }
 
+function sshArgs() {
+  return ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15', ...(SSH_PORT ? ['-p', SSH_PORT] : [])];
+}
+
 function ssh(script) {
-  return runCapture('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', SERVER, script]);
+  return runCapture('ssh', [...sshArgs(), SERVER, script]);
 }
 
 function scp(local, remote) {
-  run('scp', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', local, `${SERVER}:${remote}`]);
+  const portArgs = SSH_PORT ? ['-P', SSH_PORT] : [];
+  run('scp', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15', ...portArgs, '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', local, `${SERVER}:${remote}`]);
 }
 
 function rsyncDir(localDir, remoteDir) {
+  const sshCmd = `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4${SSH_PORT ? ` -p ${SSH_PORT}` : ''}`;
   run('rsync', [
     '-az',
     '--delete',
     '--exclude=.DS_Store',
     '-e',
-    'ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4',
+    sshCmd,
     `${localDir.replace(/\/+$/, '')}/`,
     `${SERVER}:${remoteDir.replace(/\/+$/, '')}/`,
   ]);

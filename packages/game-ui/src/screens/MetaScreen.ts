@@ -1,26 +1,30 @@
 /**
- * V6 局外养成中枢（方案 A · 移动/桌面双端零悬停依赖版）：
- * - 150° 宽幅单向放射星图（-167° ~ -13°）+ 双阶手牌母子卡座（1TP 稳健 + 2TP 爆发并列）
- * - 彻底摆脱鼠标悬停依赖（Touch-First）：
- *   1) 轻触任一节点即聚焦（不强弹大抽屉遮挡星盘），全盘点亮前置线 + 金色机制共振弧；
- *   2) 左上角拱肩空区常驻【选中节点速览与一键操作舱】（支持原地一键点亮、一键上下阵、1TP/2TP 切换、按需展开深度改造抽屉）；
- *   3) 右上角拱肩空区实时展示【当前机制共振闭环说明】，默认聚焦 12 点钟融合奇点，进页第一眼即看懂 Build 配合；
- *   4) 外沿 6 组手牌卡座 + 6 个主动技全量保留清爽微标签（间距 > 68px 零重叠），告别手机端盲猜图标；
- *   5) 支持单指左右划动星盘直接旋转外环流派 / 内环防线，底部常驻 4 手牌 + F1~F4 主动技配装 Dock。
+ * V6 局外养成中枢（主教练战术书房 · 主次分明精装大书版）：
+ * - 清晰的三层视觉主次（主角 = 中央精装摊开战术大书，占比 >65%）：
+ *   1) 主视觉核心（左中 816×466）：实体精装摊开战术大书——流派色硬壳皮质封面包边、奶白书页厚度层叠、中缝立体折痕阴影 + 100% 不透明绿格手稿纸，内部为纯手绘粉笔/剪报升级树；
+ *   2) 顶部辅助带（高 72px）：左侧 9 本零文字遮罩精装书架（进度条嵌于木托，抽出书本以流派丝带直连大书）+ 右上角独立「宗师印」桌面铜牌；
+ *   3) 右侧伴读笔记（336×466，与大书等高不抢戏）：去卡片化《主教练笔记》，仅承载当前手稿进度、双书奇点与点选节点的批注研习；
+ *   4) 底部极简出战条（高 84px，横贯全宽）：横向紧凑 3+1 手牌与 F1~F4 绝技迷你卡槽，把垂直空间彻底还给中央大书。
  */
 
+import { isCJKLocale, t, tStyleName } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
 import {
+  canUnlockV6Node,
+  getAligned12OClock,
   getAlignedFusions,
+  getCrossStyleAllowance,
+  getDirectiveRiskDisplaySegments,
+  getAllTacticalBooksProgress,
+  getMasterySealLevelInfo,
+  getTacticalBookProgress,
   getV6NodePrerequisites,
-  INNER_RING_SYSTEMS,
-  isStyleVisibleInFog,
-  OUTER_RING_STYLES,
+  isDirectiveAllowedInExclusiveSlots,
+  isSkillAllowedInExclusiveSlots,
   STYLE_LABELS,
   STYLE_ORIGIN_PASSIVE,
   SYSTEM_FORMATIONS,
   SYSTEM_LABELS,
-  SYSTEM_ORIGIN_PASSIVE,
   V6_ACTIVE_SKILL_MAP,
   V6_ACTIVE_SKILLS,
   V6_ALL_PASSIVES,
@@ -28,14 +32,11 @@ import {
   V6_DIRECTIVES,
   V6_FUSION_MAP,
   V6_MASTERY_SEAL_MAP,
-  V6_MASTERY_SEALS,
   V6_PASSIVE_MAP,
   V6_SEGMENTS,
   V6_STYLE_PASSIVES,
   V6_SYSTEM_PASSIVES,
-  canUnlockCore,
-  canUnlockMasterySeal,
-  canUnlockV6Node,
+  type TacticalBookRef,
   type V6AstrolabeState,
   type V6CheckpointKey,
   type V6DirectiveDef,
@@ -43,32 +44,37 @@ import {
   type V6SatelliteKey,
 } from '../../../core/src/v6';
 import { DefenseSystem, FormationName, TacticalStyle } from '../../../engine/src/types';
-import { AssetLoader, type ArtAssetId, getDirectiveAssetId, getSkillAssetId } from '../AssetLoader';
+import { ArtAssetId, AssetLoader, getDirectiveAssetId, getSkillAssetId } from '../AssetLoader';
+import { renderSkillSlot } from '../components/SkillSlotView';
+import { renderDirectiveCardSlot } from '../components/DirectiveCardView';
 import {
-  drawAstrolabeBackdropAndRings,
-  drawAstrolabeCircleNode,
-  drawAstrolabeHexFusionNode,
-  drawAstrolabeSmoothStarEdge,
-  drawAstrolabeSynergyArc,
-  drawBrassRivet,
-} from '../AstrolabeVisuals';
-import {
-  drawBadge,
   drawBroadcastHeader,
   drawButton,
   drawNavRail,
   drawPrintCard,
   drawRoundRect,
-  drawText,
+  drawStamp,
+  drawStrikeTextSegments,
   drawWrappedText,
   fitText,
-  getHalftonePattern,
+  fitTextWithShrink,
   HitRegistry,
   NavRailTab,
+  wrapTextLines,
 } from '../CanvasKit';
 import { SoundEngine } from '../SoundEngine';
-import { IS_MOBILE, THEME } from '../Theme';
-import { drawIcon, drawSkillGlyph, SkillGlyphKind } from '../VectorIcons';
+import { IS_MOBILE, THEME, VIEWPORT } from '../Theme';
+import { TutorialAnchors } from '../TutorialOverlay';
+import { drawIcon, SkillGlyphKind } from '../VectorIcons';
+
+const HAND_FONT = '"STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "Georgia", serif';
+const INK_DARK = '#1F2421';
+const INK_MUTED = '#57534E';
+const INK_RED = '#B91C1C';
+const INK_GREEN = '#166534';
+const CHALK_WHITE = '#F5EFE2';
+const CHALK_MUTED = 'rgba(245, 239, 226, 0.50)';
+const CHALK_WARM = '#F3D27A';
 
 const STYLE_GLYPH: Record<TacticalStyle, SkillGlyphKind> = {
   tiki_taka: 'tiki',
@@ -84,6 +90,76 @@ const SYSTEM_GLYPH: Record<DefenseSystem, SkillGlyphKind> = {
   '3-back': 'sys_3back',
   '5-back': 'sys_5back',
 };
+
+function getSealRankAssetId(level: number): ArtAssetId {
+  if (level >= 9) return 'seal_rank_lv9';
+  if (level >= 6) return 'seal_rank_lv6_8';
+  if (level >= 3) return 'seal_rank_lv3_5';
+  if (level >= 1) return 'seal_rank_lv1_2';
+  return 'seal_rank_lv0';
+}
+
+function getBookSpineAssetId(book: TacticalBookRef): ArtAssetId {
+  if (book.kind === 'style') {
+    switch (book.style) {
+      case 'tiki_taka': return 'book_spine_tiki_taka';
+      case 'gegenpress': return 'book_spine_gegenpress';
+      case 'wing_play': return 'book_spine_wing_play';
+      case 'counter': return 'book_spine_counter';
+      case 'park_bus': return 'book_spine_park_bus';
+      case 'balanced': default: return 'book_spine_balanced';
+    }
+  }
+  switch (book.system) {
+    case '3-back': return 'book_spine_3back';
+    case '5-back': return 'book_spine_5back';
+    case '4-back': default: return 'book_spine_4back';
+  }
+}
+
+function getBookCoverLeatherColor(book: TacticalBookRef, completed: boolean): { outer: string; inner: string; accent: string } {
+  if (completed) return { outer: '#6E4E16', inner: '#4A340E', accent: '#E8C468' };
+  if (book.kind === 'style') {
+    switch (book.style) {
+      case 'tiki_taka': return { outer: '#144B5A', inner: '#0D333E', accent: '#5BB6C9' };
+      case 'gegenpress': return { outer: '#6B1F1F', inner: '#481313', accent: '#E06C65' };
+      case 'wing_play': return { outer: '#6A441A', inner: '#472D10', accent: '#E6A957' };
+      case 'counter': return { outer: '#3D275C', inner: '#27173D', accent: '#B388EB' };
+      case 'park_bus': return { outer: '#2B3E2B', inner: '#1B281B', accent: '#81B27A' };
+      case 'balanced': default: return { outer: '#203B5E', inner: '#13263E', accent: '#79A8E0' };
+    }
+  }
+  switch (book.system) {
+    case '3-back': return { outer: '#2C3A47', inner: '#1B252E', accent: '#94B0C7' };
+    case '5-back': return { outer: '#3A3229', inner: '#241E18', accent: '#C5B097' };
+    case '4-back': default: return { outer: '#25364A', inner: '#162230', accent: '#82A6C9' };
+  }
+}
+
+function bookRefKey(book: TacticalBookRef): string {
+  return book.kind === 'style' ? `style:${book.style}` : `system:${book.system}`;
+}
+
+function hashSeed(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967295;
+}
+
+function easeOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - c, 3);
+}
+
+function easeOutBack(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const c1 = 1.45;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+}
 
 function getPassiveStatGlyph(p: V6PassiveDef): SkillGlyphKind {
   if (p.tier === 'origin') {
@@ -106,123 +182,33 @@ type SelectedTarget =
   | { kind: 'core' }
   | { kind: 'seal'; id: string }
   | { kind: 'fusion'; id: string }
-  | { kind: 'formation'; formation: FormationName }
   | { kind: 'directive'; id: string }
   | { kind: 'skill'; id: string }
-  | { kind: 'passive'; id: string }
-  | { kind: 'catalog_directives' }
-  | { kind: 'catalog_skills' };
+  | { kind: 'passive'; id: string };
+
+interface SkillDrawerState {
+  kind: 'directive' | 'skill';
+  slotIdx: number;
+  filter: 'aligned' | 'all';
+  page: number;
+}
+
+interface UnlockBurstFx {
+  x: number;
+  y: number;
+  color: string;
+  timer: number;
+  duration: number;
+}
 
 const ZONE_COLOR: Record<'ATT' | 'MID' | 'DEF', string> = {
-  ATT: '#F43F5E',
-  MID: '#38BDF8',
-  DEF: '#22C55E',
+  ATT: '#D94336',
+  MID: '#2F6BC4',
+  DEF: '#248A52',
 };
 
-const ZONE_LABEL: Record<'ATT' | 'MID' | 'DEF', string> = {
-  ATT: '前场',
-  MID: '中场',
-  DEF: '后场',
-};
-
-type SynergyTag = 'streak' | 'skill_cd' | 'press' | 'setpiece' | 'counter' | 'stamina';
-
-const SYNERGY_TAG_META: Record<SynergyTag, { badge: string; loopDesc: string }> = {
-  streak: {
-    badge: '⚡连传共振',
-    loopDesc: '短传被动与手牌高频触发连传 ➔ 激活回体、必射正与奇点减冷却闭环',
-  },
-  skill_cd: {
-    badge: '⏱减CD充能',
-    loopDesc: '被动/手牌/奇点缩减冷却或强化分支 ➔ 高频刷新 F1~F4 子弹时间大招',
-  },
-  press: {
-    badge: '⚔逼抢断球',
-    loopDesc: '扩大逼抢与拦截半径 ➔ 抢断瞬间触发提速爆发、削弱对手节奏与减CD',
-  },
-  setpiece: {
-    badge: '🎯传中定位',
-    loopDesc: '边路套上传中提高角球/任意球率 ➔ 联动定位球增伤大招与反击蓄威',
-  },
-  counter: {
-    badge: '🔥反击护盾',
-    loopDesc: '扑救/封堵/连传叠加反击威能与绝杀护盾 ➔ 攻防转换一击致命',
-  },
-  stamina: {
-    badge: '♻体能续航',
-    loopDesc: '降低己方体能消耗并持续压榨对手体能 ➔ 下半场与决胜段全面碾压',
-  },
-};
-
-function extractNodeSynergyTags(key: string, ast: V6AstrolabeState): SynergyTag[] {
-  const tags = new Set<SynergyTag>();
-  const scanHooks = (hooks?: Array<{ trigger?: string; action?: string }>) => {
-    if (!hooks) return;
-    for (const h of hooks) {
-      if (h.trigger === 'onPassStreak') tags.add('streak');
-      if (h.trigger === 'onTackle' || h.trigger === 'onIntercept' || h.trigger === 'onOffsideTrap') tags.add('press');
-      if (h.trigger === 'onCross' || h.trigger === 'onCorner') tags.add('setpiece');
-      if (h.trigger === 'onSave' || h.trigger === 'onBlock') tags.add('counter');
-      if (h.trigger === 'onPossessionTick') tags.add('stamina');
-      if (h.action === 'cutSkillCd') tags.add('skill_cd');
-      if (h.action === 'addCounter' || h.action === 'addShield') tags.add('counter');
-      if (h.action === 'healTeam' || h.action === 'drainOppStamina') tags.add('stamina');
-    }
-  };
-
-  if (key.startsWith('passive:')) {
-    const p = V6_PASSIVE_MAP[key.slice(8)];
-    if (!p) return [];
-    scanHooks(p.hooks);
-    if ((p.tacticalMod?.shortPassBias ?? 0) >= 0.04) tags.add('streak');
-    if ((p.tacticalMod?.pressDistBonus ?? 0) > 0 || p.tacticalMod?.extraPresser) tags.add('press');
-    if ((p.tacticalMod?.crossBias ?? 0) > 0 || (p.cornerRateMul ?? 1) > 1 || (p.freeKickRateMul ?? 1) > 1) tags.add('setpiece');
-    if ((p.maxCounterStacks ?? 0) > 0 || (p.startingShields ?? 0) > 0 || (p.blockBonus ?? 0) > 0) tags.add('counter');
-    if ((p.tacticalMod?.staminaDrainMul ?? 1) < 0.98) tags.add('stamina');
-  } else if (key.startsWith('directive:')) {
-    const d = V6_DIRECTIVE_MAP[key.slice(10)];
-    if (!d) return [];
-    const bm = d.baseEffect.tacticalMod;
-    if (d.baseEffect.mechanic === 'tiki_taka_flow' || (bm?.shortPassBias ?? 0) >= 0.08) tags.add('streak');
-    if (d.baseEffect.mechanic === 'high_press_blitz' || (bm?.pressDistBonus ?? 0) >= 3) tags.add('press');
-    if ((bm?.crossBias ?? 0) > 0 || (bm?.cornerRateMul ?? 1) > 1.15 || (bm?.freeKickRateMul ?? 1) > 1.15) tags.add('setpiece');
-    const litSats = ast.directiveSatellites[d.id] ?? [];
-    for (const sk of (litSats.length > 0 ? litSats : (['C'] as V6SatelliteKey[]))) {
-      const s = d.satellites[sk];
-      scanHooks(s.extraHooks);
-    }
-  } else if (key.startsWith('skill:')) {
-    const sk = V6_ACTIVE_SKILL_MAP[key.slice(6)];
-    if (!sk) return [];
-    tags.add('skill_cd');
-    if (sk.situation === 'high_possession') tags.add('streak');
-    if (sk.situation === 'midfield_press' || sk.instantAction === 'tempo_burst_intercept') tags.add('press');
-    if (sk.instantAction === 'win_foul_setpiece' || sk.baseEffect.mechanic === 'set_piece_nuke') tags.add('setpiece');
-    if (sk.situation === 'counter_opportunity') tags.add('counter');
-    const activeBr = (ast.skillBranchChoice[sk.id] ?? 'A') === 'B' ? sk.branchB : sk.branchA;
-    if (activeBr.tag === 'counter_damage_amp' || activeBr.tag === 'grant_shield_stack') tags.add('counter');
-    if (activeBr.tag === 'heal_team' || activeBr.tag === 'drain_opp_stamina') tags.add('stamina');
-    if (activeBr.tag === 'steal_tempo') tags.add('press');
-  } else if (key.startsWith('fusion:')) {
-    const f = V6_FUSION_MAP[key.slice(7)];
-    if (!f) return [];
-    const activeBr = (ast.fusionBranchChoice[f.id] ?? 'A') === 'B' ? f.branchB : f.branchA;
-    scanHooks(activeBr.hooks);
-    if (activeBr.skillDualBranch || (activeBr.skillTempRankBonus ?? 0) > 0) tags.add('skill_cd');
-    if ((activeBr.maxCounterStacks ?? 0) > 0 || (activeBr.startingShields ?? 0) > 0) tags.add('counter');
-    if ((activeBr.tacticalMod?.staminaDrainMul ?? 1) < 0.92) tags.add('stamina');
-    if ((activeBr.tacticalMod?.dualOverlap ?? false) || (activeBr.tacticalMod?.boxCrashBonus ?? 0) > 0) tags.add('setpiece');
-  } else if (key.startsWith('seal:')) {
-    const seal = V6_MASTERY_SEAL_MAP[key.slice(5)];
-    if (seal) {
-      tags.add('skill_cd');
-      scanHooks(seal.hooks);
-      if ((seal.staminaDiscount ?? 0) > 0) tags.add('stamina');
-      if ((seal.cornerMulBonus ?? 0) > 0) tags.add('setpiece');
-      if ((seal.startingShields ?? 0) > 0) tags.add('counter');
-    }
-  }
-  return Array.from(tags);
+function getZoneLabel(z: 'ATT' | 'MID' | 'DEF'): string {
+  return z === 'ATT' ? t('tactics.zone_att') : z === 'MID' ? t('tactics.zone_mid') : t('tactics.zone_def');
 }
 
 interface CanvasNodePos {
@@ -235,71 +221,93 @@ interface CanvasNodePos {
 }
 
 export class MetaScreen {
-  private selected: SelectedTarget | null = null;
-  private drawerOpen = false;
-  private showSynergyLines = false;
-  private viewMode: 'astrolabe' | 'prism' =
-    typeof localStorage !== 'undefined' && localStorage.getItem('fm_meta_view_mode') === 'prism'
-      ? 'prism'
-      : 'astrolabe';
+  private openBookKind: 'style' | 'system' | 'master' = 'style';
   private selectedFormation: FormationName | null = null;
-  private lastLeftPrismRect = { x: 96, y: 110, w: 320, h: 518 };
-  private lastRightPrismRect = { x: 540, y: 110, w: 720, h: 518 };
+  private selected: SelectedTarget | null = null;
+  private skillDrawer: SkillDrawerState | null = null;
+  private drawerHoverTarget: SelectedTarget | null = null;
+  private highlightUnlockables = false;
   private activeCheckpoint: V6CheckpointKey = 's1';
-  private catalogFilterStyle: 'ALL' | TacticalStyle | 'formation' | 'fusion' = 'ALL';
-  private catalogPage = 0;
 
   private animTime = 0;
-  private outerRotOffset = 0;
-  private outerRotVel = 0;
-  private innerRotOffset = 0;
-  private innerRotVel = 0;
-  private rotFlashTimer = 0;
-  private rotFlashRing: 'outer' | 'inner' = 'outer';
-  private lastMapRect = { x: 96, y: 110, w: 1168, h: 518 };
-  private lastDrawerRect = { x: 850, y: 114, w: 408, h: 512 };
-  private lastDialGeom = { cx: 680, cy: 602, baseR: 434 };
-  private labelWidthCache = new Map<string, number>();
-  private dockHoveredNodeKey: string | null = null;
-  private notice = '';
+  private enterTimer = 0;
+  private readonly enterDuration = 0.62;
+  private bookFlipTimer = 0;
+  private readonly bookFlipDuration = 0.30;
+  private bookDrawTimer = 0;
+  private readonly bookDrawDuration = 0.96;
+  private bookDrawFromRect: { x: number; y: number; w: number; h: number } | null = null;
+  private bookDrawTarget: (TacticalBookRef | { kind: 'master' }) | null = null;
+  private noteFadeTimer = 0;
+  private readonly noteFadeDuration = 0.22;
+  private bookLiftMap = new Map<string, number>();
+  private dockLiftMap = new Map<string, number>();
+  private nodeHoverScaleMap = new Map<string, number>();
+  private hasNodeHoverAnim = false;
+  private unlockFxList: UnlockBurstFx[] = [];
+  private inDarkNotebook = false;
 
-  // 触控/鼠标极坐标连续拖拽、惯性滑行与档位吸附回弹状态
-  private dragActive = false;
-  private dragRing: 'outer' | 'inner' | null = null;
-  private dragPrevAng = 0;
-  private dragAccumAng = 0;
-  private dragAngularVel = 0;
-  private dragLastMs = 0;
-  private dragRotated = false;
-  private coastRing: 'outer' | 'inner' | null = null;
-  private coastVel = 0;
-  private leagueRef: LeagueManager | null = null;
-  private onSaveRef: (() => void) | null = null;
+  private lastSkillDrawerRect = { x: 96, y: 364, w: 816, h: 252 };
+  private drawerSwipeStartX: number | null = null;
+  private drawerSwipeStartY: number | null = null;
+  private drawerSwiped = false;
+  private dockHoveredNodeKey: string | null = null;
+  private lastPosMap = new Map<string, CanvasNodePos>();
+  private notice = '';
+  private noticeTimer = 0;
+
+  public resetEnterAnim(): void {
+    this.enterTimer = this.enterDuration;
+    this.bookFlipTimer = 0;
+    this.bookDrawTimer = 0;
+    this.bookDrawFromRect = null;
+    this.bookDrawTarget = null;
+    this.noteFadeTimer = 0;
+    this.skillDrawer = null;
+    this.nodeHoverScaleMap.clear();
+    this.hasNodeHoverAnim = false;
+  }
 
   public isAnimating(): boolean {
     return (
-      this.dragActive ||
-      this.coastRing !== null ||
-      Math.abs(this.outerRotOffset) > 0.002 ||
-      Math.abs(this.outerRotVel) > 0.002 ||
-      Math.abs(this.innerRotOffset) > 0.002 ||
-      Math.abs(this.innerRotVel) > 0.002 ||
-      this.rotFlashTimer > 0
+      this.enterTimer > 0 ||
+      this.bookFlipTimer > 0 ||
+      this.bookDrawTimer > 0 ||
+      this.noteFadeTimer > 0 ||
+      this.unlockFxList.length > 0 ||
+      this.highlightUnlockables ||
+      this.noticeTimer > 0 ||
+      this.hasNodeHoverAnim
     );
   }
 
   public handleEscape(): boolean {
-    if (this.drawerOpen) {
-      this.drawerOpen = false;
+    if (this.skillDrawer) {
+      this.skillDrawer = null;
+      return true;
+    }
+    if (this.selected !== null) {
+      this.selected = null;
+      this.noteFadeTimer = this.noteFadeDuration;
       return true;
     }
     return false;
   }
 
-  private inDrawer(x: number, y: number): boolean {
-    if (!this.drawerOpen) return false;
-    const d = this.lastDrawerRect;
-    return x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h;
+  private inRect(x: number, y: number, r: { x: number; y: number; w: number; h: number }): boolean {
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }
+
+  private showNotice(msg: string): void {
+    this.notice = msg;
+    this.noticeTimer = 3.2;
+  }
+
+  private triggerUnlockFx(nodeKey: string, color: string): void {
+    const pos = this.lastPosMap.get(nodeKey);
+    if (pos) {
+      this.unlockFxList.push({ x: pos.x, y: pos.y, color, timer: 0.48, duration: 0.48 });
+    }
   }
 
   private canUnlockNodeReady(
@@ -310,211 +318,78 @@ export class MetaScreen {
     return canUnlockV6Node(ast.locked ? ast : { ...ast, locked: true }, kind, id);
   }
 
-  private stepRingCrossings(ring: 'outer' | 'inner'): void {
-    if (!this.leagueRef || !this.onSaveRef) return;
-    const stepAng = ring === 'outer' ? Math.PI / 3 : (2 * Math.PI) / 3;
-    const halfStep = stepAng * 0.5;
-    let cur = ring === 'outer' ? this.outerRotOffset : this.innerRotOffset;
-    let stepped = false;
-    while (cur > halfStep) {
-      if (!this.commitStepSilent(this.leagueRef, ring, 1)) break;
-      cur -= stepAng;
-      stepped = true;
-    }
-    while (cur < -halfStep) {
-      if (!this.commitStepSilent(this.leagueRef, ring, -1)) break;
-      cur += stepAng;
-      stepped = true;
-    }
-    if (ring === 'outer') this.outerRotOffset = cur;
-    else this.innerRotOffset = cur;
-    if (stepped) this.onSaveRef();
-  }
-
-  private commitStepSilent(league: LeagueManager, ring: 'outer' | 'inner', dir: 1 | -1): boolean {
-    const ast = league.getV6Astrolabe();
-    if (ast.locked) ast.locked = false;
-    const r = league.rotateV6Astrolabe(ring, dir);
-    if (!r.ok) return false;
-    SoundEngine.playAstrolabeRotate(ring);
-    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep);
-    const topAl = aligned[0];
-    this.selected = { kind: 'fusion', id: topAl.fusion.id };
-    this.notice =
-      ring === 'outer'
-        ? `外环已转至【${STYLE_LABELS[topAl.style].name}】，12 点钟合成：${topAl.fusion.name}`
-        : `内环已转至【${SYSTEM_LABELS[topAl.system].name}】，12 点钟合成：${topAl.fusion.name}`;
-    this.rotFlashTimer = 0.42;
-    this.rotFlashRing = ring;
-    return true;
-  }
-
   public update(dtSec: number): void {
     const dt = Math.min(0.05, Math.max(0.001, dtSec));
     this.animTime += dt;
-
-    if (!this.dragActive && this.coastRing) {
-      const ring = this.coastRing;
-      this.coastVel *= Math.exp(-5.2 * dt);
-      if (ring === 'outer') this.outerRotOffset += this.coastVel * dt;
-      else this.innerRotOffset += this.coastVel * dt;
-      this.stepRingCrossings(ring);
-      if (Math.abs(this.coastVel) < 0.52) {
-        if (ring === 'outer') this.outerRotVel = this.coastVel;
-        else this.innerRotVel = this.coastVel;
-        this.coastRing = null;
-        this.coastVel = 0;
+    if (this.enterTimer > 0) this.enterTimer = Math.max(0, this.enterTimer - dt);
+    if (this.bookFlipTimer > 0) this.bookFlipTimer = Math.max(0, this.bookFlipTimer - dt);
+    if (this.bookDrawTimer > 0) {
+      this.bookDrawTimer = Math.max(0, this.bookDrawTimer - dt);
+      if (this.bookDrawTimer === 0) {
+        this.bookDrawFromRect = null;
+        this.bookDrawTarget = null;
       }
     }
-
-    const stiffness = 225;
-    const damping = 13.5;
-    if (!(this.dragActive && this.dragRing === 'outer') && this.coastRing !== 'outer') {
-      if (Math.abs(this.outerRotOffset) > 0.0005 || Math.abs(this.outerRotVel) > 0.0005) {
-        const acc = -stiffness * this.outerRotOffset - damping * this.outerRotVel;
-        this.outerRotVel += acc * dt;
-        this.outerRotOffset += this.outerRotVel * dt;
-        if (Math.abs(this.outerRotOffset) < 0.0012 && Math.abs(this.outerRotVel) < 0.015) {
-          this.outerRotOffset = 0;
-          this.outerRotVel = 0;
-        }
-      }
+    if (this.noteFadeTimer > 0) this.noteFadeTimer = Math.max(0, this.noteFadeTimer - dt);
+    if (this.noticeTimer > 0) {
+      this.noticeTimer = Math.max(0, this.noticeTimer - dt);
+      if (this.noticeTimer === 0) this.notice = '';
     }
-    if (!(this.dragActive && this.dragRing === 'inner') && this.coastRing !== 'inner') {
-      if (Math.abs(this.innerRotOffset) > 0.0005 || Math.abs(this.innerRotVel) > 0.0005) {
-        const acc = -stiffness * this.innerRotOffset - damping * this.innerRotVel;
-        this.innerRotVel += acc * dt;
-        this.innerRotOffset += this.innerRotVel * dt;
-        if (Math.abs(this.innerRotOffset) < 0.0012 && Math.abs(this.innerRotVel) < 0.015) {
-          this.innerRotOffset = 0;
-          this.innerRotVel = 0;
-        }
-      }
-    }
-    if (this.rotFlashTimer > 0) {
-      this.rotFlashTimer = Math.max(0, this.rotFlashTimer - dt);
+    for (let i = this.unlockFxList.length - 1; i >= 0; i--) {
+      this.unlockFxList[i].timer -= dt;
+      if (this.unlockFxList[i].timer <= 0) this.unlockFxList.splice(i, 1);
     }
   }
 
   public onPointerDown(x: number, y: number): void {
-    const m = this.lastMapRect;
-    if (this.viewMode === 'astrolabe' && !this.inDrawer(x, y) && x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h) {
-      const { cx, cy, baseR } = this.lastDialGeom;
-      const dist = Math.hypot(x - cx, y - cy);
-      if (dist >= 18 && dist <= baseR * 1.06) {
-        this.dragActive = true;
-        this.dragRing = dist <= baseR * 0.43 ? 'inner' : 'outer';
-        this.dragPrevAng = Math.atan2(y - cy, x - cx);
-        this.dragAccumAng = 0;
-        this.dragAngularVel = 0;
-        this.dragLastMs = performance.now();
-        this.dragRotated = false;
-        this.coastRing = null;
-        this.coastVel = 0;
-        return;
-      }
+    if (IS_MOBILE && this.skillDrawer && this.inRect(x, y, this.lastSkillDrawerRect)) {
+      this.drawerSwipeStartX = x;
+      this.drawerSwipeStartY = y;
+      this.drawerSwiped = false;
+    } else {
+      this.drawerSwipeStartX = null;
+      this.drawerSwipeStartY = null;
+      this.drawerSwiped = false;
     }
-    this.dragActive = false;
-    this.dragRing = null;
   }
 
   public onPointerMove(x: number, y: number): void {
-    if (!this.dragActive || !this.dragRing || !this.leagueRef || !this.onSaveRef) return;
-    const ast = this.leagueRef.getV6Astrolabe();
-    const isBeginnerMode = !ast.fogCleared && this.leagueRef.getCurrentTierInfo().tier >= 6;
-    if (isBeginnerMode) return;
-
-    const { cx, cy } = this.lastDialGeom;
-    const curAng = Math.atan2(y - cy, x - cx);
-    let da = curAng - this.dragPrevAng;
-    while (da > Math.PI) da -= Math.PI * 2;
-    while (da < -Math.PI) da += Math.PI * 2;
-    this.dragPrevAng = curAng;
-
-    const now = performance.now();
-    const dt = Math.max(0.008, (now - this.dragLastMs) / 1000);
-    this.dragLastMs = now;
-    const instVel = da / dt;
-    this.dragAngularVel = this.dragAngularVel * 0.55 + Math.max(-14, Math.min(14, instVel)) * 0.45;
-    this.dragAccumAng += Math.abs(da);
-    if (this.dragAccumAng > 0.085) this.dragRotated = true;
-
-    if (this.dragRing === 'outer') this.outerRotOffset += da;
-    else this.innerRotOffset += da;
-    this.stepRingCrossings(this.dragRing);
+    if (
+      !this.skillDrawer ||
+      this.drawerSwipeStartX === null ||
+      this.drawerSwipeStartY === null ||
+      this.drawerSwiped
+    ) {
+      return;
+    }
+    const dx = x - this.drawerSwipeStartX;
+    const dy = y - this.drawerSwipeStartY;
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      this.drawerSwiped = true;
+      if (dx < 0) {
+        this.skillDrawer.page = this.skillDrawer.page + 1;
+      } else {
+        this.skillDrawer.page = Math.max(0, this.skillDrawer.page - 1);
+      }
+      SoundEngine.playClick();
+    }
   }
 
   public onPointerUp(): void {
-    if (this.dragActive && this.dragRing) {
-      const ring = this.dragRing;
-      if (Math.abs(this.dragAngularVel) > 0.65 && this.dragAccumAng > 0.05) {
-        this.coastRing = ring;
-        this.coastVel = this.dragAngularVel;
-      } else if (this.dragRotated) {
-        if (ring === 'outer') this.outerRotVel = this.dragAngularVel * 0.45;
-        else this.innerRotVel = this.dragAngularVel * 0.45;
-      }
-    }
-    this.dragActive = false;
-    this.dragRing = null;
-    this.dragRotated = false;
+    this.drawerSwipeStartX = null;
+    this.drawerSwipeStartY = null;
+    this.drawerSwiped = false;
   }
 
   public onWheel(deltaY: number, x: number, y: number): boolean {
-    if (this.inDrawer(x, y)) {
-      if (this.selected?.kind === 'catalog_directives' || this.selected?.kind === 'catalog_skills') {
-        this.catalogPage = Math.max(0, this.catalogPage + (deltaY > 0 ? 1 : -1));
-        return true;
-      }
-      return false;
-    }
-    if (this.viewMode === 'prism' && this.leagueRef && this.onSaveRef) {
-      const dir: 1 | -1 = deltaY > 0 ? -1 : 1;
-      const lp = this.lastLeftPrismRect;
-      const rp = this.lastRightPrismRect;
-      if (x >= lp.x && x <= lp.x + lp.w && y >= lp.y && y <= lp.y + lp.h) {
-        this.triggerRotate(this.leagueRef, 'inner', dir, this.onSaveRef);
-        return true;
-      }
-      if (x >= rp.x && x <= rp.x + rp.w && y >= rp.y && y <= rp.y + rp.h) {
-        this.triggerRotate(this.leagueRef, 'outer', dir, this.onSaveRef);
-        return true;
-      }
+    if (this.skillDrawer && this.inRect(x, y, this.lastSkillDrawerRect)) {
+      this.skillDrawer.page = Math.max(0, this.skillDrawer.page + (deltaY > 0 ? 1 : -1));
+      return true;
     }
     return false;
   }
 
   public onPinchZoom(_factor: number, _x: number, _y: number): void {}
-
-  private triggerRotate(
-    league: LeagueManager,
-    ring: 'outer' | 'inner',
-    dir: 1 | -1,
-    onSave: () => void
-  ): void {
-    const ast = league.getV6Astrolabe();
-    if (ast.locked) ast.locked = false;
-    const r = league.rotateV6Astrolabe(ring, dir);
-    if (!r.ok) return;
-    SoundEngine.playAstrolabeRotate(ring);
-    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep);
-    const topAl = aligned[0];
-    // 旋盘后自动将聚焦锚点同步到新 12 点钟奇点，零悬停立即展示新组合联动！
-    this.selected = { kind: 'fusion', id: topAl.fusion.id };
-    this.coastRing = null;
-    if (ring === 'outer') {
-      this.outerRotOffset -= dir * (Math.PI / 3);
-      this.outerRotVel = dir * 1.85;
-      this.notice = `外环已转至【${STYLE_LABELS[topAl.style].name}】，12 点钟合成：${topAl.fusion.name}`;
-    } else {
-      this.innerRotOffset -= dir * ((2 * Math.PI) / 3);
-      this.innerRotVel = dir * 2.45;
-      this.notice = `内环已转至【${SYSTEM_LABELS[topAl.system].name}】，12 点钟合成：${topAl.fusion.name}`;
-    }
-    this.rotFlashTimer = 0.58;
-    this.rotFlashRing = ring;
-    onSave();
-  }
 
   private targetToKey(sel: SelectedTarget | null): string | null {
     if (!sel) return null;
@@ -527,25 +402,892 @@ export class MetaScreen {
     return null;
   }
 
-  /**
-   * 触控优先两段式点击：
-   * - 首次轻触某节点：仅聚焦该节点（全宽星盘点亮前置线+金色共振弧+左上速览操作舱），不强弹大抽屉遮挡视野！
-   * - 再次轻触已聚焦的同一节点（或当右侧详情抽屉已处于打开态时切换节点）：展开/更新右侧深度改造抽屉。
-   */
-  private selectOrOpenNode(target: SelectedTarget): void {
+  private selectNode(target: SelectedTarget): void {
     SoundEngine.playClick();
-    const curKey = this.targetToKey(this.selected);
-    const nextKey = this.targetToKey(target);
-    if (this.drawerOpen) {
-      this.selected = target;
-      return;
-    }
-    if (curKey && curKey === nextKey) {
-      this.drawerOpen = true;
+    this.skillDrawer = null;
+    this.selected = target;
+    this.noteFadeTimer = this.noteFadeDuration;
+  }
+
+  private countUnlockableInActiveBook(league: LeagueManager): number {
+    const ast = league.getV6Astrolabe();
+    const pt = league.getState().metaPointsTotal;
+    const aligned = getAligned12OClock(ast);
+    let count = 0;
+
+    if (this.openBookKind === 'style') {
+      for (const p of V6_STYLE_PASSIVES) {
+        if (p.style === aligned.style && !ast.unlockedPassives.includes(p.id) && pt >= p.unlockCost && this.canUnlockNodeReady(ast, 'passive', p.id).ok) count++;
+      }
+      for (const d of V6_DIRECTIVES) {
+        if (d.source === 'style' && d.style === aligned.style && !ast.unlockedDirectives.includes(d.id) && pt >= d.unlockCost && this.canUnlockNodeReady(ast, 'directive', d.id).ok) count++;
+      }
+      for (const sk of V6_ACTIVE_SKILLS) {
+        if (sk.source === 'style' && sk.style === aligned.style && !ast.unlockedSkills.includes(sk.id) && pt >= sk.unlockCost && this.canUnlockNodeReady(ast, 'skill', sk.id).ok) count++;
+      }
     } else {
-      this.selected = target;
+      for (const p of V6_SYSTEM_PASSIVES) {
+        if (p.system === aligned.system && !ast.unlockedPassives.includes(p.id) && pt >= p.unlockCost && this.canUnlockNodeReady(ast, 'passive', p.id).ok) count++;
+      }
+      const fm = this.selectedFormation ?? SYSTEM_FORMATIONS[aligned.system][0];
+      const fmKey = fm.replace(/-/g, '');
+      for (const pid of [`pf_${fmKey}_a`, `pf_${fmKey}_d`]) {
+        const p = V6_PASSIVE_MAP[pid];
+        if (p && !ast.unlockedPassives.includes(pid) && pt >= p.unlockCost && this.canUnlockNodeReady(ast, 'passive', pid).ok) count++;
+      }
+      for (const did of [`fm_${fmKey}_atk`, `fm_${fmKey}_def`]) {
+        const d = V6_DIRECTIVE_MAP[did];
+        if (d && !ast.unlockedDirectives.includes(did) && pt >= d.unlockCost && this.canUnlockNodeReady(ast, 'directive', did).ok) count++;
+      }
+      const sk = V6_ACTIVE_SKILL_MAP[`sk_f_${fmKey}`];
+      if (sk && !ast.unlockedSkills.includes(sk.id) && pt >= sk.unlockCost && this.canUnlockNodeReady(ast, 'skill', sk.id).ok) count++;
+    }
+    return count;
+  }
+
+  // ==================== 手绘 / 粉笔 / 笔记本基元 ====================
+
+  private drawHandText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    opts: {
+      size?: number;
+      bold?: boolean;
+      italic?: boolean;
+      color?: string;
+      align?: CanvasTextAlign;
+      outline?: string;
+      outlineWidth?: number;
+    } = {}
+  ): void {
+    const rawSize = opts.size ?? 14;
+    const size = Math.max(12, rawSize);
+    ctx.save();
+    ctx.font = `${opts.italic ? 'italic ' : ''}${opts.bold ? 'bold ' : ''}${size}px ${HAND_FONT}`;
+    ctx.textAlign = opts.align ?? 'left';
+    ctx.textBaseline = 'middle';
+    if (opts.outline) {
+      ctx.strokeStyle = opts.outline;
+      ctx.lineWidth = opts.outlineWidth ?? 2.4;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(text, x, y);
+    }
+    ctx.fillStyle = opts.color ?? INK_DARK;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  private drawSketchRule(
+    ctx: CanvasRenderingContext2D,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string,
+    seed: string,
+    lineWidth = 1.2,
+    dashed = false
+  ): void {
+    const j1 = (hashSeed(`${seed}_1`) - 0.5) * 1.6;
+    const j2 = (hashSeed(`${seed}_2`) - 0.5) * 1.6;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + j1 * 0.4);
+    ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + j2, x2, y2 - j1 * 0.4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawSketchCurve(
+    ctx: CanvasRenderingContext2D,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    seed: string,
+    opts: { color: string; width: number; dashed?: boolean; doubleStroke?: boolean; arrow?: boolean }
+  ): void {
+    const mx = (x1 + x2) / 2;
+    const jx = (hashSeed(`${seed}_x`) - 0.5) * 5;
+    const jy = (hashSeed(`${seed}_y`) - 0.5) * 5;
+    ctx.save();
+    ctx.strokeStyle = opts.color;
+    ctx.lineWidth = opts.width;
+    ctx.lineCap = 'round';
+    if (opts.dashed) ctx.setLineDash([5, 4.5]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.bezierCurveTo(mx + jx, y1 + jy, mx - jx, y2 - jy, x2, y2);
+    ctx.stroke();
+
+    if (opts.doubleStroke) {
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = Math.max(1, opts.width * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + 1.1);
+      ctx.bezierCurveTo(mx + jx + 1, y1 + jy - 1, mx - jx - 1, y2 - jy + 1.2, x2, y2 - 0.8);
+      ctx.stroke();
+    }
+
+    if (opts.arrow) {
+      ctx.setLineDash([]);
+      const ang = Math.atan2(y2 - (y2 - jy), x2 - (mx - jx));
+      const ax = x2 - Math.cos(ang) * 15;
+      const ay = y2 - Math.sin(ang) * 15;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - Math.cos(ang - 0.48) * 6.5, ay - Math.sin(ang - 0.48) * 6.5);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - Math.cos(ang + 0.48) * 6.5, ay - Math.sin(ang + 0.48) * 6.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 悬停平滑缩放插值（1.0 -> 1.2，像拎起拍立得照片细看）
+   */
+  private stepNodeHoverScale(key: string, hovered: boolean, targetMax = 1.2): number {
+    const target = hovered ? targetMax : 1;
+    const cur = this.nodeHoverScaleMap.get(key) ?? 1;
+    const next = cur + (target - cur) * 0.24;
+    if (Math.abs(target - next) < 0.004) {
+      this.nodeHoverScaleMap.set(key, target);
+      return target;
+    }
+    this.hasNodeHoverAnim = true;
+    this.nodeHoverScaleMap.set(key, next);
+    return next;
+  }
+
+  /**
+   * 手账风格大弧度手绘引线（支持红蓝笔双线实笔 / 红笔虚线箭头 / 浅铅笔虚线，并返回曲线中点供被动小方章骑线排布）
+   */
+  private drawCurvedCoachLine(
+    ctx: CanvasRenderingContext2D,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    seed: string,
+    opts: {
+      color: string;
+      width: number;
+      bend?: number;
+      dashed?: boolean;
+      doubleStroke?: boolean;
+      arrow?: boolean;
+      arrowOffset?: number;
+    }
+  ): { mx: number; my: number } {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const jitter = (hashSeed(`${seed}_b`) - 0.5) * 8;
+    const bend = (opts.bend ?? 16) + jitter;
+    const cpx = (x1 + x2) / 2 + nx * bend;
+    const cpy = (y1 + y2) / 2 + ny * bend;
+
+    ctx.save();
+    ctx.strokeStyle = opts.color;
+    ctx.lineWidth = opts.width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (opts.dashed) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cpx, cpy, x2, y2);
+    ctx.stroke();
+
+    if (opts.doubleStroke) {
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = Math.max(0.9, opts.width * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(x1 + nx * 1.4, y1 + ny * 1.4);
+      ctx.quadraticCurveTo(cpx + nx * 2.2, cpy + ny * 2.2, x2 + nx * 1.2, y2 + ny * 1.2);
+      ctx.stroke();
+    }
+
+    if (opts.arrow) {
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      const off = opts.arrowOffset ?? 22;
+      const t = Math.max(0.45, Math.min(0.88, 1 - off / Math.max(dist, off + 8)));
+      const inv = 1 - t;
+      const ax = inv * inv * x1 + 2 * inv * t * cpx + t * t * x2;
+      const ay = inv * inv * y1 + 2 * inv * t * cpy + t * t * y2;
+      const tx = 2 * inv * (cpx - x1) + 2 * t * (x2 - cpx);
+      const ty = 2 * inv * (cpy - y1) + 2 * t * (y2 - cpy);
+      const ang = Math.atan2(ty, tx);
+      const head = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - Math.cos(ang - 0.46) * head, ay - Math.sin(ang - 0.46) * head);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - Math.cos(ang + 0.46) * head, ay - Math.sin(ang + 0.46) * head);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 二次贝塞尔曲线 t=0.5 中点坐标
+    return {
+      mx: 0.25 * x1 + 0.5 * cpx + 0.25 * x2,
+      my: 0.25 * y1 + 0.5 * cpy + 0.25 * y2,
+    };
+  }
+
+  /**
+   * 无需额外美术资源的三种插画质感处理：
+   * - unlocked：全彩实拍质感
+   * - reachable：微褪色复古印片质感
+   * - locked：低对比泛黄铅笔草稿质感（灰度+暖棕sepia+提亮+米纸柔罩+微斜排线），告别死板纯灰
+   */
+  private drawScrapbookIllustration(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement | HTMLCanvasElement | null | undefined,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    state: 'unlocked' | 'reachable' | 'locked',
+    radius = 2
+  ): boolean {
+    if (!img || typeof ctx.drawImage !== 'function') return false;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.clip();
+
+    if (state === 'locked') {
+      // 纯 Canvas 透明叠加 + 暖羊皮纸洗色 + 铅笔斜线排线（零 ctx.filter，避免渲染管线抖动）
+      ctx.globalAlpha = 0.38;
+      ctx.drawImage(img, x, y, w, h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(244, 236, 218, 0.48)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(116, 96, 66, 0.12)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (let d = -h; d < w + h; d += 7) {
+        ctx.moveTo(x + d, y);
+        ctx.lineTo(x + d - h * 0.5, y + h);
+      }
+      ctx.stroke();
+    } else if (state === 'reachable') {
+      ctx.globalAlpha = 0.86;
+      ctx.drawImage(img, x, y, w, h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(235, 220, 188, 0.18)';
+      ctx.fillRect(x, y, w, h);
+    } else {
+      ctx.drawImage(img, x, y, w, h);
+    }
+
+    ctx.restore();
+    return true;
+  }
+
+  /**
+   * 复古被动小方章（20~24px），骑在引线中点作为战术批注节点
+   */
+  private drawVintagePassiveStamp(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    sz: number,
+    p: V6PassiveDef,
+    opts: { unlocked: boolean; reachable: boolean; selected: boolean; hovered: boolean; fillHex: string; scale?: number }
+  ): void {
+    const tilt = (hashSeed(p.id) - 0.5) * 0.16;
+    const sc = opts.scale ?? 1;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+    ctx.scale(sc, sc);
+
+    if (opts.unlocked) {
+      ctx.fillStyle = opts.hovered ? 'rgba(32, 22, 10, 0.32)' : 'rgba(40, 28, 14, 0.22)';
+      ctx.beginPath();
+      ctx.roundRect(-sz / 2 + 1.5, -sz / 2 + 2, sz, sz, 3.5);
+      ctx.fill();
+      ctx.fillStyle = '#FFFDF7';
+      ctx.beginPath();
+      ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 3.5);
+      ctx.fill();
+      ctx.fillStyle = opts.fillHex;
+      ctx.beginPath();
+      ctx.roundRect(-sz / 2 + 2.5, -sz / 2 + 2.5, sz - 5, sz - 5, 2.5);
+      ctx.fill();
+      ctx.strokeStyle = opts.selected || opts.hovered ? INK_RED : '#3B3124';
+      ctx.lineWidth = opts.selected || opts.hovered ? 1.8 : 1.0;
+      ctx.beginPath();
+      ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 3.5);
+      ctx.stroke();
+      this.drawChalkGlyph(ctx, getPassiveStatGlyph(p), 0, 0, sz * 0.62, '#FFFDF7', '#FDE68A', false);
+    } else {
+      ctx.fillStyle = opts.reachable ? '#FAF3E1' : '#F3EAD5';
+      ctx.strokeStyle = opts.selected || opts.hovered ? INK_RED : opts.reachable ? INK_RED : 'rgba(116, 96, 66, 0.45)';
+      ctx.lineWidth = opts.selected || opts.hovered ? 1.7 : opts.reachable ? 1.3 : 1.0;
+      if (!opts.reachable) ctx.setLineDash([2.5, 2.5]);
+      ctx.beginPath();
+      ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      this.drawChalkGlyph(
+        ctx,
+        getPassiveStatGlyph(p),
+        0,
+        0,
+        sz * 0.56,
+        opts.reachable ? INK_RED : 'rgba(116, 96, 66, 0.52)',
+        '#B45309',
+        !opts.reachable
+      );
+    }
+    ctx.restore();
+  }
+
+  private drawChalkCircle(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    color: string,
+    lineWidth: number,
+    seed: string,
+    dashed = false
+  ): void {
+    const rot = hashSeed(seed) * Math.PI * 2;
+    const wob = (hashSeed(`${seed}_w`) - 0.5) * 1.4;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    if (dashed) ctx.setLineDash([4, 3.5]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r + wob * 0.4, r - wob * 0.4, rot, 0.08, Math.PI * 2 - 0.06);
+    ctx.stroke();
+    if (!dashed) {
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = Math.max(0.9, lineWidth * 0.55);
+      ctx.beginPath();
+      ctx.ellipse(cx + 0.6, cy - 0.5, r + 1.1, r - 0.7, rot + 0.6, 0.25, Math.PI * 2 + 0.15);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawTapeStrip(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, h: number, angle: number): void {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(244, 236, 212, 0.62)';
+    ctx.strokeStyle = 'rgba(130, 114, 82, 0.30)';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
+  private drawHighlighterBar(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    ratio: number,
+    color: string
+  ): void {
+    const r = Math.max(0, Math.min(1, ratio));
+    ctx.save();
+    ctx.fillStyle = this.inDarkNotebook ? 'rgba(255, 255, 255, 0.12)' : 'rgba(42, 36, 28, 0.09)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 2);
+    ctx.fill();
+    if (r > 0.005) {
+      const fw = Math.max(h, w * r);
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y);
+      ctx.lineTo(x + fw, y);
+      ctx.lineTo(x + Math.max(2, fw - 3), y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawPaperButton(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    label: string,
+    onClick: () => void,
+    opts: {
+      style?: 'ink_box' | 'sticky' | 'highlight' | 'stamp_btn';
+      accent?: string;
+      disabled?: boolean;
+      fontSize?: number;
+      seed?: string;
+    } = {}
+  ): void {
+    const st = opts.style ?? 'ink_box';
+    const disabled = !!opts.disabled;
+    const hov = !disabled && !IS_MOBILE && hits.isHovered(x, y, w, h);
+    const by = y + (hov ? -1.5 : 0);
+    const accent = opts.accent ?? (st === 'highlight' ? '#B9E245' : st === 'sticky' ? '#E8D59E' : INK_RED);
+
+    ctx.save();
+    if (disabled) ctx.globalAlpha = 0.45;
+    if (st === 'sticky') {
+      ctx.fillStyle = 'rgba(28, 22, 14, 0.16)';
+      ctx.fillRect(x + 2, by + 3, w, h);
+      ctx.fillStyle = hov ? '#F4E3B0' : accent;
+      ctx.strokeStyle = 'rgba(92, 72, 42, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(x, by, w, h);
+      ctx.strokeRect(x, by, w, h);
+      this.drawTapeStrip(ctx, x + 16, by + 1, 20, 6.5, -0.14);
+      const btnMin = 12;
+      const fSticky = fitTextWithShrink(ctx, label, w - 10, opts.fontSize ?? 12.5, { minSize: btnMin, bold: true });
+      this.drawHandText(ctx, fSticky.text, x + w / 2, by + h / 2 + 0.5, {
+        size: fSticky.size,
+        bold: true,
+        color: INK_DARK,
+        align: 'center',
+      });
+    } else if (st === 'highlight') {
+      ctx.fillStyle = hov ? '#D5F759' : accent;
+      ctx.globalAlpha = disabled ? 0.38 : hov ? 0.92 : 0.74;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, by);
+      ctx.lineTo(x + w, by + 1);
+      ctx.lineTo(x + w - 4, by + h);
+      ctx.lineTo(x, by + h - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = disabled ? 0.5 : 1;
+      this.drawSketchRule(ctx, x + 6, by + h - 2, x + w - 8, by + h - 2, 'rgba(31, 36, 33, 0.42)', opts.seed ?? label, 1.1);
+      const btnMin = 12;
+      const fHi = fitTextWithShrink(ctx, label, w - 10, opts.fontSize ?? 13, { minSize: btnMin, bold: true });
+      this.drawHandText(ctx, fHi.text, x + w / 2, by + h / 2, {
+        size: fHi.size,
+        bold: true,
+        color: INK_DARK,
+        align: 'center',
+      });
+    } else if (st === 'stamp_btn') {
+      const stCol = this.inDarkNotebook ? '#FCA5A5' : accent;
+      ctx.fillStyle = hov ? 'rgba(220, 38, 38, 0.22)' : 'rgba(185, 28, 28, 0.12)';
+      ctx.fillRect(x, by, w, h);
+      ctx.strokeStyle = stCol;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(x, by, w, h);
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x + 2.5, by + 2.5, w - 5, h - 5);
+      const btnMin = 12;
+      const fSt = fitTextWithShrink(ctx, label, w - 10, opts.fontSize ?? 12.5, { minSize: btnMin, bold: true });
+      this.drawHandText(ctx, fSt.text, x + w / 2, by + h / 2 + 0.5, {
+        size: fSt.size,
+        bold: true,
+        color: stCol,
+        align: 'center',
+      });
+    } else {
+      if (this.inDarkNotebook) {
+        ctx.fillStyle = hov ? 'rgba(243, 210, 122, 0.20)' : 'rgba(245, 236, 212, 0.08)';
+        ctx.fillRect(x + 1, by + 1, w - 2, h - 2);
+        ctx.strokeStyle = hov ? '#F3D27A' : 'rgba(243, 210, 122, 0.42)';
+      } else {
+        if (hov) {
+          ctx.fillStyle = 'rgba(234, 212, 128, 0.38)';
+          ctx.fillRect(x + 1, by + 1, w - 2, h - 2);
+        }
+        ctx.strokeStyle = hov ? INK_DARK : 'rgba(31, 36, 33, 0.55)';
+      }
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(x, by, w, h);
+      const btnMin = 12;
+      const fBox = fitTextWithShrink(ctx, label, w - 10, opts.fontSize ?? 12, { minSize: btnMin, bold: true });
+      this.drawHandText(ctx, fBox.text, x + w / 2, by + h / 2 + 0.5, {
+        size: fBox.size,
+        bold: true,
+        color: this.inDarkNotebook ? '#F2EAD6' : INK_DARK,
+        align: 'center',
+      });
+    }
+    ctx.restore();
+
+    if (!disabled) {
+      hits.addTouchTarget(x, y, w, h, () => {
+        SoundEngine.playClick();
+        onClick();
+      });
     }
   }
+
+  private drawChalkGlyph(
+    ctx: CanvasRenderingContext2D,
+    kind: SkillGlyphKind,
+    cx: number,
+    cy: number,
+    size: number,
+    color: string,
+    accent: string,
+    dim = false
+  ): void {
+    const CHALK_ASSET_MAP: Partial<Record<SkillGlyphKind, ArtAssetId>> = {
+      tiki: 'icon_style_tiki',
+      press: 'icon_style_press',
+      wing: 'icon_style_wing',
+      counter: 'icon_style_counter',
+      bus: 'icon_style_bus',
+      balanced: 'icon_style_balanced',
+      sys_3back: 'icon_sys_3back',
+      sys_4back: 'icon_sys_4back',
+      sys_5back: 'icon_sys_5back',
+      keystone: 'icon_node_keystone',
+      fusion: 'icon_node_fusion',
+      master: 'icon_skill_master',
+    };
+    const assetId = CHALK_ASSET_MAP[kind];
+    if (assetId) {
+      const img = AssetLoader.get(assetId);
+      if (img && typeof ctx.drawImage === 'function') {
+        const drawSz = size * 0.96;
+        ctx.save();
+        if (dim) ctx.globalAlpha *= 0.42;
+        ctx.drawImage(img, cx - drawSz / 2, cy - drawSz / 2, drawSz, drawSz);
+        ctx.restore();
+        return;
+      }
+    }
+
+    const r = size * 0.44;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = Math.max(1.4, size * 0.085);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (dim) ctx.globalAlpha *= 0.55;
+
+    switch (kind) {
+      case 'tiki': {
+        const pts = [
+          [0, -r * 0.72],
+          [-r * 0.68, r * 0.54],
+          [r * 0.68, r * 0.54],
+        ];
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        for (const [px, py] of pts) {
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.8, r * 0.17), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'press': {
+        for (const dy of [-r * 0.46, 0, r * 0.46]) {
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.55, dy - r * 0.22);
+          ctx.lineTo(r * 0.18, dy);
+          ctx.lineTo(-r * 0.55, dy + r * 0.22);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.arc(r * 0.52, 0, r * 0.24, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      }
+      case 'wing': {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.68, r * 0.62);
+        ctx.quadraticCurveTo(-r * 0.72, -r * 0.56, r * 0.56, -r * 0.48);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.18, -r * 0.74);
+        ctx.lineTo(r * 0.62, -r * 0.48);
+        ctx.lineTo(r * 0.22, -r * 0.16);
+        ctx.stroke();
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.12, r * 0.56);
+        ctx.lineTo(r * 0.58, r * 0.56);
+        ctx.stroke();
+        break;
+      }
+      case 'counter': {
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.62, r * 0.56);
+        ctx.lineTo(-r * 0.08, -r * 0.04);
+        ctx.lineTo(r * 0.14, r * 0.22);
+        ctx.lineTo(r * 0.64, -r * 0.58);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.22, -r * 0.56);
+        ctx.lineTo(r * 0.66, -r * 0.60);
+        ctx.lineTo(r * 0.58, -r * 0.14);
+        ctx.stroke();
+        break;
+      }
+      case 'bus': {
+        ctx.beginPath();
+        ctx.roundRect(-r * 0.72, -r * 0.52, r * 1.44, r * 1.04, 2);
+        ctx.stroke();
+        for (const dx of [-r * 0.24, r * 0.24]) {
+          ctx.beginPath();
+          ctx.moveTo(dx, -r * 0.52);
+          ctx.lineTo(dx, r * 0.52);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.72, 0);
+        ctx.lineTo(r * 0.72, 0);
+        ctx.stroke();
+        break;
+      }
+      case 'balanced': {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.72, 0);
+        ctx.lineTo(r * 0.72, 0);
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(0, r * 0.72);
+        ctx.stroke();
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      }
+      case 'sys_3back':
+      case 'sys_4back':
+      case 'sys_5back': {
+        const count = kind === 'sys_3back' ? 3 : kind === 'sys_4back' ? 4 : 5;
+        const span = r * 1.38;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.78, r * 0.44);
+        ctx.quadraticCurveTo(0, r * 0.68, r * 0.78, r * 0.44);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        for (let i = 0; i < count; i++) {
+          const t = i / (count - 1);
+          const px = -span / 2 + t * span;
+          const py = -r * 0.08 + Math.abs(t - 0.5) * r * 0.35;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.7, r * 0.15), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'keystone': {
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.82);
+        ctx.lineTo(r * 0.24, -r * 0.24);
+        ctx.lineTo(r * 0.82, 0);
+        ctx.lineTo(r * 0.24, r * 0.24);
+        ctx.lineTo(0, r * 0.82);
+        ctx.lineTo(-r * 0.24, r * 0.24);
+        ctx.lineTo(-r * 0.82, 0);
+        ctx.lineTo(-r * 0.24, -r * 0.24);
+        ctx.closePath();
+        ctx.stroke();
+        break;
+      }
+      case 'stat_shoot': {
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.8, 0);
+        ctx.lineTo(-r * 0.3, 0);
+        ctx.moveTo(r * 0.3, 0);
+        ctx.lineTo(r * 0.8, 0);
+        ctx.moveTo(0, -r * 0.8);
+        ctx.lineTo(0, -r * 0.3);
+        ctx.moveTo(0, r * 0.3);
+        ctx.lineTo(0, r * 0.8);
+        ctx.stroke();
+        break;
+      }
+      case 'stat_pass': {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.56, r * 0.38);
+        ctx.quadraticCurveTo(0, -r * 0.58, r * 0.58, -r * 0.16);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.22, -r * 0.42);
+        ctx.lineTo(r * 0.62, -r * 0.14);
+        ctx.lineTo(r * 0.26, r * 0.14);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(-r * 0.56, r * 0.38, Math.max(1.8, r * 0.17), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'stat_def': {
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.62, -r * 0.42);
+        ctx.lineTo(r * 0.50, r * 0.26);
+        ctx.lineTo(0, r * 0.74);
+        ctx.lineTo(-r * 0.50, r * 0.26);
+        ctx.lineTo(-r * 0.62, -r * 0.42);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.24, 0);
+        ctx.lineTo(0, r * 0.24);
+        ctx.lineTo(r * 0.28, -r * 0.18);
+        ctx.stroke();
+        break;
+      }
+      case 'stat_pace': {
+        for (const dy of [-r * 0.36, 0, r * 0.36]) {
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.68, dy);
+          ctx.lineTo(r * 0.22, dy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.14, -r * 0.44);
+        ctx.lineTo(r * 0.68, 0);
+        ctx.lineTo(r * 0.14, r * 0.44);
+        ctx.stroke();
+        break;
+      }
+      case 'stat_fit':
+      default: {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.74, r * 0.08);
+        ctx.lineTo(-r * 0.34, r * 0.08);
+        ctx.lineTo(-r * 0.14, -r * 0.52);
+        ctx.lineTo(r * 0.14, r * 0.52);
+        ctx.lineTo(r * 0.34, r * 0.08);
+        ctx.lineTo(r * 0.74, r * 0.08);
+        ctx.stroke();
+        break;
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawInkTag(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, color: string, bgAlpha = 0.14): number {
+    const effColor = this.inDarkNotebook && (color === INK_DARK || color === '#92400E' || color === '#1E3A8A') ? '#F3D27A' : this.inDarkNotebook && color === INK_RED ? '#FCA5A5' : this.inDarkNotebook && color === INK_GREEN ? '#86EFAC' : color;
+    ctx.save();
+    ctx.font = `bold 12px ${HAND_FONT}`;
+    const tw = Math.ceil(ctx.measureText(text).width);
+    const pw = tw + 12;
+    const ph = 19;
+    ctx.fillStyle = effColor;
+    ctx.globalAlpha = this.inDarkNotebook ? 0.22 : bgAlpha;
+    ctx.beginPath();
+    ctx.roundRect(x, y, pw, ph, 3);
+    ctx.fill();
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = effColor;
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = effColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + pw / 2, y + ph / 2 + 0.5);
+    ctx.restore();
+    return pw;
+  }
+
+  private drawNoteLabelOnPaper(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    color: string,
+    bold = false,
+    size = 12,
+    underlineColor?: string
+  ): void {
+    this.drawHandText(ctx, text, x, y, {
+      size,
+      bold,
+      color,
+      align: 'center',
+      outline: 'rgba(247, 240, 220, 0.94)',
+      outlineWidth: 3.0,
+    });
+    if (underlineColor) {
+      ctx.save();
+      ctx.font = `${bold ? 'bold ' : ''}${size}px ${HAND_FONT}`;
+      const tw = ctx.measureText(text).width;
+      ctx.restore();
+      this.drawSketchRule(ctx, x - tw / 2, y + size * 0.56, x + tw / 2, y + size * 0.56, underlineColor, text, 1.3);
+    }
+  }
+
+  /**
+   * 书页标签自适应绘制：中文保持单行，英文优先轻微缩字，仍超宽则自动折为 2 行居中显示
+   */
+  private drawNoteLabelWrapped(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    maxWidth: number,
+    color: string,
+    bold = false,
+    baseSize = 12,
+    maxLines = 2,
+    underlineColor?: string
+  ): void {
+    const effBase = Math.max(12, baseSize);
+    if (isCJKLocale()) {
+      this.drawNoteLabelOnPaper(ctx, fitText(ctx, text, maxWidth, effBase, bold), x, y, color, bold, effBase, underlineColor);
+      return;
+    }
+    const shrunk = fitTextWithShrink(ctx, text, maxWidth, effBase, { minSize: 12, bold });
+    if (!shrunk.truncated) {
+      this.drawNoteLabelOnPaper(ctx, shrunk.text, x, y, color, bold, shrunk.size, underlineColor);
+      return;
+    }
+    const wrapSize = Math.max(12, effBase);
+    const lines = wrapTextLines(ctx, text, maxWidth, wrapSize, bold, maxLines, true);
+    const lineH = wrapSize + 1.5;
+    lines.forEach((line, idx) => {
+      const ly = y + idx * lineH;
+      this.drawNoteLabelOnPaper(ctx, line, x, ly, color, bold, wrapSize, idx === lines.length - 1 ? underlineColor : undefined);
+    });
+  }
+
+  // ==================== 主渲染入口（主次分明：中央大书 > 书架/宗师牌/伴读笔记 > 底部精简条） ====================
 
   public render(
     ctx: CanvasRenderingContext2D,
@@ -557,23 +1299,42 @@ export class MetaScreen {
       onNavigate?: (tab: NavRailTab) => void;
     }
   ): void {
-    this.leagueRef = league;
-    this.onSaveRef = actions.onSave;
-
     const st = league.getState();
     const club = league.getUserClub();
-    const ast = league.getV6Astrolabe();
     const hasRail = !!actions.onNavigate;
 
-    // 默认聚焦当前 12 点钟融合奇点，无需悬停进页即展示完整 Build 共振闭环
-    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep);
-    if (!this.selected) {
-      this.selected = { kind: 'fusion', id: aligned[0].fusion.id };
+    const enterP = this.enterTimer > 0 ? 1 - this.enterTimer / this.enterDuration : 1;
+    const deskEase = easeOutCubic(Math.min(1, enterP / 0.72));
+    const bookEase = easeOutCubic(Math.max(0, Math.min(1, (enterP - 0.12) / 0.58)));
+    const noteEase = easeOutCubic(Math.max(0, Math.min(1, (enterP - 0.20) / 0.56)));
+    const dockEase = easeOutCubic(Math.max(0, Math.min(1, (enterP - 0.28) / 0.54)));
+
+    // 0. 书房桌面全屏背景（进场推镜 + 暖台灯聚光聚焦中央大书）
+    const studyBg = AssetLoader.get('bg_study_desk');
+    ctx.save();
+    ctx.fillStyle = '#141B17';
+    ctx.fillRect(0, 0, VIEWPORT.w, VIEWPORT.h);
+    if (studyBg && typeof ctx.drawImage === 'function') {
+      const camScale = 1 + (1 - deskEase) * 0.045;
+      const iw = (studyBg.naturalWidth || studyBg.width || VIEWPORT.w) as number;
+      const ih = (studyBg.naturalHeight || studyBg.height || VIEWPORT.h) as number;
+      const scale = Math.max(VIEWPORT.w / iw, VIEWPORT.h / ih) * camScale;
+      const dw = iw * scale;
+      const dh = ih * scale;
+      ctx.globalAlpha = 0.55 + deskEase * 0.45;
+      ctx.drawImage(studyBg, (VIEWPORT.w - dw) / 2, (VIEWPORT.h - dh) / 2, dw, dh);
+      const lamp = ctx.createRadialGradient(510, 360, 120, 640, 360, 760);
+      lamp.addColorStop(0, 'rgba(255, 224, 152, 0.10)');
+      lamp.addColorStop(0.55, 'rgba(10, 18, 14, 0.20)');
+      lamp.addColorStop(1, 'rgba(5, 10, 8, 0.60)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, VIEWPORT.w, VIEWPORT.h);
     }
+    ctx.restore();
 
     drawBroadcastHeader(ctx, hits, {
-      kicker: "12 O'CLOCK BAGUA ASTROLABE · 战术星盘与出战配装",
-      title: '八卦战术星盘 · 12点钟配装中枢',
+      kicker: t('meta.kicker'),
+      title: t('meta.title'),
       club: hasRail ? club : undefined,
       onBack: hasRail ? undefined : actions.onBack,
       metaPoints: st.metaPointsTotal,
@@ -587,3078 +1348,2020 @@ export class MetaScreen {
 
     const baseX = hasRail ? 96 : 24;
     const totalW = hasRail ? 1168 : 1232;
+    const shelfW = 152;
+    const rightW = 316;
+    const colGap = 12;
+    const bookW = totalW - shelfW - rightW - colGap * 2; // 676 when hasRail
 
-    // ==================== 顶部精简图形图例 + 快捷操作栏 (y: 74, h: 30) ====================
-    const legW = 498;
-    drawRoundRect(ctx, baseX, 74, legW, 30, 4, 'rgba(9, 20, 15, 0.88)', 'rgba(216, 168, 66, 0.36)', 1.1);
+    // ==================== 三栏桌面工作台几何 ====================
+    // 左栏：竖向 9 本精装战术书架（高 548px）
+    const shelfX = baseX;
+    const shelfY = 68;
+    const shelfH = 548; // 68..616
+
+    // 中栏：实体精装摊开战术大书（高 548px，释放顶部 72px 后纵向更舒展）
+    const bookX = shelfX + shelfW + colGap; // 260
+    const bookY = 68;
+    const bookH = 548;
+
+    // 右栏：深色《主教练笔记》（整栏齐平 548px，突出中央明亮战术书）
+    const noteX = bookX + bookW + colGap; // 948
+    const noteY = 68;
+    const noteW = rightW; // 316
+    const noteH = bookH; // 548
+
+    // 底部精简出战条（高 82px，横贯全宽）
+    const dockX = baseX;
+    const dockY = 624;
+    const dockW = totalW; // 1168
+    const dockH = 82; // 624..706
+
+    const drawP = this.bookDrawTimer > 0 ? 1 - this.bookDrawTimer / this.bookDrawDuration : 1;
+
+    // 1. 中栏主视觉：实体精装摊开战术大书（抽书前两阶段隐藏或铺底，第三阶段随封面左掀同步展开）
+    let posMap = new Map<string, CanvasNodePos>();
+    if (drawP >= 0.64) {
+      const unfoldP = drawP < 1 ? easeOutCubic((drawP - 0.64) / 0.36) : 1;
+      ctx.save();
+      if (bookEase < 1 || unfoldP < 1) {
+        const cx = bookX + bookW / 2;
+        const cy = bookY + bookH / 2;
+        ctx.globalAlpha = bookEase * unfoldP;
+        ctx.translate(cx, cy + (1 - bookEase) * 20);
+        ctx.scale((0.92 + bookEase * 0.08) * (0.58 + unfoldP * 0.42), 0.95 + bookEase * 0.05);
+        ctx.translate(-cx, -cy);
+      }
+      posMap = this.renderOpenHardcoverBook(ctx, hits, league, bookX, bookY, bookW, bookH, actions.onSave);
+      this.lastPosMap = posMap;
+      ctx.restore();
+      if (!this.skillDrawer && drawP >= 1) {
+        TutorialAnchors.set('meta_study', { x: bookX - 3, y: bookY - 3, w: bookW + 6, h: bookH + 6, prefer: 'right' });
+      }
+    } else {
+      // 抽书与封面展示阶段：桌面保留暗绿台垫柔光底框
+      ctx.save();
+      drawRoundRect(ctx, bookX + 12, bookY + 12, bookW - 24, bookH - 24, 12, 'rgba(8, 22, 16, 0.42)', 'rgba(216, 168, 66, 0.16)', 1.2);
+      ctx.restore();
+    }
+
+    // 2. 左栏：竖向精装书架 + 横向丝带直连大书左边
+    const openBookAnchor = this.renderBookshelfBar(ctx, hits, league, shelfX, shelfY, shelfW, shelfH, enterP, actions.onSave);
+    if (openBookAnchor && bookEase > 0.5 && drawP >= 0.72) {
+      const sway = Math.sin(this.animTime * 2.1) * 1.4;
+      const ribAlpha = (bookEase - 0.5) * 2 * (drawP < 1 ? (drawP - 0.72) / 0.28 : 1) * 0.88;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, ribAlpha));
+      ctx.strokeStyle = openBookAnchor.color;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(openBookAnchor.x - 2, openBookAnchor.y);
+      ctx.quadraticCurveTo((openBookAnchor.x + bookX) / 2, openBookAnchor.y + sway, bookX + 10, openBookAnchor.y + sway * 0.4);
+      ctx.stroke();
+      ctx.fillStyle = openBookAnchor.color;
+      ctx.beginPath();
+      ctx.moveTo(bookX + 6, openBookAnchor.y - 4 + sway * 0.4);
+      ctx.lineTo(bookX + 16, openBookAnchor.y - 4 + sway * 0.4);
+      ctx.lineTo(bookX + 12, openBookAnchor.y + sway * 0.4);
+      ctx.lineTo(bookX + 16, openBookAnchor.y + 4 + sway * 0.4);
+      ctx.lineTo(bookX + 6, openBookAnchor.y + 4 + sway * 0.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2.5 三段式「左侧抽书 → 桌面精装封面展示 → 掀开大书」动效
+    if (drawP < 1) {
+      this.renderBookDrawShowcase(ctx, league, bookX, bookY, bookW, bookH, drawP);
+    }
+
+
+
+    // 4. 原地紧凑装备抽屉：手牌抽屉贴左，主动技抽屉贴右
+    if (!this.skillDrawer) {
+      this.drawerHoverTarget = null;
+    } else if (this.skillDrawer.kind === 'directive') {
+      this.drawerHoverTarget = null;
+      this.renderInPlaceSkillDrawer(ctx, hits, league, baseX, bookY, Math.min(816, totalW), bookH, totalW, actions.onSave);
+    }
+
+    // 5. 右栏：《主教练笔记》（悬停抽屉小卡时实时联动预览完整详情）
     ctx.save();
-    ctx.fillStyle = THEME.LIME;
-    ctx.beginPath();
-    ctx.arc(baseX + 15, 89, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-    drawText(ctx, '永久被动', baseX + 24, 89, { size: 11, bold: true, color: THEME.TX1 });
-
-    ctx.strokeStyle = '#F59E0B';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(baseX + 94, 89, 5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(baseX + 102, 87, 3.4, 0, Math.PI * 2);
-    ctx.stroke();
-    drawText(ctx, '双阶手牌(1·2)', baseX + 110, 89, { size: 11, bold: true, color: '#FDE68A' });
-
-    ctx.fillStyle = '#38BDF8';
-    ctx.beginPath();
-    ctx.moveTo(baseX + 206, 83.5);
-    ctx.lineTo(baseX + 211.5, 89);
-    ctx.lineTo(baseX + 206, 94.5);
-    ctx.lineTo(baseX + 200.5, 89);
-    ctx.closePath();
-    ctx.fill();
-    drawText(ctx, 'F键大招', baseX + 217, 89, { size: 11, bold: true, color: '#7DD3FC' });
-
-    ctx.fillStyle = THEME.GOLD_LIGHT;
-    ctx.beginPath();
-    ctx.arc(baseX + 281, 89, 4.8, 0, Math.PI * 2);
-    ctx.fill();
-    drawText(ctx, '融合奇点', baseX + 291, 89, { size: 11, bold: true, color: THEME.GOLD_LIGHT });
-
-    ctx.strokeStyle = THEME.LIME;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(baseX + 361, 89, 5.2, 0, Math.PI * 2);
-    ctx.stroke();
-    drawText(ctx, '已出战', baseX + 371, 89, { size: 11, bold: true, color: THEME.LIME });
-
-    ctx.strokeStyle = '#FDE047';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(baseX + 418, 89);
-    ctx.lineTo(baseX + 436, 89);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    drawText(ctx, '机制共振', baseX + 441, 89, { size: 11, bold: true, color: '#FDE047' });
+    if (noteEase < 1) {
+      ctx.globalAlpha = noteEase;
+      ctx.translate((1 - noteEase) * 28, 0);
+    }
+    this.renderCoachNotebook(ctx, hits, league, noteX, noteY, noteW, noteH, actions);
     ctx.restore();
 
-    const isBeginnerMode = !ast.fogCleared && league.getCurrentTierInfo().tier >= 6;
-    let rx = baseX + totalW;
-    rx -= 96;
-    const isCatalogOpen = this.drawerOpen && (this.selected?.kind === 'catalog_directives' || this.selected?.kind === 'catalog_skills');
-    drawButton(ctx, hits, rx, 74, 96, 30, '全部图鉴', () => {
-      this.selected = { kind: this.selected?.kind === 'catalog_directives' ? 'catalog_skills' : 'catalog_directives' };
-      this.catalogPage = 0;
-      this.drawerOpen = true;
-    }, { active: isCatalogOpen, fontSize: 12 });
-
-    if (isBeginnerMode) {
-      rx -= 94;
-      drawButton(ctx, hits, rx, 74, 88, 30, '展开全盘', () => {
-        league.clearV6AstrolabeFog();
-        this.notice = '已驱散迷雾，可左右划动星盘查看六大流派！';
-        actions.onSave();
-      }, { variant: 'ghost', fontSize: 12, icon: 'sparkle' });
+    // 主动技抽屉贴右展开，需绘制在《主教练笔记》之上
+    if (this.skillDrawer?.kind === 'skill') {
+      this.drawerHoverTarget = null;
+      this.renderInPlaceSkillDrawer(ctx, hits, league, baseX, bookY, Math.min(816, totalW), bookH, totalW, actions.onSave);
     }
 
-    rx -= 124;
-    drawButton(ctx, hits, rx, 74, 118, 30, '对齐本队流派', () => {
-      const styleIdx = Math.max(0, OUTER_RING_STYLES.indexOf(club.style));
-      const desiredOuter = (6 - styleIdx) % 6;
-      const diffOuter = ((desiredOuter - ast.outerRingStep) % 6 + 6) % 6;
-      if (diffOuter !== 0) {
-        const dir: 1 | -1 = diffOuter <= 3 ? 1 : -1;
-        const steps = diffOuter <= 3 ? diffOuter : 6 - diffOuter;
-        for (let s = 0; s < steps; s++) this.triggerRotate(league, 'outer', dir, actions.onSave);
-      }
-      this.notice = `已将【${STYLE_LABELS[club.style].name}】转至 12 点钟正中！`;
-    }, { variant: 'ghost', fontSize: 12, icon: 'refresh' });
-
-    rx -= 104;
-    drawButton(ctx, hits, rx, 74, 98, 30, this.viewMode === 'prism' ? '星盘视图' : '双棱柱视图', () => {
-      this.viewMode = this.viewMode === 'prism' ? 'astrolabe' : 'prism';
-      if (typeof localStorage !== 'undefined') {
-        try { localStorage.setItem('fm_meta_view_mode', this.viewMode); } catch {}
-      }
-      SoundEngine.playClick();
-      this.notice = this.viewMode === 'prism' ? '已切换至【双棱柱纯树状视图】（滚轮可翻面）' : '已切换至【双环星盘视图】';
-    }, { active: this.viewMode === 'prism', variant: this.viewMode === 'prism' ? 'gold' : 'ghost', fontSize: 11.5 });
-
-    if (this.notice) {
-      const nX = baseX + legW + 8;
-      const nW = rx - nX - 8;
-      if (nW >= 120) {
-        drawRoundRect(ctx, nX, 74, nW, 30, 4, 'rgba(10, 22, 18, 0.84)', THEME.INK_LINE, 1.3);
-        drawText(ctx, fitText(ctx, this.notice, nW - 14, 11), nX + 7, 89, { size: 11, color: THEME.LIME });
-      }
+    // 6. 底部极简横向出战条（抽屉展开时全程可见且可直接点击切换其他槽位）
+    ctx.save();
+    if (dockEase < 1) {
+      ctx.globalAlpha = dockEase;
+      ctx.translate(0, (1 - dockEase) * 18);
     }
+    this.renderCompactLoadoutStrip(ctx, hits, league, dockX, dockY, dockW, dockH, posMap, actions.onSave);
+    ctx.restore();
 
-    // ==================== 上半主舞台：星盘视图 / 双棱柱纯树状视图 (y: 110, h: 518) ====================
-    const mapX = baseX;
-    const mapY = 110;
-    const mapW = totalW;
-    const mapH = 502;
-    this.lastMapRect = { x: mapX, y: mapY, w: mapW, h: mapH };
-
-    // ==================== 下半常驻：4 手牌卡片 + F1~F4 技能胶囊出战配装 Dock (y: 618, h: 86) ====================
-    const dockY = mapY + mapH + 6;
-    const dockH = 86;
-
-    const posMap =
-      this.viewMode === 'prism'
-        ? this.renderPrismCanvas(ctx, hits, league, mapX, mapY, mapW, mapH, actions.onSave)
-        : this.renderAstrolabeCanvas(ctx, hits, league, mapX, mapY, mapW, mapH, actions.onSave);
-    drawRoundRect(ctx, mapX, mapY, mapW, mapH, 6, undefined, 'rgba(216, 168, 66, 0.26)', 1.4);
-    if (this.viewMode === 'astrolabe') {
-      this.renderSideRotateDials(ctx, hits, league, mapX, mapY, mapW, mapH, actions.onSave);
-    }
-
-    this.renderLoadoutDock(ctx, hits, league, mapX, dockY, mapW, dockH, posMap, actions.onSave);
-
-    if (this.drawerOpen) {
-      this.renderInspectorDrawer(ctx, hits, league, mapX, mapY, mapW, mapH, actions);
-    }
-  }
-
-  private drawNodeLabel(
-    ctx: CanvasRenderingContext2D,
-    text: string,
-    x: number,
-    y: number,
-    color: string,
-    bold = false,
-    mono = false,
-    size = 9.5,
-    borderColor = 'rgba(148, 163, 184, 0.22)',
-    bgColor = 'rgba(6, 13, 18, 0.84)'
-  ): void {
-    const fontStr = `${bold ? 'bold ' : ''}${size}px ${THEME.FONT_FAMILY}`;
-    const cacheKey = `${fontStr}::${text}`;
-    let tw = this.labelWidthCache.get(cacheKey);
-    if (tw === undefined) {
+    // 6. 解锁瞬间的手绘粉笔/红笔扩散微动效
+    for (const fx of this.unlockFxList) {
+      const p = 1 - fx.timer / fx.duration;
+      const ease = easeOutCubic(p);
       ctx.save();
-      ctx.font = fontStr;
-      tw = Math.ceil(ctx.measureText(text).width);
+      ctx.globalAlpha = (1 - p) * 0.9;
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = 3 * (1 - p * 0.6);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, 14 + ease * 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, 8 + ease * 18, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
-      if (this.labelWidthCache.size > 500) this.labelWidthCache.clear();
-      this.labelWidthCache.set(cacheKey, tw);
     }
-    const pw = tw + 9;
-    const ph = size + 5.5;
-    drawRoundRect(ctx, x - pw / 2, y - ph / 2, pw, ph, 3.5, bgColor, borderColor, 0.85);
-    drawText(ctx, text, x, y, {
-      size,
-      rawSize: true,
-      bold,
-      color,
-      align: 'center',
-      mono,
-    });
-  }
 
-  /** 星盘下沿两侧大触控双环旋钮拨片（手机单手轻松点按，亦支持盘面直接左右划动） */
-  private renderSideRotateDials(
-    ctx: CanvasRenderingContext2D,
-    hits: HitRegistry,
-    league: LeagueManager,
-    mapX: number,
-    mapY: number,
-    mapW: number,
-    mapH: number,
-    onSave: () => void
-  ): void {
-    const ast = league.getV6Astrolabe();
-    const isBeginnerMode = !ast.fogCleared && league.getCurrentTierInfo().tier >= 6;
-    if (isBeginnerMode) return;
-
-    const drawPaddle = (
-      px: number,
-      py: number,
-      pw: number,
-      ph: number,
-      sub: string,
-      glyph: string,
-      accent: string,
-      onClick: () => void
-    ) => {
-      const hovered = !IS_MOBILE && hits.isHovered(px, py, pw, ph);
+    // 7. 轻提示便签浮条
+    if (this.notice && this.noticeTimer > 0) {
+      const nw = Math.min(520, Math.max(220, this.notice.length * 13.5 + 40));
+      const nx = bookX + Math.floor((bookW - nw) / 2);
+      const ny = bookY + bookH - 42;
+      const alpha = Math.min(1, this.noticeTimer * 3);
       ctx.save();
-      drawRoundRect(
-        ctx,
-        px,
-        py,
-        pw,
-        ph,
-        6,
-        hovered ? THEME.BG_PITCH_ALT : 'rgba(9, 18, 15, 0.92)',
-        hovered ? THEME.LIME : 'rgba(216, 168, 66, 0.42)',
-        1.4
-      );
-      drawText(ctx, `${glyph} ${sub}`, px + pw / 2, py + ph / 2, {
-        size: 11.5,
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(12, 16, 14, 0.42)';
+      ctx.fillRect(nx + 3, ny + 4, nw, 28);
+      ctx.fillStyle = '#F5E8C7';
+      ctx.strokeStyle = '#8B6D3B';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(nx, ny, nw, 28);
+      ctx.strokeRect(nx, ny, nw, 28);
+      this.drawTapeStrip(ctx, nx + 20, ny + 1, 22, 7, -0.1);
+      this.drawTapeStrip(ctx, nx + nw - 20, ny + 1, 22, 7, 0.1);
+      this.drawHandText(ctx, fitText(ctx, this.notice, nw - 26, 13, true), nx + nw / 2, ny + 14.5, {
+        size: 13,
         bold: true,
-        color: hovered ? THEME.LIME : accent,
+        color: INK_DARK,
         align: 'center',
       });
       ctx.restore();
-      hits.addTouchTarget(px, py, pw, ph, onClick, 42);
-    };
-
-    const pw = 74;
-    const ph = 34;
-    const basePy = mapY + mapH - 82;
-    const leftX = mapX + 10;
-    const rightLimit = this.drawerOpen ? mapX + mapW - 418 : mapX + mapW - 10;
-    const rightX = rightLimit - pw;
-
-    drawPaddle(leftX, basePy, pw, ph, '外环', '↺', THEME.LIME, () => this.triggerRotate(league, 'outer', -1, onSave));
-    drawPaddle(leftX, basePy + 39, pw, ph, '内环', '↺', THEME.BRASS, () => this.triggerRotate(league, 'inner', -1, onSave));
-
-    drawPaddle(rightX, basePy, pw, ph, '外环', '↻', THEME.LIME, () => this.triggerRotate(league, 'outer', 1, onSave));
-    drawPaddle(rightX, basePy + 39, pw, ph, '内环', '↻', THEME.BRASS, () => this.triggerRotate(league, 'inner', 1, onSave));
+    }
   }
 
   /**
-   * 双棱柱纯树状视图（可配置对比模式）：
-   * - 左侧三面棱柱：3 套防线体系（上下滚动/点棱面翻面）+ 下挂 16 阵型 5 节点专属小树
-   * - 中间对齐锁槽：★ 大师节点（Lv.0~6）+ 左防线原点 × 右流派原点 ＝ 融合奇点 + 3TP 王牌手牌 + 一键操作
-   * - 右侧六面棱柱：6 大流派（上下滚动/点棱面翻面），严格按最新 Build 双子树拓扑从左向右舒展生长
+   * 顶部右：独立「宗师印」桌面胡桃木/黄铜铭牌（336×72）
    */
-  private renderPrismCanvas(
+  private renderMasteryPlaque(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
-    mapX: number,
-    mapY: number,
-    mapW: number,
-    mapH: number,
-    onSave: () => void
-  ): Map<string, CanvasNodePos> {
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
     const ast = league.getV6Astrolabe();
-    const club = league.getUserClub();
-    const tier = league.getCurrentTierInfo().tier;
     const pt = league.getState().metaPointsTotal;
-    const unlockedDirSet = new Set(ast.unlockedDirectives);
-    const unlockedSkillSet = new Set(ast.unlockedSkills);
-    const unlockedFusionSet = new Set(ast.unlockedFusions);
-    const unlockedSealSet = new Set(ast.unlockedMasterySeals);
-    const unlockedPassiveSet = new Set(ast.unlockedPassives);
-    const equippedPoolSet = new Set(ast.checkpointPools[this.activeCheckpoint] ?? []);
-    const posMap = new Map<string, CanvasNodePos>();
-
-    const viewW = this.drawerOpen ? mapW - 414 : mapW;
-    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep);
-    const topAl = aligned[0];
-    const topStyle = topAl.style;
-    const topSystem = topAl.system;
-    const topFusion = topAl.fusion;
-    const topStyleInfo = STYLE_LABELS[topStyle];
-    const topSysInfo = SYSTEM_LABELS[topSystem];
-    const isBeginnerMode = !ast.fogCleared && tier >= 6;
-
-    const sysFormations = SYSTEM_FORMATIONS[topSystem];
-    if (!this.selectedFormation || !sysFormations.includes(this.selectedFormation)) {
-      this.selectedFormation = sysFormations.includes(club.formation) ? club.formation : sysFormations[0];
-    }
-    const activeFormation = this.selectedFormation;
-    const fmKey = activeFormation.replace(/-/g, '');
+    const sealInfo = getMasterySealLevelInfo(ast);
+    const isCoreSel = this.selected?.kind === 'core';
+    const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(x, y, w, h);
 
     ctx.save();
+    ctx.fillStyle = 'rgba(4, 10, 8, 0.45)';
     ctx.beginPath();
-    ctx.rect(mapX + 3, mapY + 3, mapW - 6, mapH - 6);
-    ctx.clip();
+    ctx.roundRect(x + 3, y + 4, w, h, 7);
+    ctx.fill();
 
-    // ==================== 0. 复古精密机芯控制台底景 ====================
-    const bgGrad = ctx.createRadialGradient(mapX + viewW * 0.50, mapY + mapH * 0.48, 40, mapX + viewW * 0.50, mapY + mapH * 0.50, viewW * 0.72);
-    bgGrad.addColorStop(0, '#10221C');
-    bgGrad.addColorStop(0.55, '#081310');
-    bgGrad.addColorStop(1, '#040907');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(mapX + 3, mapY + 3, mapW - 6, mapH - 6);
+    // 胡桃木底板 + 细黄铜内嵌框
+    drawRoundRect(
+      ctx,
+      x,
+      y,
+      w,
+      h,
+      7,
+      isCoreSel ? '#26382C' : hov ? '#203026' : '#18241D',
+      isCoreSel || hov ? THEME.BRASS : 'rgba(216, 168, 66, 0.48)',
+      isCoreSel ? 2 : 1.3
+    );
+    ctx.strokeStyle = 'rgba(216, 168, 66, 0.20)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
 
-    const consoleImg = AssetLoader.get('bg_astrolabe_movement');
-    if (consoleImg && typeof ctx.drawImage === 'function') {
-      const imgW = consoleImg.naturalWidth || consoleImg.width || 1376;
-      const imgH = consoleImg.naturalHeight || consoleImg.height || 768;
-      const scale = Math.max(mapW / imgW, mapH / imgH);
-      const dw = imgW * scale;
-      const dh = imgH * scale;
-      ctx.save();
-      ctx.globalAlpha = 0.45;
-      ctx.drawImage(consoleImg, mapX + (mapW - dw) / 2, mapY + (mapH - dh) / 2, dw, dh);
-      ctx.restore();
+    // 左侧宗师印徽章
+    const sealImg = AssetLoader.get(getSealRankAssetId(sealInfo.level));
+    if (sealImg && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(sealImg, x + 12, y + 14, 44, 44);
     }
 
-    // 四周深暗角 + 底部机械底槽线
-    const vig = ctx.createRadialGradient(mapX + viewW * 0.5, mapY + mapH * 0.5, viewW * 0.28, mapX + viewW * 0.5, mapY + mapH * 0.5, viewW * 0.74);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(2,5,4,0.68)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(mapX + 3, mapY + 3, mapW - 6, mapH - 6);
-
-    hits.add(mapX + 4, mapY + 4, viewW - 8, mapH - 8, () => {
-      if (this.drawerOpen) this.drawerOpen = false;
+    // 中部文字与进度条
+    this.drawHandText(ctx, t('meta.seal_lv', { lv: sealInfo.level }), x + 64, y + 22, { size: 16, bold: true, color: CHALK_WARM });
+    this.drawHandText(ctx, t('meta.seal_bonus_hint', { bonus: sealInfo.level }), x + 64, y + 42, {
+      size: 11.5,
+      color: 'rgba(245, 239, 226, 0.72)',
     });
+    // 细铜进度条
+    const barX = x + 64;
+    const barW = w - 144;
+    ctx.fillStyle = 'rgba(8, 12, 10, 0.55)';
+    ctx.fillRect(barX, y + 54, barW, 4);
+    if (sealInfo.level > 0) {
+      ctx.fillStyle = THEME.BRASS;
+      ctx.fillRect(barX, y + 54, Math.max(4, (barW * sealInfo.level) / 9), 4);
+    }
 
-    // 三栏比例划分（中间铸铜耦合锁槽略加宽至 16.5% 以承载实体印刷速览卡）
-    const leftW = Math.round(viewW * 0.270);
-    const bridgeW = Math.round(viewW * 0.165);
-    const rightW = viewW - leftW - bridgeW - 28;
-    const leftX = mapX + 10;
-    const bridgeX = leftX + leftW + 4;
-    const rightX = bridgeX + bridgeW + 4;
+    // 右侧完本进度圆章（避免与顶部播报栏 PT 重复）
+    const rx = x + w - 40;
+    const ry = y + h / 2;
+    this.drawChalkCircle(ctx, rx, ry, 23, sealInfo.completedBooks > 0 ? CHALK_WARM : 'rgba(243, 210, 122, 0.55)', 1.5, 'plaque_books', false);
+    this.drawHandText(ctx, `${sealInfo.completedBooks}/9`, rx, ry - 4, { size: 13.5, bold: true, color: CHALK_WARM, align: 'center' });
+    this.drawHandText(ctx, t('meta.completed_short'), rx, ry + 11, { size: 9.5, color: CHALK_MUTED, align: 'center' });
+    ctx.restore();
 
-    this.lastLeftPrismRect = { x: leftX, y: mapY, w: leftW, h: mapH };
-    this.lastRightPrismRect = { x: rightX, y: mapY, w: rightW, h: mapH };
+    if (!this.skillDrawer) {
+      hits.add(x, y, w, h, () => this.selectNode({ kind: 'core' }));
+    }
+  }
 
-    const bevelH = 34;
-    const faceY = mapY + bevelH + 6;
-    const faceH = mapH - (bevelH + 6) * 2;
-    const htPat = getHalftonePattern(ctx, true);
+  /**
+   * 顶部左：9 本精装战术书架（816×72，零文字遮罩封面，木托嵌进度条）
+   */
+  private renderBookshelfBar(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    enterP: number,
+    onSave: () => void
+  ): { x: number; y: number; color: string } | null {
+    const ast = league.getV6Astrolabe();
+    const aligned = getAligned12OClock(ast);
+    const allBooks = getAllTacticalBooksProgress(ast);
+    const styleBooks = allBooks.slice(0, 6);
+    const systemBooks = allBooks.slice(6, 9);
 
-    // 辅助：复用高精度分层黄铜螺丝铆钉
-    const drawBrassScrew = (sx: number, sy: number, sr = 3.6) => {
-      drawBrassRivet(ctx, sx, sy, sr, 'brass', 0.38);
-    };
-
-    // 辅助：绘制 3D 黄铜机械滚筒斜棱（带圆柱曲率光影 + 左右黄铜滚花棘轮端盖）
-    const drawBrassPrismBevel = (
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      isTop: boolean,
-      label: string,
-      sub: string,
-      accentColor: string,
-      onClick?: () => void
-    ) => {
-      const inset = 18;
-      const hov = !IS_MOBILE && !!onClick && hits.isHovered(x, y, w, h);
-      ctx.save();
-
-      // 滚筒左右两端黄铜棘轮端盖（机械滚轮视觉锚点）
-      const capW = 14;
-      for (const side of [0, 1]) {
-        const cxCap = side === 0 ? x + 2 : x + w - capW - 2;
-        const capGrad = ctx.createLinearGradient(cxCap, y, cxCap, y + h);
-        if (isTop) {
-          capGrad.addColorStop(0, '#3C2B10');
-          capGrad.addColorStop(0.55, '#B5842A');
-          capGrad.addColorStop(1, '#F3D27A');
-        } else {
-          capGrad.addColorStop(0, '#D4A13B');
-          capGrad.addColorStop(0.55, '#7A5618');
-          capGrad.addColorStop(1, '#261A08');
-        }
-        drawRoundRect(ctx, cxCap, y + 3, capW, h - 6, 3, capGrad as unknown as string, '#070C0A', 1.2);
-        // 滚花防滑刻度齿
-        ctx.strokeStyle = 'rgba(10, 12, 8, 0.55)';
-        ctx.lineWidth = 1;
-        for (let ty = y + 7; ty < y + h - 6; ty += 4) {
-          ctx.beginPath();
-          ctx.moveTo(cxCap + 2, ty);
-          ctx.lineTo(cxCap + capW - 2, ty);
-          ctx.stroke();
-        }
-      }
-
-      // 3D 透视斜棱主体
-      ctx.beginPath();
-      if (isTop) {
-        ctx.moveTo(x + inset, y);
-        ctx.lineTo(x + w - inset, y);
-        ctx.lineTo(x + w - 12, y + h);
-        ctx.lineTo(x + 12, y + h);
-      } else {
-        ctx.moveTo(x + 12, y);
-        ctx.lineTo(x + w - 12, y);
-        ctx.lineTo(x + w - inset, y + h);
-        ctx.lineTo(x + inset, y + h);
-      }
-      ctx.closePath();
-
-      const grad = ctx.createLinearGradient(x, y, x, y + h);
-      if (isTop) {
-        grad.addColorStop(0, hov ? '#18332C' : '#081210');
-        grad.addColorStop(0.65, hov ? '#1E4036' : '#11241E');
-        grad.addColorStop(1, '#1B362D');
-      } else {
-        grad.addColorStop(0, '#162D25');
-        grad.addColorStop(0.45, hov ? '#1A362C' : '#0D1C17');
-        grad.addColorStop(1, '#050B09');
-      }
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      // 黄铜折角高光边
-      ctx.strokeStyle = hov ? THEME.GOLD_HOT : 'rgba(216, 168, 66, 0.55)';
-      ctx.lineWidth = hov ? 1.8 : 1.2;
-      ctx.stroke();
-
-      // 折棱反光线
-      ctx.strokeStyle = isTop ? 'rgba(255, 244, 198, 0.34)' : 'rgba(0, 0, 0, 0.65)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      const seamY = isTop ? y + h - 1 : y + 1;
-      ctx.moveTo(x + 14, seamY);
-      ctx.lineTo(x + w - 14, seamY);
-      ctx.stroke();
-
-      drawText(ctx, label, x + w * 0.5, y + h * 0.45, {
-        size: 11.5,
-        bold: true,
-        color: hov ? '#FFFFFF' : accentColor,
-        align: 'center',
-      });
-      drawText(ctx, sub, x + w * 0.5, y + h * 0.80, {
-        size: 8.5,
-        rawSize: true,
-        color: 'rgba(196, 214, 204, 0.62)',
-        align: 'center',
-      });
-      ctx.restore();
-      if (onClick) hits.add(x, y, w, h, onClick);
-    };
-
-    // 辅助：绘制双层拉丝黄铜实体主面板外框 + 四角黄铜螺丝
-    const drawBrassChassis = (
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      theme: 'chalkboard' | 'enamel' | 'bridge',
-      accentColor: string
-    ) => {
-      ctx.save();
-      // 硬朗实体落影
-      drawRoundRect(ctx, x + 4, y + 5, w, h, 9, 'rgba(0, 0, 0, 0.62)');
-
-      // 外层拉丝黄铜倒角壳体
-      const brassGrad = ctx.createLinearGradient(x, y, x + w, y + h);
-      brassGrad.addColorStop(0, '#E8C568');
-      brassGrad.addColorStop(0.28, '#B88930');
-      brassGrad.addColorStop(0.72, '#785519');
-      brassGrad.addColorStop(1, '#4C350D');
-      drawRoundRect(ctx, x, y, w, h, 9, brassGrad as unknown as string, '#070C0A', 1.8);
-
-      // 内嵌压黑缝
-      const pad = 4;
-      drawRoundRect(ctx, x + pad, y + pad, w - pad * 2, h - pad * 2, 6, '#050B09');
-
-      // 内板面材质
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x + pad + 1.5, y + pad + 1.5, w - (pad + 1.5) * 2, h - (pad + 1.5) * 2, 5);
-      ctx.clip();
-
-      if (theme === 'chalkboard') {
-        const slateImg = AssetLoader.get('bg_scout_slate_board');
-        if (slateImg && typeof ctx.drawImage === 'function') {
-          const sw = slateImg.naturalWidth || slateImg.width || 1376;
-          const sh = slateImg.naturalHeight || slateImg.height || 768;
-          ctx.drawImage(slateImg, sw * 0.04, sh * 0.05, sw * 0.92, sh * 0.83, x, y, w, h);
-          ctx.fillStyle = 'rgba(8, 22, 16, 0.56)';
-          ctx.fillRect(x, y, w, h);
-        } else {
-          const g = ctx.createRadialGradient(x + w * 0.45, y + h * 0.42, 24, x + w * 0.5, y + h * 0.5, h * 0.85);
-          g.addColorStop(0, '#173428');
-          g.addColorStop(0.62, '#0F241C');
-          g.addColorStop(1, '#091712');
-          ctx.fillStyle = g;
-          ctx.fillRect(x, y, w, h);
-        }
-      } else if (theme === 'enamel') {
-        ctx.fillStyle = '#07121F';
-        ctx.fillRect(x, y, w, h);
-        const constImg = AssetLoader.get('bg_skill_constellation');
-        if (constImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.globalAlpha = 0.42;
-          ctx.drawImage(constImg, x, y, w, h);
-          ctx.restore();
-        }
-        const enamelImg = AssetLoader.get('tex_astrolabe_enamel');
-        if (enamelImg && typeof ctx.drawImage === 'function') {
-          const ew = enamelImg.naturalWidth || enamelImg.width || 1024;
-          const eh = enamelImg.naturalHeight || enamelImg.height || 1024;
-          const scale = Math.max(w / ew, h / eh);
-          ctx.save();
-          ctx.globalAlpha = 0.52;
-          ctx.drawImage(enamelImg, x + (w - ew * scale) / 2, y + (h - eh * scale) / 2, ew * scale, eh * scale);
-          ctx.restore();
-        }
-        const atkBand = ctx.createLinearGradient(x, y + 40, x + w, y + h * 0.48);
-        atkBand.addColorStop(0, 'rgba(244, 63, 94, 0.09)');
-        atkBand.addColorStop(1, 'rgba(244, 63, 94, 0.015)');
-        ctx.fillStyle = atkBand;
-        ctx.fillRect(x + 6, y + 36, w - 12, h * 0.44);
-        const defBand = ctx.createLinearGradient(x, y + h * 0.52, x + w, y + h - 10);
-        defBand.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-        defBand.addColorStop(1, 'rgba(34, 197, 94, 0.015)');
-        ctx.fillStyle = defBand;
-        ctx.fillRect(x + 6, y + h * 0.51, w - 12, h * 0.45);
-        ctx.strokeStyle = 'rgba(245, 213, 118, 0.18)';
-        ctx.setLineDash([4, 5]);
-        ctx.beginPath();
-        ctx.moveTo(x + 56, y + h * 0.50);
-        ctx.lineTo(x + w - 14, y + h * 0.50);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      } else {
-        ctx.fillStyle = '#14120D';
-        ctx.fillRect(x, y, w, h);
-        const movImg = AssetLoader.get('bg_astrolabe_movement');
-        if (movImg && typeof ctx.drawImage === 'function') {
-          const mw = movImg.naturalWidth || movImg.width || 1376;
-          const mh = movImg.naturalHeight || movImg.height || 768;
-          ctx.save();
-          ctx.globalAlpha = 0.48;
-          ctx.drawImage(movImg, mw * 0.36, mh * 0.08, mw * 0.28, mh * 0.84, x, y, w, h);
-          ctx.restore();
-        }
-        const spot = ctx.createRadialGradient(x + w * 0.5, y + h * 0.40, 10, x + w * 0.5, y + h * 0.40, w * 0.95);
-        spot.addColorStop(0, 'rgba(245, 213, 118, 0.16)');
-        spot.addColorStop(1, 'rgba(10, 14, 12, 0.52)');
-        ctx.fillStyle = spot;
-        ctx.fillRect(x, y, w, h);
-      }
-
-      if (htPat) {
-        ctx.globalAlpha = 0.14;
-        ctx.fillStyle = htPat;
-        ctx.fillRect(x, y, w, h);
-        ctx.globalAlpha = 1;
-      }
-
-      // 顶部流派/防线色氛围高光条
-      const topGlow = ctx.createLinearGradient(x, y + 5, x + w, y + 5);
-      topGlow.addColorStop(0, 'rgba(0,0,0,0)');
-      topGlow.addColorStop(0.5, accentColor);
-      topGlow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = 0.48;
-      ctx.fillStyle = topGlow;
-      ctx.fillRect(x + 12, y + 5.5, w - 24, 2);
-      ctx.globalAlpha = 1;
-      ctx.restore();
-
-      // 四角一字槽黄铜铆钉
-      drawBrassScrew(x + 9, y + 9, 3.2);
-      drawBrassScrew(x + w - 9, y + 9, 3.2);
-      drawBrassScrew(x + 9, y + h - 9, 3.2);
-      drawBrassScrew(x + w - 9, y + h - 9, 3.2);
-      ctx.restore();
-    };
-
-    // ==================== 1. 左侧三面棱柱：防线体系 + 16 阵型树 ====================
-    const sysIdx = Math.max(0, INNER_RING_SYSTEMS.indexOf(topSystem));
-    const prevSys = INNER_RING_SYSTEMS[(sysIdx + 2) % 3];
-    const nextSys = INNER_RING_SYSTEMS[(sysIdx + 1) % 3];
-    drawBrassPrismBevel(leftX, mapY + 3, leftW, bevelH, true, `▲ ${SYSTEM_LABELS[prevSys].name}`, '滚轮或点击向上翻面', SYSTEM_LABELS[prevSys].color, () =>
-      this.triggerRotate(league, 'inner', 1, onSave)
-    );
-    drawBrassPrismBevel(leftX, mapY + mapH - bevelH - 3, leftW, bevelH, false, `▼ ${SYSTEM_LABELS[nextSys].name}`, '滚轮或点击向下翻面', SYSTEM_LABELS[nextSys].color, () =>
-      this.triggerRotate(league, 'inner', -1, onSave)
-    );
-
-    drawBrassChassis(leftX, faceY, leftW, faceH, 'chalkboard', topSysInfo.color);
-
-    // 左侧黄铜铭牌抬头栏
-    drawRoundRect(ctx, leftX + 16, faceY + 9, leftW - 32, 24, 5, 'rgba(7, 17, 13, 0.88)', 'rgba(216, 168, 66, 0.46)', 1.1);
-    drawSkillGlyph(ctx, SYSTEM_GLYPH[topSystem], leftX + 30, faceY + 21, 15, topSysInfo.color, '#F5D576');
-    drawText(ctx, `防线棱柱 · ${topSysInfo.name}`, leftX + 43, faceY + 21, { size: 11.5, bold: true, color: THEME.GOLD_LIGHT });
-    // 3 面棱柱指示豆
-    INNER_RING_SYSTEMS.forEach((sys, idx) => {
-      const dxDot = leftX + leftW - 46 + idx * 10;
-      const act = sys === topSystem;
-      ctx.fillStyle = act ? topSysInfo.color : 'rgba(148, 163, 184, 0.30)';
-      ctx.beginPath();
-      ctx.arc(dxDot, faceY + 21, act ? 3.5 : 2.3, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // 防线 4 节点横向链 (y = faceY + 62)：原点靠右贴近中心锁槽，避免桥接连线横穿阵型区
-    const sysOriginId = SYSTEM_ORIGIN_PASSIVE[topSystem];
-    const sysPassives = V6_SYSTEM_PASSIVES.filter(p => p.system === topSystem);
-    const sysY = faceY + 62;
-    sysPassives.forEach((sp, idx) => {
-      const sx = leftX + leftW - 36 - idx * ((leftW - 72) / 3);
-      const isOrigin = sp.id === sysOriginId;
-      posMap.set(`passive:${sp.id}`, {
-        x: sx,
-        y: sysY,
-        r: isOrigin ? 15 : 11,
-        unlocked: unlockedPassiveSet.has(sp.id),
-        reachable: !unlockedPassiveSet.has(sp.id) && this.canUnlockNodeReady(ast, 'passive', sp.id).ok,
-        color: topSysInfo.color,
-      });
-    });
-
-    // 黄铜蚀刻分割线 + 阵型专精区
-    const fmTopY = faceY + 104;
-    const sepGrad = ctx.createLinearGradient(leftX + 14, fmTopY, leftX + leftW - 14, fmTopY);
-    sepGrad.addColorStop(0, 'rgba(216,168,66,0.05)');
-    sepGrad.addColorStop(0.5, 'rgba(216,168,66,0.52)');
-    sepGrad.addColorStop(1, 'rgba(216,168,66,0.05)');
-    ctx.strokeStyle = sepGrad;
-    ctx.lineWidth = 1.2;
+    // 深胡桃木立式书架外框
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 10, 8, 0.46)';
     ctx.beginPath();
-    ctx.moveTo(leftX + 14, fmTopY);
-    ctx.lineTo(leftX + leftW - 14, fmTopY);
+    ctx.roundRect(x + 4, y + 6, w, h, 8);
+    ctx.fill();
+    const woodGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+    woodGrad.addColorStop(0, '#2A1B11');
+    woodGrad.addColorStop(1, '#1A100A');
+    drawRoundRect(ctx, x, y, w, h, 8, woodGrad, '#4A3321', 1.6);
+    ctx.strokeStyle = 'rgba(216, 168, 66, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x + 3.5, y + 3.5, w - 7, h - 7, 5);
     ctx.stroke();
+    ctx.restore();
 
-    drawText(ctx, `阵型专精磁贴（${activeFormation}）`, leftX + 16, fmTopY + 14, { size: 11, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(ctx, `${sysFormations.length} 套阵型`, leftX + leftW - 22, fmTopY + 14, { size: 9.5, color: THEME.TX2, align: 'right' });
-
-    const cols = 4;
-    const chipGap = 5;
-    const chipW = Math.floor((leftW - 44 - chipGap * (cols - 1)) / cols);
-    sysFormations.forEach((fm, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const cxChip = leftX + 16 + col * (chipW + chipGap);
-      const cyChip = fmTopY + 26 + row * 24;
-      const isAct = fm === activeFormation;
-      const isClubFm = fm === club.formation;
-      const fKey = fm.replace(/-/g, '');
-      const fmUnlCount =
-        (unlockedPassiveSet.has(`pf_${fKey}_a`) ? 1 : 0) +
-        (unlockedPassiveSet.has(`pf_${fKey}_d`) ? 1 : 0) +
-        (unlockedDirSet.has(`fm_${fKey}_atk`) ? 1 : 0) +
-        (unlockedDirSet.has(`fm_${fKey}_def`) ? 1 : 0) +
-        (unlockedSkillSet.has(`sk_f_${fKey}`) ? 1 : 0);
-      drawButton(
-        ctx,
-        hits,
-        cxChip,
-        cyChip,
-        chipW,
-        20,
-        isClubFm ? `${fm}★` : fm,
-        () => {
-          SoundEngine.playClick();
-          this.selectedFormation = fm;
-        },
-        { active: isAct, variant: isAct ? 'gold' : 'ghost', fontSize: 9.5 }
-      );
-      if (fmUnlCount > 0) {
-        ctx.fillStyle = THEME.LIME;
-        ctx.beginPath();
-        ctx.arc(cxChip + chipW - 4, cyChip + 4, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    this.drawHandText(ctx, t('meta.section_styles'), x + 12, y + 14, {
+      size: 11,
+      bold: true,
+      color: 'rgba(243, 210, 122, 0.88)',
     });
 
-    // 阵型 5 节点小树底框 + 坐标
-    const fmRows = Math.ceil(sysFormations.length / cols);
-    const fmTreeTop = fmTopY + 34 + fmRows * 24;
-    const fmTreeH = faceY + faceH - fmTreeTop - 16;
-    drawRoundRect(ctx, leftX + 14, fmTreeTop - 4, leftW - 36, fmTreeH + 6, 6, 'rgba(6, 15, 12, 0.52)', 'rgba(216, 168, 66, 0.22)', 1);
+    const innerPad = 9;
+    const cardW = w - innerPad * 2; // 134
+    const cardH = 44;
+    const gapY = 4;
+    const styleStartY = y + 24;
+    const sealInfo = getMasterySealLevelInfo(ast);
 
-    const fmAtkY = fmTreeTop + fmTreeH * 0.26;
-    const fmDefY = fmTreeTop + fmTreeH * 0.74;
-    const fmMidY = fmTreeTop + fmTreeH * 0.50;
-    const fmCol1X = leftX + leftW * 0.23;
-    const fmCol2X = leftX + leftW * 0.53;
-    const fmCol3X = leftX + leftW * 0.80;
+    let openAnchor: { x: number; y: number; color: string } | null = null;
 
-    const fmPassA = `pf_${fmKey}_a`;
-    const fmPassD = `pf_${fmKey}_d`;
-    const fmDirA = `fm_${fmKey}_atk`;
-    const fmDirD = `fm_${fmKey}_def`;
-    const fmSkill = `sk_f_${fmKey}`;
+    const drawBookCard = (
+      idxGlobal: number,
+      by: number,
+      prog: ReturnType<typeof getAllTacticalBooksProgress>[number],
+      isActivePair: boolean,
+      isOpenInDesk: boolean
+    ) => {
+      const bKey = bookRefKey(prog.book);
+      const baseBx = x + innerPad;
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(baseBx, by, cardW + 8, cardH);
+      const targetLift = isOpenInDesk ? 8 : hov ? 5 : isActivePair ? 2.5 : 0;
+      const curLift = this.bookLiftMap.get(bKey) ?? targetLift;
+      const nextLift = curLift + (targetLift - curLift) * 0.28;
+      this.bookLiftMap.set(bKey, Math.abs(targetLift - nextLift) < 0.15 ? targetLift : nextLift);
 
-    if (V6_PASSIVE_MAP[fmPassA]) {
-      posMap.set(`passive:${fmPassA}`, {
-        x: fmCol1X,
-        y: fmAtkY,
-        r: 11,
-        unlocked: unlockedPassiveSet.has(fmPassA),
-        reachable: !unlockedPassiveSet.has(fmPassA) && this.canUnlockNodeReady(ast, 'passive', fmPassA).ok,
-        color: '#FB7185',
-      });
-    }
-    if (V6_PASSIVE_MAP[fmPassD]) {
-      posMap.set(`passive:${fmPassD}`, {
-        x: fmCol1X,
-        y: fmDefY,
-        r: 11,
-        unlocked: unlockedPassiveSet.has(fmPassD),
-        reachable: !unlockedPassiveSet.has(fmPassD) && this.canUnlockNodeReady(ast, 'passive', fmPassD).ok,
-        color: '#4ADE80',
-      });
-    }
-    if (V6_DIRECTIVE_MAP[fmDirA]) {
-      posMap.set(`directive:${fmDirA}`, {
-        x: fmCol2X,
-        y: fmAtkY,
-        r: 13,
-        unlocked: unlockedDirSet.has(fmDirA),
-        reachable: !unlockedDirSet.has(fmDirA) && this.canUnlockNodeReady(ast, 'directive', fmDirA).ok,
-        color: ZONE_COLOR[V6_DIRECTIVE_MAP[fmDirA].zone],
-      });
-    }
-    if (V6_DIRECTIVE_MAP[fmDirD]) {
-      posMap.set(`directive:${fmDirD}`, {
-        x: fmCol2X,
-        y: fmDefY,
-        r: 13,
-        unlocked: unlockedDirSet.has(fmDirD),
-        reachable: !unlockedDirSet.has(fmDirD) && this.canUnlockNodeReady(ast, 'directive', fmDirD).ok,
-        color: ZONE_COLOR[V6_DIRECTIVE_MAP[fmDirD].zone],
-      });
-    }
-    if (V6_ACTIVE_SKILL_MAP[fmSkill]) {
-      posMap.set(`skill:${fmSkill}`, {
-        x: fmCol3X,
-        y: fmMidY,
-        r: 14.5,
-        unlocked: unlockedSkillSet.has(fmSkill),
-        reachable: !unlockedSkillSet.has(fmSkill) && this.canUnlockNodeReady(ast, 'skill', fmSkill).ok,
-        color: '#38BDF8',
-      });
-    }
+      const staggerStart = idxGlobal * 0.025;
+      const itemEnter = easeOutBack(Math.max(0, Math.min(1, (enterP - staggerStart) / 0.40)));
+      const bx = baseBx + nextLift - (1 - itemEnter) * 14;
 
-    // ==================== 2. 右侧六面棱柱：6 大流派纯横向 Build 双子树 ====================
-    const prevStyleAl = aligned[5];
-    const nextStyleAl = aligned[1];
-    if (!isBeginnerMode) {
-      if (isStyleVisibleInFog(ast, prevStyleAl.style, tier, club.style)) {
-        drawBrassPrismBevel(rightX, mapY + 3, rightW, bevelH, true, `▲ ${STYLE_LABELS[prevStyleAl.style].name}`, '滚轮或点击切换上一流派', STYLE_LABELS[prevStyleAl.style].color, () =>
-          this.triggerRotate(league, 'outer', 1, onSave)
-        );
+      if (isOpenInDesk) {
+        openAnchor = { x: bx + cardW, y: by + cardH / 2, color: prog.completed ? THEME.BRASS : prog.color };
       }
-      if (isStyleVisibleInFog(ast, nextStyleAl.style, tier, club.style)) {
-        drawBrassPrismBevel(rightX, mapY + mapH - bevelH - 3, rightW, bevelH, false, `▼ ${STYLE_LABELS[nextStyleAl.style].name}`, '滚轮或点击切换下一流派', STYLE_LABELS[nextStyleAl.style].color, () =>
-          this.triggerRotate(league, 'outer', -1, onSave)
-        );
-      }
-    } else {
-      drawBrassPrismBevel(rightX, mapY + 3, rightW, bevelH, true, '🔒 迷雾锁定 · 点击右上【展开全盘】解锁六大流派', '新手保护模式', THEME.TX3);
-      drawBrassPrismBevel(rightX, mapY + mapH - bevelH - 3, rightW, bevelH, false, `当前主修：${topStyleInfo.name}`, '点击上方【展开全盘】自由翻面', topStyleInfo.color);
-    }
 
-    drawBrassChassis(rightX, faceY, rightW, faceH, 'enamel', topStyleInfo.color);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, itemEnter * 1.25));
 
-    // 右侧黄铜铭牌抬头栏 + 6 面指示豆
-    drawRoundRect(ctx, rightX + 16, faceY + 9, rightW - 32, 24, 5, 'rgba(6, 15, 24, 0.88)', 'rgba(216, 168, 66, 0.48)', 1.1);
-    drawSkillGlyph(ctx, STYLE_GLYPH[topStyle], rightX + 30, faceY + 21, 15, topStyleInfo.color, '#F5D576');
-    drawText(ctx, `流派棱柱 · ${topStyleInfo.name}`, rightX + 43, faceY + 21, { size: 11.5, bold: true, color: topStyleInfo.color });
-    drawBadge(ctx, rightX + 168, faceY + 13, 72, 16, '上 · 进攻线', 'rgba(127, 29, 29, 0.55)', '#FDA4AF');
-    drawBadge(ctx, rightX + 246, faceY + 13, 72, 16, '下 · 防守线', 'rgba(12, 74, 110, 0.55)', '#7DD3FC');
-
-    OUTER_RING_STYLES.forEach((st, idx) => {
-      const dxDot = rightX + rightW - 88 + idx * 11;
-      const act = st === topStyle;
-      ctx.fillStyle = act ? STYLE_LABELS[st].color : 'rgba(148, 163, 184, 0.28)';
+      ctx.fillStyle = isOpenInDesk ? 'rgba(4, 10, 8, 0.65)' : 'rgba(4, 10, 8, 0.40)';
       ctx.beginPath();
-      ctx.arc(dxDot, faceY + 21, act ? 3.8 : 2.3, 0, Math.PI * 2);
+      ctx.roundRect(bx + 2, by + 2, cardW, cardH, 5);
       ctx.fill();
-      if (act) {
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1;
-        ctx.stroke();
+
+      drawRoundRect(
+        ctx,
+        bx,
+        by,
+        cardW,
+        cardH,
+        5,
+        isOpenInDesk ? 'rgba(28, 48, 38, 0.94)' : hov ? 'rgba(26, 36, 30, 0.90)' : 'rgba(15, 22, 18, 0.86)',
+        isOpenInDesk ? '#F5E4B3' : prog.completed ? THEME.BRASS : isActivePair ? 'rgba(245, 239, 226, 0.68)' : 'rgba(72, 54, 38, 0.72)',
+        isOpenInDesk ? 1.8 : isActivePair || prog.completed ? 1.4 : 1.0
+      );
+
+      // 左侧 36×36 正方形封面微缩图
+      const thumbX = bx + 4;
+      const thumbY = by + 4;
+      const thumbS = 36;
+      const spineImg = AssetLoader.get(getBookSpineAssetId(prog.book));
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(thumbX, thumbY, thumbS, thumbS, 3);
+      ctx.clip();
+      if (spineImg && typeof ctx.drawImage === 'function') {
+        ctx.drawImage(spineImg, thumbX, thumbY, thumbS, thumbS);
+        if (!isOpenInDesk && !hov && !isActivePair) {
+          ctx.fillStyle = 'rgba(10, 16, 14, 0.22)';
+          ctx.fillRect(thumbX, thumbY, thumbS, thumbS);
+        }
+      } else {
+        ctx.fillStyle = prog.color;
+        ctx.fillRect(thumbX, thumbY, thumbS, thumbS);
       }
-    });
+      if (prog.completed) {
+        const goldOv = AssetLoader.get('book_spine_gold_overlay');
+        if (goldOv && typeof ctx.drawImage === 'function') {
+          ctx.drawImage(goldOv, thumbX, thumbY, thumbS, thumbS);
+        }
+      }
+      ctx.restore();
+      drawRoundRect(ctx, thumbX, thumbY, thumbS, thumbS, 3, undefined, 'rgba(243, 210, 122, 0.35)', 0.9);
 
-    const styleOriginId = STYLE_ORIGIN_PASSIVE[topStyle];
-    const styleOriginX = rightX + 38;
-    const styleOriginY = faceY + faceH * 0.52;
-    posMap.set(`passive:${styleOriginId}`, {
-      x: styleOriginX,
-      y: styleOriginY,
-      r: 17,
-      unlocked: unlockedPassiveSet.has(styleOriginId),
-      reachable: !unlockedPassiveSet.has(styleOriginId) && this.canUnlockNodeReady(ast, 'passive', styleOriginId).ok,
-      color: topStyleInfo.color,
-    });
+      // 右侧书名 + 进度条 + 百分比
+      const tx = thumbX + thumbS + 6;
+      const tw = cardW - (tx - bx) - 6;
+      const fTitle = fitTextWithShrink(ctx, prog.shortTitle, tw, 12, { minSize: 12, bold: isOpenInDesk || isActivePair });
+      this.drawHandText(ctx, fTitle.text, tx, by + 14, {
+        size: fTitle.size,
+        bold: isOpenInDesk || isActivePair,
+        color: isOpenInDesk ? CHALK_WARM : CHALK_WHITE,
+      });
 
-    const topSeal = V6_MASTERY_SEALS.find(s => s.style === topStyle) ?? V6_MASTERY_SEALS[0];
-    posMap.set(`seal:${topSeal.id}`, {
-      x: rightX + rightW - 38,
-      y: faceY + 56,
-      r: 14.5,
-      unlocked: unlockedSealSet.has(topSeal.id),
-      reachable: !unlockedSealSet.has(topSeal.id) && canUnlockMasterySeal(ast, topSeal.style).ok,
-      color: topStyleInfo.color,
-    });
+      const barY = by + 22.5;
+      ctx.fillStyle = 'rgba(10, 14, 12, 0.72)';
+      ctx.fillRect(tx, barY, tw, 3);
+      if (prog.pct > 0) {
+        ctx.fillStyle = prog.completed ? '#FACC15' : isOpenInDesk ? '#E5F299' : prog.color;
+        ctx.fillRect(tx, barY, Math.max(3, (tw * prog.pct) / 100), 3);
+      }
 
-    // 7 阶纯横向 Build 主干（被动1 -> 前场1TP -> 被动2 -> 中场1TP -> 被动3 -> 后场1TP -> ★稀有4）
-    const stylePassives = V6_STYLE_PASSIVES.filter(p => p.style === topStyle);
-    const styleDirs = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === topStyle);
-    const styleSkills = V6_ACTIVE_SKILLS.filter(s => s.source === 'style' && s.style === topStyle);
-
-    const treeStartX = rightX + 82;
-    const treeSpanW = Math.max(240, rightW - 118);
-    const trunkFrac = [0.0, 0.16, 0.33, 0.50, 0.67, 0.84, 0.98];
-
-    for (const tendency of ['ATK', 'DEF'] as const) {
-      const isAtk = tendency === 'ATK';
-      const brChar = isAtk ? 'a' : 'd';
-      const trunkY = isAtk ? faceY + faceH * 0.36 : faceY + faceH * 0.68;
-      const leafY = isAtk ? faceY + faceH * 0.18 : faceY + faceH * 0.87;
-
-      for (const step of [1, 2, 3, 4]) {
-        const p = stylePassives.find(x => x.id.endsWith(`_${brChar}${step}`));
-        if (!p || p.id === styleOriginId) continue;
-        const fx = treeStartX + treeSpanW * trunkFrac[(step - 1) * 2];
-        posMap.set(`passive:${p.id}`, {
-          x: fx,
-          y: trunkY,
-          r: p.tier === 'rare' ? 13.5 : 10.5,
-          unlocked: unlockedPassiveSet.has(p.id),
-          reachable: !unlockedPassiveSet.has(p.id) && this.canUnlockNodeReady(ast, 'passive', p.id).ok,
-          color: p.tier === 'rare' ? '#FDE047' : topStyleInfo.color,
+      this.drawHandText(ctx, prog.completed ? t('meta.completed_star') : `${prog.unlocked}/${prog.total}`, tx, by + 35, {
+        size: 9.5,
+        bold: prog.completed,
+        color: prog.completed ? '#FACC15' : 'rgba(245, 239, 226, 0.65)',
+      });
+      if (!prog.completed) {
+        this.drawHandText(ctx, `${prog.pct}%`, bx + cardW - 6, by + 35, {
+          size: 9.5,
+          bold: isOpenInDesk,
+          color: isOpenInDesk ? '#E8F78A' : 'rgba(245, 239, 226, 0.72)',
+          align: 'right',
         });
       }
 
+      // 当前配对但未摊开的另一本书：右上角小书签
+      if (isActivePair && !isOpenInDesk) {
+        ctx.save();
+        ctx.translate(bx + cardW - 10, by + 2);
+        ctx.fillStyle = 'rgba(216, 168, 66, 0.88)';
+        ctx.beginPath();
+        ctx.moveTo(-3, -2);
+        ctx.lineTo(3, -2);
+        ctx.lineTo(3, 7);
+        ctx.lineTo(0, 4.5);
+        ctx.lineTo(-3, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(baseBx, by, cardW + 8, cardH, () => {
+          SoundEngine.playClick();
+          this.bookDrawFromRect = { x: thumbX, y: thumbY, w: thumbS, h: thumbS };
+          this.bookDrawTarget = prog.book;
+          this.bookDrawTimer = this.bookDrawDuration;
+          league.selectV6Book(prog.book);
+          this.openBookKind = prog.book.kind;
+          this.selected = null;
+          this.bookFlipTimer = this.bookFlipDuration;
+          this.noteFadeTimer = this.noteFadeDuration;
+          onSave();
+        });
+      }
+    };
+
+    styleBooks.forEach((b, idx) => {
+      const by = styleStartY + idx * (cardH + gapY);
+      const isPair = b.book.kind === 'style' && b.book.style === aligned.style;
+      const isOpen = isPair && this.openBookKind === 'style';
+      drawBookCard(idx, by, b, isPair, isOpen);
+    });
+
+    const divY1 = styleStartY + 6 * cardH + 5 * gapY + 6;
+    ctx.save();
+    ctx.fillStyle = '#3B2818';
+    ctx.fillRect(x + 6, divY1, w - 12, 3);
+    ctx.strokeStyle = 'rgba(216, 168, 66, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, divY1 + 1.5);
+    ctx.lineTo(x + w - 8, divY1 + 1.5);
+    ctx.stroke();
+    ctx.restore();
+
+    this.drawHandText(ctx, t('meta.section_systems'), x + 12, divY1 + 13, {
+      size: 11,
+      bold: true,
+      color: 'rgba(243, 210, 122, 0.88)',
+    });
+
+    const sysStartY = divY1 + 22;
+    systemBooks.forEach((b, idx) => {
+      const by = sysStartY + idx * (cardH + gapY);
+      const isPair = b.book.kind === 'system' && b.book.system === aligned.system;
+      const isOpen = isPair && this.openBookKind === 'system';
+      drawBookCard(6 + idx, by, b, isPair, isOpen);
+    });
+
+    // 第十本书：《足球大师》（九册总览 + 宗师印）
+    const divY2 = sysStartY + 3 * cardH + 2 * gapY + 6;
+    ctx.save();
+    ctx.fillStyle = '#3B2818';
+    ctx.fillRect(x + 6, divY2, w - 12, 3);
+    ctx.strokeStyle = 'rgba(216, 168, 66, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, divY2 + 1.5);
+    ctx.lineTo(x + w - 8, divY2 + 1.5);
+    ctx.stroke();
+    ctx.restore();
+
+    const masterY = divY2 + 9;
+    const masterH = 46;
+    const isMasterOpen = this.openBookKind === 'master';
+    const mBaseBx = x + innerPad;
+    const mHov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(mBaseBx, masterY, cardW + 8, masterH);
+    const mTargetLift = isMasterOpen ? 8 : mHov ? 5 : 0;
+    const mCurLift = this.bookLiftMap.get('master') ?? mTargetLift;
+    const mNextLift = mCurLift + (mTargetLift - mCurLift) * 0.28;
+    this.bookLiftMap.set('master', Math.abs(mTargetLift - mNextLift) < 0.15 ? mTargetLift : mNextLift);
+    const mEnter = easeOutBack(Math.max(0, Math.min(1, (enterP - 0.24) / 0.40)));
+    const mBx = mBaseBx + mNextLift - (1 - mEnter) * 14;
+    if (isMasterOpen) {
+      openAnchor = { x: mBx + cardW, y: masterY + masterH / 2, color: '#FACC15' };
+    }
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, mEnter * 1.25));
+    drawRoundRect(
+      ctx,
+      mBx,
+      masterY,
+      cardW,
+      masterH,
+      5,
+      isMasterOpen ? 'rgba(66, 46, 14, 0.94)' : mHov ? 'rgba(50, 36, 12, 0.90)' : 'rgba(34, 24, 10, 0.88)',
+      isMasterOpen ? '#FACC15' : 'rgba(216, 168, 66, 0.72)',
+      isMasterOpen ? 1.9 : 1.3
+    );
+    const mThumbX = mBx + 4;
+    const mThumbY = masterY + 5;
+    const mThumbS = 36;
+    drawRoundRect(ctx, mThumbX, mThumbY, mThumbS, mThumbS, 3, '#3B270A', 'rgba(250, 204, 21, 0.65)', 1);
+    const goldOv = AssetLoader.get('book_spine_gold_overlay');
+    if (goldOv && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(goldOv, mThumbX, mThumbY, mThumbS, mThumbS);
+    }
+    const sealImg = AssetLoader.get(getSealRankAssetId(sealInfo.level));
+    if (sealImg && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(sealImg, mThumbX + 3, mThumbY + 3, mThumbS - 6, mThumbS - 6);
+    }
+    const mTx = mThumbX + mThumbS + 6;
+    const mTw = cardW - (mTx - mBx) - 6;
+    this.drawHandText(ctx, t('meta.master_title'), mTx, masterY + 14.5, {
+      size: 11.5,
+      bold: true,
+      color: '#FDE68A',
+    });
+    const mBarY = masterY + 23.5;
+    ctx.fillStyle = 'rgba(10, 14, 12, 0.72)';
+    ctx.fillRect(mTx, mBarY, mTw, 3);
+    if (sealInfo.completedBooks > 0) {
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(mTx, mBarY, Math.max(3, (mTw * sealInfo.completedBooks) / 9), 3);
+    }
+    this.drawHandText(ctx, t('meta.master_lv', { lv: sealInfo.level }), mTx, masterY + 36.5, {
+      size: 9.5,
+      bold: true,
+      color: 'rgba(253, 230, 138, 0.85)',
+    });
+    this.drawHandText(ctx, `${sealInfo.completedBooks}/9`, mBx + cardW - 6, masterY + 36.5, {
+      size: 9.5,
+      bold: true,
+      color: '#FACC15',
+      align: 'right',
+    });
+    ctx.restore();
+
+    if (!this.skillDrawer) {
+      hits.addTouchTarget(mBaseBx, masterY, cardW + 8, masterH, () => {
+        SoundEngine.playClick();
+        this.bookDrawFromRect = { x: mThumbX, y: mThumbY, w: mThumbS, h: mThumbS };
+        this.bookDrawTarget = { kind: 'master' };
+        this.bookDrawTimer = this.bookDrawDuration;
+        this.openBookKind = 'master';
+        this.selected = null;
+        this.bookFlipTimer = this.bookFlipDuration;
+        this.noteFadeTimer = this.noteFadeDuration;
+      });
+    }
+
+    return openAnchor;
+  }
+
+  /**
+   * 切书三段式精装封面展示动画：
+   * 1) 0.00..0.28 从左侧书架抽出封面并飞向桌面中央
+   * 2) 0.28..0.64 完整 1:1 精装封面驻留桌面展示（台灯光泽扫过 + 书名铭牌）
+   * 3) 0.64..1.00 封面沿左侧书脊轴掀开淡出，露出下方摊开大书
+   */
+  private renderBookDrawShowcase(
+    ctx: CanvasRenderingContext2D,
+    league: LeagueManager,
+    bookX: number,
+    bookY: number,
+    bookW: number,
+    bookH: number,
+    drawP: number
+  ): void {
+    const ast = league.getV6Astrolabe();
+    const aligned = getAligned12OClock(ast);
+    const targetBook: TacticalBookRef | { kind: 'master' } =
+      this.bookDrawTarget ??
+      (this.openBookKind === 'master'
+        ? { kind: 'master' }
+        : this.openBookKind === 'style'
+        ? { kind: 'style', style: aligned.style }
+        : { kind: 'system', system: aligned.system });
+    const sealInfo = getMasterySealLevelInfo(ast);
+    const prog =
+      targetBook.kind === 'master'
+        ? {
+            title: t('meta.master_title'),
+            color: '#FACC15',
+            pct: Math.round((sealInfo.completedBooks / 9) * 100),
+            unlocked: sealInfo.completedBooks,
+            total: 9,
+            completed: sealInfo.completedBooks >= 9,
+          }
+        : getTacticalBookProgress(ast, targetBook);
+    const coverImg = targetBook.kind === 'master' ? null : AssetLoader.get(getBookSpineAssetId(targetBook));
+
+    const coverSz = Math.min(396, bookW - 80, bookH - 80);
+    const destX = bookX + (bookW - coverSz) / 2;
+    const destY = bookY + (bookH - coverSz) / 2 - 8;
+    const from = this.bookDrawFromRect ?? { x: bookX - 60, y: bookY + 40, w: 40, h: 40 };
+
+    let curX = destX;
+    let curY = destY;
+    let curW = coverSz;
+    let curH = coverSz;
+    let swingScaleX = 1;
+    let coverAlpha = 1;
+    let labelAlpha = 0;
+
+    if (drawP < 0.28) {
+      const t = easeOutCubic(drawP / 0.28);
+      curX = from.x + (destX - from.x) * t;
+      curY = from.y + (destY - from.y) * t;
+      curW = from.w + (coverSz - from.w) * t;
+      curH = from.h + (coverSz - from.h) * t;
+      labelAlpha = Math.max(0, (t - 0.55) / 0.45);
+    } else if (drawP < 0.64) {
+      labelAlpha = 1;
+    } else {
+      const t = easeOutCubic((drawP - 0.64) / 0.36);
+      swingScaleX = Math.max(0.02, 1 - t * 1.05);
+      coverAlpha = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
+      labelAlpha = Math.max(0, 1 - t * 2.2);
+    }
+
+    ctx.save();
+    ctx.globalAlpha = coverAlpha;
+    ctx.translate(curX, curY);
+    ctx.scale(swingScaleX, 1);
+
+    // 厚重精装书阴影与右侧书页厚度
+    ctx.fillStyle = 'rgba(3, 8, 6, 0.58)';
+    ctx.beginPath();
+    ctx.roundRect(10, 14, curW, curH, 10);
+    ctx.fill();
+
+    if (curW > 120) {
+      drawRoundRect(ctx, 6, 4, curW, curH - 4, 8, '#DDD2B8', '#524737', 1.2);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(0, 0, curW, curH, 8);
+    ctx.clip();
+    if (coverImg && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(coverImg, 0, 0, curW, curH);
+    } else if (targetBook.kind === 'master') {
+      const mg = ctx.createLinearGradient(0, 0, curW, curH);
+      mg.addColorStop(0, '#5A3E10');
+      mg.addColorStop(1, '#261906');
+      ctx.fillStyle = mg;
+      ctx.fillRect(0, 0, curW, curH);
+      const goldOv = AssetLoader.get('book_spine_gold_overlay');
+      if (goldOv && typeof ctx.drawImage === 'function') {
+        ctx.drawImage(goldOv, 0, 0, curW, curH);
+      }
+      const sealImg = AssetLoader.get(getSealRankAssetId(sealInfo.level));
+      if (sealImg && typeof ctx.drawImage === 'function') {
+        const bsz = curW * 0.46;
+        ctx.drawImage(sealImg, (curW - bsz) / 2, (curH - bsz) / 2, bsz, bsz);
+      }
+    } else {
+      ctx.fillStyle = prog.color;
+      ctx.fillRect(0, 0, curW, curH);
+    }
+    if (prog.completed && targetBook.kind !== 'master') {
+      const goldOv = AssetLoader.get('book_spine_gold_overlay');
+      if (goldOv && typeof ctx.drawImage === 'function') {
+        ctx.drawImage(goldOv, 0, 0, curW, curH);
+      }
+    }
+
+    // 第二阶段台灯光泽扫过
+    if (drawP >= 0.24 && drawP <= 0.68) {
+      const sheenP = (drawP - 0.24) / 0.44;
+      const sx = -curW * 0.4 + sheenP * curW * 1.8;
+      const sheen = ctx.createLinearGradient(sx - 60, 0, sx + 60, curH);
+      sheen.addColorStop(0, 'rgba(255, 248, 220, 0)');
+      sheen.addColorStop(0.5, 'rgba(255, 248, 220, 0.22)');
+      sheen.addColorStop(1, 'rgba(255, 248, 220, 0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, curW, curH);
+    }
+    ctx.restore();
+
+    drawRoundRect(ctx, 0, 0, curW, curH, 8, undefined, prog.completed ? '#FACC15' : THEME.BRASS, 2.2);
+    ctx.restore();
+
+    // 展示封面底部的黄铜书名铭牌
+    if (labelAlpha > 0.02) {
+      const pillText = prog.completed ? t('meta.pill_completed', { title: prog.title }) : t('meta.pill_progress', { title: prog.title, unlocked: prog.unlocked, total: prog.total, pct: prog.pct });
+      ctx.save();
+      ctx.globalAlpha = labelAlpha;
+      ctx.font = `bold 14px ${HAND_FONT}`;
+      const pw = Math.min(bookW - 40, Math.ceil(ctx.measureText(pillText).width) + 34);
+      const px = bookX + (bookW - pw) / 2;
+      const py = destY + coverSz + 14;
+      drawRoundRect(ctx, px, py, pw, 30, 15, 'rgba(12, 22, 17, 0.92)', prog.completed ? '#FACC15' : THEME.BRASS, 1.4);
+      this.drawHandText(ctx, pillText, px + pw / 2, py + 15.5, {
+        size: 14,
+        bold: true,
+        color: prog.completed ? '#FACC15' : CHALK_WARM,
+        align: 'center',
+      });
+      ctx.restore();
+    }
+  }
+
+  /**
+   * 主视觉核心：实体精装摊开战术大书（816×468）
+   * - 绘制四面可见的流派色精装硬壳封面、层叠奶白书页厚度（左/右/底边）、上下书脊凹槽与中缝立体折痕阴影，
+   *   一眼就能清晰看出这是一本厚重的精装实体战术书！
+   */
+  private renderOpenHardcoverBook(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    mx: number,
+    my: number,
+    mw: number,
+    mh: number,
+    onSave: () => void
+  ): Map<string, CanvasNodePos> {
+    const ast = league.getV6Astrolabe();
+    const pt = league.getState().metaPointsTotal;
+    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep)[0];
+    const sealInfo = getMasterySealLevelInfo(ast);
+    const isMaster = this.openBookKind === 'master';
+    const activeBook: TacticalBookRef =
+      this.openBookKind === 'system'
+        ? { kind: 'system', system: aligned.system }
+        : { kind: 'style', style: aligned.style };
+    const bookProg = isMaster
+      ? {
+          title: t('meta.master_title'),
+          unlocked: sealInfo.completedBooks,
+          total: 9,
+          pct: Math.round((sealInfo.completedBooks / 9) * 100),
+          completed: sealInfo.completedBooks >= 9,
+        }
+      : getTacticalBookProgress(ast, activeBook);
+    const leather = isMaster
+      ? { outer: '#6E4E16', inner: '#3E2A0B', accent: '#E8C468' }
+      : getBookCoverLeatherColor(activeBook, bookProg.completed);
+
+    const cx = mx + mw / 2;
+
+    // 1. 桌面厚重落地投影（多层柔影增强立体悬浮感）
+    ctx.save();
+    ctx.fillStyle = 'rgba(3, 8, 6, 0.56)';
+    ctx.beginPath();
+    ctx.roundRect(mx + 6, my + 10, mw - 2, mh - 2, 10);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(3, 8, 6, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(mx + 12, my + 16, mw - 6, mh - 4, 12);
+    ctx.fill();
+
+    // 2. 外层流派色精装皮质硬壳封面（四边完整露出 9px~11px）
+    const coverGrad = ctx.createLinearGradient(mx, my, mx, my + mh);
+    coverGrad.addColorStop(0, leather.outer);
+    coverGrad.addColorStop(1, leather.inner);
+    drawRoundRect(ctx, mx, my, mw, mh, 9, coverGrad, '#0D1310', 2);
+
+    // 硬壳封面压金细线（四角包铜护角）
+    ctx.strokeStyle = bookProg.completed ? 'rgba(243, 210, 122, 0.78)' : 'rgba(243, 210, 122, 0.26)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(mx + 3.5, my + 3.5, mw - 7, mh - 7, 7);
+    ctx.stroke();
+
+    // 四角复古黄铜包角
+    const drawBrassCorner = (bx: number, by: number, sx: number, sy: number) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(sx, sy);
+      ctx.fillStyle = bookProg.completed ? THEME.BRASS : 'rgba(216, 168, 66, 0.58)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(18, 0);
+      ctx.lineTo(0, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    drawBrassCorner(mx + 2, my + 2, 1, 1);
+    drawBrassCorner(mx + mw - 2, my + 2, -1, 1);
+    drawBrassCorner(mx + 2, my + mh - 2, 1, -1);
+    drawBrassCorner(mx + mw - 2, my + mh - 2, -1, -1);
+
+    // 上下中央硬壳书脊凸起压槽
+    ctx.fillStyle = leather.inner;
+    ctx.fillRect(cx - 22, my + 1, 44, 10);
+    ctx.fillRect(cx - 22, my + mh - 11, 44, 10);
+    ctx.strokeStyle = 'rgba(243, 210, 122, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 18, my + 2, 36, 7);
+    ctx.strokeRect(cx - 18, my + mh - 9, 36, 7);
+
+    // 3. 奶白书页厚度块（左、右、底三边清晰呈现多页纸张层叠！）
+    const blockX = mx + 10;
+    const blockY = my + 9;
+    const blockW = mw - 20;
+    const blockH = mh - 18;
+    // 底层纸页厚度台阶
+    drawRoundRect(ctx, blockX, blockY + 3, blockW, blockH - 3, 4, '#DDD2B8', '#524737', 1.2);
+    // 底部书页层叠细横纹
+    ctx.strokeStyle = 'rgba(82, 71, 55, 0.32)';
+    ctx.lineWidth = 0.8;
+    for (let i = 1; i <= 3; i++) {
+      const ly = blockY + blockH - i * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(blockX + 8, ly);
+      ctx.lineTo(cx - 6, ly - 1.5);
+      ctx.moveTo(cx + 6, ly - 1.5);
+      ctx.lineTo(blockX + blockW - 8, ly);
+      ctx.stroke();
+    }
+
+    // 4. 摊开双页主体（study_manuscript_bg 全不透明铺在纸页块上方，保留真实中缝与绿格）
+    const spreadX = blockX + 4;
+    const spreadY = blockY;
+    const spreadW = blockW - 8;
+    const spreadH = blockH - 8;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(spreadX, spreadY, spreadW, spreadH, 3);
+    ctx.clip();
+
+    const msBg = AssetLoader.get('study_manuscript_bg');
+    if (msBg && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(msBg, spreadX, spreadY, spreadW, spreadH);
+    } else {
+      ctx.fillStyle = '#143326';
+      ctx.fillRect(spreadX, spreadY, spreadW, spreadH);
+    }
+
+    // 5. 极轻跨页柔光过渡（无重折痕，让中缝跨页贴纸自然连贯）
+    const softGutter = ctx.createLinearGradient(cx - 28, 0, cx + 28, 0);
+    softGutter.addColorStop(0, 'rgba(110, 82, 46, 0)');
+    softGutter.addColorStop(0.48, 'rgba(110, 82, 46, 0.06)');
+    softGutter.addColorStop(0.52, 'rgba(255, 252, 244, 0.08)');
+    softGutter.addColorStop(1, 'rgba(110, 82, 46, 0)');
+    ctx.fillStyle = softGutter;
+    ctx.fillRect(cx - 28, spreadY, 56, spreadH);
+
+    ctx.restore();
+    ctx.restore();
+
+    // 书页内容安全区
+    const pageL = spreadX + 24;
+    const pageR = spreadX + spreadW - 24;
+    const pageT = spreadY + 12;
+    const pageW = pageR - pageL;
+    const pageH = spreadH - 22;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pageL - 4, pageT, pageW + 8, pageH);
+    ctx.clip();
+
+    if (!this.skillDrawer) {
+      hits.add(pageL, pageT, pageW, pageH, () => {
+        if (this.selected !== null) {
+          this.selected = null;
+          this.noteFadeTimer = this.noteFadeDuration;
+        }
+      });
+    }
+
+    // 左页天头页眉：卷名 + 进度（深墨色写在米白纸上）
+    this.drawHandText(
+      ctx,
+      isMaster ? t('meta.header_master') : t('meta.header_book', { title: bookProg.title, unlocked: bookProg.unlocked, total: bookProg.total, pct: bookProg.pct }),
+      pageL + 10,
+      pageT + 18,
+      {
+        size: 17,
+        bold: true,
+        color: bookProg.completed || isMaster ? '#92400E' : INK_DARK,
+      }
+    );
+    if (bookProg.completed && !isMaster) {
+      const compMini = AssetLoader.get('stamp_completed_100');
+      if (compMini && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.translate(Math.min(cx - 24, pageL + 246), pageT + 18);
+        ctx.rotate(-0.12);
+        ctx.drawImage(compMini, -16, -16, 32, 32);
+        ctx.restore();
+      }
+    }
+
+    // 右页天头页眉
+    if (isMaster) {
+      this.drawHandText(
+        ctx,
+        t('meta.header_master_right', { lv: sealInfo.level, done: sealInfo.completedBooks }),
+        pageR - 8,
+        pageT + 18,
+        {
+          size: 14.5,
+          bold: true,
+          color: '#92400E',
+          align: 'right',
+        }
+      );
+    } else {
+      const fusion = aligned.fusion;
+      const fUnl = ast.unlockedFusions.includes(fusion.id);
+      const fReach = !fUnl && this.canUnlockNodeReady(ast, 'fusion', fusion.id).ok;
+      const fHitW = isCJKLocale() ? Math.min(240, Math.floor(pageW * 0.42)) : Math.min(310, Math.floor(pageW * 0.5));
+      const fHitX = pageR - fHitW - 4;
+      const fHitY = pageT + 3;
+      const fHov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(fHitX, fHitY, fHitW, 28);
+
+      const waxImg = AssetLoader.get('stamp_fusion_wax');
+      if (waxImg && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        const pulse = fReach ? 1 + 0.06 * Math.sin(this.animTime * 4) : 1;
+        ctx.translate(fHitX + 16, fHitY + 15);
+        ctx.scale(pulse, pulse);
+        if (!fUnl && !fReach) ctx.globalAlpha = 0.72;
+        ctx.drawImage(waxImg, -14, -14, 28, 28);
+        ctx.restore();
+      }
+      const fLinkFit = fitTextWithShrink(ctx, t('meta.fusion_link', { name: fusion.name }), fHitW - 36, 14, { minSize: 12, bold: true });
+      this.drawHandText(
+        ctx,
+        fLinkFit.text,
+        fHitX + 34,
+        fHitY + 15,
+        {
+          size: fLinkFit.size,
+          bold: true,
+          color: fUnl ? '#92400E' : fReach || fHov ? INK_RED : INK_DARK,
+        }
+      );
+      this.drawSketchRule(
+        ctx,
+        fHitX + 34,
+        fHitY + 26,
+        fHitX + fHitW - 4,
+        fHitY + 26,
+        fUnl ? '#B45309' : fReach || fHov ? INK_RED : 'rgba(110, 88, 56, 0.35)',
+        `fusion_${fusion.id}`,
+        fHov ? 1.8 : 1.1,
+        !fUnl
+      );
+      if (!this.skillDrawer) {
+        hits.add(fHitX, fHitY, fHitW, 28, () => this.selectNode({ kind: 'fusion', id: fusion.id }));
+      }
+    }
+
+    // 页眉手绘细分隔线（贯通双页）
+    this.drawSketchRule(ctx, pageL + 8, pageT + 36, pageR - 8, pageT + 36, 'rgba(110, 88, 56, 0.28)', 'hdr_full', 1.1);
+
+    // 切书翻页扫光动效
+    const flipP = this.bookFlipTimer > 0 ? 1 - this.bookFlipTimer / this.bookFlipDuration : 1;
+    ctx.save();
+    if (flipP < 1) {
+      ctx.globalAlpha = 0.35 + easeOutCubic(flipP) * 0.65;
+    }
+    const posMap =
+      this.openBookKind === 'master'
+        ? this.renderMasterOverviewSpread(ctx, hits, league, pageL, pageT + 40, pageW, pageH - 54, onSave)
+        : this.openBookKind === 'style'
+        ? this.renderStyleManuscriptTree(ctx, hits, league, pageL, pageT + 40, pageW, pageH - 54, aligned.style, pt)
+        : this.renderSystemManuscriptTree(ctx, hits, league, pageL, pageT + 40, pageW, pageH - 54, aligned.system, pt);
+    ctx.restore();
+
+    // 书页地脚手写页码
+    const leftFooter = isMaster ? t('meta.footer_master_l') : this.openBookKind === 'style' ? t('meta.footer_style_l') : t('meta.footer_sys_l');
+    const rightFooter = isMaster ? t('meta.footer_master_r') : this.openBookKind === 'style' ? t('meta.footer_style_r') : t('meta.footer_sys_r');
+    this.drawHandText(ctx, `— ${leftFooter} —`, pageL + pageW * 0.24, pageT + pageH - 6, {
+      size: 10.5,
+      italic: true,
+      color: 'rgba(92, 76, 52, 0.58)',
+      align: 'center',
+    });
+    this.drawHandText(ctx, `— ${rightFooter} —`, pageL + pageW * 0.76, pageT + pageH - 6, {
+      size: 10.5,
+      italic: true,
+      color: 'rgba(92, 76, 52, 0.58)',
+      align: 'center',
+    });
+
+    if (flipP < 1) {
+      const sweepX = pageL + pageW * (1 - easeOutCubic(flipP));
+      const grad = ctx.createLinearGradient(sweepX - 56, 0, sweepX + 56, 0);
+      grad.addColorStop(0, 'rgba(255, 248, 228, 0)');
+      grad.addColorStop(0.45, 'rgba(255, 248, 228, 0.22)');
+      grad.addColorStop(0.55, 'rgba(8, 18, 14, 0.28)');
+      grad.addColorStop(1, 'rgba(8, 18, 14, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(sweepX - 56, pageT, 112, pageH);
+    }
+
+    ctx.restore();
+    return posMap;
+  }
+
+  /**
+   * 战术流派手稿页（主教练的插画手账 / 战术图鉴）：
+   * - 每半页 9 张大插图（6 手牌 + 3 主动绝技），按体量错落排布（主动绝技大拍立得 > 2费博弈卡中幅画片 > 1费稳健卡小邮票）
+   * - 被动节点退为 20~22px 复古小方章，直接骑在手绘引线中点
+   * - 手绘红蓝笔曲线引线 + 未解锁泛黄铅笔草稿质感 + 悬停平滑浮起 1.2×
+   */
+  private renderStyleManuscriptTree(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
+    style: TacticalStyle,
+    pt: number
+  ): Map<string, CanvasNodePos> {
+    this.hasNodeHoverAnim = false;
+    const ast = league.getV6Astrolabe();
+    const styleInfo = STYLE_LABELS[style];
+    const originId = STYLE_ORIGIN_PASSIVE[style];
+    const stylePassives = V6_STYLE_PASSIVES.filter(p => p.style === style);
+    const styleDirs = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === style);
+    const styleSkills = V6_ACTIVE_SKILLS.filter(s => s.source === 'style' && s.style === style);
+
+    const unlockedPassives = new Set(ast.unlockedPassives);
+    const unlockedDirs = new Set(ast.unlockedDirectives);
+    const unlockedSkills = new Set(ast.unlockedSkills);
+    const equippedPool = new Set(ast.checkpointPools[this.activeCheckpoint] ?? []);
+    const posMap = new Map<string, CanvasNodePos>();
+
+    const centerX = ax + Math.round(aw / 2);
+    const leftInnerX = centerX - 28;
+    const leftOuterX = ax + 8;
+    const rightInnerX = centerX + 28;
+    const rightOuterX = ax + aw - 8;
+
+    // 中缝上方：流派起点印章
+    const originY = ay + Math.round(ah * 0.145);
+    posMap.set(`passive:${originId}`, {
+      x: centerX,
+      y: originY,
+      r: 22,
+      unlocked: unlockedPassives.has(originId),
+      reachable: !unlockedPassives.has(originId) && this.canUnlockNodeReady(ast, 'passive', originId).ok,
+      color: styleInfo.color,
+    });
+
+    // 每半页 9 张主角贴纸的错落坐标与差异化尺寸（打破整齐网格，拉开大/中/小手账体量）
+    interface StickerSpec {
+      kind: 'directive' | 'skill';
+      id: string;
+      key: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      tilt: number;
+      variant: 'hero' | 'medium' | 'stamp';
+      unlocked: boolean;
+      reachable: boolean;
+    }
+    const stickers: StickerSpec[] = [];
+    const steadyKeyByBranchZone = new Map<string, string>();
+
+    // 左右半页采用不对称手账错落构图（tX: 0=近中缝 → 1=近书边, tY: 0..1 占满底部 25% 白纸）
+    const slotPresets: Record<'DEF' | 'ATK', Array<Record<'steady' | 'gamble' | 'skill', { tx: number; ty: number; w: number; h: number }>>> = {
+      DEF: [
+        {
+          steady: { tx: 0.18, ty: 0.21, w: 45, h: 44 },
+          gamble: { tx: 0.53, ty: 0.15, w: 52, h: 49 },
+          skill: { tx: 0.86, ty: 0.24, w: 58, h: 60 },
+        },
+        {
+          skill: { tx: 0.19, ty: 0.50, w: 60, h: 56 },
+          steady: { tx: 0.54, ty: 0.47, w: 46, h: 43 },
+          gamble: { tx: 0.87, ty: 0.55, w: 51, h: 54 },
+        },
+        {
+          steady: { tx: 0.21, ty: 0.79, w: 44, h: 46 },
+          gamble: { tx: 0.56, ty: 0.84, w: 54, h: 49 },
+          skill: { tx: 0.86, ty: 0.78, w: 57, h: 59 },
+        },
+      ],
+      ATK: [
+        {
+          steady: { tx: 0.19, ty: 0.17, w: 46, h: 44 },
+          skill: { tx: 0.55, ty: 0.22, w: 59, h: 57 },
+          gamble: { tx: 0.87, ty: 0.15, w: 51, h: 53 },
+        },
+        {
+          gamble: { tx: 0.20, ty: 0.49, w: 53, h: 49 },
+          steady: { tx: 0.54, ty: 0.51, w: 44, h: 45 },
+          skill: { tx: 0.86, ty: 0.46, w: 57, h: 60 },
+        },
+        {
+          steady: { tx: 0.22, ty: 0.81, w: 45, h: 43 },
+          skill: { tx: 0.56, ty: 0.78, w: 60, h: 56 },
+          gamble: { tx: 0.87, ty: 0.84, w: 52, h: 50 },
+        },
+      ],
+    };
+
+    const mapHalfX = (tendency: 'ATK' | 'DEF', tx: number): number => {
+      if (tendency === 'ATK') return Math.round(rightInnerX + (rightOuterX - rightInnerX) * tx);
+      return Math.round(leftInnerX - (leftInnerX - leftOuterX) * tx);
+    };
+    const mapPageY = (ty: number): number => Math.round(ay + 24 + (ah - 42) * ty);
+
+    for (const tendency of ['DEF', 'ATK'] as const) {
       (['ATT', 'MID', 'DEF'] as const).forEach((zone, zIdx) => {
+        const preset = slotPresets[tendency][zIdx];
         const steady = styleDirs.find(d => d.tendency === tendency && d.zone === zone && d.route === 'steady');
         const gamble = styleDirs.find(d => d.tendency === tendency && d.zone === zone && d.route === 'gamble');
         const sk = styleSkills.find(s => s.tendency === tendency && s.zone === zone);
-        const hx = treeStartX + treeSpanW * trunkFrac[1 + zIdx * 2];
+
+        const pushSticker = (
+          kind: 'directive' | 'skill',
+          id: string,
+          slot: { tx: number; ty: number; w: number; h: number },
+          variant: 'hero' | 'medium' | 'stamp',
+          unlocked: boolean,
+          reachable: boolean,
+          color: string
+        ) => {
+          const jx = (hashSeed(`${id}_jx`) - 0.5) * 6;
+          const jy = (hashSeed(`${id}_jy`) - 0.5) * 8;
+          const x = Math.round(mapHalfX(tendency, slot.tx) + jx);
+          const y = Math.round(mapPageY(slot.ty) + jy);
+          const tilt = (hashSeed(`${id}_tl`) - 0.5) * 0.145; // ±4.2° 随性倾角
+          const key = `${kind}:${id}`;
+          const r = Math.round(Math.max(slot.w, slot.h) / 2);
+          posMap.set(key, { x, y, r, unlocked, reachable, color });
+          stickers.push({ kind, id, key, x, y, w: slot.w, h: slot.h, tilt, variant, unlocked, reachable });
+        };
 
         if (steady) {
-          posMap.set(`directive:${steady.id}`, {
-            x: hx,
-            y: trunkY,
-            r: 13.5,
-            unlocked: unlockedDirSet.has(steady.id),
-            reachable: !unlockedDirSet.has(steady.id) && this.canUnlockNodeReady(ast, 'directive', steady.id).ok,
-            color: ZONE_COLOR[steady.zone],
-          });
+          steadyKeyByBranchZone.set(`${tendency}_${zIdx}`, `directive:${steady.id}`);
+          pushSticker(
+            'directive',
+            steady.id,
+            preset.steady,
+            'stamp',
+            unlockedDirs.has(steady.id),
+            !unlockedDirs.has(steady.id) && this.canUnlockNodeReady(ast, 'directive', steady.id).ok,
+            ZONE_COLOR[steady.zone]
+          );
         }
         if (gamble) {
-          posMap.set(`directive:${gamble.id}`, {
-            x: hx - 32,
-            y: leafY,
-            r: 11,
-            unlocked: unlockedDirSet.has(gamble.id),
-            reachable: !unlockedDirSet.has(gamble.id) && this.canUnlockNodeReady(ast, 'directive', gamble.id).ok,
-            color: ZONE_COLOR[gamble.zone],
-          });
+          pushSticker(
+            'directive',
+            gamble.id,
+            preset.gamble,
+            'medium',
+            unlockedDirs.has(gamble.id),
+            !unlockedDirs.has(gamble.id) && this.canUnlockNodeReady(ast, 'directive', gamble.id).ok,
+            ZONE_COLOR[gamble.zone]
+          );
         }
         if (sk) {
-          posMap.set(`skill:${sk.id}`, {
-            x: hx + 32,
-            y: leafY,
-            r: 14,
-            unlocked: unlockedSkillSet.has(sk.id),
-            reachable: !unlockedSkillSet.has(sk.id) && this.canUnlockNodeReady(ast, 'skill', sk.id).ok,
-            color: '#38BDF8',
-          });
-        }
-      });
-    }
-
-    // ==================== 3. 中间铸铜耦合锁槽：大师 + 融合奇点 + 3TP 王牌 + 实体速览卡 ====================
-    const bridgeCx = bridgeX + bridgeW / 2;
-    drawBrassChassis(bridgeX, faceY, bridgeW, faceH, 'bridge', THEME.GOLD_LIGHT);
-
-    // 左右黄铜咬合卡舌（将左右两个滚筒与中间奇点机械咬合）
-    for (const cyClamp of [faceY + faceH * 0.42]) {
-      for (const sx of [bridgeX - 7, bridgeX + bridgeW - 5]) {
-        const cg = ctx.createLinearGradient(sx, cyClamp - 12, sx, cyClamp + 12);
-        cg.addColorStop(0, '#F3D27A');
-        cg.addColorStop(0.5, '#A67824');
-        cg.addColorStop(1, '#4C350D');
-        drawRoundRect(ctx, sx, cyClamp - 12, 12, 24, 3, cg as unknown as string, '#070C0A', 1.2);
-        drawBrassScrew(sx + 6, cyClamp, 2.2);
-      }
-    }
-
-    // 顶部大师徽章 + 6 颗环绕宗师宝石槽
-    const coreY = faceY + 48;
-    posMap.set('core', {
-      x: bridgeCx,
-      y: coreY,
-      r: 18,
-      unlocked: ast.coreUnlocked,
-      reachable: !ast.coreUnlocked && canUnlockCore(ast).ok,
-      color: '#FDE047',
-    });
-    for (let i = 0; i < 6; i++) {
-      const a = -Math.PI * 0.85 + (i * Math.PI * 0.70) / 5;
-      const gx = bridgeCx + Math.cos(a) * 28;
-      const gy = coreY + Math.sin(a) * 28;
-      const lit = i < ast.unlockedMasterySeals.length;
-      ctx.fillStyle = lit ? '#FDE047' : '#16201C';
-      ctx.beginPath();
-      ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = lit ? '#FEF9C3' : 'rgba(216, 168, 66, 0.40)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    // 中部融合奇点 + 伴生 3TP 王牌
-    const topFusionUnl = unlockedFusionSet.has(topFusion.id);
-    const topFusionReach = !topFusionUnl && this.canUnlockNodeReady(ast, 'fusion', topFusion.id).ok;
-    const fusionY = faceY + faceH * 0.35;
-    posMap.set(`fusion:${topFusion.id}`, {
-      x: bridgeCx,
-      y: fusionY,
-      r: 20,
-      unlocked: topFusionUnl,
-      reachable: topFusionReach,
-      color: THEME.GOLD_LIGHT,
-    });
-
-    const royalDirId = topFusion.royalDirectiveId;
-    if (V6_DIRECTIVE_MAP[royalDirId]) {
-      posMap.set(`directive:${royalDirId}`, {
-        x: bridgeCx,
-        y: fusionY + 58,
-        r: 13,
-        unlocked: unlockedDirSet.has(royalDirId),
-        reachable: topFusionReach,
-        color: '#C084FC',
-      });
-    }
-
-    // 悬停与选中焦点
-    let desktopHoverKey: string | null = null;
-    if (!IS_MOBILE) {
-      let bestDist = Infinity;
-      for (const [key, pos] of posMap.entries()) {
-        const d = Math.hypot(hits.hoverX - pos.x, hits.hoverY - pos.y);
-        if (d <= pos.r + 6 && d < bestDist) {
-          bestDist = d;
-          desktopHoverKey = key;
-        }
-      }
-    }
-    const selectedKey = this.targetToKey(this.selected);
-    const focusKey = desktopHoverKey ?? this.dockHoveredNodeKey ?? selectedKey;
-
-    // ==================== 4. 收集连线（100% 遵循 getV6NodePrerequisites） ====================
-    interface TreeEdge {
-      from: string;
-      to: string;
-      color: string;
-      isBridge: boolean;
-      isTrunk: boolean;
-    }
-    const treeEdges: TreeEdge[] = [];
-    const addTreeEdges = (kind: 'passive' | 'directive' | 'skill' | 'fusion', id: string, color: string, isBridge = false, isTrunk = false) => {
-      if (!posMap.has(`${kind}:${id}`)) return;
-      for (const pre of getV6NodePrerequisites(kind, id).prereqs) {
-        const fk = `${pre.kind}:${pre.id}`;
-        if (posMap.has(fk)) treeEdges.push({ from: fk, to: `${kind}:${id}`, color, isBridge, isTrunk });
-      }
-    };
-
-    for (const sp of sysPassives) addTreeEdges('passive', sp.id, topSysInfo.color, false, true);
-    addTreeEdges('passive', fmPassA, '#FB7185', false, true);
-    addTreeEdges('passive', fmPassD, '#4ADE80', false, true);
-    addTreeEdges('directive', fmDirA, '#FB7185', false, false);
-    addTreeEdges('directive', fmDirD, '#4ADE80', false, false);
-    addTreeEdges('skill', fmSkill, '#38BDF8', false, false);
-
-    for (const p of stylePassives) addTreeEdges('passive', p.id, topStyleInfo.color, false, true);
-    for (const d of styleDirs) addTreeEdges('directive', d.id, d.route === 'steady' ? topStyleInfo.color : ZONE_COLOR[d.zone], false, d.route === 'steady');
-    for (const sk of styleSkills) addTreeEdges('skill', sk.id, '#38BDF8', false, false);
-
-    addTreeEdges('fusion', topFusion.id, THEME.GOLD_LIGHT, true, true);
-    addTreeEdges('directive', royalDirId, '#C084FC', true, false);
-
-    const upstreamSet = new Set<string>();
-    const downstreamSet = new Set<string>();
-    if (focusKey) {
-      for (const e of treeEdges) {
-        if (e.to === focusKey) upstreamSet.add(e.from);
-        if (e.from === focusKey) downstreamSet.add(e.to);
-      }
-    }
-
-    // 4b. 绘制带暗影底槽 + 主干光晕 + 方向箭头 + 流光粒子的精密连线
-    const drawPrismEdge = (e: TreeEdge) => {
-      const a = posMap.get(e.from);
-      const b = posMap.get(e.to);
-      if (!a || !b) return;
-      const isUp = focusKey === e.to;
-      const isDown = focusKey === e.from;
-      const bothUnl = a.unlocked && b.unlocked;
-      const reach = a.unlocked && !b.unlocked;
-      const isSysToFm = e.from === `passive:${sysOriginId}` && (e.to === `passive:${fmPassA}` || e.to === `passive:${fmPassD}`);
-
-      const mx = (a.x + b.x) * 0.5;
-      const tracePath = () => {
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        if (isSysToFm) {
-          const gutterX = leftX + leftW - 14;
-          ctx.lineTo(gutterX, a.y);
-          ctx.lineTo(gutterX, fmTreeTop - 8);
-          ctx.lineTo(b.x, fmTreeTop - 8);
-          ctx.lineTo(b.x, b.y);
-        } else {
-          ctx.bezierCurveTo(mx, a.y, mx, b.y, b.x, b.y);
-        }
-      };
-
-      const sampleBezier = (t: number) => {
-        const u = 1 - t;
-        const x = u * u * u * a.x + 3 * u * u * t * mx + 3 * u * t * t * mx + t * t * t * b.x;
-        const y = u * u * u * a.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * b.y;
-        const tx = 3 * u * u * (mx - a.x) + 3 * t * t * (b.x - mx);
-        const ty = 6 * u * t * (b.y - a.y);
-        return { x, y, ang: Math.atan2(ty, tx) };
-      };
-
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      // 底层暗槽
-      tracePath();
-      ctx.strokeStyle = 'rgba(3, 8, 10, 0.85)';
-      ctx.lineWidth = e.isTrunk ? 6.8 : 4.2;
-      ctx.stroke();
-
-      if (isUp || isDown) {
-        const hiCol = isUp ? '#FBBF24' : '#34D399';
-        tracePath();
-        ctx.strokeStyle = isUp ? 'rgba(251, 191, 36, 0.28)' : 'rgba(52, 211, 153, 0.28)';
-        ctx.lineWidth = e.isTrunk ? 9.5 : 7;
-        ctx.stroke();
-        tracePath();
-        ctx.strokeStyle = hiCol;
-        ctx.lineWidth = e.isTrunk ? 3.4 : 2.5;
-        ctx.stroke();
-      } else if (bothUnl) {
-        if (e.isTrunk) {
-          tracePath();
-          ctx.strokeStyle = e.isBridge ? 'rgba(245, 213, 118, 0.26)' : 'rgba(56, 189, 248, 0.24)';
-          ctx.lineWidth = 6.4;
-          ctx.stroke();
-        }
-        tracePath();
-        ctx.strokeStyle = e.isBridge ? '#F5D576' : e.color;
-        ctx.lineWidth = e.isTrunk ? 3.4 : 2.1;
-        ctx.stroke();
-      } else if (reach) {
-        tracePath();
-        ctx.strokeStyle = e.isBridge ? '#F5D576' : '#5EEAD4';
-        ctx.lineWidth = e.isTrunk ? 2.6 : 1.8;
-        ctx.setLineDash([5, 4]);
-        if (!IS_MOBILE) ctx.lineDashOffset = -this.animTime * 16;
-        ctx.stroke();
-        ctx.setLineDash([]);
-      } else {
-        tracePath();
-        ctx.strokeStyle = e.isTrunk ? 'rgba(164, 198, 218, 0.44)' : 'rgba(148, 178, 196, 0.30)';
-        ctx.lineWidth = e.isTrunk ? 2.6 : 1.4;
-        ctx.stroke();
-      }
-
-      // 中点方向箭头 + 沿轨光点粒子
-      if (!isSysToFm && Math.hypot(b.x - a.x, b.y - a.y) > 22) {
-        const mid = sampleBezier(0.54);
-        const arrowCol = isUp || isDown ? '#FFFFFF' : bothUnl ? '#FEF3C7' : reach ? '#5EEAD4' : 'rgba(186, 212, 226, 0.52)';
-        const sz = e.isTrunk ? 4.6 : 3.5;
-        ctx.save();
-        ctx.translate(mid.x, mid.y);
-        ctx.rotate(mid.ang);
-        ctx.fillStyle = arrowCol;
-        ctx.beginPath();
-        ctx.moveTo(sz, 0);
-        ctx.lineTo(-sz * 0.85, -sz * 0.68);
-        ctx.lineTo(-sz * 0.42, 0);
-        ctx.lineTo(-sz * 0.85, sz * 0.68);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-
-        if (!IS_MOBILE && (bothUnl || isUp || isDown)) {
-          const p = sampleBezier((this.animTime * 0.52 + ((a.x + a.y) % 97) * 0.01) % 1);
-          ctx.fillStyle = '#FFFBEB';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, e.isTrunk ? 2.6 : 1.9, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.restore();
-    };
-
-    // 先画普通边，再画高亮聚焦边
-    for (const e of treeEdges) {
-      if (focusKey !== e.to && focusKey !== e.from) drawPrismEdge(e);
-    }
-    for (const e of treeEdges) {
-      if (focusKey === e.to || focusKey === e.from) drawPrismEdge(e);
-    }
-
-    // ==================== 5. 全量高精节点绘制（真实插画资产 + 金属立体底座 + 卫星弧） ====================
-    const drawFocusRing = (x: number, y: number, r: number, key: string) => {
-      const isUp = upstreamSet.has(key);
-      const isDown = downstreamSet.has(key);
-      if (!isUp && !isDown) return;
-      ctx.save();
-      ctx.strokeStyle = isUp ? '#FBBF24' : '#34D399';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(x, y, r + 4.5, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    const STYLE_ICON_ASSET: Record<TacticalStyle, ArtAssetId> = {
-      tiki_taka: 'icon_style_tiki',
-      gegenpress: 'icon_style_press',
-      wing_play: 'icon_style_wing',
-      counter: 'icon_style_counter',
-      park_bus: 'icon_style_bus',
-      balanced: 'icon_style_balanced',
-    };
-    const SYS_ICON_ASSET: Record<DefenseSystem, ArtAssetId> = {
-      '4-back': 'icon_sys_4back',
-      '3-back': 'icon_sys_3back',
-      '5-back': 'icon_sys_5back',
-    };
-    const drawCircularArtOverlay = (cxNode: number, cyNode: number, rNode: number, assetId: ArtAssetId | null, unlocked: boolean, reachable: boolean) => {
-      if (!assetId) return;
-      const img = AssetLoader.get(assetId);
-      if (!img || typeof ctx.drawImage !== 'function') return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cxNode, cyNode, Math.max(2, rNode - 1.8), 0, Math.PI * 2);
-      ctx.clip();
-      if (!unlocked && !reachable) ctx.globalAlpha = 0.34;
-      else if (!unlocked) ctx.globalAlpha = 0.72;
-      const sz = rNode * 1.92;
-      ctx.drawImage(img, cxNode - sz / 2, cyNode - sz / 2, sz, sz);
-      ctx.restore();
-    };
-
-    // 5a. 被动节点（复用星盘同款立体径向金属圆座 + 真实手绘图标叠层）
-    const renderPrismPassive = (p: V6PassiveDef, label: string, isOrigin = false) => {
-      const key = `passive:${p.id}`;
-      const pos = posMap.get(key);
-      if (!pos) return;
-      const isSel = focusKey === key;
-      const isRare = p.tier === 'rare';
-      drawAstrolabeCircleNode(
-        ctx,
-        pos.x,
-        pos.y,
-        pos.r,
-        getPassiveStatGlyph(p),
-        isRare ? '#FDE047' : pos.color,
-        pos.unlocked,
-        pos.reachable,
-        isSel,
-        this.animTime,
-        isOrigin || isRare
-      );
-      const artId: ArtAssetId | null =
-        p.tier === 'origin'
-          ? p.style
-            ? STYLE_ICON_ASSET[p.style]
-            : p.system
-            ? SYS_ICON_ASSET[p.system]
-            : null
-          : isRare
-          ? 'icon_node_keystone'
-          : null;
-      drawCircularArtOverlay(pos.x, pos.y, pos.r, artId, pos.unlocked, pos.reachable);
-      drawFocusRing(pos.x, pos.y, pos.r, key);
-      this.drawNodeLabel(
-        ctx,
-        label,
-        pos.x,
-        pos.y + pos.r + 9,
-        isSel ? '#FFFFFF' : pos.unlocked ? (isRare ? '#FDE047' : THEME.TX1) : pos.reachable ? '#5EEAD4' : THEME.TX3,
-        isSel || isOrigin || isRare,
-        false,
-        isOrigin || isRare ? 9.5 : 8.8,
-        isOrigin || isRare ? 'rgba(216, 168, 66, 0.45)' : 'rgba(148, 163, 184, 0.20)'
-      );
-      hits.addTouchTarget(pos.x - pos.r, pos.y - pos.r, pos.r * 2, pos.r * 2, () => this.selectOrOpenNode({ kind: 'passive', id: p.id }), 32);
-    };
-
-    // 5b. 手牌节点（加载真实卡面插画 + 3 段卫星改造进度弧 + 立体 TP 金牌 + 出战绿环）
-    const renderPrismDirective = (dir: V6DirectiveDef, label: string) => {
-      const key = `directive:${dir.id}`;
-      const pos = posMap.get(key);
-      if (!pos) return;
-      const isSel = focusKey === key;
-      const isEq = equippedPoolSet.has(dir.id);
-      const sats = ast.directiveSatellites[dir.id] ?? [];
-      const nr = pos.r;
-
-      ctx.save();
-      // 投影
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
-      ctx.beginPath();
-      ctx.arc(pos.x + 2, pos.y + 2.5, nr + 0.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (isEq) {
-        ctx.strokeStyle = 'rgba(200, 242, 48, 0.78)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, nr + 3.8, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = pos.unlocked ? (isEq ? '#14442E' : '#14252C') : pos.reachable ? '#11221E' : '#0A1216';
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, nr, 0, Math.PI * 2);
-      ctx.fill();
-
-      const dirImg = AssetLoader.get(
-        getDirectiveAssetId({
-          source: dir.source,
-          style: dir.style,
-          system: dir.defenseSystem,
-          tendency: dir.tendency,
-          zone: dir.zone,
-        })
-      );
-      if (dirImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, nr - 1.5, 0, Math.PI * 2);
-        ctx.clip();
-        if (!pos.unlocked && !pos.reachable) ctx.globalAlpha = 0.30;
-        else if (!pos.unlocked) ctx.globalAlpha = 0.68;
-        ctx.drawImage(dirImg, pos.x - nr, pos.y - nr, nr * 2, nr * 2);
-        ctx.restore();
-      } else {
-        drawIcon(ctx, dir.tendency === 'ATK' ? 'sword' : 'shield', pos.x, pos.y, nr * 1.05, pos.unlocked ? ZONE_COLOR[dir.zone] : '#475569');
-      }
-
-      ctx.lineWidth = isSel ? 2.8 : isEq ? 2.3 : pos.unlocked ? 2.0 : 1.4;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : isEq ? THEME.LIME : pos.unlocked ? ZONE_COLOR[dir.zone] : pos.reachable ? '#F5D576' : '#3E5248';
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, nr, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 3 段卫星改造进度弧
-      if (pos.unlocked || sats.length > 0) {
-        (['A', 'B', 'C'] as V6SatelliteKey[]).forEach((sk, si) => {
-          const a0 = ((-138 + si * 34) * Math.PI) / 180;
-          const a1 = a0 + (24 * Math.PI) / 180;
-          const lit = sats.includes(sk);
-          ctx.beginPath();
-          ctx.arc(pos.x, pos.y, nr + 2.3, a0, a1);
-          ctx.strokeStyle = lit ? (sk === 'C' ? '#FDE047' : sk === 'B' ? '#38BDF8' : '#4ADE80') : 'rgba(148, 163, 184, 0.24)';
-          ctx.lineWidth = lit ? 2.3 : 1.2;
-          ctx.stroke();
-        });
-      }
-
-      // 立体 TP 圆形金牌角标
-      const bx = pos.x + nr * 0.74;
-      const by = pos.y - nr * 0.74;
-      ctx.fillStyle = '#091318';
-      ctx.beginPath();
-      ctx.arc(bx, by, 6.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = dir.tpCost >= 3 ? '#E879F9' : dir.tpCost === 2 ? '#F59E0B' : THEME.GOLD_LIGHT;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      drawText(ctx, `${dir.tpCost}`, bx, by + 0.5, {
-        size: 8.5,
-        rawSize: true,
-        bold: true,
-        color: dir.tpCost >= 3 ? '#F0ABFC' : THEME.GOLD_LIGHT,
-        align: 'center',
-        mono: true,
-      });
-
-      if (isEq) {
-        drawRoundRect(ctx, pos.x - nr - 11, pos.y - nr - 6, 24, 12, 3, '#14532D', THEME.LIME, 1.1);
-        drawText(ctx, '出战', pos.x - nr + 1, pos.y - nr, { size: 7.8, rawSize: true, bold: true, color: THEME.LIME, align: 'center' });
-      }
-      ctx.restore();
-
-      drawFocusRing(pos.x, pos.y, nr, key);
-      this.drawNodeLabel(
-        ctx,
-        label,
-        pos.x,
-        pos.y + nr + 9,
-        isSel ? '#FFFFFF' : isEq ? THEME.LIME : pos.unlocked ? THEME.TX1 : pos.reachable ? '#FDE68A' : THEME.TX3,
-        isSel || isEq,
-        false,
-        8.8,
-        isEq ? 'rgba(200, 242, 48, 0.50)' : 'rgba(148, 163, 184, 0.18)',
-        isEq ? 'rgba(10, 30, 20, 0.90)' : 'rgba(6, 13, 18, 0.82)'
-      );
-      hits.addTouchTarget(pos.x - nr, pos.y - nr, nr * 2, nr * 2, () => this.selectOrOpenNode({ kind: 'directive', id: dir.id }), 34);
-    };
-
-    // 5c. F 键主动技节点（加载真实技能贴纸插画 + 双层蓝金菱形底座 + F1~F4 绿标）
-    const renderPrismSkill = (sk: (typeof V6_ACTIVE_SKILLS)[number], label: string, fallbackGlyph: SkillGlyphKind) => {
-      const key = `skill:${sk.id}`;
-      const pos = posMap.get(key);
-      if (!pos) return;
-      const eqIdx = ast.equippedSkills.indexOf(sk.id);
-      const isEq = eqIdx >= 0;
-      const isSel = focusKey === key;
-      const dr = pos.r;
-
-      ctx.save();
-      // 投影
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
-      ctx.beginPath();
-      ctx.moveTo(pos.x + 2, pos.y - dr + 2.5);
-      ctx.lineTo(pos.x + dr + 2, pos.y + 2.5);
-      ctx.lineTo(pos.x + 2, pos.y + dr + 2.5);
-      ctx.lineTo(pos.x - dr + 2, pos.y + 2.5);
-      ctx.closePath();
-      ctx.fill();
-
-      if (isEq) {
-        ctx.strokeStyle = 'rgba(200, 242, 48, 0.72)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(pos.x, pos.y - dr - 4);
-        ctx.lineTo(pos.x + dr + 4, pos.y);
-        ctx.lineTo(pos.x, pos.y + dr + 4);
-        ctx.lineTo(pos.x - dr - 4, pos.y);
-        ctx.closePath();
-        ctx.stroke();
-      }
-
-      const pDg = ctx.createLinearGradient(pos.x - dr, pos.y - dr, pos.x + dr, pos.y + dr);
-      if (isEq || pos.unlocked) {
-        pDg.addColorStop(0, '#F7DF94');
-        pDg.addColorStop(0.45, '#B8862D');
-        pDg.addColorStop(1, '#4A320A');
-      } else if (pos.reachable) {
-        pDg.addColorStop(0, '#CBD5E1');
-        pDg.addColorStop(1, '#334155');
-      } else {
-        pDg.addColorStop(0, '#33413D');
-        pDg.addColorStop(1, '#101715');
-      }
-      ctx.fillStyle = pDg;
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - dr);
-      ctx.lineTo(pos.x + dr, pos.y);
-      ctx.lineTo(pos.x, pos.y + dr);
-      ctx.lineTo(pos.x - dr, pos.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = isSel ? 2.8 : isEq ? 2.4 : 1.5;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : isEq ? THEME.LIME : '#070D0B';
-      ctx.stroke();
-
-      const inR = dr * 0.78;
-      ctx.fillStyle = isEq ? '#0E495C' : pos.unlocked ? '#102730' : pos.reachable ? '#0E1C22' : '#080F12';
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - inR);
-      ctx.lineTo(pos.x + inR, pos.y);
-      ctx.lineTo(pos.x, pos.y + inR);
-      ctx.lineTo(pos.x - inR, pos.y);
-      ctx.closePath();
-      ctx.fill();
-
-      const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
-      if (skImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        if (!pos.unlocked && !pos.reachable) ctx.globalAlpha = 0.34;
-        const sz = dr * 1.38;
-        ctx.drawImage(skImg, pos.x - sz / 2, pos.y - sz / 2, sz, sz);
-        ctx.restore();
-      } else {
-        drawSkillGlyph(ctx, fallbackGlyph, pos.x, pos.y, dr * 1.15, pos.unlocked ? '#7DD3FC' : '#64748B', '#F5D576', {
-          dim: !pos.unlocked && !pos.reachable,
-        });
-      }
-
-      if (isEq) {
-        drawRoundRect(ctx, pos.x - 11, pos.y - dr - 10, 22, 12, 3, '#14532D', THEME.LIME, 1.1);
-        drawText(ctx, `F${eqIdx + 1}`, pos.x, pos.y - dr - 4, { size: 8.5, rawSize: true, bold: true, color: THEME.LIME, align: 'center', mono: true });
-      }
-      ctx.restore();
-
-      drawFocusRing(pos.x, pos.y, dr, key);
-      this.drawNodeLabel(
-        ctx,
-        label,
-        pos.x,
-        pos.y + dr + 9,
-        isSel ? '#FFFFFF' : isEq ? THEME.LIME : pos.unlocked ? '#7DD3FC' : THEME.TX3,
-        isSel || isEq,
-        false,
-        8.8,
-        isEq ? 'rgba(200, 242, 48, 0.50)' : 'rgba(56, 189, 248, 0.22)'
-      );
-      hits.addTouchTarget(pos.x - dr, pos.y - dr, dr * 2, dr * 2, () => this.selectOrOpenNode({ kind: 'skill', id: sk.id }), 36);
-    };
-
-    // 渲染左侧防线与阵型节点
-    for (const sp of sysPassives) renderPrismPassive(sp, sp.id === sysOriginId ? topSysInfo.name.slice(0, 4) : sp.name.slice(0, 4), sp.id === sysOriginId);
-    for (const pid of [fmPassA, fmPassD]) {
-      const p = V6_PASSIVE_MAP[pid];
-      if (p) renderPrismPassive(p, p.name.slice(0, 4));
-    }
-    for (const did of [fmDirA, fmDirD]) {
-      const d = V6_DIRECTIVE_MAP[did];
-      if (d) renderPrismDirective(d, d.name.slice(0, 4));
-    }
-    if (V6_ACTIVE_SKILL_MAP[fmSkill]) {
-      renderPrismSkill(V6_ACTIVE_SKILL_MAP[fmSkill], V6_ACTIVE_SKILL_MAP[fmSkill].name.slice(0, 4), 'keystone');
-    }
-
-    // 渲染右侧流派双子树节点
-    for (const p of stylePassives) renderPrismPassive(p, p.id === styleOriginId ? `${topStyleInfo.short}原点` : p.name.slice(0, 4), p.id === styleOriginId);
-    for (const d of styleDirs) renderPrismDirective(d, d.name.slice(0, 4));
-    for (const sk of styleSkills) renderPrismSkill(sk, sk.name.slice(0, 4), STYLE_GLYPH[topStyle]);
-
-    // 右上宗师印（带 4 段充能进度弧）
-    const sealPos = posMap.get(`seal:${topSeal.id}`);
-    if (sealPos) {
-      const sealKey = `seal:${topSeal.id}`;
-      const isSel = focusKey === sealKey;
-      drawAstrolabeCircleNode(
-        ctx,
-        sealPos.x,
-        sealPos.y,
-        sealPos.r,
-        STYLE_GLYPH[topSeal.style],
-        topStyleInfo.color,
-        sealPos.unlocked,
-        sealPos.reachable,
-        isSel,
-        this.animTime,
-        true
-      );
-      drawCircularArtOverlay(sealPos.x, sealPos.y, sealPos.r, STYLE_ICON_ASSET[topSeal.style], sealPos.unlocked, sealPos.reachable);
-      this.drawNodeLabel(ctx, `${topStyleInfo.short}宗师印`, sealPos.x, sealPos.y + sealPos.r + 10, sealPos.unlocked ? THEME.GOLD_LIGHT : THEME.TX2, true, false, 9);
-      hits.addTouchTarget(sealPos.x - 18, sealPos.y - 18, 36, 36, () => this.selectOrOpenNode({ kind: 'seal', id: topSeal.id }), 36);
-    }
-
-    // 渲染中间锁槽核心节点：大师 + 鎏金六角融合奇点 + 3TP 王牌
-    const corePos = posMap.get('core');
-    if (corePos) {
-      drawAstrolabeCircleNode(ctx, corePos.x, corePos.y, corePos.r, 'master', '#FDE047', corePos.unlocked, corePos.reachable, focusKey === 'core', this.animTime, true);
-      drawCircularArtOverlay(corePos.x, corePos.y, corePos.r, 'icon_skill_master', corePos.unlocked, true);
-      this.drawNodeLabel(ctx, `大师 Lv.${ast.unlockedMasterySeals.length}/6`, corePos.x, corePos.y + corePos.r + 11, THEME.GOLD_LIGHT, true, false, 9.5, 'rgba(216,168,66,0.55)');
-      hits.addTouchTarget(corePos.x - 20, corePos.y - 20, 40, 40, () => this.selectOrOpenNode({ kind: 'core' }), 40);
-    }
-
-    const fusPos = posMap.get(`fusion:${topFusion.id}`);
-    if (fusPos) {
-      drawAstrolabeHexFusionNode(ctx, fusPos.x, fusPos.y, fusPos.r, fusPos.unlocked, fusPos.reachable, focusKey === `fusion:${topFusion.id}`, this.animTime);
-      drawCircularArtOverlay(fusPos.x, fusPos.y, fusPos.r * 0.86, 'icon_node_fusion', fusPos.unlocked, fusPos.reachable);
-      this.drawNodeLabel(
-        ctx,
-        `奇点·${topFusion.name.slice(0, 5)}`,
-        fusPos.x,
-        fusPos.y + fusPos.r + 10,
-        focusKey === `fusion:${topFusion.id}` ? '#FFFFFF' : fusPos.unlocked ? THEME.GOLD_LIGHT : fusPos.reachable ? THEME.LIME : '#CBD5E1',
-        true,
-        false,
-        9.5,
-        'rgba(216, 168, 66, 0.55)'
-      );
-      hits.addTouchTarget(fusPos.x - 22, fusPos.y - 22, 44, 44, () => this.selectOrOpenNode({ kind: 'fusion', id: topFusion.id }), 44);
-    }
-
-    if (V6_DIRECTIVE_MAP[royalDirId]) {
-      renderPrismDirective(V6_DIRECTIVE_MAP[royalDirId], `👑${V6_DIRECTIVE_MAP[royalDirId].name.slice(0, 4)}`);
-    }
-
-    // ==================== 6. 中间锁槽下半部：PITCH PRINT 暖象牙实体档案速览卡 ====================
-    if (!this.drawerOpen) {
-      const cardX = bridgeX + 10;
-      const cardY = fusionY + 96;
-      const cardW = bridgeW - 20;
-      const cardH = faceY + faceH - cardY - 12;
-      if (cardH >= 88) {
-        drawPrintCard(ctx, cardX, cardY, cardW, cardH, {
-          paper: true,
-          radius: 6,
-          shadowOffset: 3,
-          strokeColor: '#141916',
-          lineWidth: 1.6,
-        });
-        const dossierImg = AssetLoader.get('scout_dossier_paper');
-        if (dossierImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(cardX + 1.5, cardY + 1.5, cardW - 3, cardH - 3, 5);
-          ctx.clip();
-          ctx.globalAlpha = 0.88;
-          ctx.drawImage(dossierImg, cardX, cardY, cardW, cardH);
-          ctx.restore();
-        }
-        hits.add(cardX, cardY, cardW, cardH, () => {});
-
-        const key = focusKey ?? `fusion:${topFusion.id}`;
-        let title = `奇点 · ${topFusion.name}`;
-        let summary = `${topFusion.branchA.label}：${topFusion.branchA.desc}`;
-        let btnText = '改造 / 详情 ▶';
-        let btnVariant: 'primary' | 'gold' | 'green' | 'ghost' = 'primary';
-        let btnDisabled = false;
-        let btnAction = () => { this.drawerOpen = true; };
-
-        if (key.startsWith('passive:')) {
-          const p = V6_PASSIVE_MAP[key.slice(8)];
-          if (p) {
-            const unl = ast.unlockedPassives.includes(p.id);
-            const pre = this.canUnlockNodeReady(ast, 'passive', p.id);
-            title = p.name;
-            summary = p.desc;
-            if (!unl) {
-              const canBuy = pre.ok && pt >= p.unlockCost;
-              btnText = pre.ok ? `⚡ 点亮 ${p.unlockCost}pt` : '🔒 需前置';
-              btnVariant = canBuy ? 'gold' : 'ghost';
-              btnDisabled = !canBuy;
-              btnAction = () => {
-                const r = league.unlockV6Passive(p.id);
-                if (r.ok) { SoundEngine.playGoalCheer(); this.notice = `已点亮【${p.name}】`; onSave(); }
-                else { SoundEngine.playWarning(); this.notice = r.reason || '无法解锁'; }
-              };
-            } else {
-              btnText = '✓ 生效 · 详情 ▶';
-              btnVariant = 'green';
-            }
-          }
-        } else if (key.startsWith('directive:')) {
-          const d = V6_DIRECTIVE_MAP[key.slice(10)];
-          if (d) {
-            const unl = ast.unlockedDirectives.includes(d.id);
-            const pre = this.canUnlockNodeReady(ast, 'directive', d.id);
-            const isEq = equippedPoolSet.has(d.id);
-            title = `${d.name} (${d.tpCost}TP)`;
-            summary = d.benefitSummary;
-            if (!unl) {
-              const canBuy = pre.ok && pt >= d.unlockCost;
-              btnText = pre.ok ? `⚡ 点亮 ${d.unlockCost}pt` : '🔒 需前置';
-              btnVariant = canBuy ? 'gold' : 'ghost';
-              btnDisabled = !canBuy;
-              btnAction = () => {
-                if (d.source === 'fusion') ast.locked = true;
-                const r = league.unlockV6Directive(d.id);
-                if (r.ok) { SoundEngine.playGoalCheer(); this.notice = `已点亮【${d.name}】`; onSave(); }
-                else { SoundEngine.playWarning(); this.notice = r.reason || '无法解锁'; }
-              };
-            } else {
-              btnText = isEq ? '✓ 已出战 · 改造▶' : '+ 编入出战';
-              btnVariant = isEq ? 'green' : 'primary';
-              btnAction = isEq
-                ? () => { this.drawerOpen = true; }
-                : () => {
-                    const r = league.toggleV6CheckpointCard(this.activeCheckpoint, d.id);
-                    if (r.ok) { SoundEngine.playClick(); this.notice = `已将【${d.name}】编入出战卡组`; onSave(); }
-                    else { SoundEngine.playWarning(); this.notice = r.reason || '槽位已满'; }
-                  };
-            }
-          }
-        } else if (key.startsWith('skill:')) {
-          const sk = V6_ACTIVE_SKILL_MAP[key.slice(6)];
-          if (sk) {
-            const unl = ast.unlockedSkills.includes(sk.id);
-            const pre = this.canUnlockNodeReady(ast, 'skill', sk.id);
-            const isEq = ast.equippedSkills.includes(sk.id);
-            title = sk.name;
-            summary = `${sk.instantLabel} · ${sk.powerLabel}`;
-            if (!unl) {
-              const canBuy = sk.source !== 'mastery' && sk.source !== 'core' && pre.ok && pt >= sk.unlockCost;
-              btnText = pre.ok ? `⚡ 点亮 ${sk.unlockCost}pt` : '🔒 需前置';
-              btnVariant = canBuy ? 'gold' : 'ghost';
-              btnDisabled = !canBuy;
-              btnAction = () => {
-                const r = league.unlockV6Skill(sk.id);
-                if (r.ok) { SoundEngine.playGoalCheer(); this.notice = `已点亮【${sk.name}】`; onSave(); }
-                else { SoundEngine.playWarning(); this.notice = r.reason || '无法解锁'; }
-              };
-            } else {
-              btnText = isEq ? '✓ 已装配 · 改分支' : '+ 装配 F 键';
-              btnVariant = isEq ? 'green' : 'primary';
-              btnAction = isEq
-                ? () => { this.drawerOpen = true; }
-                : () => {
-                    const r = league.toggleV6EquippedSkill(sk.id);
-                    if (r.ok) { SoundEngine.playClick(); this.notice = `已装配【${sk.name}】`; onSave(); }
-                    else { SoundEngine.playWarning(); this.notice = r.reason || 'F键槽已满'; }
-                  };
-            }
-          }
-        } else if (key.startsWith('fusion:')) {
-          const f = V6_FUSION_MAP[key.slice(7)];
-          if (f) {
-            const unl = ast.unlockedFusions.includes(f.id);
-            const pre = this.canUnlockNodeReady(ast, 'fusion', f.id);
-            const br = (ast.fusionBranchChoice[f.id] ?? 'A') === 'B' ? f.branchB : f.branchA;
-            title = `奇点 · ${f.name}`;
-            summary = `${br.label}：${br.desc}`;
-            if (!unl) {
-              const canBuy = pre.ok && pt >= f.unlockCost;
-              btnText = pre.ok ? `⚡ 激活 ${f.unlockCost}pt` : '🔒 需双原点';
-              btnVariant = canBuy ? 'gold' : 'ghost';
-              btnDisabled = !canBuy;
-              btnAction = () => {
-                ast.locked = true;
-                const r = league.unlockV6Fusion(f.id);
-                if (r.ok) { SoundEngine.playGoalCheer(); this.notice = `已激活奇点【${f.name}】`; onSave(); }
-                else { SoundEngine.playWarning(); this.notice = r.reason || '无法激活'; }
-              };
-            } else {
-              btnText = '切换分支 / 王牌 ▶';
-              btnVariant = 'primary';
-            }
-          }
-        }
-
-        // 顶条红/金印刷装饰线
-        ctx.fillStyle = '#B88930';
-        ctx.fillRect(cardX + 2, cardY + 2, cardW - 4, 3);
-        drawText(ctx, fitText(ctx, title, cardW - 14, 11, true), cardX + 7, cardY + 17, {
-          size: 11,
-          bold: true,
-          color: THEME.PAPER_INK,
-        });
-        drawWrappedText(ctx, summary, cardX + 7, cardY + 30, cardW - 14, 13.5, {
-          size: 9.8,
-          color: '#2F3A33',
-          maxLines: Math.max(2, Math.floor((cardH - 64) / 13.5)),
-        });
-        drawButton(ctx, hits, cardX + 6, cardY + cardH - 31, cardW - 12, 25, btnText, btnAction, {
-          variant: btnVariant,
-          disabled: btnDisabled,
-          fontSize: 10,
-        });
-      }
-    }
-
-    ctx.restore();
-    return posMap;
-  }
-
-  private renderAstrolabeCanvas(
-    ctx: CanvasRenderingContext2D,
-    hits: HitRegistry,
-    league: LeagueManager,
-    mapX: number,
-    mapY: number,
-    mapW: number,
-    mapH: number,
-    onSave: () => void
-  ): Map<string, CanvasNodePos> {
-    const ast = league.getV6Astrolabe();
-    const club = league.getUserClub();
-    const tier = league.getCurrentTierInfo().tier;
-    const unlockedDirSet = new Set(ast.unlockedDirectives);
-    const unlockedSkillSet = new Set(ast.unlockedSkills);
-    const unlockedFusionSet = new Set(ast.unlockedFusions);
-    const unlockedSealSet = new Set(ast.unlockedMasterySeals);
-    const unlockedPassiveSet = new Set(ast.unlockedPassives);
-    const equippedPoolSet = new Set(ast.checkpointPools[this.activeCheckpoint] ?? []);
-    const viewW = this.drawerOpen ? mapW - 414 : mapW;
-    const cx = mapX + viewW / 2;
-
-    const recH = 30;
-    const recY = mapY + 6;
-    const baseR = this.drawerOpen ? 388 : 430;
-    const cy = mapY + mapH - 24;
-    this.lastDialGeom = { cx, cy, baseR };
-
-    const polarPos = (rRatio: number, deg: number) => {
-      const rad = (deg * Math.PI) / 180;
-      return {
-        x: cx + Math.cos(rad) * (baseR * rRatio),
-        y: cy + Math.sin(rad) * (baseR * rRatio),
-      };
-    };
-
-    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep);
-    const topAl = aligned[0];
-    const topStyle = topAl.style;
-    const topSystem = topAl.system;
-    const topFusion = topAl.fusion;
-    const topStyleInfo = STYLE_LABELS[topStyle];
-    const topSysInfo = SYSTEM_LABELS[topSystem];
-    const isBeginnerMode = !ast.fogCleared && tier >= 6;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(mapX + 3, mapY + 3, mapW - 6, mapH - 6);
-    ctx.clip();
-
-    // 点击星盘空白处背景热区（最底层注册：若抽屉打开则关闭抽屉；否则切换聚焦）
-    hits.add(mapX + 4, mapY + 4, viewW - 8, mapH - 8, () => {
-      if (this.dragRotated) return;
-      if (this.drawerOpen) {
-        this.drawerOpen = false;
-      }
-    });
-
-    // 1. 降噪宽幅折扇黄铜底座
-    const outerDialAngle = (ast.outerRingStep * Math.PI) / 3 + this.outerRotOffset;
-    const innerDialAngle = (ast.innerRingStep * 2 * Math.PI) / 3 + this.innerRotOffset;
-    drawAstrolabeBackdropAndRings(
-      ctx,
-      cx,
-      cy,
-      baseR,
-      { x: mapX + 3, y: mapY + 3, w: mapW - 6, h: mapH - 6 },
-      this.animTime,
-      this.rotFlashTimer,
-      this.rotFlashRing,
-      {
-        outerAngle: outerDialAngle,
-        innerAngle: innerDialAngle,
-        transparentBackdrop: true,
-        wideFanMode: true,
-        innerRingRatio: 0.43,
-        accentColor: topStyleInfo.color,
-      }
-    );
-
-    const canHit = (px: number, py: number) =>
-      !this.inDrawer(px, py) && px >= mapX + 6 && px <= mapX + mapW - 6 && py >= mapY + 6 && py <= mapY + mapH - 6;
-
-    // ==================== 2. 12 点钟顶部【实时组合配方预览条】 ====================
-    const recW = Math.min(476, viewW - 76);
-    const recX = cx - recW / 2;
-    const topFusionUnl = unlockedFusionSet.has(topFusion.id);
-    const topFusionReach = !topFusionUnl && this.canUnlockNodeReady(ast, 'fusion', topFusion.id).ok;
-    drawRoundRect(
-      ctx,
-      recX,
-      recY,
-      recW,
-      recH,
-      6,
-      'rgba(8, 19, 24, 0.92)',
-      topFusionUnl ? THEME.GOLD_LIGHT : topFusionReach ? THEME.LIME : 'rgba(216, 168, 66, 0.50)',
-      1.4
-    );
-    drawText(
-      ctx,
-      fitText(
-        ctx,
-        `12点钟：【${topStyleInfo.name}】×【${topSysInfo.name}】➔ 奇点《${topFusion.name}》(${topFusionUnl ? '✓已激活' : topFusionReach ? '⚡可激活' : `${topFusion.branchA.label}/${topFusion.branchB.label}`})`,
-        recW - 18,
-        11,
-        true
-      ),
-      cx,
-      recY + recH / 2,
-      { size: 11, bold: true, color: topFusionUnl ? THEME.GOLD_LIGHT : topFusionReach ? THEME.LIME : '#FDE68A', align: 'center' }
-    );
-    hits.add(recX, recY, recW, recH, () => this.selectOrOpenNode({ kind: 'fusion', id: topFusion.id }));
-
-    // ==================== 3. 外圈黄铜表圈【相邻流派触控铭牌】 ====================
-    if (!isBeginnerMode) {
-      const leftAl = aligned[5];
-      const rightAl = aligned[1];
-      const drawBezelPlaque = (
-        deg: number,
-        label: string,
-        col: string,
-        active: boolean,
-        onClick: () => void
-      ) => {
-        const pt = polarPos(1.015, deg);
-        if (!canHit(pt.x, pt.y)) return;
-        const pw = active ? 124 : 96;
-        const ph = 21;
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.rotate(((deg + 90) * Math.PI) / 180);
-        drawRoundRect(
-          ctx,
-          -pw / 2,
-          -ph / 2,
-          pw,
-          ph,
-          10,
-          active ? '#082F49' : 'rgba(9, 17, 15, 0.94)',
-          active ? topStyleInfo.color : 'rgba(216, 168, 66, 0.68)',
-          active ? 1.8 : 1.2
-        );
-        drawText(ctx, label, 0, 0.5, {
-          size: 10.5,
-          rawSize: true,
-          bold: true,
-          color: active ? '#F0F9FF' : col,
-          align: 'center',
-        });
-        ctx.restore();
-        hits.addTouchTarget(pt.x - pw / 2, pt.y - ph / 2, pw, ph, onClick, 40);
-      };
-
-      if (isStyleVisibleInFog(ast, leftAl.style, tier, club.style)) {
-        drawBezelPlaque(-128, `↺ ${STYLE_LABELS[leftAl.style].short}`, STYLE_LABELS[leftAl.style].color, false, () =>
-          this.triggerRotate(league, 'outer', 1, onSave)
-        );
-      }
-      drawBezelPlaque(-90, `◆ ${topStyleInfo.name} ◆`, topStyleInfo.color, true, () =>
-        this.selectOrOpenNode({ kind: 'passive', id: STYLE_ORIGIN_PASSIVE[topStyle] })
-      );
-      if (isStyleVisibleInFog(ast, rightAl.style, tier, club.style)) {
-        drawBezelPlaque(-52, `${STYLE_LABELS[rightAl.style].short} ↻`, STYLE_LABELS[rightAl.style].color, false, () =>
-          this.triggerRotate(league, 'outer', -1, onSave)
-        );
-      }
-    }
-
-    // ==================== Pass 1：零交叉「拱形主干 + 放射叶枝」树状拓扑 ====================
-    const posMap = new Map<string, CanvasNodePos>();
-
-    const styleOriginId = STYLE_ORIGIN_PASSIVE[topStyle];
-    const sysOriginId = SYSTEM_ORIGIN_PASSIVE[topSystem];
-    const styleOriginPt = polarPos(0.555, -90);
-    const fusionPt = polarPos(0.425, -90);
-    const royalDirId = topFusion.royalDirectiveId;
-    const royalPt = polarPos(0.445, -77);
-    const sysOriginPt = polarPos(0.275, -90);
-    const topSeal = V6_MASTERY_SEALS.find(s => s.style === topStyle) ?? V6_MASTERY_SEALS[0];
-    const sealPt = polarPos(0.14, -90);
-
-    posMap.set('core', {
-      x: cx,
-      y: cy,
-      r: 20,
-      unlocked: ast.coreUnlocked,
-      reachable: !ast.coreUnlocked && canUnlockCore(ast).ok,
-      color: '#FDE047',
-    });
-    posMap.set(`seal:${topSeal.id}`, {
-      x: sealPt.x,
-      y: sealPt.y,
-      r: 14,
-      unlocked: unlockedSealSet.has(topSeal.id),
-      reachable: !unlockedSealSet.has(topSeal.id) && canUnlockMasterySeal(ast, topSeal.style).ok,
-      color: topStyleInfo.color,
-    });
-    posMap.set(`passive:${sysOriginId}`, {
-      x: sysOriginPt.x,
-      y: sysOriginPt.y,
-      r: 14.5,
-      unlocked: unlockedPassiveSet.has(sysOriginId),
-      reachable: !unlockedPassiveSet.has(sysOriginId) && this.canUnlockNodeReady(ast, 'passive', sysOriginId).ok,
-      color: topSysInfo.color,
-    });
-    posMap.set(`fusion:${topFusion.id}`, {
-      x: fusionPt.x,
-      y: fusionPt.y,
-      r: 18,
-      unlocked: topFusionUnl,
-      reachable: topFusionReach,
-      color: THEME.GOLD_LIGHT,
-    });
-    if (V6_DIRECTIVE_MAP[royalDirId]) {
-      posMap.set(`directive:${royalDirId}`, {
-        x: royalPt.x,
-        y: royalPt.y,
-        r: 10.5,
-        unlocked: unlockedDirSet.has(royalDirId),
-        reachable: topFusionReach,
-        color: '#C084FC',
-      });
-    }
-    posMap.set(`passive:${styleOriginId}`, {
-      x: styleOriginPt.x,
-      y: styleOriginPt.y,
-      r: 16.5,
-      unlocked: unlockedPassiveSet.has(styleOriginId),
-      reachable: !unlockedPassiveSet.has(styleOriginId) && this.canUnlockNodeReady(ast, 'passive', styleOriginId).ok,
-      color: topStyleInfo.color,
-    });
-
-    // 内环其余 3 个防线被动（清晰单向小树）
-    const sysPassives = V6_SYSTEM_PASSIVES.filter(p => p.system === topSystem && p.id !== sysOriginId);
-    const sysSlots = [
-      { r: 0.30, deg: -124 },
-      { r: 0.30, deg: -56 },
-      { r: 0.355, deg: -108 },
-    ];
-    sysPassives.forEach((sp, idx) => {
-      const slot = sysSlots[idx] ?? { r: 0.355, deg: -72 };
-      const pt = polarPos(slot.r, slot.deg);
-      posMap.set(`passive:${sp.id}`, {
-        x: pt.x,
-        y: pt.y,
-        r: 9,
-        unlocked: unlockedPassiveSet.has(sp.id),
-        reachable: !unlockedPassiveSet.has(sp.id) && this.canUnlockNodeReady(ast, 'passive', sp.id).ok,
-        color: topSysInfo.color,
-      });
-    });
-
-    // 外环左右两条「Build 玩法流派双子树」粗主干：
-    // 原点 ━━▶ [桥接被动1] ━━▶ 前场1TP枢纽 ━━▶ 被动2 ━━▶ 中场1TP枢纽 ━━▶ 被动3 ━━▶ 后场1TP枢纽 ━━▶ ★稀有终极质变(step4)
-    const stylePassives = V6_STYLE_PASSIVES.filter(p => p.style === topStyle);
-    const atkBranchPassives = stylePassives.filter(p => p.id !== styleOriginId && p.tendency === 'ATK');
-    const defBranchPassives = stylePassives.filter(p => p.id !== styleOriginId && p.tendency === 'DEF');
-
-    const placeWingPassives = (list: V6PassiveDef[], side: -1 | 1) => {
-      for (const p of list) {
-        const m = p.id.match(/_([ad])([1-4])$/);
-        const step = m ? Number(m[2]) : 2;
-        const slot =
-          step === 1
-            ? { r: 0.59, degOff: 9.5 }
-            : step === 2
-            ? { r: 0.655, degOff: 31.5 }
-            : step === 3
-            ? { r: 0.665, degOff: 54 }
-            : { r: 0.645, degOff: 77 };
-        const pt = polarPos(slot.r, -90 + side * slot.degOff);
-        const nr = p.tier === 'rare' ? 12.5 : 9.5;
-        posMap.set(`passive:${p.id}`, {
-          x: pt.x,
-          y: pt.y,
-          r: nr,
-          unlocked: unlockedPassiveSet.has(p.id),
-          reachable: !unlockedPassiveSet.has(p.id) && this.canUnlockNodeReady(ast, 'passive', p.id).ok,
-          color: p.tier === 'rare' ? '#FDE047' : topStyleInfo.color,
-        });
-      }
-    };
-    placeWingPassives(atkBranchPassives, -1);
-    placeWingPassives(defBranchPassives, 1);
-
-    // 1TP 稳健手牌作为 Build 主干三大场区枢纽（前/中/后），向外分叉出 V 字叶枝：[2TP爆发手牌] & [同区F键大招]
-    const styleDirs = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === topStyle);
-    const clusterLabelAnchors: Array<{
-      steady: V6DirectiveDef;
-      gamble?: V6DirectiveDef;
-      lx: number;
-      ly: number;
-    }> = [];
-
-    for (const tendency of ['ATK', 'DEF'] as const) {
-      const side = tendency === 'DEF' ? 1 : -1;
-      for (const zone of ['ATT', 'MID', 'DEF'] as const) {
-        const steady = styleDirs.find(d => d.tendency === tendency && d.zone === zone && d.route === 'steady');
-        const gamble = styleDirs.find(d => d.tendency === tendency && d.zone === zone && d.route === 'gamble');
-        if (!steady) continue;
-
-        const hubSpec =
-          zone === 'ATT'
-            ? { r1: 0.64, deg1: 19.5, r2: 0.86, deg2: 12 }
-            : zone === 'MID'
-            ? { r1: 0.67, deg1: 43, r2: 0.88, deg2: 37 }
-            : { r1: 0.665, deg1: 64.5, r2: 0.885, deg2: 60 };
-
-        const steadyPt = polarPos(hubSpec.r1, -90 + side * hubSpec.deg1);
-        posMap.set(`directive:${steady.id}`, {
-          x: steadyPt.x,
-          y: steadyPt.y,
-          r: 12.5,
-          unlocked: unlockedDirSet.has(steady.id),
-          reachable: !unlockedDirSet.has(steady.id) && this.canUnlockNodeReady(ast, 'directive', steady.id).ok,
-          color: ZONE_COLOR[steady.zone],
-        });
-        if (gamble) {
-          const gamblePt = polarPos(hubSpec.r2, -90 + side * hubSpec.deg2);
-          posMap.set(`directive:${gamble.id}`, {
-            x: gamblePt.x,
-            y: gamblePt.y,
-            r: 9.5,
-            unlocked: unlockedDirSet.has(gamble.id),
-            reachable: !unlockedDirSet.has(gamble.id) && this.canUnlockNodeReady(ast, 'directive', gamble.id).ok,
-            color: ZONE_COLOR[gamble.zone],
-          });
-        }
-        clusterLabelAnchors.push({
-          steady,
-          gamble,
-          lx: steadyPt.x,
-          ly: steadyPt.y + 20,
-        });
-      }
-    }
-
-    // F 键菱形主动技：由同区 1TP 稳健手牌枢纽直接向外长出（与 2TP 爆发卡构成对称 V 字双叶）
-    const styleSkills = V6_ACTIVE_SKILLS.filter(s => s.source === 'style' && s.style === topStyle);
-    for (const sk of styleSkills) {
-      const side = sk.tendency === 'DEF' ? 1 : -1;
-      const z = sk.zone ?? 'MID';
-      const slot =
-        z === 'ATT'
-          ? { r: 0.86, degOff: 24.5 }
-          : z === 'MID'
-          ? { r: 0.88, degOff: 49 }
-          : { r: 0.875, degOff: 72.5 };
-      const pt = polarPos(slot.r, -90 + side * slot.degOff);
-      posMap.set(`skill:${sk.id}`, {
-        x: pt.x,
-        y: pt.y,
-        r: 13.5,
-        unlocked: unlockedSkillSet.has(sk.id),
-        reachable: !unlockedSkillSet.has(sk.id) && this.canUnlockNodeReady(ast, 'skill', sk.id).ok,
-        color: '#38BDF8',
-      });
-    }
-
-    // 桌面端可选支持鼠标悬停预览，移动端完全以 selected 聚焦态驱动（零悬停依赖！）
-    let desktopHoverKey: string | null = null;
-    if (!IS_MOBILE) {
-      let bestDist = Infinity;
-      for (const [key, pos] of posMap.entries()) {
-        if (!canHit(pos.x, pos.y)) continue;
-        const hitPad = pos.r <= 10 ? 4 : 6;
-        const d = Math.hypot(hits.hoverX - pos.x, hits.hoverY - pos.y);
-        if (d <= pos.r + hitPad && d < bestDist) {
-          bestDist = d;
-          desktopHoverKey = key;
-        }
-      }
-    }
-
-    const selectedKey = this.targetToKey(this.selected);
-    const focusKey = desktopHoverKey ?? this.dockHoveredNodeKey ?? selectedKey;
-
-    // ==================== Pass 2：粗主干 + 放射叶枝清晰树状结构 ====================
-    interface StarEdge {
-      from: string;
-      to: string;
-      ax: number;
-      ay: number;
-      bx: number;
-      by: number;
-      bothUnlocked: boolean;
-      reachable: boolean;
-      color: string;
-      isBridge: boolean;
-      isTrunk: boolean;
-    }
-    const edges: StarEdge[] = [];
-    const pushEdge = (from: string, to: string, color: string, isBridge = false, isTrunk = false) => {
-      const a = posMap.get(from);
-      const b = posMap.get(to);
-      if (!a || !b) return;
-      edges.push({
-        from,
-        to,
-        ax: a.x,
-        ay: a.y,
-        bx: b.x,
-        by: b.y,
-        bothUnlocked: a.unlocked && b.unlocked,
-        reachable: a.unlocked && !b.unlocked,
-        color,
-        isBridge,
-        isTrunk,
-      });
-    };
-
-    for (const p of stylePassives) {
-      for (const pre of getV6NodePrerequisites('passive', p.id).prereqs) {
-        pushEdge(`${pre.kind}:${pre.id}`, `passive:${p.id}`, topStyleInfo.color, false, true);
-      }
-    }
-    for (const sk of styleSkills) {
-      for (const pre of getV6NodePrerequisites('skill', sk.id).prereqs) {
-        pushEdge(`${pre.kind}:${pre.id}`, `skill:${sk.id}`, '#38BDF8', false, false);
-      }
-    }
-    for (const dir of styleDirs) {
-      for (const pre of getV6NodePrerequisites('directive', dir.id).prereqs) {
-        // 1TP 稳健手牌位于 Build 双子树粗主干上；2TP 爆发手牌作为向外分叉的叶枝
-        const onBuildTrunk = dir.route === 'steady';
-        pushEdge(`${pre.kind}:${pre.id}`, `directive:${dir.id}`, onBuildTrunk ? topStyleInfo.color : ZONE_COLOR[dir.zone], false, onBuildTrunk);
-      }
-    }
-    for (const sp of sysPassives) {
-      for (const pre of getV6NodePrerequisites('passive', sp.id).prereqs) {
-        pushEdge(`${pre.kind}:${pre.id}`, `passive:${sp.id}`, topSysInfo.color, false, true);
-      }
-    }
-
-    pushEdge(`seal:${topSeal.id}`, 'core', THEME.GOLD_LIGHT, true, false);
-    pushEdge(`passive:${sysOriginId}`, `fusion:${topFusion.id}`, THEME.GOLD_LIGHT, true, false);
-    pushEdge(`passive:${styleOriginId}`, `fusion:${topFusion.id}`, THEME.GOLD_LIGHT, true, false);
-    if (posMap.has(`directive:${royalDirId}`)) {
-      pushEdge(`fusion:${topFusion.id}`, `directive:${royalDirId}`, '#C084FC', true, false);
-    }
-
-    const upstreamSet = new Set<string>();
-    const downstreamSet = new Set<string>();
-    if (focusKey) {
-      for (const e of edges) {
-        if (e.to === focusKey) upstreamSet.add(e.from);
-        if (e.from === focusKey) downstreamSet.add(e.to);
-      }
-    }
-
-    const synergyPeers = new Map<string, SynergyTag>();
-    const focusTags = focusKey && posMap.has(focusKey) ? extractNodeSynergyTags(focusKey, ast) : [];
-    const primarySynergyTag: SynergyTag | null = focusTags[0] ?? null;
-    if (this.showSynergyLines && focusKey && focusTags.length > 0) {
-        // 按「已出战 > 稀有核心/奇点 > 已解锁 > 未解锁」排序，精选最多 6 条最核心的 Build 协同连线，避免满屏蛛网噪音
-        const rankedCands: Array<{ key: string; tag: SynergyTag; score: number }> = [];
-        for (const [candKey, candPos] of posMap.entries()) {
-          if (candKey === focusKey || upstreamSet.has(candKey) || downstreamSet.has(candKey)) continue;
-          const candTags = extractNodeSynergyTags(candKey, ast);
-          const shared = focusTags.find(t => candTags.includes(t));
-          if (!shared) continue;
-          let score = 0;
-          if (candKey.startsWith('directive:') && equippedPoolSet.has(candKey.slice(10))) score += 50;
-          if (candKey.startsWith('skill:') && ast.equippedSkills.includes(candKey.slice(6))) score += 55;
-          if (candKey.startsWith('fusion:')) score += 60;
-          if (candKey.startsWith('passive:') && V6_PASSIVE_MAP[candKey.slice(8)]?.tier === 'rare') score += 45;
-          if (candPos.unlocked) score += 25;
-          if (shared === primarySynergyTag) score += 15;
-          rankedCands.push({ key: candKey, tag: shared, score });
-        }
-        rankedCands.sort((a, b) => b.score - a.score);
-        for (const item of rankedCands.slice(0, 6)) {
-          synergyPeers.set(item.key, item.tag);
-        }
-    }
-
-    // 中轴暗金脊柱导轨
-    ctx.save();
-    ctx.strokeStyle = 'rgba(216, 168, 66, 0.20)';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(styleOriginPt.x, styleOriginPt.y);
-    ctx.stroke();
-    ctx.restore();
-
-    const hiEdges: Array<{ e: StarEdge; rel: 'upstream' | 'downstream' }> = [];
-    for (const e of edges) {
-      if (focusKey && e.to === focusKey) hiEdges.push({ e, rel: 'upstream' });
-      else if (focusKey && e.from === focusKey) hiEdges.push({ e, rel: 'downstream' });
-      else {
-        drawAstrolabeSmoothStarEdge(
-          ctx,
-          cx,
-          cy,
-          e.ax,
-          e.ay,
-          e.bx,
-          e.by,
-          e.bothUnlocked,
-          e.reachable,
-          e.color,
-          this.animTime,
-          e.isBridge,
-          this.lastMapRect,
-          'normal',
-          e.isTrunk
-        );
-      }
-    }
-    for (const { e, rel } of hiEdges) {
-      drawAstrolabeSmoothStarEdge(
-        ctx,
-        cx,
-        cy,
-        e.ax,
-        e.ay,
-        e.bx,
-        e.by,
-        e.bothUnlocked,
-        e.reachable,
-        e.color,
-        this.animTime,
-        e.isBridge,
-        this.lastMapRect,
-        rel,
-        e.isTrunk
-      );
-    }
-
-    // 绘制选中/聚焦节点的金色机制协同共振虚线弧（无需鼠标悬停，点选即常驻可见！）
-    if (this.showSynergyLines && focusKey) {
-      const fPos = posMap.get(focusKey);
-      if (fPos) {
-        for (const peerKey of synergyPeers.keys()) {
-          if (upstreamSet.has(peerKey) || downstreamSet.has(peerKey)) continue;
-          const pPos = posMap.get(peerKey);
-          if (pPos) {
-            drawAstrolabeSynergyArc(ctx, cx, cy, fPos.x, fPos.y, pPos.x, pPos.y, this.animTime);
-          }
-        }
-      }
-    }
-
-    const drawNodeFocusAndSynergy = (nx: number, ny: number, nr: number, key: string) => {
-      const isUp = upstreamSet.has(key);
-      const isDown = downstreamSet.has(key);
-      const synTag = synergyPeers.get(key);
-      if (!isUp && !isDown && !synTag) return;
-      const col = isUp ? '#FBBF24' : isDown ? '#34D399' : '#FDE047';
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = isUp || isDown ? 2.4 : 1.7;
-      if (!isUp && !isDown) ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.arc(nx, ny, nr + 4.2, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    };
-
-    const rotSlow = this.animTime * 0.55;
-
-    // ==================== Pass 3：三级阶梯节点绘制（全外沿战术节点清晰命名，零盲猜） ====================
-    // 3a. 流派被动
-    for (const p of stylePassives) {
-      const pKey = `passive:${p.id}`;
-      const pos = posMap.get(pKey);
-      if (!pos) continue;
-      const isOrigin = p.id === styleOriginId;
-      const isRare = p.tier === 'rare';
-      const isSel = focusKey === pKey;
-      const nr = pos.r;
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-      ctx.beginPath();
-      ctx.arc(pos.x + 1.6, pos.y + 2, nr, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = pos.unlocked ? (isRare ? '#2B200B' : '#132D24') : pos.reachable ? '#112420' : '#0C1417';
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, nr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = isSel ? 2.8 : isOrigin ? 2.5 : isRare ? 2.1 : pos.unlocked ? 1.8 : 1.3;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : pos.unlocked ? (isRare ? '#FDE047' : topStyleInfo.color) : pos.reachable ? '#5EEAD4' : '#3E5248';
-      ctx.stroke();
-
-      drawSkillGlyph(
-        ctx,
-        getPassiveStatGlyph(p),
-        pos.x,
-        pos.y,
-        nr * (isOrigin ? 1.52 : 1.3),
-        pos.unlocked ? (isRare ? '#FDE047' : topStyleInfo.color) : pos.reachable ? '#5EEAD4' : '#64748B',
-        '#F5D576',
-        { dim: !pos.unlocked && !pos.reachable }
-      );
-      ctx.restore();
-      drawNodeFocusAndSynergy(pos.x, pos.y, nr, pKey);
-
-      if (isOrigin || isRare || isSel) {
-        this.drawNodeLabel(
-          ctx,
-          isOrigin ? `${topStyleInfo.short}原点` : isRare ? `★${p.name.slice(0, 5)}` : p.name.slice(0, 4),
-          pos.x,
-          pos.y + nr + 10,
-          isSel ? '#FFFFFF' : pos.unlocked ? (isRare ? '#FDE047' : topStyleInfo.color) : pos.reachable ? '#5EEAD4' : THEME.TX2,
-          isOrigin || isRare || isSel,
-          false,
-          isOrigin ? 10.5 : 9.5
-        );
-      }
-
-      if (canHit(pos.x, pos.y)) {
-        hits.addTouchTarget(pos.x - nr, pos.y - nr, nr * 2, nr * 2, () =>
-          this.selectOrOpenNode({ kind: 'passive', id: p.id }), 34
-        );
-      }
-    }
-
-    // 3b. 流派双阶手牌母子簇（1TP 主圆 + 2TP 子圆 + 6 组清晰簇名全显）
-    const sortedStyleDirs = [...styleDirs].sort((a, b) => (a.route === 'gamble' ? -1 : 1) - (b.route === 'gamble' ? -1 : 1));
-    for (const dir of sortedStyleDirs) {
-      const dKey = `directive:${dir.id}`;
-      const pos = posMap.get(dKey);
-      if (!pos) continue;
-      const isEq = equippedPoolSet.has(dir.id);
-      const isSel = focusKey === dKey;
-      const sats = ast.directiveSatellites[dir.id] ?? [];
-      const nr = pos.r;
-      const isSteady = dir.route === 'steady';
-
-      ctx.save();
-      if (isEq) {
-        ctx.strokeStyle = 'rgba(200, 242, 48, 0.72)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, nr + 3.6, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = pos.unlocked ? (isEq ? '#14442E' : '#14252C') : pos.reachable ? '#11221E' : '#0A1216';
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, nr, 0, Math.PI * 2);
-      ctx.fill();
-
-      const dirImg = AssetLoader.get(
-        getDirectiveAssetId({
-          source: dir.source,
-          style: dir.style,
-          system: dir.defenseSystem,
-          tendency: dir.tendency,
-          zone: dir.zone,
-        })
-      );
-      if (dirImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, nr - 1.4, 0, Math.PI * 2);
-        ctx.clip();
-        if (!pos.unlocked && !pos.reachable) ctx.globalAlpha = 0.28;
-        else if (!pos.unlocked) ctx.globalAlpha = 0.62;
-        ctx.drawImage(dirImg, pos.x - nr, pos.y - nr, nr * 2, nr * 2);
-        ctx.restore();
-      } else {
-        drawIcon(ctx, dir.tendency === 'ATK' ? 'sword' : 'shield', pos.x, pos.y, nr * 1.05, pos.unlocked ? ZONE_COLOR[dir.zone] : '#475569');
-      }
-
-      ctx.lineWidth = isSel ? 2.7 : isEq ? 2.2 : pos.unlocked ? 1.8 : 1.3;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : isEq ? THEME.LIME : pos.unlocked ? ZONE_COLOR[dir.zone] : pos.reachable ? '#F5D576' : '#3E5248';
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, nr, 0, Math.PI * 2);
-      ctx.stroke();
-
-      if (pos.unlocked || sats.length > 0) {
-        (['A', 'B', 'C'] as V6SatelliteKey[]).forEach((sk, si) => {
-          const a0 = ((-138 + si * 34) * Math.PI) / 180;
-          const a1 = a0 + (24 * Math.PI) / 180;
-          const lit = sats.includes(sk);
-          ctx.beginPath();
-          ctx.arc(pos.x, pos.y, nr + 2.2, a0, a1);
-          ctx.strokeStyle = lit ? (sk === 'C' ? '#FDE047' : sk === 'B' ? '#38BDF8' : '#4ADE80') : 'rgba(148, 163, 184, 0.20)';
-          ctx.lineWidth = lit ? 2.2 : 1.2;
-          ctx.stroke();
-        });
-      }
-
-      const badgeR = isSteady ? 6.2 : 5.4;
-      const bx = pos.x + nr * 0.72;
-      const by = pos.y - nr * 0.72;
-      ctx.fillStyle = '#091318';
-      ctx.beginPath();
-      ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = isSteady ? THEME.GOLD_LIGHT : '#F59E0B';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      drawText(ctx, `${dir.tpCost}`, bx, by + 0.5, {
-        size: isSteady ? 8.5 : 8,
-        rawSize: true,
-        bold: true,
-        color: isSteady ? THEME.GOLD_LIGHT : '#FBBF24',
-        align: 'center',
-        mono: true,
-      });
-      ctx.restore();
-
-      drawNodeFocusAndSynergy(pos.x, pos.y, nr, dKey);
-
-      if (canHit(pos.x, pos.y)) {
-        const hr = isSteady ? 14 : 12;
-        hits.add(pos.x - hr, pos.y - hr, hr * 2, hr * 2, () =>
-          this.selectOrOpenNode({ kind: 'directive', id: dir.id })
-        );
-      }
-    }
-
-    // 为全部 6 个双阶母子卡座绘制单一、清爽的底部簇标签（已出战亮绿描边，未出战柔灰轻底，移动端无需悬停一眼认全！）
-    for (const cl of clusterLabelAnchors) {
-      const steadyEq = equippedPoolSet.has(cl.steady.id);
-      const gambleEq = !!(cl.gamble && equippedPoolSet.has(cl.gamble.id));
-      const anyEq = steadyEq || gambleEq;
-      const gambleSel = !!(cl.gamble && focusKey === `directive:${cl.gamble.id}`);
-      const steadySel = focusKey === `directive:${cl.steady.id}`;
-      const anySel = steadySel || gambleSel;
-      const activeCard = gambleSel && cl.gamble ? cl.gamble : gambleEq && !steadyEq && cl.gamble ? cl.gamble : cl.steady;
-      this.drawNodeLabel(
-        ctx,
-        activeCard.name.slice(0, 4),
-        cl.lx,
-        cl.ly,
-        anySel ? '#FFFFFF' : anyEq ? THEME.LIME : unlockedDirSet.has(activeCard.id) ? THEME.TX1 : 'rgba(148, 163, 184, 0.78)',
-        anyEq || anySel,
-        false,
-        9.5,
-        anyEq ? 'rgba(200, 242, 48, 0.48)' : 'rgba(148, 163, 184, 0.16)',
-        anyEq ? 'rgba(10, 28, 20, 0.90)' : 'rgba(6, 13, 18, 0.70)'
-      );
-    }
-
-    // 3c. 流派主动技（全部 6 个菱形均带轻量微标签：已装配亮绿，未装配淡蓝灰，移动端零盲猜）
-    for (const sk of styleSkills) {
-      const sKey = `skill:${sk.id}`;
-      const pos = posMap.get(sKey);
-      if (!pos) continue;
-      const eqIdx = ast.equippedSkills.indexOf(sk.id);
-      const isEq = eqIdx >= 0;
-      const isSel = focusKey === sKey;
-      const dr = pos.r;
-
-      ctx.save();
-      if (isEq) {
-        ctx.strokeStyle = 'rgba(200, 242, 48, 0.68)';
-        ctx.lineWidth = 1.7;
-        ctx.beginPath();
-        ctx.moveTo(pos.x, pos.y - dr - 4);
-        ctx.lineTo(pos.x + dr + 4, pos.y);
-        ctx.lineTo(pos.x, pos.y + dr + 4);
-        ctx.lineTo(pos.x - dr - 4, pos.y);
-        ctx.closePath();
-        ctx.stroke();
-      }
-
-      const dDg = ctx.createLinearGradient(pos.x - dr, pos.y - dr, pos.x + dr, pos.y + dr);
-      if (isEq || pos.unlocked) {
-        dDg.addColorStop(0, '#F7DF94');
-        dDg.addColorStop(0.45, '#B8862D');
-        dDg.addColorStop(1, '#4A320A');
-      } else if (pos.reachable) {
-        dDg.addColorStop(0, '#CBD5E1');
-        dDg.addColorStop(1, '#334155');
-      } else {
-        dDg.addColorStop(0, '#33413D');
-        dDg.addColorStop(1, '#101715');
-      }
-      ctx.fillStyle = dDg;
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - dr);
-      ctx.lineTo(pos.x + dr, pos.y);
-      ctx.lineTo(pos.x, pos.y + dr);
-      ctx.lineTo(pos.x - dr, pos.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = isSel ? 2.7 : isEq ? 2.3 : 1.5;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : isEq ? THEME.LIME : '#070D0B';
-      ctx.stroke();
-
-      const dInR = dr * 0.78;
-      ctx.fillStyle = isEq ? '#0E495C' : pos.unlocked ? '#102730' : pos.reachable ? '#0E1C22' : '#080F12';
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - dInR);
-      ctx.lineTo(pos.x + dInR, pos.y);
-      ctx.lineTo(pos.x, pos.y + dInR);
-      ctx.lineTo(pos.x - dInR, pos.y);
-      ctx.closePath();
-      ctx.fill();
-
-      const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
-      if (skImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        if (!pos.unlocked && !pos.reachable) ctx.globalAlpha = 0.32;
-        const sz = dr * 1.38;
-        ctx.drawImage(skImg, pos.x - sz / 2, pos.y - sz / 2, sz, sz);
-        ctx.restore();
-      } else {
-        drawSkillGlyph(ctx, STYLE_GLYPH[topStyle], pos.x, pos.y, dr * 1.15, pos.unlocked ? '#7DD3FC' : '#64748B', '#F5D576', {
-          dim: !pos.unlocked && !pos.reachable,
-        });
-      }
-
-      if (isEq) {
-        drawRoundRect(ctx, pos.x - 11, pos.y - dr - 10, 22, 12, 3, '#14532D', THEME.LIME, 1);
-        drawText(ctx, `F${eqIdx + 1}`, pos.x, pos.y - dr - 4, { size: 8.5, rawSize: true, bold: true, color: THEME.LIME, align: 'center', mono: true });
-      }
-      ctx.restore();
-      drawNodeFocusAndSynergy(pos.x, pos.y, dr, sKey);
-
-      this.drawNodeLabel(
-        ctx,
-        sk.name.slice(0, 4),
-        pos.x,
-        pos.y + dr + 10,
-        isSel ? '#FFFFFF' : isEq ? THEME.LIME : pos.unlocked ? '#7DD3FC' : 'rgba(148, 163, 184, 0.78)',
-        isEq || isSel,
-        false,
-        9.5,
-        isEq ? 'rgba(200, 242, 48, 0.48)' : 'rgba(56, 189, 248, 0.18)',
-        isEq ? 'rgba(10, 28, 20, 0.90)' : 'rgba(6, 13, 18, 0.70)'
-      );
-
-      if (canHit(pos.x, pos.y)) {
-        hits.addTouchTarget(pos.x - dr, pos.y - dr, dr * 2, dr * 2, () =>
-          this.selectOrOpenNode({ kind: 'skill', id: sk.id }), 38
-        );
-      }
-    }
-
-    // 3d. 中央融合奇点 + 伴生 3TP 王牌子星
-    const fusPos = posMap.get(`fusion:${topFusion.id}`);
-    if (fusPos) {
-      const fKey = `fusion:${topFusion.id}`;
-      const isSel = focusKey === fKey;
-      const r = fusPos.r;
-      ctx.save();
-      ctx.fillStyle = fusPos.unlocked ? '#5C380E' : fusPos.reachable ? '#36260E' : '#121A16';
-      ctx.beginPath();
-      for (let h = 0; h < 6; h++) {
-        const ha = (h * Math.PI) / 3 - Math.PI / 6;
-        const hx = fusPos.x + Math.cos(ha) * r;
-        const hy = fusPos.y + Math.sin(ha) * r;
-        if (h === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = isSel ? 3 : 2.4;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : fusPos.unlocked ? '#FEF08A' : fusPos.reachable ? THEME.LIME : '#576B60';
-      ctx.stroke();
-
-      drawSkillGlyph(ctx, 'fusion', fusPos.x, fusPos.y, r * 1.48, fusPos.unlocked ? '#F5D576' : THEME.LIME, THEME.PAPER_CREAM, {
-        dim: !fusPos.unlocked && !fusPos.reachable,
-      });
-      ctx.restore();
-      drawNodeFocusAndSynergy(fusPos.x, fusPos.y, r, fKey);
-      this.drawNodeLabel(
-        ctx,
-        `奇点·${topFusion.name}`,
-        fusPos.x,
-        fusPos.y + r + 10,
-        isSel ? '#FFFFFF' : fusPos.unlocked ? THEME.GOLD_LIGHT : fusPos.reachable ? THEME.LIME : '#CBD5E1',
-        true,
-        false,
-        10.5
-      );
-      if (canHit(fusPos.x, fusPos.y)) {
-        hits.addTouchTarget(fusPos.x - 22, fusPos.y - 22, 44, 44, () =>
-          this.selectOrOpenNode({ kind: 'fusion', id: topFusion.id }), 44
-        );
-      }
-    }
-
-    const royalPos = posMap.get(`directive:${royalDirId}`);
-    const royalDef = V6_DIRECTIVE_MAP[royalDirId];
-    if (royalPos && royalDef) {
-      const rKey = `directive:${royalDirId}`;
-      const isEq = equippedPoolSet.has(royalDirId);
-      const isSel = focusKey === rKey;
-      ctx.save();
-      ctx.fillStyle = royalPos.unlocked ? '#3B0764' : '#171324';
-      ctx.beginPath();
-      ctx.arc(royalPos.x, royalPos.y, royalPos.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = isSel ? 2.5 : isEq ? 2.2 : 1.6;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : isEq ? THEME.LIME : royalPos.unlocked ? '#E879F9' : '#9333EA';
-      ctx.stroke();
-      drawIcon(ctx, 'sparkle', royalPos.x, royalPos.y, royalPos.r * 1.18, royalPos.unlocked ? '#FDE047' : '#D8B4FE');
-      ctx.restore();
-      drawNodeFocusAndSynergy(royalPos.x, royalPos.y, royalPos.r, rKey);
-      if (canHit(royalPos.x, royalPos.y)) {
-        hits.addTouchTarget(royalPos.x - 13, royalPos.y - 13, 26, 26, () =>
-          this.selectOrOpenNode({ kind: 'directive', id: royalDirId }), 34
-        );
-      }
-    }
-
-    // 3e. 内环防线原点 + 3 个防线被动
-    for (const sp of V6_SYSTEM_PASSIVES.filter(p => p.system === topSystem)) {
-      const spKey = `passive:${sp.id}`;
-      const pos = posMap.get(spKey);
-      if (!pos) continue;
-      const isOrigin = sp.id === sysOriginId;
-      const isSel = focusKey === spKey;
-      const r = pos.r;
-
-      ctx.save();
-      ctx.fillStyle = pos.unlocked ? '#152E24' : '#0E1713';
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = isSel ? 2.6 : isOrigin ? 2.2 : 1.5;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : pos.unlocked ? topSysInfo.color : pos.reachable ? '#5EEAD4' : '#3E5248';
-      ctx.stroke();
-      drawSkillGlyph(ctx, getPassiveStatGlyph(sp), pos.x, pos.y, r * (isOrigin ? 1.48 : 1.25), pos.unlocked ? topSysInfo.color : THEME.TX3, THEME.LIME, {
-        dim: !pos.unlocked && !pos.reachable,
-      });
-      ctx.restore();
-      drawNodeFocusAndSynergy(pos.x, pos.y, r, spKey);
-
-      if (isOrigin || isSel) {
-        this.drawNodeLabel(
-          ctx,
-          isOrigin ? topSysInfo.name : sp.name.slice(0, 4),
-          pos.x,
-          pos.y + r + 10,
-          isSel ? '#FFFFFF' : pos.unlocked ? topSysInfo.color : THEME.TX2,
-          true,
-          false,
-          isOrigin ? 10 : 9.5
-        );
-      }
-      if (canHit(pos.x, pos.y)) {
-        hits.addTouchTarget(pos.x - r, pos.y - r, r * 2, r * 2, () =>
-          this.selectOrOpenNode({ kind: 'passive', id: sp.id }), 34
-        );
-      }
-    }
-
-    // 3f. 宗师印（外圈 4 段充能进度弧）+ 其余 5 印徽章
-    const sealPos = posMap.get(`seal:${topSeal.id}`);
-    if (sealPos) {
-      const sealKey = `seal:${topSeal.id}`;
-      const isSel = focusKey === sealKey;
-      const r = sealPos.r;
-      const maxedDirsCount = Math.min(
-        2,
-        ast.unlockedDirectives.filter(id => V6_DIRECTIVE_MAP[id]?.style === topStyle && (ast.directiveSatellites[id]?.length ?? 0) >= 3).length
-      );
-      const unlSkillsCount = Math.min(
-        2,
-        ast.unlockedSkills.filter(id => V6_ACTIVE_SKILL_MAP[id]?.style === topStyle).length
-      );
-
-      ctx.save();
-      ctx.fillStyle = sealPos.unlocked ? '#4D360E' : '#121C17';
-      ctx.beginPath();
-      ctx.arc(sealPos.x, sealPos.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = isSel ? 2.6 : 2.0;
-      ctx.strokeStyle = isSel ? '#FFFFFF' : sealPos.unlocked ? '#FDE047' : sealPos.reachable ? THEME.LIME : '#4C5E54';
-      ctx.stroke();
-
-      const segColors = [
-        maxedDirsCount >= 1 ? '#FDE047' : 'rgba(148, 163, 184, 0.22)',
-        maxedDirsCount >= 2 ? '#FDE047' : 'rgba(148, 163, 184, 0.22)',
-        unlSkillsCount >= 1 ? '#38BDF8' : 'rgba(148, 163, 184, 0.22)',
-        unlSkillsCount >= 2 ? '#38BDF8' : 'rgba(148, 163, 184, 0.22)',
-      ];
-      segColors.forEach((sc, si) => {
-        const a0 = -Math.PI + si * (Math.PI / 2) + 0.14;
-        ctx.beginPath();
-        ctx.arc(sealPos.x, sealPos.y, r + 3.6, a0, a0 + Math.PI / 2 - 0.28);
-        ctx.strokeStyle = sc;
-        ctx.lineWidth = 2.3;
-        ctx.stroke();
-      });
-
-      drawSkillGlyph(ctx, STYLE_GLYPH[topSeal.style], sealPos.x, sealPos.y, r * 1.4, sealPos.unlocked ? THEME.BRASS : THEME.TX2, THEME.LIME, {
-        dim: !sealPos.unlocked && !sealPos.reachable,
-      });
-      ctx.restore();
-      drawNodeFocusAndSynergy(sealPos.x, sealPos.y, r, sealKey);
-      this.drawNodeLabel(ctx, `${topStyleInfo.short}宗师印`, sealPos.x, sealPos.y + r + 11, sealPos.unlocked ? THEME.GOLD_LIGHT : THEME.TX2, true, false, 9.5);
-      if (canHit(sealPos.x, sealPos.y)) {
-        hits.addTouchTarget(sealPos.x - 18, sealPos.y - 18, 36, 36, () =>
-          this.selectOrOpenNode({ kind: 'seal', id: topSeal.id }), 40
-        );
-      }
-
-      const otherSeals = V6_MASTERY_SEALS.filter(s => s.id !== topSeal.id);
-      const otherSealAngles = [-164, -140, -116, -64, -40];
-      otherSeals.forEach((os, idx) => {
-        const pt = polarPos(0.145, otherSealAngles[idx] ?? -18);
-        const unl = unlockedSealSet.has(os.id);
-        const osel = focusKey === `seal:${os.id}`;
-        ctx.save();
-        ctx.fillStyle = unl ? '#4D360E' : '#0E1713';
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.lineWidth = osel ? 2.2 : 1.3;
-        ctx.strokeStyle = osel ? '#FFFFFF' : unl ? '#FDE047' : '#3E5248';
-        ctx.stroke();
-        drawText(ctx, STYLE_LABELS[os.style].short[0], pt.x, pt.y, { size: 9, rawSize: true, bold: true, color: unl ? THEME.GOLD_LIGHT : THEME.TX3, align: 'center' });
-        ctx.restore();
-        if (canHit(pt.x, pt.y)) {
-          hits.addTouchTarget(pt.x - 11, pt.y - 11, 22, 22, () =>
-            this.selectOrOpenNode({ kind: 'seal', id: os.id }), 30
+          pushSticker(
+            'skill',
+            sk.id,
+            preset.skill,
+            'hero',
+            unlockedSkills.has(sk.id),
+            !unlockedSkills.has(sk.id) && this.canUnlockNodeReady(ast, 'skill', sk.id).ok,
+            CHALK_WARM
           );
         }
       });
     }
 
-    // 3g. 圆心：★ 超级宗师
-    const coreR = 20;
-    const coreSel = focusKey === 'core';
-    ctx.save();
-    ctx.fillStyle = ast.coreUnlocked ? '#5D3C0E' : '#15251D';
-    ctx.beginPath();
-    ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.8;
-    ctx.strokeStyle = coreSel ? '#FFFFFF' : '#F5D576';
-    ctx.stroke();
-    ctx.strokeStyle = ast.coreUnlocked ? '#FDE047' : 'rgba(245, 213, 118, 0.45)';
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, coreR + 4.5, rotSlow, rotSlow + Math.PI * 1.65);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    drawSkillGlyph(ctx, 'master', cx, cy, coreR * 1.45, ast.coreUnlocked ? '#FDE047' : '#F5D576', THEME.VERMILION, { dim: false });
-    ctx.restore();
-    if (canHit(cx, cy)) {
-      hits.addTouchTarget(cx - coreR, cy - coreR, coreR * 2, coreR * 2, () =>
-        this.selectOrOpenNode({ kind: 'core' }), 44
-      );
+    const selectedKey = this.targetToKey(this.selected);
+    const focusKey = this.dockHoveredNodeKey ?? selectedKey;
+
+    // 绘制手账红蓝笔曲线引线，并顺便计算骑线被动小方章的中点坐标
+    const drawCoachEdge = (
+      fromKey: string,
+      toKey: string,
+      accent: string,
+      bend = 16,
+      arrowOffset = 26
+    ): { mx: number; my: number } | null => {
+      const a = posMap.get(fromKey);
+      const b = posMap.get(toKey);
+      if (!a || !b) return null;
+      const bothUnl = a.unlocked && b.unlocked;
+      const canNext = a.unlocked && !b.unlocked;
+      const isHi = focusKey && (focusKey === fromKey || focusKey === toKey);
+      if (bothUnl) {
+        return this.drawCurvedCoachLine(ctx, a.x, a.y, b.x, b.y, `${fromKey}_${toKey}`, {
+          color: isHi ? '#B45309' : accent,
+          width: isHi ? 2.8 : 2.0,
+          bend,
+          doubleStroke: true,
+        });
+      } else if (canNext) {
+        return this.drawCurvedCoachLine(ctx, a.x, a.y, b.x, b.y, `${fromKey}_${toKey}`, {
+          color: isHi ? '#DC2626' : INK_RED,
+          width: 1.9,
+          bend,
+          dashed: true,
+          arrow: true,
+          arrowOffset,
+        });
+      }
+      return this.drawCurvedCoachLine(ctx, a.x, a.y, b.x, b.y, `${fromKey}_${toKey}`, {
+        color: 'rgba(116, 96, 66, 0.28)',
+        width: 1.25,
+        bend,
+        dashed: true,
+      });
+    };
+
+    // 主干曲线串联（中缝起点 -> 前场稳健 -> 中场稳健 -> 后场稳健 -> 完本印），被动小章骑在中点
+    for (const tendency of ['DEF', 'ATK'] as const) {
+      const isAtk = tendency === 'ATK';
+      const brChar = isAtk ? 'a' : 'd';
+      const lineInk = isAtk ? 'rgba(153, 27, 27, 0.78)' : 'rgba(26, 74, 118, 0.80)';
+      const s0 = steadyKeyByBranchZone.get(`${tendency}_0`);
+      const s1 = steadyKeyByBranchZone.get(`${tendency}_1`);
+      const s2 = steadyKeyByBranchZone.get(`${tendency}_2`);
+
+      const p1 = stylePassives.find(x => x.id.endsWith(`_${brChar}1`));
+      const p2 = stylePassives.find(x => x.id.endsWith(`_${brChar}2`));
+      const p3 = stylePassives.find(x => x.id.endsWith(`_${brChar}3`));
+      const p4 = stylePassives.find(x => x.id.endsWith(`_${brChar}4`));
+
+      // 起点 -> 前场稳健（若该侧有独立 step1 被动，则骑在起点大弧线上）
+      if (s0) {
+        const mid0 = drawCoachEdge(`passive:${originId}`, s0, lineInk, isAtk ? -22 : 22, 24);
+        if (p1 && p1.id !== originId && mid0) {
+          posMap.set(`passive:${p1.id}`, {
+            x: Math.round(mid0.mx),
+            y: Math.round(mid0.my),
+            r: 11,
+            unlocked: unlockedPassives.has(p1.id),
+            reachable: !unlockedPassives.has(p1.id) && this.canUnlockNodeReady(ast, 'passive', p1.id).ok,
+            color: CHALK_WHITE,
+          });
+        }
+      }
+      // 前场稳健 -> 中场稳健（step2 被动骑在中点）
+      if (s0 && s1) {
+        const mid1 = drawCoachEdge(s0, s1, lineInk, isAtk ? 20 : -20, 24);
+        if (p2 && mid1) {
+          posMap.set(`passive:${p2.id}`, {
+            x: Math.round(mid1.mx),
+            y: Math.round(mid1.my),
+            r: 11,
+            unlocked: unlockedPassives.has(p2.id),
+            reachable: !unlockedPassives.has(p2.id) && this.canUnlockNodeReady(ast, 'passive', p2.id).ok,
+            color: CHALK_WHITE,
+          });
+        }
+      }
+      // 中场稳健 -> 后场稳健（step3 被动骑在中点）
+      if (s1 && s2) {
+        const mid2 = drawCoachEdge(s1, s2, lineInk, isAtk ? -20 : 20, 24);
+        if (p3 && mid2) {
+          posMap.set(`passive:${p3.id}`, {
+            x: Math.round(mid2.mx),
+            y: Math.round(mid2.my),
+            r: 11,
+            unlocked: unlockedPassives.has(p3.id),
+            reachable: !unlockedPassives.has(p3.id) && this.canUnlockNodeReady(ast, 'passive', p3.id).ok,
+            color: CHALK_WHITE,
+          });
+        }
+      }
+      // 后场稳健 -> step4 ★稀有被动（短引线挂向中缝下侧）
+      if (s2 && p4) {
+        const rareDx = isCJKLocale() ? 24 : 60;
+        posMap.set(`passive:${p4.id}`, {
+          x: centerX + (isAtk ? rareDx : -rareDx),
+          y: ay + Math.round(ah * 0.88),
+          r: 12,
+          unlocked: unlockedPassives.has(p4.id),
+          reachable: !unlockedPassives.has(p4.id) && this.canUnlockNodeReady(ast, 'passive', p4.id).ok,
+          color: CHALK_WARM,
+        });
+        drawCoachEdge(s2, `passive:${p4.id}`, 'rgba(180, 83, 9, 0.78)', isAtk ? 16 : -16, 16);
+      }
+
+      // 同区支线：稳健卡 -> 博弈卡 / 主动绝技
+      (['ATT', 'MID', 'DEF'] as const).forEach((zone, zIdx) => {
+        const steadyKey = steadyKeyByBranchZone.get(`${tendency}_${zIdx}`);
+        if (!steadyKey) return;
+        const gamble = styleDirs.find(d => d.tendency === tendency && d.zone === zone && d.route === 'gamble');
+        const sk = styleSkills.find(s => s.tendency === tendency && s.zone === zone);
+        if (gamble) drawCoachEdge(steadyKey, `directive:${gamble.id}`, 'rgba(180, 83, 9, 0.76)', isAtk ? -14 : 14, 26);
+        if (sk) drawCoachEdge(steadyKey, `skill:${sk.id}`, lineInk, isAtk ? 16 : -16, 28);
+      });
     }
 
-    // ==================== Pass 4：左上角【触控速览与一键操作舱】+ 右上角【共振闭环舱】（100% 位于圆盘外拱肩空区，零遮挡！） ====================
-    if (!this.drawerOpen) {
-      this.renderSpandrelTouchPods(
+    const drawChalkPulse = (nx: number, ny: number, nr: number, affordable: boolean, seed: string) => {
+      if (!this.highlightUnlockables || !affordable) return;
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4.8);
+      this.drawChalkCircle(ctx, nx, ny, nr + 5 + pulse * 3, '#B45309', 2.2, `${seed}_pulse`, false);
+    };
+
+    // 中缝上方：复古流派起点章（如「高压起点」）
+    const originPassive = V6_PASSIVE_MAP[originId];
+    const originPos = posMap.get(`passive:${originId}`);
+    if (originPassive && originPos) {
+      const isSel = focusKey === `passive:${originId}`;
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(originPos.x - 25, originPos.y - 18, 50, 36);
+      const sc = this.stepNodeHoverScale(`passive:${originId}`, hov, 1.12);
+      ctx.save();
+      ctx.translate(originPos.x, originPos.y);
+      ctx.rotate(-0.05);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = originPos.unlocked ? '#F4F9F7' : '#FAF3E1';
+      ctx.strokeStyle = isSel || hov ? INK_RED : originPos.unlocked ? '#1D5E6F' : '#8C7A5B';
+      ctx.lineWidth = isSel || hov ? 2.0 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-24, -17, 48, 34, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(-21, -14, 42, 28);
+      this.drawHandText(ctx, styleInfo.short, 0, -5, { size: 11.5, bold: true, color: originPos.unlocked ? '#144B5A' : INK_MUTED, align: 'center' });
+      this.drawHandText(ctx, t('meta.origin_short'), 0, 7, { size: 10.5, bold: true, color: originPos.unlocked ? '#144B5A' : INK_MUTED, align: 'center' });
+      ctx.restore();
+      drawChalkPulse(originPos.x, originPos.y, 24, !originPos.unlocked && originPos.reachable && pt >= originPassive.unlockCost, originId);
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(originPos.x - 24, originPos.y - 17, 48, 34, () => this.selectNode({ kind: 'passive', id: originId }), 38);
+      }
+    }
+
+    // 骑线被动小方章（20~24px）
+    for (const p of stylePassives) {
+      if (p.id === originId) continue;
+      const key = `passive:${p.id}`;
+      const pos = posMap.get(key);
+      if (!pos) continue;
+      const isSel = focusKey === key;
+      const isRare = p.tier === 'rare';
+      const baseSz = isRare ? 24 : 20;
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(pos.x - 14, pos.y - 14, 28, 28);
+      const sc = this.stepNodeHoverScale(key, hov, 1.2);
+      const badgeFill = isRare ? '#B45309' : p.tendency === 'ATK' ? '#991B1B' : '#1D5E6F';
+
+      this.drawVintagePassiveStamp(ctx, pos.x, pos.y, baseSz, p, {
+        unlocked: pos.unlocked,
+        reachable: pos.reachable,
+        selected: isSel,
+        hovered: hov,
+        fillHex: badgeFill,
+        scale: sc,
+      });
+      drawChalkPulse(pos.x, pos.y, baseSz / 2 + 2, !pos.unlocked && pos.reachable && pt >= p.unlockCost, p.id);
+
+      if (isSel || hov || isRare) {
+        const rawPLabel = isRare ? `★${p.name}` : p.name;
+        const pMaxW = isCJKLocale() ? (isRare ? 80 : 84) : 112;
+        this.drawNoteLabelWrapped(ctx, rawPLabel, pos.x, pos.y + baseSz / 2 + 10, pMaxW, isSel ? INK_RED : isRare ? '#92400E' : INK_DARK, true, 9.5, 2);
+      }
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(pos.x - 14, pos.y - 14, 28, 28, () => this.selectNode({ kind: 'passive', id: p.id }), 32);
+      }
+    }
+
+    // 渲染单张主角拍立得 / 贴纸（支持悬停平滑放大 1.2× 并置顶重绘）
+    const drawStickerItem = (item: StickerSpec, hov: boolean, sc: number) => {
+      const isSel = focusKey === item.key;
+      const artState: 'unlocked' | 'reachable' | 'locked' = item.unlocked ? 'unlocked' : item.reachable ? 'reachable' : 'locked';
+      const liftPx = (sc - 1) * 18;
+      const chin = item.variant === 'hero' ? 12 : item.variant === 'medium' ? 9 : 7;
+      const pad = item.variant === 'stamp' ? 3 : 3.5;
+      const frameW = item.w;
+      const frameH = item.h;
+      const imgW = frameW - pad * 2;
+      const imgH = frameH - pad - chin;
+
+      ctx.save();
+      ctx.translate(item.x, item.y - liftPx);
+      ctx.rotate(item.tilt * (1 - (sc - 1) * 2.2)); // 悬停拎起时略微回正
+      ctx.scale(sc, sc);
+
+      // 悬停加深浮起阴影，像拎起一张拍立得照片
+      ctx.fillStyle = hov ? 'rgba(18, 12, 6, 0.34)' : item.unlocked ? 'rgba(36, 26, 14, 0.22)' : 'rgba(36, 26, 14, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(-frameW / 2 + (hov ? 4.5 : 2), -frameH / 2 + (hov ? 6 : 2.5), frameW, frameH, item.variant === 'hero' ? 4 : 2.5);
+      ctx.fill();
+
+      // 纸框底色
+      ctx.fillStyle = item.unlocked ? '#FFFDF7' : item.reachable ? '#FAF4E4' : '#F4ECDA';
+      ctx.beginPath();
+      ctx.roundRect(-frameW / 2, -frameH / 2, frameW, frameH, item.variant === 'hero' ? 4 : 2.5);
+      ctx.fill();
+
+      if (item.kind === 'directive') {
+        const d = V6_DIRECTIVE_MAP[item.id];
+        if (d) {
+          const dImg = AssetLoader.get(getDirectiveAssetId({ id: d.id, source: d.source, style: d.style, system: d.defenseSystem, tendency: d.tendency, zone: d.zone }));
+          const drew = this.drawScrapbookIllustration(ctx, dImg, -frameW / 2 + pad, -frameH / 2 + pad, imgW, imgH, artState, 2);
+          if (!drew) {
+            drawIcon(ctx, d.tendency === 'ATK' ? 'sword' : 'shield', 0, -chin / 3, Math.min(imgW, imgH) * 0.45, item.unlocked ? ZONE_COLOR[d.zone] : '#786B59');
+          }
+        }
+      } else {
+        const sk = V6_ACTIVE_SKILL_MAP[item.id];
+        if (sk) {
+          const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
+          const drew = this.drawScrapbookIllustration(ctx, skImg, -frameW / 2 + pad, -frameH / 2 + pad, imgW, imgH, artState, 2.5);
+          if (!drew) {
+            this.drawChalkGlyph(ctx, STYLE_GLYPH[style], 0, -chin / 3, Math.min(imgW, imgH) * 0.65, item.unlocked ? '#92400E' : '#786B59', INK_RED, !item.unlocked);
+          }
+        }
+      }
+
+      // 边框：已解锁深墨实框 / 可解锁红笔虚线框 / 未解锁浅铅笔虚线框
+      const isEq =
+        item.kind === 'directive' ? equippedPool.has(item.id) : ast.equippedSkills.includes(item.id);
+      ctx.strokeStyle = isSel || hov ? INK_RED : isEq ? INK_GREEN : item.unlocked ? (item.variant === 'hero' ? '#9A6B16' : '#3B3124') : item.reachable ? INK_RED : 'rgba(116, 96, 66, 0.42)';
+      ctx.lineWidth = isSel || hov || isEq ? 2.0 : item.reachable ? 1.5 : 1.15;
+      if (!item.unlocked) ctx.setLineDash([3.5, 3]);
+      ctx.beginPath();
+      ctx.roundRect(-frameW / 2, -frameH / 2, frameW, frameH, item.variant === 'hero' ? 4 : 2.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 已解锁贴半透明和纸胶带
+      if (item.unlocked && item.variant !== 'stamp') {
+        this.drawTapeStrip(ctx, 0, -frameH / 2, item.variant === 'hero' ? 18 : 14, 5, -item.tilt * 0.5);
+      }
+
+      // 右上角徽标（手牌 TP 费 / 绝技 F 键 / 未解锁小锁）
+      if (item.kind === 'directive') {
+        const d = V6_DIRECTIVE_MAP[item.id];
+        if (d) {
+          const bx = frameW / 2 - 4;
+          const by = -frameH / 2 + 4;
+          ctx.fillStyle = '#F5ECD6';
+          ctx.beginPath();
+          ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = d.tpCost === 1 ? '#9A6B16' : INK_RED;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.font = `bold 10.5px ${THEME.NUM_FONT_FAMILY}`;
+          ctx.fillStyle = d.tpCost === 1 ? '#784F0A' : INK_RED;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${d.tpCost}`, bx, by + 0.5);
+        }
+      } else {
+        const eqIdx = ast.equippedSkills.indexOf(item.id);
+        if (eqIdx >= 0) {
+          ctx.fillStyle = '#F3E09C';
+          ctx.strokeStyle = '#6E4E16';
+          ctx.lineWidth = 1;
+          ctx.fillRect(-frameW / 2 - 2, -frameH / 2 - 4, 22, 13);
+          ctx.strokeRect(-frameW / 2 - 2, -frameH / 2 - 4, 22, 13);
+          ctx.font = `bold 10px ${THEME.NUM_FONT_FAMILY}`;
+          ctx.fillStyle = INK_DARK;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`F${eqIdx + 1}`, -frameW / 2 + 9, -frameH / 2 + 2.5);
+        }
+      }
+
+      // 手牌卫星金星
+      if (item.kind === 'directive') {
+        const sats = ast.directiveSatellites[item.id] ?? [];
+        if (sats.length > 0) {
+          const starImg = AssetLoader.get('study_redpen_star');
+          for (let s = 0; s < sats.length; s++) {
+            const sx = -(sats.length - 1) * 4.5 + s * 9;
+            const sy = frameH / 2 - chin / 2 + 0.5;
+            if (starImg && typeof ctx.drawImage === 'function') ctx.drawImage(starImg, sx - 4.5, sy - 4.5, 9, 9);
+            else {
+              ctx.fillStyle = '#B45309';
+              ctx.beginPath();
+              ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+      ctx.restore();
+
+      // 高亮可解锁脉冲圈
+      const cost = item.kind === 'directive' ? (V6_DIRECTIVE_MAP[item.id]?.unlockCost ?? 1) : (V6_ACTIVE_SKILL_MAP[item.id]?.unlockCost ?? 2);
+      drawChalkPulse(item.x, item.y, Math.max(frameW, frameH) / 2 + 2, !item.unlocked && item.reachable && pt >= cost, item.id);
+
+      // 完整标签（中文单行，英文自适应缩字/2行折行避免截断）
+      const rawName = item.kind === 'directive' ? (V6_DIRECTIVE_MAP[item.id]?.name ?? '') : (V6_ACTIVE_SKILL_MAP[item.id]?.name ?? '');
+      const lblY = item.y + (frameH * sc) / 2 + 9 - liftPx * 0.4;
+      this.drawNoteLabelWrapped(
         ctx,
-        hits,
-        league,
-        ast,
-        focusKey,
-        primarySynergyTag,
-        synergyPeers.size,
-        styleDirs,
-        mapX,
-        mapY,
-        mapW,
-        onSave
+        rawName,
+        item.x,
+        lblY,
+        isCJKLocale() ? 102 : 96,
+        isSel || hov ? INK_RED : isEq ? INK_GREEN : item.unlocked ? INK_DARK : '#6E6252',
+        isEq || isSel || hov || item.variant === 'hero',
+        10.5,
+        2,
+        isEq ? INK_GREEN : isSel ? INK_RED : undefined
       );
+    };
+
+    // 第一遍绘制普通贴纸，悬停项延迟到最顶层绘制，避免被相邻贴纸遮挡
+    let hoveredRender: { item: StickerSpec; sc: number } | null = null;
+    for (const item of stickers) {
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(item.x - item.w / 2 - 3, item.y - item.h / 2 - 3, item.w + 6, item.h + 6);
+      const sc = this.stepNodeHoverScale(item.key, hov, 1.2);
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h, () => this.selectNode({ kind: item.kind, id: item.id }), 42);
+      }
+      if (hov || sc > 1.02) {
+        hoveredRender = { item, sc };
+      } else {
+        drawStickerItem(item, false, sc);
+      }
+    }
+    if (hoveredRender) {
+      drawStickerItem(hoveredRender.item, true, hoveredRender.sc);
     }
 
-    ctx.restore();
     return posMap;
   }
 
   /**
-   * 绘制星盘左右上方拱肩空白处的双端常驻 HUD 舱（彻底解决移动端无鼠标悬停痛点）：
-   * - 左上舱：当前点选节点的完整信息 + [1TP/2TP] 母子簇秒切 + [⚡点亮] / [编入出战] / [深度改造▶] 大触控按钮
-   * - 右上舱：当前金色机制共振弧的玩法闭环解读 + [共振线开关]
+   * 第十本书：《足球大师》双页总览
+   * 左页：宗师印当前等级与阶梯加成；右页：另外九本战术书进度总览（点击直达）
    */
-  private renderSpandrelTouchPods(
+  private renderMasterOverviewSpread(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
-    ast: V6AstrolabeState,
-    focusKey: string | null,
-    primarySynergyTag: SynergyTag | null,
-    synergyCount: number,
-    styleDirs: V6DirectiveDef[],
-    mapX: number,
-    mapY: number,
-    mapW: number,
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
     onSave: () => void
-  ): void {
-    const pt = league.getState().metaPointsTotal;
+  ): Map<string, CanvasNodePos> {
+    const ast = league.getV6Astrolabe();
+    const sealInfo = getMasterySealLevelInfo(ast);
+    const allBooks = getAllTacticalBooksProgress(ast);
+    const cx = ax + Math.round(aw / 2);
+    const leftW = cx - ax - 14;
+    const rightX = cx + 14;
+    const rightW = ax + aw - rightX;
 
-    // ---------- 1. 左上拱肩：选中节点速览与一键操作舱 (w: 312, h: 112, 完全落于表圈左上外侧) ----------
-    const lx = mapX + 10;
-    const ly = mapY + 8;
-    const lw = 314;
-    const lh = 114;
-    drawRoundRect(ctx, lx, ly, lw, lh, 7, 'rgba(6, 15, 21, 0.93)', 'rgba(216, 168, 66, 0.52)', 1.3);
-    hits.add(lx, ly, lw, lh, () => {});
-
-    const key = focusKey ?? this.targetToKey(this.selected);
-    if (key?.startsWith('directive:')) {
-      const d = V6_DIRECTIVE_MAP[key.slice(10)];
-      if (d) {
-        const unlocked = ast.unlockedDirectives.includes(d.id);
-        const prereq = this.canUnlockNodeReady(ast, 'directive', d.id);
-        const pool = ast.checkpointPools[this.activeCheckpoint] ?? [];
-        const isEq = pool.includes(d.id);
-        const sats = ast.directiveSatellites[d.id]?.length ?? 0;
-
-        // 若属双阶母子簇，右上直接提供 [1TP] / [2TP] 大触控切换胶囊，解决手指难精确区分小圆的问题！
-        const pairSteady = styleDirs.find(x => x.zone === d.zone && x.tendency === d.tendency && x.route === 'steady');
-        const pairGamble = styleDirs.find(x => x.zone === d.zone && x.tendency === d.tendency && x.route === 'gamble');
-
-        drawText(ctx, fitText(ctx, `${d.name}${sats > 0 ? ` ★${sats}` : ''}`, pairSteady && pairGamble ? 190 : lw - 20, 12.5, true), lx + 10, ly + 16, {
-          size: 12.5,
-          bold: true,
-          color: THEME.GOLD_LIGHT,
-        });
-
-        if (pairSteady && pairGamble) {
-          drawButton(ctx, hits, lx + lw - 108, ly + 6, 48, 20, '1TP稳', () => {
-            SoundEngine.playClick();
-            this.selected = { kind: 'directive', id: pairSteady.id };
-          }, { active: d.id === pairSteady.id, fontSize: 9.5 });
-          drawButton(ctx, hits, lx + lw - 56, ly + 6, 48, 20, '2TP爆', () => {
-            SoundEngine.playClick();
-            this.selected = { kind: 'directive', id: pairGamble.id };
-          }, { active: d.id === pairGamble.id, fontSize: 9.5 });
-        }
-
-        drawText(ctx, fitText(ctx, `收益：${d.benefitSummary}`, lw - 20, 10.5), lx + 10, ly + 37, { size: 10.5, color: THEME.GREEN });
-        drawText(ctx, fitText(ctx, `代价：${d.riskSummary}`, lw - 20, 10), lx + 10, ly + 55, { size: 10, color: '#FCA5A5' });
-
-        if (!unlocked) {
-          const canBuy = prereq.ok && pt >= d.unlockCost;
-          drawButton(
-            ctx,
-            hits,
-            lx + 10,
-            ly + 74,
-            182,
-            30,
-            !prereq.ok ? '🔒 需先点亮前置节点' : `⚡ 点亮手牌 (${d.unlockCost}pt)`,
-            () => {
-              if (d.source === 'fusion') ast.locked = true;
-              const r = league.unlockV6Directive(d.id);
-              if (r.ok) {
-                SoundEngine.playGoalCheer();
-                const curPool = league.getV6Astrolabe().checkpointPools[this.activeCheckpoint] ?? [];
-                if (curPool.length < 4) league.toggleV6CheckpointCard(this.activeCheckpoint, d.id);
-                this.notice = `已点亮手牌【${d.name}】！`;
-                onSave();
-              } else {
-                SoundEngine.playWarning();
-                this.notice = r.reason || '无法解锁';
-              }
-            },
-            { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11 }
-          );
-        } else {
-          drawButton(
-            ctx,
-            hits,
-            lx + 10,
-            ly + 74,
-            162,
-            30,
-            isEq ? `✓ 已出战 · 移出` : `+ 编入出战 (${pool.length}/4)`,
-            () => {
-              const r = league.toggleV6CheckpointCard(this.activeCheckpoint, d.id);
-              if (r.ok) {
-                SoundEngine.playClick();
-                this.notice = r.equipped ? `已将【${d.name}】编入出战卡组` : `已移出【${d.name}】`;
-                onSave();
-              } else {
-                SoundEngine.playWarning();
-                this.notice = r.reason || '出战槽已满';
-              }
-            },
-            { variant: isEq ? 'green' : 'primary', fontSize: 11 }
-          );
-        }
-        drawButton(ctx, hits, lx + lw - 122, ly + 74, 112, 30, `改造卫星(${sats}/3) ▶`, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'directive', id: d.id };
-          this.drawerOpen = true;
-        }, { variant: 'ghost', fontSize: 10.5 });
-      }
-    } else if (key?.startsWith('skill:')) {
-      const sk = V6_ACTIVE_SKILL_MAP[key.slice(6)];
-      if (sk) {
-        const unlocked = ast.unlockedSkills.includes(sk.id);
-        const prereq = this.canUnlockNodeReady(ast, 'skill', sk.id);
-        const eqIdx = ast.equippedSkills.indexOf(sk.id);
-        const isEq = eqIdx >= 0;
-        const br = ast.skillBranchChoice[sk.id] ?? 'A';
-
-        drawText(ctx, fitText(ctx, sk.name, lw - 92, 12.5, true), lx + 10, ly + 16, { size: 12.5, bold: true, color: '#7DD3FC' });
-        drawText(ctx, `CD ${sk.cooldownMinutes}' · 分支${br}`, lx + lw - 10, ly + 16, { size: 10, bold: true, color: THEME.GOLD_LIGHT, align: 'right' });
-        drawText(ctx, fitText(ctx, `瞬发：${sk.instantLabel}（${sk.powerLabel}）`, lw - 20, 10.5), lx + 10, ly + 37, { size: 10.5, color: THEME.TX1 });
-        drawText(ctx, fitText(ctx, `当前质变${br}：${(br === 'B' ? sk.branchB : sk.branchA).desc}`, lw - 20, 10), lx + 10, ly + 55, {
-          size: 10,
-          color: THEME.TX2,
-        });
-
-        if (!unlocked) {
-          const isSpecial = sk.source === 'mastery' || sk.source === 'core';
-          const canBuy = !isSpecial && prereq.ok && pt >= sk.unlockCost;
-          drawButton(
-            ctx,
-            hits,
-            lx + 10,
-            ly + 74,
-            188,
-            30,
-            isSpecial ? '需先激活宗师印/圆心' : !prereq.ok ? '🔒 前置连线未点亮' : `⚡ 点亮大招 (${sk.unlockCost}pt)`,
-            () => {
-              const r = league.unlockV6Skill(sk.id);
-              if (r.ok) {
-                SoundEngine.playGoalCheer();
-                this.notice = `已点亮主动技【${sk.name}】！`;
-                onSave();
-              } else {
-                SoundEngine.playWarning();
-                this.notice = r.reason || '无法解锁';
-              }
-            },
-            { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11 }
-          );
-        } else {
-          drawButton(
-            ctx,
-            hits,
-            lx + 10,
-            ly + 74,
-            168,
-            30,
-            isEq ? `✓ 已装 F${eqIdx + 1} · 卸下` : `+ 装配 F 键 (${ast.equippedSkills.length}/4)`,
-            () => {
-              const r = league.toggleV6EquippedSkill(sk.id);
-              if (r.ok) {
-                SoundEngine.playClick();
-                this.notice = r.equipped ? `已装配主动技【${sk.name}】` : `已卸下【${sk.name}】`;
-                onSave();
-              } else {
-                SoundEngine.playWarning();
-                this.notice = r.reason || 'F 键槽已满';
-              }
-            },
-            { variant: isEq ? 'green' : 'primary', fontSize: 11 }
-          );
-        }
-        drawButton(ctx, hits, lx + lw - 116, ly + 74, 106, 30, '切 A/B 分支 ▶', () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'skill', id: sk.id };
-          this.drawerOpen = true;
-        }, { variant: 'ghost', fontSize: 10.5 });
-      }
-    } else if (key?.startsWith('passive:')) {
-      const p = V6_PASSIVE_MAP[key.slice(8)];
-      if (p) {
-        const unlocked = ast.unlockedPassives.includes(p.id);
-        const prereq = this.canUnlockNodeReady(ast, 'passive', p.id);
-        drawText(ctx, fitText(ctx, p.name, lw - 90, 12.5, true), lx + 10, ly + 16, { size: 12.5, bold: true, color: THEME.TX1 });
-        drawText(ctx, p.tier === 'origin' ? '天赋原点' : p.tier === 'rare' ? '★稀有被动' : '永久被动', lx + lw - 10, ly + 16, {
-          size: 10,
-          bold: true,
-          color: THEME.GOLD_LIGHT,
-          align: 'right',
-        });
-        drawWrappedText(ctx, p.desc, lx + 10, ly + 34, lw - 20, 15, { size: 10.5, color: THEME.GREEN, maxLines: 2 });
-
-        if (!unlocked) {
-          const canBuy = prereq.ok && pt >= p.unlockCost;
-          drawButton(
-            ctx,
-            hits,
-            lx + 10,
-            ly + 74,
-            196,
-            30,
-            !prereq.ok ? '🔒 需先点亮前置节点' : `⚡ 点亮被动 (${p.unlockCost}pt)`,
-            () => {
-              const r = league.unlockV6Passive(p.id);
-              if (r.ok) {
-                SoundEngine.playGoalCheer();
-                this.notice = `已点亮永久被动【${p.name}】！`;
-                onSave();
-              } else {
-                SoundEngine.playWarning();
-                this.notice = r.reason || '无法解锁';
-              }
-            },
-            { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11 }
-          );
-        } else {
-          drawBadge(ctx, lx + 10, ly + 75, 180, 28, '✓ 永久数值/机制生效中', '#14532D', THEME.GREEN);
-        }
-        drawButton(ctx, hits, lx + lw - 100, ly + 74, 90, 30, '上下游 ▶', () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'passive', id: p.id };
-          this.drawerOpen = true;
-        }, { variant: 'ghost', fontSize: 10.5 });
-      }
-    } else if (key?.startsWith('fusion:')) {
-      const f = V6_FUSION_MAP[key.slice(7)];
-      if (f) {
-        const unlocked = ast.unlockedFusions.includes(f.id);
-        const prereq = this.canUnlockNodeReady(ast, 'fusion', f.id);
-        const curBr = ast.fusionBranchChoice[f.id] ?? 'A';
-        const br = curBr === 'B' ? f.branchB : f.branchA;
-
-        drawText(ctx, fitText(ctx, `奇点 · ${f.name}`, lw - 86, 12.5, true), lx + 10, ly + 16, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT });
-        drawText(ctx, `分支 ${curBr}`, lx + lw - 10, ly + 16, { size: 10, bold: true, color: THEME.LIME, align: 'right' });
-        drawText(ctx, fitText(ctx, `${br.label}：${br.desc}`, lw - 20, 10.5), lx + 10, ly + 37, { size: 10.5, color: THEME.TX1 });
-        drawText(ctx, '解锁即赠右侧紫色子星【3TP 伴生王牌手牌】', lx + 10, ly + 55, { size: 10, color: '#D8B4FE' });
-
-        if (!unlocked) {
-          const canBuy = prereq.ok && pt >= f.unlockCost;
-          drawButton(
-            ctx,
-            hits,
-            lx + 10,
-            ly + 74,
-            194,
-            30,
-            !prereq.ok ? '🔒 需点亮双原点' : `⚡ 激活奇点 (${f.unlockCost}pt)`,
-            () => {
-              ast.locked = true;
-              const r = league.unlockV6Fusion(f.id);
-              if (r.ok) {
-                SoundEngine.playGoalCheer();
-                this.notice = `已激活融合奇点【${f.name}】并获赠 3TP 王牌手牌！`;
-                onSave();
-              } else {
-                SoundEngine.playWarning();
-                this.notice = r.reason || '无法激活';
-              }
-            },
-            { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11 }
-          );
-        } else {
-          drawButton(ctx, hits, lx + 10, ly + 74, 180, 30, `切至分支 ${curBr === 'A' ? 'B' : 'A'}`, () => {
-            const next = curBr === 'A' ? 'B' : 'A';
-            league.setV6FusionBranch(f.id, next);
-            SoundEngine.playClick();
-            this.notice = `奇点【${f.name}】已切至分支 ${next}`;
-            onSave();
-          }, { variant: 'primary', fontSize: 11 });
-        }
-        drawButton(ctx, hits, lx + lw - 102, ly + 74, 92, 30, '王牌/详情 ▶', () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'fusion', id: f.id };
-          this.drawerOpen = true;
-        }, { variant: 'ghost', fontSize: 10.5 });
-      }
-    } else {
-      // Seal or Core summary
-      const isSeal = key?.startsWith('seal:');
-      const seal = isSeal && key ? V6_MASTERY_SEAL_MAP[key.slice(5)] : undefined;
-      drawText(ctx, seal ? seal.name : '★ 超级宗师 · 全攻全守', lx + 10, ly + 16, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT });
-      drawWrappedText(
-        ctx,
-        seal ? seal.desc : '单场前/中/后三区均出牌触发【全攻全守交响】：全队四维+10、失球率-25%',
-        lx + 10,
-        ly + 35,
-        lw - 20,
-        15,
-        { size: 10.5, color: THEME.TX1, maxLines: 2 }
-      );
-      drawButton(ctx, hits, lx + 10, ly + 74, lw - 20, 30, '查看解锁条件与终极主动技 ▶', () => {
-        SoundEngine.playClick();
-        this.drawerOpen = true;
-      }, { variant: 'primary', fontSize: 11 });
+    // 左页：宗师印等级与阶梯
+    const badgeY = ay + 12;
+    drawRoundRect(ctx, ax + 4, badgeY, leftW - 8, 86, 8, 'rgba(255, 252, 244, 0.78)', 'rgba(146, 64, 14, 0.45)', 1.3);
+    const sealImg = AssetLoader.get(getSealRankAssetId(sealInfo.level));
+    if (sealImg && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(sealImg, ax + 14, badgeY + 15, 56, 56);
+    }
+    this.drawHandText(ctx, t('meta.seal_lv_max', { lv: sealInfo.level, max: sealInfo.maxLevel }), ax + 80, badgeY + 26, {
+      size: 16,
+      bold: true,
+      color: '#92400E',
+    });
+    this.drawHandText(ctx, t('meta.seal_stat_desc', { bonus: sealInfo.allStatBonus }), ax + 80, badgeY + 46, {
+      size: 11.5,
+      color: INK_MUTED,
+    });
+    const barX = ax + 80;
+    const barW = leftW - 98;
+    ctx.fillStyle = 'rgba(116, 96, 66, 0.22)';
+    ctx.fillRect(barX, badgeY + 62, barW, 6);
+    if (sealInfo.completedBooks > 0) {
+      ctx.fillStyle = '#B45309';
+      ctx.fillRect(barX, badgeY + 62, Math.max(4, (barW * sealInfo.completedBooks) / 9), 6);
     }
 
-    // ---------- 2. 右上拱肩：当前机制共振闭环说明舱 + 开关 (w: 298, h: 94, 完全落于表圈右上外侧) ----------
-    const rx = mapX + mapW - 308;
-    const ry = mapY + 8;
-    const rw = 298;
-    const rh = 94;
-    drawRoundRect(ctx, rx, ry, rw, rh, 7, 'rgba(6, 15, 21, 0.91)', 'rgba(253, 224, 71, 0.42)', 1.2);
-    hits.add(rx, ry, rw, rh, () => {});
+    this.drawHandText(ctx, t('meta.seal_ladder_title'), ax + 6, badgeY + 108, {
+      size: 13,
+      bold: true,
+      color: '#92400E',
+    });
+    const milestones = [
+      { lv: 1, title: t('meta.ms1.title'), desc: t('meta.ms1.desc'), hit: sealInfo.level >= 1 },
+      { lv: 3, title: t('meta.ms2.title'), desc: t('meta.ms2.desc'), hit: sealInfo.level >= 3 },
+      { lv: 6, title: t('meta.ms3.title'), desc: t('meta.ms3.desc'), hit: sealInfo.level >= 6 },
+      { lv: 9, title: t('meta.ms4.title'), desc: t('meta.ms4.desc'), hit: sealInfo.level >= 9 },
+    ];
+    milestones.forEach((m, i) => {
+      const my = badgeY + 126 + i * 64;
+      drawRoundRect(
+        ctx,
+        ax + 4,
+        my,
+        leftW - 8,
+        56,
+        6,
+        m.hit ? 'rgba(254, 243, 199, 0.85)' : 'rgba(255, 252, 244, 0.56)',
+        m.hit ? '#B45309' : 'rgba(116, 96, 66, 0.30)',
+        m.hit ? 1.5 : 1
+      );
+      this.drawHandText(ctx, m.hit ? `★ ${m.title}` : m.title, ax + 14, my + 19, {
+        size: 12.5,
+        bold: true,
+        color: m.hit ? '#92400E' : INK_DARK,
+      });
+      this.drawHandText(ctx, fitText(ctx, m.desc, leftW - 28, 11.5), ax + 14, my + 39, {
+        size: 11.5,
+        color: m.hit ? '#78350F' : INK_MUTED,
+      });
+    });
 
-    const synMeta = primarySynergyTag ? SYNERGY_TAG_META[primarySynergyTag] : null;
-    drawText(
-      ctx,
-      synMeta
-        ? `${synMeta.badge}${this.showSynergyLines ? `（${synergyCount} 节点）` : ' · 构筑思路'}`
-        : '构筑机制共振',
-      rx + 10,
-      ry + 16,
-      { size: 11.5, bold: true, color: '#FDE047' }
-    );
-    drawButton(
-      ctx,
-      hits,
-      rx + rw - 76,
-      ry + 6,
-      68,
-      20,
-      this.showSynergyLines ? '收起共振' : '显示共振',
-      () => {
-        this.showSynergyLines = !this.showSynergyLines;
-        SoundEngine.playClick();
-      },
-      { active: this.showSynergyLines, variant: this.showSynergyLines ? 'gold' : 'ghost', fontSize: 9.5 }
-    );
+    // 右页：另外九本书进度总览（点击直达）
+    this.drawHandText(ctx, t('meta.nine_books_title'), rightX, ay + 18, {
+      size: 13.5,
+      bold: true,
+      color: '#92400E',
+    });
+    const rowH = 34;
+    const rowGap = 6;
+    const listTop = ay + 34;
+    allBooks.forEach((b, idx) => {
+      const ry = listTop + idx * (rowH + rowGap);
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(rightX, ry, rightW - 4, rowH);
+      drawRoundRect(
+        ctx,
+        rightX,
+        ry,
+        rightW - 4,
+        rowH,
+        5,
+        hov ? 'rgba(254, 243, 199, 0.92)' : 'rgba(255, 252, 244, 0.72)',
+        b.completed ? '#B45309' : hov ? INK_RED : 'rgba(116, 96, 66, 0.32)',
+        b.completed || hov ? 1.4 : 1
+      );
+      const thumbImg = AssetLoader.get(getBookSpineAssetId(b.book));
+      if (thumbImg && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(rightX + 5, ry + 5, 24, 24, 3);
+        ctx.clip();
+        ctx.drawImage(thumbImg, rightX + 5, ry + 5, 24, 24);
+        ctx.restore();
+      }
+      this.drawHandText(ctx, fitText(ctx, b.title, 108, 12, true), rightX + 35, ry + 17, {
+        size: 12,
+        bold: true,
+        color: b.completed ? '#92400E' : INK_DARK,
+      });
+      const rBarX = rightX + 148;
+      const rBarW = rightW - 216;
+      ctx.fillStyle = 'rgba(116, 96, 66, 0.20)';
+      ctx.fillRect(rBarX, ry + 15, rBarW, 4);
+      if (b.pct > 0) {
+        ctx.fillStyle = b.completed ? '#B45309' : b.color;
+        ctx.fillRect(rBarX, ry + 15, Math.max(3, (rBarW * b.pct) / 100), 4);
+      }
+      this.drawHandText(ctx, b.completed ? '★ 100%' : `${b.unlocked}/${b.total} (${b.pct}%)`, rightX + rightW - 10, ry + 17, {
+        size: 10.5,
+        bold: b.completed,
+        color: b.completed ? '#92400E' : INK_MUTED,
+        align: 'right',
+      });
+      if (!this.skillDrawer) {
+        hits.add(rightX, ry, rightW - 4, rowH, () => {
+          SoundEngine.playClick();
+          this.bookDrawFromRect = { x: rightX + 5, y: ry + 5, w: 24, h: 24 };
+          this.bookDrawTarget = b.book;
+          this.bookDrawTimer = this.bookDrawDuration;
+          league.selectV6Book(b.book);
+          this.openBookKind = b.book.kind;
+          this.selected = null;
+          this.bookFlipTimer = this.bookFlipDuration;
+          this.noteFadeTimer = this.noteFadeDuration;
+          onSave();
+        });
+      }
+    });
 
-    drawWrappedText(
-      ctx,
-      synMeta
-        ? synMeta.loopDesc
-        : '点选任意树干或叶枝节点，可查看上下游解锁路径与机制联动关系。',
-      rx + 10,
-      ry + 36,
-      rw - 20,
-      15,
-      { size: 10.2, color: THEME.TX1, maxLines: 2 }
-    );
-    drawText(ctx, '主干粗线 = 解锁主轴 · 放射细枝 = 手牌与大招', rx + 10, ry + 78, { size: 9.5, color: THEME.TX2 });
+    return new Map<string, CanvasNodePos>();
   }
 
-  /** 底部常驻「出战手牌卡片 ×4 + F1~F4 技能胶囊 ×4」配装台（从星盘已激活池中选择上阵） */
-  private renderLoadoutDock(
+  /**
+   * 基础防线手稿页（同款手账画册思路）：
+   * - 上半区：4 枚防线基石小方章嵌在弧形手绘引线上
+   * - 下半区：把所选阵型的攻/守手牌与阵型绝技放大为错落拍立得大插图，攻/守被动化作引线上的复古小方章
+   */
+  private renderSystemManuscriptTree(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
+    system: DefenseSystem,
+    pt: number
+  ): Map<string, CanvasNodePos> {
+    this.hasNodeHoverAnim = false;
+    const ast = league.getV6Astrolabe();
+    const club = league.getUserClub();
+    const sysInfo = SYSTEM_LABELS[system];
+    const sysPassives = V6_SYSTEM_PASSIVES.filter(p => p.system === system);
+    const unlockedPassives = new Set(ast.unlockedPassives);
+    const unlockedDirs = new Set(ast.unlockedDirectives);
+    const unlockedSkills = new Set(ast.unlockedSkills);
+    const equippedPool = new Set(ast.checkpointPools[this.activeCheckpoint] ?? []);
+    const posMap = new Map<string, CanvasNodePos>();
+    const focusKey = this.dockHoveredNodeKey ?? this.targetToKey(this.selected);
+
+    this.drawHandText(ctx, t('meta.sys_foundation_hint'), ax + 12, ay + 14, { size: 12.5, bold: true, color: '#92400E' });
+
+    // 上半区：4 枚基石小方章错落嵌在波浪手绘引线上
+    const stepW = Math.floor((aw - 128) / 3);
+    const waveOffsets = [-6, 10, -8, 6];
+    const baseMainY = ay + 60;
+    sysPassives.forEach((sp, idx) => {
+      posMap.set(`passive:${sp.id}`, {
+        x: ax + 64 + idx * stepW,
+        y: baseMainY + (waveOffsets[idx] ?? 0),
+        r: idx === 0 ? 15 : 12,
+        unlocked: unlockedPassives.has(sp.id),
+        reachable: !unlockedPassives.has(sp.id) && this.canUnlockNodeReady(ast, 'passive', sp.id).ok,
+        color: sysInfo.color,
+      });
+    });
+
+    for (let i = 1; i < sysPassives.length; i++) {
+      const a = posMap.get(`passive:${sysPassives[i - 1].id}`);
+      const b = posMap.get(`passive:${sysPassives[i].id}`);
+      if (!a || !b) continue;
+      this.drawCurvedCoachLine(ctx, a.x, a.y, b.x, b.y, `sys_arc_${i}`, {
+        color: a.unlocked && b.unlocked ? 'rgba(26, 74, 118, 0.82)' : a.unlocked ? INK_RED : 'rgba(116, 96, 66, 0.28)',
+        width: a.unlocked && b.unlocked ? 2.1 : 1.7,
+        bend: i % 2 === 0 ? -16 : 16,
+        dashed: !(a.unlocked && b.unlocked),
+        doubleStroke: a.unlocked && b.unlocked,
+        arrow: a.unlocked && !b.unlocked,
+        arrowOffset: 18,
+      });
+    }
+
+    sysPassives.forEach((sp, idx) => {
+      const key = `passive:${sp.id}`;
+      const pos = posMap.get(key)!;
+      const isSel = focusKey === key;
+      const sz = idx === 0 ? 30 : 23;
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(pos.x - sz / 2 - 4, pos.y - sz / 2 - 4, sz + 8, sz + 8);
+      const sc = this.stepNodeHoverScale(key, hov, 1.18);
+
+      this.drawVintagePassiveStamp(ctx, pos.x, pos.y, sz, sp, {
+        unlocked: pos.unlocked,
+        reachable: pos.reachable,
+        selected: isSel,
+        hovered: hov,
+        fillHex: sysInfo.color,
+        scale: sc,
+      });
+
+      if (this.highlightUnlockables && !pos.unlocked && pos.reachable && pt >= sp.unlockCost) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4.8);
+        this.drawChalkCircle(ctx, pos.x, pos.y, sz / 2 + 5 + pulse * 3, '#B45309', 2.0, `${sp.id}_p`, false);
+      }
+
+      this.drawNoteLabelOnPaper(ctx, `${idx + 1}. ${sp.name}`, pos.x, pos.y + sz / 2 + 14, isSel || hov ? INK_RED : pos.unlocked ? INK_DARK : '#6E6252', true, 11.5);
+      this.drawHandText(ctx, fitText(ctx, sp.desc, Math.min(138, stepW - 10), 10.5), pos.x, pos.y + sz / 2 + 30, { size: 10.5, color: INK_MUTED, align: 'center' });
+
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(pos.x - sz / 2, pos.y - sz / 2, sz, sz, () => this.selectNode({ kind: 'passive', id: sp.id }), 36);
+      }
+    });
+
+    // 中部阵型索引标签（自动适配 4/8 个阵型不溢出）
+    const appY = ay + 126;
+    this.drawSketchRule(ctx, ax + 12, appY, ax + aw - 12, appY, 'rgba(110, 88, 56, 0.28)', 'app_div', 1.1, true);
+    this.drawHandText(ctx, t('meta.sys_appendix_hint'), ax + 12, appY + 16, { size: 12, italic: true, color: INK_MUTED });
+
+    const formations = SYSTEM_FORMATIONS[system];
+    if (!this.selectedFormation || !formations.includes(this.selectedFormation)) {
+      this.selectedFormation = formations.includes(club.formation) ? club.formation : formations[0];
+    }
+    const activeFm = this.selectedFormation;
+    const fmGap = 5;
+    const fmTabW = Math.min(74, Math.floor((aw - 24 - fmGap * (formations.length - 1)) / formations.length));
+    formations.forEach((fm, idx) => {
+      const fx = ax + 12 + idx * (fmTabW + fmGap);
+      const isAct = fm === activeFm;
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(fx, appY + 30, fmTabW, 24);
+      ctx.save();
+      if (isAct) {
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.16)';
+        ctx.fillRect(fx, appY + 30, fmTabW, 24);
+      }
+      ctx.strokeStyle = isAct ? '#B45309' : hov ? INK_DARK : 'rgba(116, 96, 66, 0.35)';
+      ctx.lineWidth = isAct ? 1.8 : 1;
+      ctx.strokeRect(fx, appY + 30, fmTabW, 24);
+      this.drawHandText(ctx, fm, fx + fmTabW / 2, appY + 42.5, { size: 11.5, bold: isAct, color: isAct ? '#92400E' : INK_DARK, align: 'center' });
+      ctx.restore();
+      if (!this.skillDrawer) {
+        hits.add(fx, appY + 30, fmTabW, 24, () => {
+          SoundEngine.playClick();
+          this.selectedFormation = fm;
+        });
+      }
+    });
+
+    // 下半区：阵型手牌与绝技大拍立得画册 + 骑线攻/守被动小方章
+    const fmKey = activeFm.replace(/-/g, '');
+    const pD = V6_PASSIVE_MAP[`pf_${fmKey}_d`];
+    const pA = V6_PASSIVE_MAP[`pf_${fmKey}_a`];
+    const dD = V6_DIRECTIVE_MAP[`fm_${fmKey}_def`];
+    const dA = V6_DIRECTIVE_MAP[`fm_${fmKey}_atk`];
+    const skF = V6_ACTIVE_SKILL_MAP[`sk_f_${fmKey}`];
+
+    const centerX = ax + Math.round(aw / 2);
+    const showcaseTop = appY + 68;
+    const showcaseH = ah - (showcaseTop - ay) - 10;
+    const midY = showcaseTop + Math.round(showcaseH * 0.48);
+
+    const sysOriginPos = posMap.get(`passive:${sysPassives[0]?.id ?? ''}`);
+    const anchorTopX = centerX;
+    const anchorTopY = appY + 54;
+
+    interface SysSticker {
+      kind: 'directive' | 'skill';
+      id: string;
+      key: string;
+      tag: string;
+      name: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      tilt: number;
+      unlocked: boolean;
+      reachable: boolean;
+      cost: number;
+    }
+    const sysStickers: SysSticker[] = [];
+    if (dD) {
+      const unl = unlockedDirs.has(dD.id);
+      const reach = !unl && this.canUnlockNodeReady(ast, 'directive', dD.id).ok;
+      const pos = { x: ax + Math.round(aw * 0.21), y: midY + 14 };
+      posMap.set(`directive:${dD.id}`, { x: pos.x, y: pos.y, r: 30, unlocked: unl, reachable: reach, color: ZONE_COLOR[dD.zone] });
+      sysStickers.push({ kind: 'directive', id: dD.id, key: `directive:${dD.id}`, tag: t('meta.tag_fm_def'), name: dD.name, x: pos.x, y: pos.y, w: 58, h: 62, tilt: -0.06, unlocked: unl, reachable: reach, cost: dD.unlockCost });
+    }
+    if (skF) {
+      const unl = unlockedSkills.has(skF.id);
+      const reach = !unl && this.canUnlockNodeReady(ast, 'skill', skF.id).ok;
+      const pos = { x: centerX, y: midY - 6 };
+      posMap.set(`skill:${skF.id}`, { x: pos.x, y: pos.y, r: 34, unlocked: unl, reachable: reach, color: CHALK_WARM });
+      sysStickers.push({ kind: 'skill', id: skF.id, key: `skill:${skF.id}`, tag: t('meta.tag_fm_skill'), name: skF.name, x: pos.x, y: pos.y, w: 66, h: 68, tilt: 0.03, unlocked: unl, reachable: reach, cost: skF.unlockCost });
+    }
+    if (dA) {
+      const unl = unlockedDirs.has(dA.id);
+      const reach = !unl && this.canUnlockNodeReady(ast, 'directive', dA.id).ok;
+      const pos = { x: ax + Math.round(aw * 0.79), y: midY + 10 };
+      posMap.set(`directive:${dA.id}`, { x: pos.x, y: pos.y, r: 30, unlocked: unl, reachable: reach, color: ZONE_COLOR[dA.zone] });
+      sysStickers.push({ kind: 'directive', id: dA.id, key: `directive:${dA.id}`, tag: t('meta.tag_fm_atk'), name: dA.name, x: pos.x, y: pos.y, w: 60, h: 56, tilt: 0.055, unlocked: unl, reachable: reach, cost: dA.unlockCost });
+    }
+
+    // 绘制手绘引线，并把攻/守阵型被动作为 22px 复古小方章骑在引线上
+    const drawSysPassiveOnLine = (p: V6PassiveDef | undefined, targetKey: string | null, side: 'def' | 'atk') => {
+      if (!p || !targetKey) return;
+      const target = posMap.get(targetKey);
+      if (!target) return;
+      const pUnl = unlockedPassives.has(p.id);
+      const pReach = !pUnl && this.canUnlockNodeReady(ast, 'passive', p.id).ok;
+      const startX = side === 'def' ? anchorTopX - 44 : anchorTopX + 44;
+      const startY = anchorTopY + 8;
+      const mid = this.drawCurvedCoachLine(ctx, startX, startY, target.x, target.y, `fm_line_${p.id}`, {
+        color: pUnl && target.unlocked ? (side === 'atk' ? 'rgba(153, 27, 27, 0.78)' : 'rgba(26, 74, 118, 0.80)') : pUnl || (sysOriginPos?.unlocked && !pUnl) ? INK_RED : 'rgba(116, 96, 66, 0.28)',
+        width: pUnl && target.unlocked ? 2.1 : 1.7,
+        bend: side === 'def' ? -22 : 22,
+        dashed: !(pUnl && target.unlocked),
+        doubleStroke: pUnl && target.unlocked,
+        arrow: pUnl && !target.unlocked,
+        arrowOffset: 34,
+      });
+      const px = Math.round(mid.mx);
+      const py = Math.round(mid.my);
+      const pKey = `passive:${p.id}`;
+      posMap.set(pKey, { x: px, y: py, r: 12, unlocked: pUnl, reachable: pReach, color: side === 'atk' ? INK_RED : INK_GREEN });
+
+      // 连向阵型绝技
+      if (skF) {
+        const skPos = posMap.get(`skill:${skF.id}`);
+        if (skPos) {
+          this.drawCurvedCoachLine(ctx, px, py, skPos.x, skPos.y, `fm_sk_${p.id}`, {
+            color: pUnl && skPos.unlocked ? '#B45309' : pUnl ? INK_RED : 'rgba(116, 96, 66, 0.26)',
+            width: pUnl && skPos.unlocked ? 2.0 : 1.5,
+            bend: side === 'def' ? 14 : -14,
+            dashed: !(pUnl && skPos.unlocked),
+            doubleStroke: pUnl && skPos.unlocked,
+            arrow: pUnl && !skPos.unlocked,
+            arrowOffset: 36,
+          });
+        }
+      }
+
+      const isSel = focusKey === pKey;
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(px - 14, py - 14, 28, 28);
+      const sc = this.stepNodeHoverScale(pKey, hov, 1.2);
+      this.drawVintagePassiveStamp(ctx, px, py, 22, p, {
+        unlocked: pUnl,
+        reachable: pReach,
+        selected: isSel,
+        hovered: hov,
+        fillHex: side === 'atk' ? '#991B1B' : '#1D5E6F',
+        scale: sc,
+      });
+      this.drawNoteLabelWrapped(ctx, p.name, px, py - (isCJKLocale() ? 18 : 24), isCJKLocale() ? 78 : 108, isSel || hov ? INK_RED : pUnl ? INK_DARK : '#6E6252', true, 10, 2);
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(px - 14, py - 14, 28, 28, () => this.selectNode({ kind: 'passive', id: p.id }), 32);
+      }
+    };
+
+    drawSysPassiveOnLine(pD, dD ? `directive:${dD.id}` : null, 'def');
+    drawSysPassiveOnLine(pA, dA ? `directive:${dA.id}` : null, 'atk');
+
+    const drawSysSticker = (item: SysSticker, hov: boolean, sc: number) => {
+      const isSel = focusKey === item.key;
+      const isEq = item.kind === 'directive' ? equippedPool.has(item.id) : ast.equippedSkills.includes(item.id);
+      const artState: 'unlocked' | 'reachable' | 'locked' = item.unlocked ? 'unlocked' : item.reachable ? 'reachable' : 'locked';
+      const liftPx = (sc - 1) * 18;
+      const chin = item.kind === 'skill' ? 13 : 10;
+      const pad = 3.5;
+      const imgW = item.w - pad * 2;
+      const imgH = item.h - pad - chin;
+
+      ctx.save();
+      ctx.translate(item.x, item.y - liftPx);
+      ctx.rotate(item.tilt * (1 - (sc - 1) * 2.2));
+      ctx.scale(sc, sc);
+
+      ctx.fillStyle = hov ? 'rgba(18, 12, 6, 0.34)' : item.unlocked ? 'rgba(36, 26, 14, 0.22)' : 'rgba(36, 26, 14, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(-item.w / 2 + (hov ? 4.5 : 2), -item.h / 2 + (hov ? 6 : 2.5), item.w, item.h, 4);
+      ctx.fill();
+
+      ctx.fillStyle = item.unlocked ? '#FFFDF7' : item.reachable ? '#FAF4E4' : '#F4ECDA';
+      ctx.beginPath();
+      ctx.roundRect(-item.w / 2, -item.h / 2, item.w, item.h, 4);
+      ctx.fill();
+
+      if (item.kind === 'directive') {
+        const d = V6_DIRECTIVE_MAP[item.id];
+        if (d) {
+          const dImg = AssetLoader.get(getDirectiveAssetId({ id: d.id, source: d.source, style: d.style, system: d.defenseSystem, tendency: d.tendency, zone: d.zone }));
+          const drew = this.drawScrapbookIllustration(ctx, dImg, -item.w / 2 + pad, -item.h / 2 + pad, imgW, imgH, artState, 2);
+          if (!drew) drawIcon(ctx, d.tendency === 'ATK' ? 'sword' : 'shield', 0, -chin / 3, 22, item.unlocked ? ZONE_COLOR[d.zone] : '#786B59');
+        }
+      } else {
+        const sk = V6_ACTIVE_SKILL_MAP[item.id];
+        if (sk) {
+          const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
+          const drew = this.drawScrapbookIllustration(ctx, skImg, -item.w / 2 + pad, -item.h / 2 + pad, imgW, imgH, artState, 2.5);
+          if (!drew) this.drawChalkGlyph(ctx, SYSTEM_GLYPH[system], 0, -chin / 3, 30, item.unlocked ? '#92400E' : '#786B59', INK_RED, !item.unlocked);
+        }
+      }
+
+      ctx.strokeStyle = isSel || hov ? INK_RED : isEq ? INK_GREEN : item.unlocked ? (item.kind === 'skill' ? '#9A6B16' : '#3B3124') : item.reachable ? INK_RED : 'rgba(116, 96, 66, 0.42)';
+      ctx.lineWidth = isSel || hov || isEq ? 2.0 : item.reachable ? 1.5 : 1.15;
+      if (!item.unlocked) ctx.setLineDash([3.5, 3]);
+      ctx.beginPath();
+      ctx.roundRect(-item.w / 2, -item.h / 2, item.w, item.h, 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (item.unlocked) this.drawTapeStrip(ctx, 0, -item.h / 2, 18, 5, -item.tilt * 0.5);
+
+      // 顶部标签 / 点数角标
+      ctx.fillStyle = '#F5ECD6';
+      ctx.beginPath();
+      ctx.arc(item.w / 2 - 4, -item.h / 2 + 4, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = item.unlocked ? INK_GREEN : INK_RED;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.font = `bold 10px ${THEME.NUM_FONT_FAMILY}`;
+      ctx.fillStyle = item.unlocked ? INK_GREEN : INK_RED;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.unlocked ? '✓' : `${item.cost}`, item.w / 2 - 4, -item.h / 2 + 4.5);
+      ctx.restore();
+
+      if (this.highlightUnlockables && !item.unlocked && item.reachable && pt >= item.cost) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4.8);
+        this.drawChalkCircle(ctx, item.x, item.y, Math.max(item.w, item.h) / 2 + 5 + pulse * 3, '#B45309', 2.0, `${item.id}_p`, false);
+      }
+
+      const lblY = item.y + (item.h * sc) / 2 + 11 - liftPx * 0.4;
+      this.drawNoteLabelWrapped(ctx, item.name, item.x, lblY, isCJKLocale() ? 110 : 124, isSel || hov ? INK_RED : isEq ? INK_GREEN : item.unlocked ? INK_DARK : '#6E6252', true, 11, 2, isEq ? INK_GREEN : isSel ? INK_RED : undefined);
+      const tagOffset = isCJKLocale() ? 15 : 23;
+      this.drawHandText(ctx, item.tag, item.x, lblY + tagOffset, { size: 10, color: INK_MUTED, align: 'center' });
+    };
+
+    let hoveredSys: { item: SysSticker; sc: number } | null = null;
+    for (const item of sysStickers) {
+      const hov = !IS_MOBILE && !this.skillDrawer && hits.isHovered(item.x - item.w / 2 - 3, item.y - item.h / 2 - 3, item.w + 6, item.h + 6);
+      const sc = this.stepNodeHoverScale(item.key, hov, 1.2);
+      if (!this.skillDrawer) {
+        hits.addTouchTarget(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h, () => this.selectNode({ kind: item.kind, id: item.id }), 44);
+      }
+      if (hov || sc > 1.02) hoveredSys = { item, sc };
+      else drawSysSticker(item, false, sc);
+    }
+    if (hoveredSys) drawSysSticker(hoveredSys.item, true, hoveredSys.sc);
+
+    return posMap;
+  }
+
+  /**
+   * 底部精简横向出战条（高仅 82px，横贯 1168px：左 4 枚手牌横卡 + 右 4 枚绝技横卡）
+   */
+  private renderCompactLoadoutStrip(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -3670,306 +3373,918 @@ export class MetaScreen {
     onSave: () => void
   ): void {
     const ast = league.getV6Astrolabe();
+    const alignedStyle = getAligned12OClock(ast).style;
+    const allowance = getCrossStyleAllowance(ast);
+    const minExDirSlot = 4 - allowance.maxWildcardDirectives;
+    const minExSkillSlot = 4 - allowance.maxWildcardSkills;
     let nextDockHover: string | null = null;
     const selectedKey = this.targetToKey(this.selected);
 
-    drawRoundRect(ctx, dockX, dockY, dockW, dockH, 6, 'rgba(7, 16, 20, 0.96)', 'rgba(216, 168, 66, 0.48)', 1.5);
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 18, 15, 0.60)';
+    ctx.beginPath();
+    ctx.roundRect(dockX, dockY, dockW, dockH, 7);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(216, 168, 66, 0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
 
-    const leftW = Math.floor(dockW * 0.50);
-    drawText(
-      ctx,
-      ast.useUniversalPool
-        ? `出战手牌卡组 (${ast.unlockedDirectives.length}张已激活 · 点卡槽选上阵)`
-        : `分段手牌池 (${ast.unlockedDirectives.length}张已激活)`,
-      dockX + 12,
-      dockY + 14,
-      { size: 10.5, bold: true, color: THEME.GOLD_LIGHT }
-    );
+    const halfW = Math.floor(dockW / 2); // 584
+    const leftX = dockX + 10;
+    const rightX = dockX + halfW + 10;
+    const cardY = dockY + 28;
+    const cardH = 46;
+    const cardGap = 7;
+    const cardW = Math.floor((halfW - 20 - cardGap * 3) / 4); // 135
 
-    const modeBtnX = dockX + (ast.useUniversalPool ? leftW - 86 : 162);
-    drawButton(
-      ctx,
-      hits,
-      modeBtnX,
-      dockY + 4,
-      ast.useUniversalPool ? 74 : 58,
-      20,
-      ast.useUniversalPool ? '按赛段配' : '改通用池',
-      () => {
-        ast.useUniversalPool = !ast.useUniversalPool;
-        if (ast.useUniversalPool) {
-          const base = [...(ast.checkpointPools[this.activeCheckpoint] ?? [])];
-          ast.checkpointPools.s1 = [...base];
-          ast.checkpointPools.s2 = [...base];
-          ast.checkpointPools.s3 = [...base];
-          ast.checkpointPools.s4 = [...base];
-        }
-        SoundEngine.playClick();
+    this.drawSketchRule(ctx, dockX + halfW, dockY + 8, dockX + halfW, dockY + dockH - 8, 'rgba(216, 168, 66, 0.34)', 'strip_div', 1.2, true);
+
+    // 左半区标题 + 赛段切换
+    this.drawHandText(ctx, t('meta.strip_directives', { label: allowance.label }), leftX + 2, dockY + 13, { size: 12.5, bold: true, color: CHALK_WARM });
+    if (ast.useUniversalPool) {
+      drawButton(ctx, hits, dockX + halfW - 88, dockY + 1, 78, 24, t('meta.btn_per_seg'), () => {
+        ast.useUniversalPool = false;
         onSave();
-      },
-      { variant: 'ghost', fontSize: 9.5 }
-    );
-
-    if (!ast.useUniversalPool) {
+      }, { variant: 'ghost', fontSize: 11 });
+    } else {
+      drawButton(ctx, hits, leftX + 124, dockY + 1, 56, 24, t('meta.btn_universal'), () => {
+        ast.useUniversalPool = true;
+        const base = [...(ast.checkpointPools[this.activeCheckpoint] ?? [])];
+        ast.checkpointPools = { s1: [...base], s2: [...base], s3: [...base], s4: [...base] };
+        onSave();
+      }, { variant: 'ghost', fontSize: 11 });
       V6_SEGMENTS.forEach((seg, idx) => {
-        const sx = modeBtnX + 64 + idx * 60;
-        const active = this.activeCheckpoint === seg.key;
-        drawButton(ctx, hits, sx, dockY + 4, 56, 20, seg.shortLabel, () => {
+        drawButton(ctx, hits, leftX + 184 + idx * 44, dockY + 1, 41, 24, `S${idx + 1}`, () => {
           this.activeCheckpoint = seg.key;
-          SoundEngine.playClick();
-        }, { active, fontSize: 9.5 });
+        }, { active: this.activeCheckpoint === seg.key, fontSize: 11 });
       });
     }
 
     const pool = ast.checkpointPools[this.activeCheckpoint] ?? [];
-    const cardGap = 8;
-    const cardSlotW = Math.floor((leftW - 24 - cardGap * 3) / 4);
-    const slotY = dockY + 28;
-    const slotH = 52;
-
     for (let i = 0; i < 4; i++) {
-      const sx = dockX + 12 + i * (cardSlotW + cardGap);
+      const sx = leftX + i * (cardW + cardGap);
+      const isWildSlot = i >= minExDirSlot;
       const dirId = pool[i];
       const def = dirId ? V6_DIRECTIVE_MAP[dirId] : undefined;
-      const hov = !IS_MOBILE && hits.isHovered(sx, slotY, cardSlotW, slotH);
+      const hov = !IS_MOBILE && hits.isHovered(sx, cardY - 4, cardW, cardH + 6);
+      const isDrawerTarget = this.skillDrawer?.kind === 'directive' && this.skillDrawer.slotIdx === i;
 
-      if (def) {
-        const dKey = `directive:${def.id}`;
-        if (hov) nextDockHover = dKey;
-        const isSel = selectedKey === dKey || hov;
-        const sats = ast.directiveSatellites[def.id]?.length ?? 0;
-        const zCol = def.zone === 'ATT' ? THEME.VERMILION : def.zone === 'MID' ? THEME.COBALT : '#15803D';
-        drawPrintCard(ctx, sx, slotY, cardSlotW, slotH, {
-          paper: true,
-          topBandColor: zCol,
-          topBandHeight: 4,
-          radius: 5,
-          shadowOffset: 2,
-          strokeColor: isSel ? THEME.LIME : THEME.INK_LINE,
-          lineWidth: isSel ? 2.2 : 1.4,
-        });
+      const liftKey = `dir_${i}`;
+      const targetLift = hov || isDrawerTarget ? 4 : 0;
+      const curLift = this.dockLiftMap.get(liftKey) ?? 0;
+      const lift = curLift + (targetLift - curLift) * 0.32;
+      this.dockLiftMap.set(liftKey, Math.abs(targetLift - lift) < 0.15 ? targetLift : lift);
+      const cy = cardY - lift;
 
-        const dirImg = AssetLoader.get(
-          getDirectiveAssetId({
-            source: def.source,
-            style: def.style,
-            system: def.defenseSystem,
-            tendency: def.tendency,
-            zone: def.zone,
-          })
-        );
-        if (dirImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(sx + 6, slotY + 10, 32, 32, 3);
-          ctx.clip();
-          ctx.drawImage(dirImg, sx + 6, slotY + 10, 32, 32);
-          ctx.restore();
-          drawRoundRect(ctx, sx + 6, slotY + 10, 32, 32, 3, undefined, THEME.INK_LINE, 1.2);
-        }
+      const dKey = def ? `directive:${def.id}` : '';
+      if (def && hov) nextDockHover = dKey;
+      const isSel = !!(def && selectedKey === dKey) || isDrawerTarget;
+      const sats = def ? (ast.directiveSatellites[def.id] ?? []) : [];
+      const emptyDirLbl = allowance.maxWildcardDirectives >= 4 ? t('meta.empty_uni', { n: i + 1 }) : isWildSlot ? t('meta.empty_wild') : t('meta.empty_dir', { n: i + 1 });
 
-        const tx = dirImg ? sx + 43 : sx + 7;
-        const tw = dirImg ? cardSlotW - 49 : cardSlotW - 14;
-        drawText(ctx, fitText(ctx, def.name, tw - 26, 10.5, true), tx, slotY + 18, {
-          size: 10.5,
-          bold: true,
-          color: THEME.PAPER_INK,
-        });
-        drawBadge(ctx, sx + cardSlotW - 32, slotY + 9, 26, 15, `${def.tpCost}TP`, THEME.VERMILION, THEME.PAPER_CREAM);
-        drawText(
-          ctx,
-          `${def.zone === 'ATT' ? '前' : def.zone === 'MID' ? '中' : '后'}·${def.tendency === 'ATK' ? '攻' : '守'}${sats > 0 ? ` ${'★'.repeat(sats)}` : ''}`,
-          tx,
-          slotY + 38,
-          { size: 9.5, bold: true, color: sats > 0 ? '#92400E' : THEME.PAPER_MUTED }
-        );
+      renderDirectiveCardSlot(ctx, hits, {
+        x: sx,
+        y: cy,
+        w: cardW,
+        h: cardH,
+        slotIndex: i,
+        variant: 'meta_strip',
+        def,
+        satellites: sats,
+        isWildcardSlot: isWildSlot,
+        isUniversalAllowed: allowance.maxWildcardDirectives >= 4,
+        isSelected: isSel,
+        isHovered: hov,
+        emptyTitle: emptyDirLbl,
+      });
 
+      if (def && hov) {
         const nodePos = posMap.get(dKey);
-        if (isSel && nodePos && !this.inDrawer(nodePos.x, nodePos.y)) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(200, 242, 48, 0.58)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 3]);
-          ctx.beginPath();
-          ctx.moveTo(sx + cardSlotW / 2, slotY);
-          ctx.lineTo(nodePos.x, nodePos.y + nodePos.r);
-          ctx.stroke();
-          ctx.restore();
+        if (nodePos && !this.skillDrawer) {
+          this.drawSketchCurve(ctx, sx + cardW / 2, cy, nodePos.x, nodePos.y + nodePos.r, `tether_${dKey}`, {
+            color: 'rgba(232, 247, 138, 0.72)',
+            width: 1.5,
+            dashed: true,
+          });
         }
-
-        hits.addTouchTarget(sx, slotY, cardSlotW, slotH, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'catalog_directives' };
-          this.catalogPage = 0;
-          this.drawerOpen = true;
-        });
-      } else {
-        drawRoundRect(ctx, sx, slotY, cardSlotW, slotH, 5, 'rgba(12, 22, 26, 0.62)', hov ? THEME.LIME : 'rgba(148, 163, 184, 0.28)', 1.2);
-        drawText(ctx, '+ 选已激活手牌', sx + cardSlotW / 2, slotY + slotH / 2, {
-          size: 10,
-          bold: true,
-          color: hov ? THEME.LIME : THEME.TX3,
-          align: 'center',
-        });
-        hits.addTouchTarget(sx, slotY, cardSlotW, slotH, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'catalog_directives' };
-          this.catalogPage = 0;
-          this.drawerOpen = true;
-        });
       }
+
+      if (isDrawerTarget) {
+        ctx.save();
+        ctx.fillStyle = '#E8F78A';
+        ctx.beginPath();
+        ctx.moveTo(sx + cardW / 2 - 5, cy - 1);
+        ctx.lineTo(sx + cardW / 2 + 5, cy - 1);
+        ctx.lineTo(sx + cardW / 2, cy - 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      hits.addTouchTarget(sx, cardY, cardW, cardH, () => {
+        SoundEngine.playClick();
+        if (this.skillDrawer?.kind === 'directive' && this.skillDrawer.slotIdx === i) {
+          this.skillDrawer = null;
+        } else {
+          league.markTutorialStep('meta');
+          this.skillDrawer = { kind: 'directive', slotIdx: i, filter: isWildSlot ? 'all' : 'aligned', page: 0 };
+        }
+      });
     }
 
-    const divX = dockX + leftW + 4;
-    ctx.strokeStyle = 'rgba(216, 168, 66, 0.28)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(divX, dockY + 10);
-    ctx.lineTo(divX, dockY + dockH - 10);
-    ctx.stroke();
-
-    const rightX = divX + 12;
-    const rightW = dockX + dockW - rightX - 12;
-    drawText(ctx, `F1~F4 主动技能胶囊 (${ast.equippedSkills.length}/4 · 已激活 ${ast.unlockedSkills.length} 个，点胶囊选择上阵)`, rightX, dockY + 14, {
-      size: 10.5,
-      bold: true,
-      color: '#7DD3FC',
+    // 右半区标题：F1~F4 主动绝技
+    this.drawHandText(ctx, t('meta.strip_skills', { label: allowance.label }), rightX + 2, dockY + 13, { size: 12.5, bold: true, color: CHALK_WHITE });
+    this.drawHandText(ctx, t('meta.strip_skills_count', { eq: ast.equippedSkills.length, total: ast.unlockedSkills.length }), dockX + dockW - 12, dockY + 13, {
+      size: 11,
+      color: CHALK_MUTED,
+      align: 'right',
     });
 
-    const skSlotW = Math.floor((rightW - cardGap * 3) / 4);
     for (let i = 0; i < 4; i++) {
-      const sx = rightX + i * (skSlotW + cardGap);
+      const sx = rightX + i * (cardW + cardGap);
+      const isWildSlot = i >= minExSkillSlot;
       const skId = ast.equippedSkills[i];
       const sk = skId ? V6_ACTIVE_SKILL_MAP[skId] : undefined;
-      const hov = !IS_MOBILE && hits.isHovered(sx, slotY, skSlotW, slotH);
-      const capR = 14;
+      const hov = !IS_MOBILE && hits.isHovered(sx, cardY - 4, cardW, cardH + 6);
+      const isDrawerTarget = this.skillDrawer?.kind === 'skill' && this.skillDrawer.slotIdx === i;
 
-      if (sk) {
-        const sKey = `skill:${sk.id}`;
-        if (hov) nextDockHover = sKey;
-        const isSel = selectedKey === sKey || hov;
-        const br = ast.skillBranchChoice[sk.id] ?? 'A';
+      const liftKey = `sk_${i}`;
+      const targetLift = hov || isDrawerTarget ? 4 : 0;
+      const curLift = this.dockLiftMap.get(liftKey) ?? 0;
+      const lift = curLift + (targetLift - curLift) * 0.32;
+      this.dockLiftMap.set(liftKey, Math.abs(targetLift - lift) < 0.15 ? targetLift : lift);
+      const cy = cardY - lift;
 
-        drawRoundRect(ctx, sx, slotY, skSlotW, slotH, capR, isSel ? '#0C3E4F' : '#0B2430', isSel ? THEME.LIME : '#B8862D', isSel ? 2.2 : 1.5);
-        if (isSel) {
-          drawRoundRect(ctx, sx + 2, slotY + 2, skSlotW - 4, slotH - 4, capR - 2, undefined, 'rgba(255, 255, 255, 0.72)', 0.9);
-        }
-        drawRoundRect(ctx, sx + 4, slotY + 6, 26, slotH - 12, 8, '#14532D', THEME.LIME, 1.2);
-        drawText(ctx, `F${i + 1}`, sx + 17, slotY + slotH / 2, { size: 10, bold: true, color: THEME.LIME, align: 'center', mono: true });
+      if (sk && hov) nextDockHover = `skill:${sk.id}`;
+      const sKey = sk ? `skill:${sk.id}` : '';
+      const isSel = !!(sk && selectedKey === sKey) || isDrawerTarget;
+      const br = sk ? (ast.skillBranchChoice[sk.id] ?? 'A') : 'A';
+      const isCross = !!(sk && !isSkillAllowedInExclusiveSlots(sk, alignedStyle));
+      const emptySkLbl = allowance.maxWildcardSkills >= 4 ? t('meta.empty_sk_uni', { n: i + 1 }) : isWildSlot ? t('meta.empty_sk_wild', { n: i + 1 }) : t('meta.empty_sk', { n: i + 1 });
 
-        const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
-        if (skImg && typeof ctx.drawImage === 'function') {
-          ctx.save();
-          ctx.translate(sx + 46, slotY + slotH / 2);
-          ctx.rotate(((i % 2 === 0 ? -2 : 2) * Math.PI) / 180);
-          ctx.drawImage(skImg, -15, -15, 30, 30);
-          ctx.restore();
-        }
+      renderSkillSlot(ctx, hits, {
+        x: sx,
+        y: cy,
+        w: cardW,
+        h: cardH,
+        slotIndex: i,
+        variant: 'meta_strip',
+        skillId: skId,
+        branchChoice: br,
+        isWildcardSlot: isWildSlot,
+        isCrossStyle: isCross,
+        isUniversalAllowed: allowance.maxWildcardSkills >= 4,
+        isSelected: isSel,
+        isHovered: hov,
+        emptyLabel: emptySkLbl,
+      });
 
-        const textX = skImg ? sx + 64 : sx + 36;
-        const textW = skSlotW - (skImg ? 98 : 70);
-        drawText(ctx, fitText(ctx, sk.name, textW, 10.5, true), textX, slotY + 17, {
-          size: 10.5,
-          bold: true,
-          color: THEME.PAPER_CREAM,
-        });
-        drawText(ctx, `${br}支 · ${sk.durationMinutes}'`, textX, slotY + 35, {
-          size: 9.5,
-          bold: true,
-          color: '#7DD3FC',
-        });
-
-        const cdX = sx + skSlotW - 33;
-        drawRoundRect(ctx, cdX, slotY + 8, 28, slotH - 16, 6, 'rgba(6, 14, 20, 0.78)', 'rgba(125, 211, 252, 0.45)', 1);
-        drawText(ctx, 'CD', cdX + 14, slotY + 18, { size: 7.5, bold: true, color: '#94A3B8', align: 'center', mono: true });
-        drawText(ctx, `${sk.cooldownMinutes}'`, cdX + 14, slotY + 32, { size: 9.5, bold: true, color: '#38BDF8', align: 'center', mono: true });
-
+      if (sk && hov) {
         const nodePos = posMap.get(sKey);
-        if (isSel && nodePos && !this.inDrawer(nodePos.x, nodePos.y)) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(200, 242, 48, 0.58)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 3]);
-          ctx.beginPath();
-          ctx.moveTo(sx + skSlotW / 2, slotY);
-          ctx.lineTo(nodePos.x, nodePos.y + nodePos.r);
-          ctx.stroke();
-          ctx.restore();
+        if (nodePos && !this.skillDrawer) {
+          this.drawSketchCurve(ctx, sx + cardW / 2, cy, nodePos.x, nodePos.y + nodePos.r, `tether_${sKey}`, {
+            color: 'rgba(243, 210, 122, 0.75)',
+            width: 1.5,
+            dashed: true,
+          });
         }
-
-        hits.addTouchTarget(sx, slotY, skSlotW, slotH, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'catalog_skills' };
-          this.catalogPage = 0;
-          this.drawerOpen = true;
-        });
-      } else {
-        drawRoundRect(ctx, sx, slotY, skSlotW, slotH, capR, 'rgba(12, 22, 26, 0.62)', hov ? '#38BDF8' : 'rgba(148, 163, 184, 0.28)', 1.2);
-        drawRoundRect(ctx, sx + 4, slotY + 6, 26, slotH - 12, 8, 'rgba(30, 41, 59, 0.8)', 'rgba(148, 163, 184, 0.35)', 1);
-        drawText(ctx, `F${i + 1}`, sx + 17, slotY + slotH / 2, { size: 10, bold: true, color: hov ? '#7DD3FC' : THEME.TX3, align: 'center', mono: true });
-        drawText(ctx, '+ 选已激活技', sx + 36 + (skSlotW - 42) / 2, slotY + slotH / 2, {
-          size: 9.5,
-          bold: true,
-          color: hov ? '#7DD3FC' : THEME.TX3,
-          align: 'center',
-        });
-        hits.addTouchTarget(sx, slotY, skSlotW, slotH, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'catalog_skills' };
-          this.catalogPage = 0;
-          this.drawerOpen = true;
-        });
       }
+
+      if (isDrawerTarget) {
+        ctx.save();
+        ctx.fillStyle = '#E8F78A';
+        ctx.beginPath();
+        ctx.moveTo(sx + cardW / 2 - 5, cy - 1);
+        ctx.lineTo(sx + cardW / 2 + 5, cy - 1);
+        ctx.lineTo(sx + cardW / 2, cy - 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      hits.addTouchTarget(sx, cardY, cardW, cardH, () => {
+        SoundEngine.playClick();
+        if (this.skillDrawer?.kind === 'skill' && this.skillDrawer.slotIdx === i) {
+          this.skillDrawer = null;
+        } else {
+          league.markTutorialStep('meta');
+          this.skillDrawer = { kind: 'skill', slotIdx: i, filter: isWildSlot ? 'all' : 'aligned', page: 0 };
+        }
+      });
     }
 
     this.dockHoveredNodeKey = nextDockHover;
   }
 
-  private renderInspectorDrawer(
+  /**
+   * 暖纸手牌/绝技替换抽屉（原地展开在大书上方）
+   */
+  private renderInPlaceSkillDrawer(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
-    mapX: number,
-    mapY: number,
-    mapW: number,
-    mapH: number,
-    actions: { onSave: () => void }
+    colX: number,
+    colTopY: number,
+    colW: number,
+    colTotalH: number,
+    totalW: number,
+    onSave: () => void
   ): void {
-    const dw = 408;
-    const dh = mapH - 12;
-    const dx = mapX + mapW - dw - 6;
-    const dy = mapY + 6;
-    this.lastDrawerRect = { x: dx, y: dy, w: dw, h: dh };
+    const drawer = this.skillDrawer;
+    if (!drawer) return;
 
-    drawPrintCard(ctx, dx, dy, dw, dh, { paper: false, radius: 10, shadowOffset: 5, strokeColor: THEME.BORDER_GOLD, lineWidth: 1.8 });
-    hits.add(dx, dy, dw, dh, () => {});
+    const ast = league.getV6Astrolabe();
+    const alignedStyle = getAligned12OClock(ast).style;
+    const allowance = getCrossStyleAllowance(ast);
+    const minExSlot = 4 - (drawer.kind === 'directive' ? allowance.maxWildcardDirectives : allowance.maxWildcardSkills);
+    const isWildSlot = drawer.slotIdx >= minExSlot;
 
-    drawButton(ctx, hits, dx + dw - 60, dy + 10, 46, 24, '关闭', () => {
-      this.drawerOpen = false;
-    }, { variant: 'ghost', fontSize: 11.5 });
+    const drawerH = 252;
+    const drawerY = colTopY + colTotalH - drawerH;
+    const drawerW = colW;
+    const drawerX = drawer.kind === 'skill' ? colX + totalW - drawerW : colX;
+    this.lastSkillDrawerRect = { x: drawerX, y: drawerY, w: drawerW, h: drawerH };
 
-    const sel = this.selected;
-    if (!sel) return;
-    if (sel.kind === 'passive') {
-      this.renderPassiveInspector(ctx, hits, league, sel.id, dx, dy, dw, dh, actions);
-    } else if (sel.kind === 'directive') {
-      this.renderDirectiveInspector(ctx, hits, league, sel.id, dx, dy, dw, dh, actions);
-    } else if (sel.kind === 'skill') {
-      this.renderSkillInspector(ctx, hits, league, sel.id, dx, dy, dw, dh, actions);
-    } else if (sel.kind === 'fusion') {
-      this.renderFusionInspector(ctx, hits, league, sel.id, dx, dy, dw, dh, actions);
-    } else if (sel.kind === 'seal') {
-      this.renderSealInspector(ctx, hits, league, sel.id, dx, dy, dw, dh, actions);
-    } else if (sel.kind === 'core') {
-      this.renderCoreInspector(ctx, hits, league, dx, dy, dw, dh, actions);
-    } else if (sel.kind === 'catalog_directives') {
-      this.renderDirectiveCatalog(ctx, hits, league, dx, dy, dw, dh, actions.onSave);
-    } else if (sel.kind === 'catalog_skills') {
-      this.renderSkillCatalog(ctx, hits, league, dx, dy, dw, dh, actions.onSave);
+    // 轻度压暗上方区域，手牌抽屉贴左、主动技抽屉贴右，底部出战条全程保持清晰可交互
+    ctx.fillStyle = 'rgba(7, 14, 11, 0.44)';
+    if (drawer.kind === 'skill') {
+      ctx.fillRect(colX, colTopY, totalW, colTotalH);
+      hits.add(colX, colTopY, totalW, colTotalH, () => {
+        SoundEngine.playClick();
+        this.skillDrawer = null;
+      });
+    } else {
+      ctx.fillRect(colX, colTopY, totalW, colTotalH);
+      hits.add(colX, colTopY, totalW, colTotalH, () => {
+        SoundEngine.playClick();
+        this.skillDrawer = null;
+      });
+    }
+
+    drawPrintCard(ctx, drawerX, drawerY, drawerW, drawerH, {
+      paper: true,
+      topBandColor: drawer.kind === 'directive' ? THEME.BRASS : '#4B6458',
+      topBandHeight: 4,
+      radius: 7,
+      shadowOffset: 4,
+      strokeColor: '#3B3124',
+      lineWidth: 1.8,
+    });
+    hits.add(drawerX, drawerY, drawerW, drawerH, () => {});
+
+    const slotTitle =
+      allowance.level >= 6
+        ? drawer.kind === 'directive'
+          ? t('meta.drawer_dir_uni', { n: drawer.slotIdx + 1 })
+          : t('meta.drawer_sk_uni', { n: drawer.slotIdx + 1 })
+        : drawer.kind === 'directive'
+        ? isWildSlot
+          ? t('meta.drawer_dir_wild', { n: drawer.slotIdx + 1 })
+          : t('meta.drawer_dir_ex', { n: drawer.slotIdx + 1, style: tStyleName(alignedStyle) })
+        : isWildSlot
+        ? t('meta.drawer_sk_wild', { n: drawer.slotIdx + 1 })
+        : t('meta.drawer_sk_ex', { n: drawer.slotIdx + 1, style: tStyleName(alignedStyle) });
+
+    this.drawHandText(ctx, slotTitle, drawerX + 14, drawerY + 21, { size: 13.5, bold: true, color: INK_DARK });
+
+    const isCJK = isCJKLocale();
+    const collapseBtnW = isCJK ? 68 : 76;
+    const uneqW = isCJK ? 58 : 74;
+    const allW = isCJK ? 88 : 106;
+    const aligW = isCJK ? 62 : 84;
+    let bx = drawerX + drawerW - 12;
+    bx -= collapseBtnW;
+    this.drawPaperButton(ctx, hits, bx, drawerY + 7, collapseBtnW, 28, t('meta.btn_collapse'), () => {
+      this.skillDrawer = null;
+    }, { style: 'ink_box', fontSize: 11.5 });
+
+    const pool = ast.checkpointPools[this.activeCheckpoint] ?? [];
+    const currentId = drawer.kind === 'directive' ? pool[drawer.slotIdx] : ast.equippedSkills[drawer.slotIdx];
+    if (currentId) {
+      bx -= uneqW + 6;
+      this.drawPaperButton(ctx, hits, bx, drawerY + 7, uneqW, 28, t('meta.btn_unequip'), () => {
+        const res = drawer.kind === 'directive' ? league.toggleV6CheckpointCard(this.activeCheckpoint, currentId) : league.toggleV6EquippedSkill(currentId);
+        if (res.ok) {
+          this.showNotice(t('meta.notice_unequipped_slot'));
+          onSave();
+        }
+      }, { style: 'stamp_btn', accent: INK_RED, fontSize: 11.5 });
+    }
+
+    bx -= allW + 6;
+    this.drawPaperButton(ctx, hits, bx, drawerY + 7, allW, 28, t('meta.filter_all_unlocked'), () => {
+      drawer.filter = 'all';
+      drawer.page = 0;
+    }, { style: drawer.filter === 'all' ? 'sticky' : 'ink_box', fontSize: 11.5 });
+
+    bx -= aligW + 6;
+    this.drawPaperButton(ctx, hits, bx, drawerY + 7, aligW, 28, t('meta.filter_aligned'), () => {
+      drawer.filter = 'aligned';
+      drawer.page = 0;
+    }, { style: drawer.filter === 'aligned' ? 'sticky' : 'ink_box', fontSize: 11.5 });
+
+    this.drawSketchRule(ctx, drawerX + 12, drawerY + 37, drawerX + drawerW - 12, drawerY + 37, 'rgba(31, 36, 33, 0.20)', 'drawer_top', 1.1);
+
+    const cols = 6;
+    const pageSize = 6;
+    const padX = 16;
+    const gapX = 10;
+    const cardW = Math.floor((drawerW - padX * 2 - gapX * (cols - 1)) / cols); // 122 when 816
+    const cardH = 166;
+    const cardY = drawerY + 46;
+
+    if (drawer.kind === 'directive') {
+      const unlockedList = ast.unlockedDirectives
+        .map(id => V6_DIRECTIVE_MAP[id])
+        .filter((d): d is V6DirectiveDef => !!d)
+        .filter(d => drawer.filter === 'all' || isDirectiveAllowedInExclusiveSlots(d, alignedStyle))
+        .sort((a, b) => {
+          const aCur = a.id === currentId ? 2 : pool.includes(a.id) ? 1 : 0;
+          const bCur = b.id === currentId ? 2 : pool.includes(b.id) ? 1 : 0;
+          if (aCur !== bCur) return bCur - aCur;
+          return (isDirectiveAllowedInExclusiveSlots(b, alignedStyle) ? 1 : 0) - (isDirectiveAllowedInExclusiveSlots(a, alignedStyle) ? 1 : 0);
+        });
+
+      const totalPages = Math.max(1, Math.ceil(unlockedList.length / pageSize));
+      if (drawer.page >= totalPages) drawer.page = totalPages - 1;
+      const slice = unlockedList.slice(drawer.page * pageSize, (drawer.page + 1) * pageSize);
+
+      if (slice.length === 0) {
+        this.drawHandText(ctx, t('meta.drawer_empty_dir'), drawerX + drawerW / 2, cardY + 76, { size: 12.5, color: INK_MUTED, align: 'center' });
+      }
+
+      const rowTotalW = slice.length * cardW + Math.max(0, slice.length - 1) * gapX;
+      const startX = drawerX + Math.max(padX, Math.floor((drawerW - rowTotalW) / 2));
+
+      slice.forEach((d, idx) => {
+        const ix = startX + idx * (cardW + gapX);
+        const isCurrent = d.id === currentId;
+        const otherIdx = pool.indexOf(d.id);
+        const isInOtherSlot = !isCurrent && otherIdx >= 0;
+        const isExclusive = isDirectiveAllowedInExclusiveSlots(d, alignedStyle);
+        const sats = ast.directiveSatellites[d.id]?.length ?? 0;
+        const zCol = ZONE_COLOR[d.zone];
+        const hov = !IS_MOBILE && hits.isHovered(ix, cardY - 4, cardW, cardH + 4);
+        if (hov) this.drawerHoverTarget = { kind: 'directive', id: d.id };
+        const iy = cardY - (hov ? 4 : 0);
+
+        // 精致竖版迷你手牌卡 (122×166)
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 16, 12, 0.22)';
+        ctx.beginPath();
+        ctx.roundRect(ix + 2.5, iy + 3.5, cardW, cardH, 6);
+        ctx.fill();
+
+        drawPrintCard(ctx, ix, iy, cardW, cardH, {
+          paper: true,
+          topBandColor: isCurrent ? INK_GREEN : zCol,
+          topBandHeight: 4,
+          radius: 6,
+          shadowOffset: 0,
+          strokeColor: isCurrent ? INK_GREEN : hov ? '#8B5E1A' : '#4A3E2E',
+          lineWidth: isCurrent || hov ? 2.0 : 1.2,
+        });
+        if (isCurrent) {
+          ctx.fillStyle = 'rgba(22, 101, 52, 0.07)';
+          ctx.fillRect(ix + 2, iy + 4, cardW - 4, cardH - 6);
+        }
+        ctx.restore();
+
+        // 顶角迷你徽标：TP + 区域
+        this.drawHandText(ctx, t('tactics.tp_cost', { cost: d.tpCost }), ix + 7, iy + 14.5, { size: 10.5, bold: true, color: INK_RED });
+        this.drawHandText(ctx, getZoneLabel(d.zone), ix + cardW - 7, iy + 14.5, { size: 10.5, bold: true, color: zCol, align: 'right' });
+        if (!isExclusive) {
+          this.drawHandText(ctx, t('meta.tag_cross_short'), ix + cardW / 2, iy + 14.5, { size: 9.5, bold: true, color: '#92400E', align: 'center' });
+        }
+
+        // 居中 84×84 方图视窗
+        const artSz = 84;
+        const artX = ix + Math.floor((cardW - artSz) / 2);
+        const artY = iy + 25;
+        ctx.save();
+        ctx.fillStyle = '#E5DAC2';
+        ctx.fillRect(artX - 1.5, artY - 1.5, artSz + 3, artSz + 3);
+        const dImg = AssetLoader.get(getDirectiveAssetId({ id: d.id, source: d.source, style: d.style, system: d.defenseSystem, tendency: d.tendency, zone: d.zone }));
+        if (dImg && typeof ctx.drawImage === 'function') {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(artX, artY, artSz, artSz, 3);
+          ctx.clip();
+          ctx.drawImage(dImg, artX, artY, artSz, artSz);
+          ctx.restore();
+        } else {
+          drawIcon(ctx, d.tendency === 'ATK' ? 'sword' : 'shield', artX + artSz / 2, artY + artSz / 2, 26, zCol);
+        }
+        ctx.strokeStyle = 'rgba(42, 34, 24, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(artX, artY, artSz, artSz);
+        this.drawTapeStrip(ctx, ix + cardW / 2, artY - 1, 22, 5, (idx % 2 === 0 ? -1 : 1) * 0.06);
+        if (sats > 0) {
+          ctx.fillStyle = 'rgba(20, 16, 12, 0.72)';
+          ctx.fillRect(artX + artSz - 10 * sats - 4, artY + artSz - 13, 10 * sats + 4, 13);
+          this.drawHandText(ctx, '★'.repeat(sats), artX + artSz - 2, artY + artSz - 6.5, { size: 9.5, bold: true, color: '#FACC15', align: 'right' });
+        }
+        ctx.restore();
+
+        // 卡名（英文自适应 2 行居中，避免卡片名截断）
+        if (isCJKLocale()) {
+          this.drawHandText(ctx, fitText(ctx, d.name, cardW - 12, 12, true), ix + cardW / 2, artY + artSz + 15, {
+            size: 12,
+            bold: true,
+            color: INK_DARK,
+            align: 'center',
+          });
+        } else {
+          const lines = wrapTextLines(ctx, d.name, cardW - 10, 10.5, true, 2, true);
+          const baseY = lines.length > 1 ? artY + artSz + 10 : artY + artSz + 15;
+          lines.forEach((ln, li) => {
+            this.drawHandText(ctx, ln, ix + cardW / 2, baseY + li * 11.5, {
+              size: 10.5,
+              bold: true,
+              color: INK_DARK,
+              align: 'center',
+            });
+          });
+        }
+
+        // 交互：点当前=卸下，点他槽=互换，点未装=替换/装入（均保持抽屉展开）
+        const doAction = () => {
+          const targetKey: V6CheckpointKey = ast.useUniversalPool ? 's1' : this.activeCheckpoint;
+          const syncUniversal = () => {
+            if (ast.useUniversalPool) {
+              const base = [...ast.checkpointPools.s1];
+              ast.checkpointPools.s2 = [...base];
+              ast.checkpointPools.s3 = [...base];
+              ast.checkpointPools.s4 = [...base];
+            }
+          };
+          if (isCurrent) {
+            const res = league.toggleV6CheckpointCard(this.activeCheckpoint, d.id);
+            if (res.ok) {
+              this.showNotice(t('meta.notice_unequipped_item', { name: d.name }));
+              onSave();
+            }
+            return;
+          }
+          if (isInOtherSlot) {
+            if (!isExclusive && !isWildSlot) {
+              SoundEngine.playWarning();
+              this.showNotice(t('meta.notice_cross_dir_only'));
+              return;
+            }
+            const curList = ast.checkpointPools[targetKey];
+            if (currentId && drawer.slotIdx < curList.length) {
+              const curDef = V6_DIRECTIVE_MAP[currentId];
+              const curIsEx = !!(curDef && isDirectiveAllowedInExclusiveSlots(curDef, alignedStyle));
+              if (!curIsEx && otherIdx < minExSlot) {
+                SoundEngine.playWarning();
+                this.showNotice(t('meta.notice_cross_dir_keep'));
+                return;
+              }
+              curList[drawer.slotIdx] = d.id;
+              curList[otherIdx] = currentId;
+            } else {
+              curList.splice(otherIdx, 1);
+              curList.push(d.id);
+            }
+            syncUniversal();
+            SoundEngine.playClick();
+            this.showNotice(t('meta.notice_swapped_dir', { name: d.name, n: drawer.slotIdx + 1 }));
+            onSave();
+            return;
+          }
+          const toRemove = currentId ?? (pool.length >= 4 ? pool[drawer.slotIdx] ?? pool[pool.length - 1] : undefined);
+          if (toRemove) league.toggleV6CheckpointCard(this.activeCheckpoint, toRemove);
+          const res = league.toggleV6CheckpointCard(this.activeCheckpoint, d.id);
+          if (!res.ok) {
+            if (toRemove) league.toggleV6CheckpointCard(this.activeCheckpoint, toRemove);
+            SoundEngine.playWarning();
+            this.showNotice(res.reason || t('meta.notice_rule_dir', { label: allowance.label }));
+          } else {
+            SoundEngine.playGoalCheer();
+            this.showNotice(t('meta.notice_equipped_item', { name: d.name }));
+            onSave();
+          }
+        };
+
+        const btnLbl = isCurrent ? t('meta.btn_cur_unequip') : isInOtherSlot ? t('meta.btn_swap_slot', { n: otherIdx + 1 }) : currentId ? t('meta.btn_replace') : t('meta.btn_equip_plus');
+        this.drawPaperButton(ctx, hits, ix + 8, iy + cardH - 27, cardW - 16, 20, btnLbl, doAction, {
+          style: isCurrent ? 'highlight' : isInOtherSlot ? 'ink_box' : 'sticky',
+          fontSize: 10.5,
+        });
+        hits.add(ix, iy, cardW, cardH - 28, doAction);
+      });
+      this.renderDrawerFooter(ctx, hits, drawerX, drawerY + drawerH - 30, drawerW, drawer.page, totalPages, unlockedList.length, p => { drawer.page = p; });
+    } else {
+      const eqSkills = ast.equippedSkills;
+      const unlockedList = ast.unlockedSkills
+        .map(id => V6_ACTIVE_SKILL_MAP[id])
+        .filter((s): s is (typeof V6_ACTIVE_SKILLS)[number] => !!s)
+        .filter(s => drawer.filter === 'all' || isSkillAllowedInExclusiveSlots(s, alignedStyle))
+        .sort((a, b) => {
+          const aCur = a.id === currentId ? 2 : eqSkills.includes(a.id) ? 1 : 0;
+          const bCur = b.id === currentId ? 2 : eqSkills.includes(b.id) ? 1 : 0;
+          if (aCur !== bCur) return bCur - aCur;
+          return (isSkillAllowedInExclusiveSlots(b, alignedStyle) ? 1 : 0) - (isSkillAllowedInExclusiveSlots(a, alignedStyle) ? 1 : 0);
+        });
+
+      const totalPages = Math.max(1, Math.ceil(unlockedList.length / pageSize));
+      if (drawer.page >= totalPages) drawer.page = totalPages - 1;
+      const slice = unlockedList.slice(drawer.page * pageSize, (drawer.page + 1) * pageSize);
+
+      if (slice.length === 0) {
+        this.drawHandText(ctx, t('meta.drawer_empty_sk'), drawerX + drawerW / 2, cardY + 76, { size: 12.5, color: INK_MUTED, align: 'center' });
+      }
+
+      const rowTotalW = slice.length * cardW + Math.max(0, slice.length - 1) * gapX;
+      const startX = drawerX + Math.max(padX, Math.floor((drawerW - rowTotalW) / 2));
+
+      slice.forEach((sk, idx) => {
+        const ix = startX + idx * (cardW + gapX);
+        const isCurrent = sk.id === currentId;
+        const otherIdx = eqSkills.indexOf(sk.id);
+        const isInOtherSlot = !isCurrent && otherIdx >= 0;
+        const isExclusive = isSkillAllowedInExclusiveSlots(sk, alignedStyle);
+        const br = ast.skillBranchChoice[sk.id] ?? 'A';
+        const hov = !IS_MOBILE && hits.isHovered(ix, cardY - 4, cardW, cardH + 4);
+        if (hov) this.drawerHoverTarget = { kind: 'skill', id: sk.id };
+        const iy = cardY - (hov ? 4 : 0);
+
+        // 精致竖版迷你绝技卡 (122×166)
+        ctx.save();
+        ctx.fillStyle = 'rgba(12, 16, 14, 0.30)';
+        ctx.beginPath();
+        ctx.roundRect(ix + 2.5, iy + 3.5, cardW, cardH, 6);
+        ctx.fill();
+
+        drawRoundRect(
+          ctx,
+          ix,
+          iy,
+          cardW,
+          cardH,
+          6,
+          isCurrent ? '#1B382B' : '#152A21',
+          isCurrent ? '#E8F78A' : hov ? THEME.BRASS : 'rgba(216, 168, 66, 0.58)',
+          isCurrent || hov ? 2.0 : 1.2
+        );
+        ctx.fillStyle = isCurrent ? '#A3E635' : THEME.BRASS;
+        ctx.beginPath();
+        ctx.roundRect(ix + 1, iy + 1, cardW - 2, 4, [5, 5, 0, 0]);
+        ctx.fill();
+        ctx.restore();
+
+        // 顶角迷你徽标：CD + 分支
+        this.drawHandText(ctx, `${sk.cooldownMinutes}'`, ix + 7, iy + 14.5, { size: 10.5, bold: true, color: CHALK_WARM });
+        this.drawHandText(ctx, t('tactics.skill_branch', { br }), ix + cardW - 7, iy + 14.5, { size: 10.5, bold: true, color: '#E8F78A', align: 'right' });
+        if (!isExclusive) {
+          this.drawHandText(ctx, t('meta.tag_cross_short'), ix + cardW / 2, iy + 14.5, { size: 9.5, bold: true, color: CHALK_WARM, align: 'center' });
+        }
+
+        // 居中 82×82 贴纸视窗
+        const artSz = 82;
+        const artX = ix + Math.floor((cardW - artSz) / 2);
+        const artY = iy + 26;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 18, 14, 0.50)';
+        ctx.beginPath();
+        ctx.roundRect(artX - 3, artY - 3, artSz + 6, artSz + 6, 5);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(243, 210, 122, 0.24)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
+        if (skImg && typeof ctx.drawImage === 'function') {
+          ctx.drawImage(skImg, artX, artY, artSz, artSz);
+        } else {
+          this.drawChalkGlyph(ctx, 'keystone', artX + artSz / 2, artY + artSz / 2, 36, CHALK_WARM, CHALK_WHITE);
+        }
+        ctx.restore();
+
+        // 卡名（英文自适应 2 行居中，避免技能名截断）
+        if (isCJKLocale()) {
+          this.drawHandText(ctx, fitText(ctx, sk.name, cardW - 12, 12, true), ix + cardW / 2, artY + artSz + 15, {
+            size: 12,
+            bold: true,
+            color: CHALK_WHITE,
+            align: 'center',
+          });
+        } else {
+          const lines = wrapTextLines(ctx, sk.name, cardW - 10, 10.5, true, 2, true);
+          const baseY = lines.length > 1 ? artY + artSz + 10 : artY + artSz + 15;
+          lines.forEach((ln, li) => {
+            this.drawHandText(ctx, ln, ix + cardW / 2, baseY + li * 11.5, {
+              size: 10.5,
+              bold: true,
+              color: CHALK_WHITE,
+              align: 'center',
+            });
+          });
+        }
+
+        const doAction = () => {
+          if (isCurrent) {
+            const res = league.toggleV6EquippedSkill(sk.id);
+            if (res.ok) {
+              this.showNotice(t('meta.notice_unequipped_item', { name: sk.name }));
+              onSave();
+            }
+            return;
+          }
+          if (isInOtherSlot) {
+            if (!isExclusive && !isWildSlot) {
+              SoundEngine.playWarning();
+              this.showNotice(t('meta.notice_cross_sk_only'));
+              return;
+            }
+            if (currentId && drawer.slotIdx < eqSkills.length) {
+              const curSk = V6_ACTIVE_SKILL_MAP[currentId];
+              const curIsEx = !!(curSk && isSkillAllowedInExclusiveSlots(curSk, alignedStyle));
+              if (!curIsEx && otherIdx < minExSlot) {
+                SoundEngine.playWarning();
+                this.showNotice(t('meta.notice_cross_sk_keep'));
+                return;
+              }
+              eqSkills[drawer.slotIdx] = sk.id;
+              eqSkills[otherIdx] = currentId;
+            } else {
+              eqSkills.splice(otherIdx, 1);
+              eqSkills.push(sk.id);
+            }
+            SoundEngine.playClick();
+            this.showNotice(t('meta.notice_swapped_sk', { name: sk.name, n: drawer.slotIdx + 1 }));
+            onSave();
+            return;
+          }
+          const toRemove = currentId ?? (eqSkills.length >= 4 ? eqSkills[drawer.slotIdx] ?? eqSkills[eqSkills.length - 1] : undefined);
+          if (toRemove) league.toggleV6EquippedSkill(toRemove);
+          const res = league.toggleV6EquippedSkill(sk.id);
+          if (!res.ok) {
+            if (toRemove) league.toggleV6EquippedSkill(toRemove);
+            SoundEngine.playWarning();
+            this.showNotice(res.reason || t('meta.notice_rule_sk', { label: allowance.label }));
+          } else {
+            SoundEngine.playGoalCheer();
+            this.showNotice(t('meta.notice_equipped_item', { name: sk.name }));
+            onSave();
+          }
+        };
+
+        const btnLbl = isCurrent ? t('meta.btn_cur_sk_unequip', { n: drawer.slotIdx + 1 }) : isInOtherSlot ? t('meta.btn_swap_sk', { n: otherIdx + 1 }) : currentId ? t('meta.btn_replace') : t('meta.btn_equip_plus');
+        if (isInOtherSlot) {
+          ctx.save();
+          ctx.fillStyle = hov ? 'rgba(243, 210, 122, 0.22)' : 'rgba(245, 239, 226, 0.08)';
+          ctx.strokeStyle = hov ? CHALK_WARM : 'rgba(245, 239, 226, 0.36)';
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([4, 3]);
+          ctx.fillRect(ix + 8, iy + cardH - 27, cardW - 16, 20);
+          ctx.strokeRect(ix + 8, iy + cardH - 27, cardW - 16, 20);
+          ctx.setLineDash([]);
+          this.drawHandText(ctx, btnLbl, ix + cardW / 2, iy + cardH - 16.5, {
+            size: 10.5,
+            bold: true,
+            color: hov ? CHALK_WARM : 'rgba(245, 239, 226, 0.82)',
+            align: 'center',
+          });
+          ctx.restore();
+          hits.add(ix, iy, cardW, cardH, doAction);
+        } else {
+          this.drawPaperButton(ctx, hits, ix + 8, iy + cardH - 27, cardW - 16, 20, btnLbl, doAction, {
+            style: isCurrent ? 'highlight' : 'sticky',
+            fontSize: 10.5,
+          });
+          hits.add(ix, iy, cardW, cardH - 28, doAction);
+        }
+      });
+      this.renderDrawerFooter(ctx, hits, drawerX, drawerY + drawerH - 30, drawerW, drawer.page, totalPages, unlockedList.length, p => { drawer.page = p; });
     }
   }
 
-  private getInspectorConnectedNodes(
+  private renderDrawerFooter(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    x: number,
+    y: number,
+    w: number,
+    page: number,
+    totalPages: number,
+    totalCount: number,
+    onPage: (next: number) => void
+  ): void {
+    this.drawPaperButton(ctx, hits, x + 14, y - 3, 78, 28, t('tactics.prev_page'), () => onPage(Math.max(0, page - 1)), { disabled: page === 0, style: 'ink_box', fontSize: 11.5 });
+    const footerHint = IS_MOBILE
+      ? t('meta.drawer_footer_mobile', { cur: page + 1, total: totalPages, n: totalCount })
+      : t('meta.drawer_footer_desktop', { cur: page + 1, total: totalPages, n: totalCount });
+    this.drawHandText(ctx, footerHint, x + w / 2, y + 10.5, { size: 11.5, color: INK_MUTED, align: 'center' });
+    this.drawPaperButton(ctx, hits, x + w - 92, y - 3, 78, 28, t('tactics.next_page'), () => onPage(Math.min(totalPages - 1, page + 1)), { disabled: page >= totalPages - 1, style: 'ink_box', fontSize: 11.5 });
+  }
+
+  // ==================== 右侧伴读《主教练笔记》（336×468，与大书等高不抢戏） ====================
+
+  private renderCoachNotebook(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+    actions: { onSave: () => void }
+  ): void {
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 10, 8, 0.52)';
+    ctx.beginPath();
+    ctx.roundRect(dx + 5, dy + 7, dw - 2, dh - 2, 8);
+    ctx.fill();
+
+    // 深色皮质伴读笔记底板（暗调低抢眼度，把视觉重心完全让给中央米白大书）
+    const noteGrad = ctx.createLinearGradient(dx, dy, dx, dy + dh);
+    noteGrad.addColorStop(0, '#18241E');
+    noteGrad.addColorStop(1, '#101915');
+    drawRoundRect(ctx, dx, dy, dw, dh, 8, noteGrad, 'rgba(216, 168, 66, 0.34)', 1.4);
+    ctx.strokeStyle = 'rgba(216, 168, 66, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(dx + 5, dy + 5, dw - 10, dh - 10, 5);
+    ctx.stroke();
+    ctx.restore();
+    hits.add(dx, dy, dw, dh, () => {});
+
+    this.inDarkNotebook = true;
+    const fadeP = this.noteFadeTimer > 0 ? 1 - this.noteFadeTimer / this.noteFadeDuration : 1;
+    ctx.save();
+    if (fadeP < 1) {
+      ctx.globalAlpha = easeOutCubic(fadeP);
+      ctx.translate(0, (1 - easeOutCubic(fadeP)) * 6);
+    }
+
+    const isHoverPreview = !!this.drawerHoverTarget;
+    const sel = this.drawerHoverTarget ?? this.selected;
+    if (!sel) {
+      this.renderNotebookOverview(ctx, hits, league, dx, dy, dw, dh, actions.onSave);
+      ctx.restore();
+      this.inDarkNotebook = false;
+      return;
+    }
+
+    if (isHoverPreview) {
+      this.drawHandText(ctx, t('meta.hover_preview'), dx + 22, dy + 32, { size: 11.5, bold: true, color: '#F3D27A' });
+    } else {
+      this.drawPaperButton(ctx, hits, dx + 22, dy + 22, 126, 24, t('meta.back_overview'), () => {
+        this.selected = null;
+        this.noteFadeTimer = this.noteFadeDuration;
+      }, { style: 'ink_box', fontSize: 11.5 });
+    }
+
+    if (sel.kind === 'passive') {
+      this.renderPassiveNote(ctx, hits, league, sel.id, dx, dy + 58, dw, dh - 80, actions);
+    } else if (sel.kind === 'directive') {
+      this.renderDirectiveNote(ctx, hits, league, sel.id, dx, dy + 58, dw, dh - 80, actions);
+    } else if (sel.kind === 'skill') {
+      this.renderSkillNote(ctx, hits, league, sel.id, dx, dy + 58, dw, dh - 80, actions);
+    } else if (sel.kind === 'fusion') {
+      this.renderFusionNote(ctx, hits, league, sel.id, dx, dy + 58, dw, dh - 80, actions);
+    } else if (sel.kind === 'seal') {
+      this.renderSealNote(ctx, hits, league, sel.id, dx, dy + 58, dw, dh - 80, actions);
+    } else if (sel.kind === 'core') {
+      this.renderCoreNote(ctx, hits, league, dx, dy + 58, dw, dh - 80, actions);
+    }
+    ctx.restore();
+    this.inDarkNotebook = false;
+  }
+
+  /**
+   * 深色伴读笔记总览态
+   */
+  private renderNotebookOverview(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    league: LeagueManager,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+    onSave: () => void
+  ): void {
+    const ast = league.getV6Astrolabe();
+    const pt = league.getState().metaPointsTotal;
+    const aligned = getAlignedFusions(ast.outerRingStep, ast.innerRingStep)[0];
+    const isMaster = this.openBookKind === 'master';
+    const sealInfo = getMasterySealLevelInfo(ast);
+    const activeBook: TacticalBookRef =
+      this.openBookKind === 'system'
+        ? { kind: 'system', system: aligned.system }
+        : { kind: 'style', style: aligned.style };
+    const bookProg = isMaster
+      ? {
+          title: t('meta.master_title'),
+          unlocked: sealInfo.completedBooks,
+          total: 9,
+          remaining: Math.max(0, 9 - sealInfo.completedBooks),
+          pct: Math.round((sealInfo.completedBooks / 9) * 100),
+          completed: sealInfo.completedBooks >= 9,
+        }
+      : getTacticalBookProgress(ast, activeBook);
+
+    const padX = dx + 22;
+    const writeW = dw - 44;
+
+    // 抬头
+    this.drawHandText(ctx, "Coach's Margin Notes", padX, dy + 28, { size: 10.5, italic: true, color: 'rgba(243, 210, 122, 0.72)' });
+    this.drawHandText(ctx, t('meta.note_title'), padX, dy + 48, { size: 19, bold: true, color: '#F2EAD6' });
+    this.drawSketchRule(ctx, padX, dy + 64, padX + writeW, dy + 64, 'rgba(243, 210, 122, 0.28)', 'ov_r0', 1.1);
+
+    // 段落 1：当前手册完成度
+    const s1Y = dy + 82;
+    this.drawHandText(ctx, bookProg.title, padX, s1Y + 10, { size: 16, bold: true, color: '#F2EAD6' });
+    this.drawHandText(ctx, `${bookProg.pct}%`, padX + writeW, s1Y + 10, {
+      size: 18,
+      bold: true,
+      color: bookProg.completed ? '#FACC15' : '#86EFAC',
+      align: 'right',
+    });
+    this.drawHighlighterBar(ctx, padX, s1Y + 28, writeW, 8, bookProg.pct / 100, bookProg.completed ? '#FACC15' : '#4ADE80');
+
+    if (isMaster) {
+      drawWrappedText(
+        ctx,
+        t('meta.note_master_desc', { lv: sealInfo.level, bonus: sealInfo.allStatBonus, done: sealInfo.completedBooks }),
+        padX,
+        s1Y + 48,
+        writeW,
+        19,
+        { size: 12, color: '#B6C4BC', maxLines: 3 }
+      );
+    } else if (bookProg.completed) {
+      drawWrappedText(ctx, t('meta.note_done_desc'), padX, s1Y + 48, writeW, 19, { size: 12, color: '#86EFAC', maxLines: 3 });
+    } else {
+      drawWrappedText(
+        ctx,
+        t('meta.note_prog_desc', { unlocked: bookProg.unlocked, total: bookProg.total, rem: bookProg.remaining }),
+        padX,
+        s1Y + 48,
+        writeW,
+        19,
+        { size: 12, color: '#B6C4BC', maxLines: 3 }
+      );
+    }
+
+    this.drawSketchRule(ctx, padX, s1Y + 120, padX + writeW, s1Y + 120, 'rgba(243, 210, 122, 0.22)', 'ov_r1', 1.1, true);
+
+    // 段落 2：流派 × 防线 战术联动
+    const f = aligned.fusion;
+    const fUnl = ast.unlockedFusions.includes(f.id);
+    const fPre = this.canUnlockNodeReady(ast, 'fusion', f.id);
+    const fBr = (ast.fusionBranchChoice[f.id] ?? 'A') === 'B' ? f.branchB : f.branchA;
+
+    const s2Y = s1Y + 136;
+    this.drawHandText(ctx, t('meta.note_fusion_hdr', { style: tStyleName(aligned.style), sys: SYSTEM_LABELS[aligned.system].name }), padX, s2Y + 8, {
+      size: 11.5,
+      italic: true,
+      color: '#9CAFA4',
+    });
+    this.drawHandText(ctx, `${f.name}`, padX, s2Y + 30, { size: 16, bold: true, color: '#F3D27A' });
+    if (fUnl) drawStamp(ctx, t('meta.stamp_unlocked'), padX + writeW - 26, s2Y + 22, '#86EFAC', -7, 0.62);
+    else if (fPre.ok) drawStamp(ctx, t('meta.stamp_ready'), padX + writeW - 26, s2Y + 22, '#FCA5A5', -7, 0.62);
+
+    drawWrappedText(ctx, `${fBr.label}: ${fBr.desc}`, padX, s2Y + 50, writeW, 18, { size: 12, color: '#D4DDD8', maxLines: 3 });
+
+    if (!fUnl && fPre.ok && pt >= f.unlockCost) {
+      this.drawPaperButton(ctx, hits, padX, s2Y + 114, writeW, 30, t('meta.btn_unlock_fusion', { cost: f.unlockCost }), () => {
+        ast.locked = true;
+        const r = league.unlockV6Fusion(f.id);
+        if (r.ok) {
+          SoundEngine.playGoalCheer();
+          this.showNotice(t('meta.notice_fusion_ok', { name: f.name }));
+          onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_unlock_fail'));
+        }
+      }, { style: 'stamp_btn', accent: '#FCA5A5', fontSize: 12.5 });
+    } else {
+      this.drawPaperButton(ctx, hits, padX, s2Y + 114, writeW, 28, t('meta.btn_view_fusion'), () => {
+        this.selectNode({ kind: 'fusion', id: f.id });
+      }, { style: 'ink_box', fontSize: 12 });
+    }
+
+    // 底部高亮可解锁节点按钮
+    const unlockableCount = this.countUnlockableInActiveBook(league);
+    this.drawPaperButton(
+      ctx,
+      hits,
+      padX,
+      dy + dh - 52,
+      writeW,
+      32,
+      this.highlightUnlockables ? t('meta.btn_hi_on', { n: unlockableCount }) : t('meta.btn_hi_off', { n: unlockableCount }),
+      () => {
+        this.highlightUnlockables = !this.highlightUnlockables;
+      },
+      { style: 'highlight', accent: this.highlightUnlockables ? THEME.LIME : '#D9F07E', fontSize: 12.5 }
+    );
+  }
+
+  private getConnectedNodes(
     league: LeagueManager,
     kind: 'passive' | 'directive' | 'skill' | 'fusion',
     id: string
@@ -3979,21 +4294,9 @@ export class MetaScreen {
   } {
     const ast = league.getV6Astrolabe();
     const isUnl = (k: 'passive' | 'directive' | 'skill' | 'fusion', nid: string) =>
-      k === 'passive'
-        ? ast.unlockedPassives.includes(nid)
-        : k === 'directive'
-        ? ast.unlockedDirectives.includes(nid)
-        : k === 'skill'
-        ? ast.unlockedSkills.includes(nid)
-        : ast.unlockedFusions.includes(nid);
+      k === 'passive' ? ast.unlockedPassives.includes(nid) : k === 'directive' ? ast.unlockedDirectives.includes(nid) : k === 'skill' ? ast.unlockedSkills.includes(nid) : ast.unlockedFusions.includes(nid);
     const labelOf = (k: 'passive' | 'directive' | 'skill' | 'fusion', nid: string) =>
-      k === 'passive'
-        ? V6_PASSIVE_MAP[nid]?.name ?? nid
-        : k === 'directive'
-        ? V6_DIRECTIVE_MAP[nid]?.name ?? nid
-        : k === 'skill'
-        ? V6_ACTIVE_SKILL_MAP[nid]?.name ?? nid
-        : V6_FUSION_MAP[nid]?.name ?? nid;
+      k === 'passive' ? V6_PASSIVE_MAP[nid]?.name ?? nid : k === 'directive' ? V6_DIRECTIVE_MAP[nid]?.name ?? nid : k === 'skill' ? V6_ACTIVE_SKILL_MAP[nid]?.name ?? nid : V6_FUSION_MAP[nid]?.name ?? nid;
 
     const upstream = getV6NodePrerequisites(kind, id).prereqs.map(pre => ({
       kind: pre.kind,
@@ -4004,27 +4307,17 @@ export class MetaScreen {
 
     const downstream: Array<{ kind: 'passive' | 'directive' | 'skill' | 'fusion'; id: string; label: string; unlocked: boolean }> = [];
     const checkDown = (candKind: 'passive' | 'directive' | 'skill' | 'fusion', candId: string) => {
-      const pres = getV6NodePrerequisites(candKind, candId).prereqs;
-      if (pres.some(p => p.kind === kind && p.id === id)) {
+      if (getV6NodePrerequisites(candKind, candId).prereqs.some(p => p.kind === kind && p.id === id)) {
         downstream.push({ kind: candKind, id: candId, label: labelOf(candKind, candId), unlocked: isUnl(candKind, candId) });
       }
     };
     for (const p of V6_ALL_PASSIVES) checkDown('passive', p.id);
-    for (const sk of V6_ACTIVE_SKILLS) {
-      if (sk.source === 'style' || sk.source === 'formation') checkDown('skill', sk.id);
-    }
-    for (const d of V6_DIRECTIVES) {
-      if (d.source === 'style' || d.source === 'formation') checkDown('directive', d.id);
-    }
-    for (const al of getAlignedFusions(ast.outerRingStep, ast.innerRingStep)) {
-      if (kind === 'passive' && (id === STYLE_ORIGIN_PASSIVE[al.style] || id === SYSTEM_ORIGIN_PASSIVE[al.system])) {
-        downstream.push({ kind: 'fusion', id: al.fusion.id, label: al.fusion.name, unlocked: isUnl('fusion', al.fusion.id) });
-      }
-    }
+    for (const sk of V6_ACTIVE_SKILLS) if (sk.source === 'style' || sk.source === 'formation') checkDown('skill', sk.id);
+    for (const d of V6_DIRECTIVES) if (d.source === 'style' || d.source === 'formation') checkDown('directive', d.id);
     return { upstream, downstream };
   }
 
-  private renderRelationNavSection(
+  private renderRelationFooter(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4034,40 +4327,38 @@ export class MetaScreen {
     y: number,
     dw: number
   ): void {
-    const { upstream, downstream } = this.getInspectorConnectedNodes(league, kind, id);
+    const { upstream, downstream } = this.getConnectedNodes(league, kind, id);
     if (upstream.length === 0 && downstream.length === 0) return;
 
-    const boxH = 66;
-    drawRoundRect(ctx, dx + 16, y, dw - 32, boxH, 7, 'rgba(9, 18, 14, 0.92)', 'rgba(216, 168, 66, 0.32)', 1.1);
-    const drawRow = (
-      rowY: number,
-      tag: string,
-      tagCol: string,
-      list: Array<{ kind: 'passive' | 'directive' | 'skill' | 'fusion'; id: string; label: string; unlocked: boolean }>
-    ) => {
-      drawText(ctx, tag, dx + 24, rowY + 11, { size: 11, bold: true, color: tagCol });
+    const padX = dx + 22;
+    const w = dw - 44;
+    this.drawSketchRule(ctx, padX, y - 4, padX + w, y - 4, 'rgba(243, 210, 122, 0.22)', `rel_${id}`, 1, true);
+
+    const drawRow = (rowY: number, tag: string, tagCol: string, list: Array<{ kind: 'passive' | 'directive' | 'skill' | 'fusion'; id: string; label: string; unlocked: boolean }>) => {
+      this.drawHandText(ctx, tag, padX, rowY + 10, { size: 11.5, bold: true, color: tagCol });
       if (list.length === 0) {
-        drawText(ctx, '无（起点 / 终端节点）', dx + 78, rowY + 11, { size: 10.5, color: THEME.TX3 });
+        this.drawHandText(ctx, t('meta.rel_none'), padX + 34, rowY + 10, { size: 11, color: '#9CAFA4' });
         return;
       }
-      let cx = dx + 78;
-      const maxRight = dx + dw - 22;
-      for (const item of list.slice(0, 3)) {
-        const txt = fitText(ctx, `${item.unlocked ? '✓' : '○'}${item.label}`, 86, 10.5, true, true);
-        const cw = Math.min(94, maxRight - cx);
+      let cx = padX + 34;
+      const maxRight = padX + w;
+      for (const item of list.slice(0, 2)) {
+        const cw = Math.min(104, maxRight - cx);
         if (cw < 48) break;
-        drawButton(ctx, hits, cx, rowY, cw, 22, txt, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: item.kind, id: item.id };
-        }, { variant: item.unlocked ? 'lime' : 'ghost', fontSize: 10 });
+        const txt = `${item.unlocked ? '✓' : '○'}${item.label}`;
+        this.drawPaperButton(ctx, hits, cx, rowY, cw, 20, txt, () => this.selectNode({ kind: item.kind, id: item.id }), {
+          style: item.unlocked ? 'highlight' : 'ink_box',
+          accent: '#DCFCE7',
+          fontSize: 11,
+        });
         cx += cw + 5;
       }
     };
-    drawRow(y + 8, '● 前置', '#FBBF24', upstream);
-    drawRow(y + 36, '● 后续', '#34D399', downstream);
+    drawRow(y + 2, t('meta.rel_pre'), '#F3D27A', upstream);
+    drawRow(y + 26, t('meta.rel_next'), '#86EFAC', downstream);
   }
 
-  private renderPassiveInspector(
+  private renderPassiveNote(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4075,7 +4366,7 @@ export class MetaScreen {
     dx: number,
     dy: number,
     dw: number,
-    _dh: number,
+    dh: number,
     actions: { onSave: () => void }
   ): void {
     const p = V6_PASSIVE_MAP[passiveId];
@@ -4084,82 +4375,49 @@ export class MetaScreen {
     const pt = league.getState().metaPointsTotal;
     const unlocked = ast.unlockedPassives.includes(passiveId);
     const prereq = this.canUnlockNodeReady(ast, 'passive', passiveId);
-    const accent = p.style ? STYLE_LABELS[p.style].color : p.system ? SYSTEM_LABELS[p.system].color : '#38BDF8';
-    const tierLabel = p.tier === 'origin' ? '天赋原点' : p.tier === 'rare' ? '稀有被动' : '永久被动';
+    const padX = dx + 22;
+    const w = dw - 44;
 
-    drawBadge(ctx, dx + 16, dy + 12, 78, 22, tierLabel, '#0F172A', accent);
-    drawBadge(ctx, dx + 100, dy + 12, 62, 22, p.tendency === 'ATK' ? '进攻线' : '防守线', '#1E293B', p.tendency === 'ATK' ? '#FB7185' : '#4ADE80');
+    const w1 = this.drawInkTag(ctx, padX, dy + 4, p.tier === 'origin' ? t('meta.tag_origin') : p.tier === 'rare' ? t('meta.tag_rare') : t('meta.tag_passive'), '#F3D27A');
+    this.drawInkTag(ctx, padX + w1 + 6, dy + 4, p.tendency === 'ATK' ? t('meta.tag_atk_line') : t('meta.tag_def_line'), p.tendency === 'ATK' ? '#FCA5A5' : '#86EFAC');
+    this.drawHandText(ctx, p.name, padX, dy + 42, { size: 19, bold: true, color: '#F2EAD6' });
 
-    drawText(ctx, p.name, dx + 16, dy + 50, { size: 18, bold: true, color: THEME.TX1 });
-    drawText(
-      ctx,
-      p.source === 'style' && p.style
-        ? `${STYLE_LABELS[p.style].name} · 永久生效数值节点`
-        : p.source === 'system' && p.system
-        ? `${SYSTEM_LABELS[p.system].name} · 使用该防线体系时生效`
-        : `${p.formation} 阵型专精被动`,
-      dx + 16,
-      dy + 72,
-      { size: 11.5, color: THEME.TX2 }
-    );
-
-    drawRoundRect(ctx, dx + 16, dy + 88, dw - 32, 70, 8, 'rgba(20, 83, 45, 0.25)', accent, 1.3);
-    drawText(ctx, '永久数值 / 机制增益', dx + 26, dy + 105, { size: 11.5, bold: true, color: THEME.GOLD_LIGHT });
-    drawWrappedText(ctx, p.desc, dx + 26, dy + 124, dw - 52, 17, { size: 12, color: THEME.TX1, maxLines: 2 });
-
-    drawRoundRect(ctx, dx + 16, dy + 170, dw - 32, 54, 8, THEME.BG_CARD, unlocked || prereq.ok ? THEME.GREEN : '#F59E0B');
-    drawWrappedText(
-      ctx,
-      unlocked
-        ? '✓ 该节点已点亮，后续星团已导通！'
-        : prereq.ok
-        ? '✓ 前置星轨已连通，可立即点亮此节点。'
-        : `🔒 ${prereq.reason}`,
-      dx + 26,
-      dy + 183,
-      dw - 52,
-      16,
-      { size: 11.5, color: unlocked || prereq.ok ? THEME.GREEN : '#FBBF24', maxLines: 2 }
-    );
+    ctx.save();
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.10)';
+    ctx.fillRect(padX, dy + 62, w, 82);
+    ctx.fillStyle = '#4ADE80';
+    ctx.fillRect(padX, dy + 62, 3, 82);
+    ctx.restore();
+    this.drawHandText(ctx, t('meta.perm_bonus'), padX + 10, dy + 78, { size: 12.5, bold: true, color: '#86EFAC' });
+    drawWrappedText(ctx, p.desc, padX + 10, dy + 96, w - 16, 17, { size: 12.5, color: '#E2EBE6', maxLines: 3 });
 
     if (!unlocked) {
       const canBuy = prereq.ok && pt >= p.unlockCost;
-      drawButton(
-        ctx,
-        hits,
-        dx + 16,
-        dy + 236,
-        dw - 32,
-        38,
-        !prereq.ok ? '前置连线未点亮' : pt >= p.unlockCost ? `点亮被动 (消耗 ${p.unlockCost}pt)` : `点数不足 (需要 ${p.unlockCost}pt)`,
-        () => {
-          const r = league.unlockV6Passive(passiveId);
-          if (r.ok) {
-            SoundEngine.playGoalCheer();
-            this.notice = `已点亮永久被动【${p.name}】！`;
-            actions.onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '无法解锁';
-          }
-        },
-        { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 12.5 }
-      );
-
-      if (prereq.missing.length > 0) {
-        const firstMissing = prereq.missing[0];
-        drawButton(ctx, hits, dx + 16, dy + 282, dw - 32, 30, `查看前置节点：【${firstMissing.label}】 ▶`, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: firstMissing.kind, id: firstMissing.id };
-        }, { variant: 'primary', fontSize: 11.5 });
-      }
+      if (!prereq.ok) drawWrappedText(ctx, `🔒 ${prereq.reason}`, padX, dy + 158, w, 16, { size: 11.5, color: '#F3D27A', maxLines: 2 });
+      this.drawPaperButton(ctx, hits, padX, dy + 196, w, 34, !prereq.ok ? t('meta.btn_need_pre') : pt >= p.unlockCost ? t('meta.btn_unlock_node', { cost: p.unlockCost }) : t('meta.btn_no_pts', { cost: p.unlockCost }), () => {
+        const prevLv = getMasterySealLevelInfo(ast).level;
+        const r = league.unlockV6Passive(passiveId);
+        if (r.ok) {
+          league.markTutorialStep('meta');
+          SoundEngine.playGoalCheer();
+          this.triggerUnlockFx(`passive:${passiveId}`, CHALK_WARM);
+          const nextLv = getMasterySealLevelInfo(league.getV6Astrolabe()).level;
+          this.showNotice(nextLv > prevLv ? t('meta.notice_book_complete', { lv: nextLv }) : t('meta.notice_passive_ok', { name: p.name }));
+          actions.onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_unlock_fail'));
+        }
+      }, { style: canBuy ? 'stamp_btn' : 'ink_box', accent: '#FCA5A5', disabled: !canBuy, fontSize: 13 });
     } else {
-      drawBadge(ctx, dx + 16, dy + 236, dw - 32, 34, '永久被动已激活 ✓', '#14532D', THEME.GREEN);
+      drawStamp(ctx, t('meta.stamp_mastered'), padX + w - 30, dy + 38, '#86EFAC', -7, 0.68);
+      this.drawHandText(ctx, t('meta.passive_active'), padX, dy + 174, { size: 13, bold: true, color: '#86EFAC' });
     }
-    this.renderRelationNavSection(ctx, hits, league, 'passive', passiveId, dx, dy + 326, dw);
+
+    this.renderRelationFooter(ctx, hits, league, 'passive', passiveId, dx, dy + dh - 56, dw);
   }
 
-  private renderDirectiveInspector(
+  private renderDirectiveNote(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4167,7 +4425,7 @@ export class MetaScreen {
     dx: number,
     dy: number,
     dw: number,
-    _dh: number,
+    dh: number,
     actions: { onSave: () => void }
   ): void {
     const def = V6_DIRECTIVE_MAP[dirId];
@@ -4179,165 +4437,95 @@ export class MetaScreen {
     const sats = ast.directiveSatellites[dirId] ?? [];
     const pool = ast.checkpointPools[this.activeCheckpoint] ?? [];
     const equipped = pool.includes(dirId);
-    const zCol = ZONE_COLOR[def.zone];
+    const padX = dx + 22;
+    const w = dw - 44;
 
-    drawBadge(ctx, dx + 16, dy + 10, 60, 20, `${ZONE_LABEL[def.zone]}·${def.tendency === 'ATK' ? '攻' : '守'}`, '#0F172A', zCol);
-    drawBadge(ctx, dx + 82, dy + 10, 46, 20, `${def.tpCost} TP`, '#78350F', THEME.GOLD_LIGHT);
-    drawBadge(ctx, dx + 134, dy + 10, 62, 20, `${def.durationMinutes} 分钟`, '#1E293B', '#7DD3FC');
+    const w1 = this.drawInkTag(ctx, padX, dy + 2, `${getZoneLabel(def.zone)}·${def.tendency === 'ATK' ? t('tactics.tend_atk') : t('tactics.tend_def')}`, '#93C5FD');
+    const w2 = this.drawInkTag(ctx, padX + w1 + 5, dy + 2, t('tactics.tp_cost', { cost: def.tpCost }), '#FCA5A5');
+    this.drawInkTag(ctx, padX + w1 + w2 + 10, dy + 2, t('meta.dur_min', { min: def.durationMinutes }), '#F2EAD6');
+    this.drawHandText(ctx, def.name, padX, dy + 36, { size: 17.5, bold: true, color: '#F2EAD6' });
 
-    // 若为流派双阶手牌，抽屉顶部同样提供 [1TP稳] / [2TP爆] 快捷切换
-    if (def.source === 'style' && def.style) {
-      const sibling = V6_DIRECTIVES.find(
-        x => x.source === 'style' && x.style === def.style && x.zone === def.zone && x.tendency === def.tendency && x.id !== def.id
-      );
-      if (sibling) {
-        drawButton(ctx, hits, dx + 204, dy + 10, 126, 20, `⇄ 切至${sibling.tpCost}TP·${sibling.name.slice(0, 4)}`, () => {
-          SoundEngine.playClick();
-          this.selected = { kind: 'directive', id: sibling.id };
-        }, { variant: 'ghost', fontSize: 9.5 });
-      }
-    }
-
-    const dirArtImg = AssetLoader.get(
-      getDirectiveAssetId({
-        source: def.source,
-        style: def.style,
-        system: def.defenseSystem,
-        tendency: def.tendency,
-        zone: def.zone,
-      })
-    );
-    if (dirArtImg && typeof ctx.drawImage === 'function') {
-      ctx.save();
-      drawRoundRect(ctx, dx + dw - 100, dy + 36, 84, 36, 5, THEME.BG_DEEP, THEME.BRASS, 1.4);
-      ctx.beginPath();
-      ctx.roundRect(dx + dw - 98, dy + 38, 80, 32, 4);
-      ctx.clip();
-      ctx.drawImage(dirArtImg, dx + dw - 98, dy + 35, 80, 40);
-      ctx.restore();
-    }
-    drawText(ctx, fitText(ctx, def.name, dirArtImg ? dw - 122 : dw - 32, 17.5, true), dx + 16, dy + 46, { size: 17.5, bold: true, color: THEME.TX1 });
-    drawText(
-      ctx,
-      fitText(
-        ctx,
-        def.source === 'style' && def.style
-          ? `${STYLE_LABELS[def.style].name} · ${def.route === 'steady' ? '1TP 稳健手牌' : '2TP 爆发手牌'}`
-          : def.source === 'formation'
-          ? `阵型专属 · ${def.formation}`
-          : '融合奇点伴生 3TP 王牌手牌',
-        dirArtImg ? dw - 122 : dw - 32,
-        11.5
-      ),
-      dx + 16,
-      dy + 65,
-      { size: 11.5, color: THEME.TX2 }
-    );
-
-    drawRoundRect(ctx, dx + 16, dy + 78, dw - 32, 38, 6, 'rgba(20, 83, 45, 0.28)', 'rgba(34, 197, 94, 0.5)');
-    drawText(ctx, '收益', dx + 24, dy + 97, { size: 11.5, bold: true, color: THEME.GREEN });
-    drawWrappedText(ctx, def.benefitSummary, dx + 58, dy + 84, dw - 82, 14, { size: 11.5, color: THEME.TX1, maxLines: 2 });
-
-    drawRoundRect(ctx, dx + 16, dy + 120, dw - 32, 38, 6, 'rgba(127, 29, 29, 0.28)', 'rgba(248, 113, 113, 0.5)');
-    drawText(ctx, '代价', dx + 24, dy + 139, { size: 11.5, bold: true, color: '#FCA5A5' });
-    drawWrappedText(ctx, def.riskSummary, dx + 58, dy + 126, dw - 82, 14, { size: 11.5, color: '#FECACA', maxLines: 2 });
+    ctx.save();
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.10)';
+    ctx.fillRect(padX, dy + 52, w, 34);
+    ctx.fillStyle = '#4ADE80';
+    ctx.fillRect(padX, dy + 52, 3, 34);
+    ctx.fillStyle = 'rgba(248, 113, 113, 0.10)';
+    ctx.fillRect(padX, dy + 90, w, 34);
+    ctx.fillStyle = THEME.RED_LIGHT;
+    ctx.fillRect(padX, dy + 90, 3, 34);
+    ctx.restore();
+    drawWrappedText(ctx, t('meta.benefit_prefix', { text: def.benefitSummary }), padX + 8, dy + 57, w - 12, 14, { size: 11.5, color: '#E2EBE6', maxLines: 2 });
+    const noteRiskSegs = getDirectiveRiskDisplaySegments(dirId, ast, league.getUserClub().style);
+    drawStrikeTextSegments(ctx, [{ text: t('meta.risk_prefix') }, ...noteRiskSegs], padX + 8, dy + 95, w - 12, 14, {
+      size: 11.5,
+      color: '#FCA5A5',
+      highlightColor: '#4ADE80',
+      maxLines: 2,
+    });
 
     if (!unlocked) {
       const canBuy = prereq.ok && pt >= def.unlockCost;
-      drawButton(
-        ctx,
-        hits,
-        dx + 16,
-        dy + 166,
-        dw - 32,
-        32,
-        !prereq.ok
-          ? fitText(ctx, `🔒 ${prereq.reason || '需先点亮前置节点'}`, dw - 48, 11)
-          : pt >= def.unlockCost
-          ? `点亮手牌 (消耗 ${def.unlockCost}pt)`
-          : `点数不足 (需要 ${def.unlockCost}pt)`,
-        () => {
-          if (def.source === 'fusion') ast.locked = true;
-          const r = league.unlockV6Directive(dirId);
-          if (r.ok) {
-            SoundEngine.playGoalCheer();
-            const curPool = league.getV6Astrolabe().checkpointPools[this.activeCheckpoint] ?? [];
-            if (curPool.length < 4) {
-              league.toggleV6CheckpointCard(this.activeCheckpoint, dirId);
-              this.notice = `已解锁手牌【${def.name}】并自动编入底部出战槽！`;
-            } else {
-              this.notice = `已解锁手牌【${def.name}】！`;
-            }
-            actions.onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '解锁失败';
-          }
-        },
-        { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11.5 }
-      );
+      this.drawPaperButton(ctx, hits, padX, dy + 130, w, 28, !prereq.ok ? `🔒 ${prereq.reason || t('meta.btn_need_pre')}` : pt >= def.unlockCost ? t('meta.btn_unlock_dir', { cost: def.unlockCost }) : t('meta.btn_no_pts', { cost: def.unlockCost }), () => {
+        const prevLv = getMasterySealLevelInfo(ast).level;
+        if (def.source === 'fusion') ast.locked = true;
+        const r = league.unlockV6Directive(dirId);
+        if (r.ok) {
+          league.markTutorialStep('meta');
+          SoundEngine.playGoalCheer();
+          this.triggerUnlockFx(`directive:${dirId}`, ZONE_COLOR[def.zone]);
+          const curPool = league.getV6Astrolabe().checkpointPools[this.activeCheckpoint] ?? [];
+          if (curPool.length < 4) league.toggleV6CheckpointCard(this.activeCheckpoint, dirId);
+          const nextLv = getMasterySealLevelInfo(league.getV6Astrolabe()).level;
+          this.showNotice(nextLv > prevLv ? t('meta.notice_book_complete', { lv: nextLv }) : t('meta.notice_dir_ok', { name: def.name }));
+          actions.onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_fail_generic'));
+        }
+      }, { style: canBuy ? 'stamp_btn' : 'ink_box', accent: '#FCA5A5', disabled: !canBuy, fontSize: 12 });
     } else {
-      const cpLbl = ast.useUniversalPool ? '出战卡组' : `${V6_SEGMENTS.find(s => s.key === this.activeCheckpoint)?.shortLabel ?? ''}卡池`;
-      drawButton(
-        ctx,
-        hits,
-        dx + 16,
-        dy + 166,
-        dw - 32,
-        32,
-        equipped ? `✓ 已编入${cpLbl} (${pool.length}/4) · 点击移出` : `编入底部${cpLbl} (${pool.length}/4)`,
-        () => {
-          const r = league.toggleV6CheckpointCard(this.activeCheckpoint, dirId);
-          if (r.ok) {
-            SoundEngine.playClick();
-            this.notice = r.equipped ? `已将【${def.name}】编入${cpLbl}` : `已从${cpLbl}移出【${def.name}】`;
-            actions.onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '操作失败';
-          }
-        },
-        { variant: equipped ? 'green' : 'primary', fontSize: 11.5 }
-      );
+      this.drawPaperButton(ctx, hits, padX, dy + 130, w, 28, equipped ? t('meta.btn_in_deck', { n: pool.length }) : t('meta.btn_add_deck', { n: pool.length }), () => {
+        const r = league.toggleV6CheckpointCard(this.activeCheckpoint, dirId);
+        if (r.ok) {
+          SoundEngine.playClick();
+          this.showNotice(r.equipped ? t('meta.notice_added_dir', { name: def.name }) : t('meta.notice_removed_dir', { name: def.name }));
+          actions.onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_op_fail'));
+        }
+      }, { style: equipped ? 'highlight' : 'sticky', accent: equipped ? '#BBF7D0' : '#E8D59E', fontSize: 12 });
     }
 
-    drawText(ctx, `卡牌 3 阶卫星改造 (${sats.length}/3 · 升满 2 张点亮宗师印金色弧)`, dx + 16, dy + 212, {
-      size: 11.5,
-      bold: true,
-      color: THEME.GOLD_LIGHT,
-    });
-
-    const tierNames: Record<V6SatelliteKey, string> = { A: '1阶·减负', B: '2阶·增幅', C: '3阶·质变' };
+    this.drawHandText(ctx, t('meta.sat_header', { n: sats.length }), padX, dy + 172, { size: 12.5, bold: true, color: '#F3D27A' });
+    const tierNames: Record<V6SatelliteKey, string> = { A: t('meta.sat_tier_A'), B: t('meta.sat_tier_B'), C: t('meta.sat_tier_C') };
     (['A', 'B', 'C'] as V6SatelliteKey[]).forEach((sk, idx) => {
       const sDef = def.satellites[sk];
-      const sy = dy + 224 + idx * 66;
+      const sy = dy + 184 + idx * 46;
       const isLit = sats.includes(sk);
       const canBuy = unlocked && !isLit && pt >= sDef.cost;
-      const sCol = sk === 'C' ? THEME.GOLD_LIGHT : sk === 'B' ? '#38BDF8' : '#4ADE80';
-      drawRoundRect(ctx, dx + 16, sy, dw - 32, 60, 7, isLit ? 'rgba(20, 83, 45, 0.28)' : THEME.BG_CARD, isLit ? sCol : THEME.BORDER);
-      drawBadge(ctx, dx + 24, sy + 8, 58, 17, tierNames[sk], '#0F172A', sCol);
-      drawText(ctx, sDef.label, dx + 88, sy + 16.5, { size: 11.5, bold: true, color: isLit ? sCol : THEME.TX1 });
-      drawWrappedText(ctx, sDef.desc, dx + 24, sy + 30, dw - 132, 14, { size: 11, color: THEME.TX2, maxLines: 2 });
-
-      if (isLit) {
-        drawBadge(ctx, dx + dw - 86, sy + 18, 62, 22, '已强化 ✓', '#14532D', THEME.GREEN);
-      } else {
-        drawButton(ctx, hits, dx + dw - 94, sy + 17, 70, 26, `${sDef.cost}pt 强化`, () => {
+      this.drawSketchRule(ctx, padX, sy + 42, padX + w, sy + 42, 'rgba(243, 210, 122, 0.16)', `${dirId}_${sk}`, 1, true);
+      this.drawHandText(ctx, `${tierNames[sk]}·${sDef.label}`, padX, sy + 11, { size: 12, bold: true, color: isLit ? '#86EFAC' : '#F2EAD6' });
+      drawWrappedText(ctx, sDef.desc, padX, sy + 22, w - 66, 13, { size: 11, color: '#B6C4BC', maxLines: 1 });
+      if (isLit) this.drawInkTag(ctx, padX + w - 54, sy + 10, t('meta.tag_upgraded'), '#86EFAC');
+      else {
+        this.drawPaperButton(ctx, hits, padX + w - 60, sy + 10, 58, 22, `${sDef.cost}pt`, () => {
           const r = league.unlockV6DirectiveSatellite(dirId, sk);
           if (r.ok) {
             SoundEngine.playGoalCheer();
-            this.notice = `已强化【${def.name}】${tierNames[sk]}：${sDef.label}`;
+            this.triggerUnlockFx(`directive:${dirId}`, INK_RED);
+            this.showNotice(t('meta.notice_sat_ok', { name: def.name, tier: tierNames[sk] }));
             actions.onSave();
-          } else {
-            this.notice = r.reason || '无法强化';
-          }
-        }, { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11.5 });
+          } else this.showNotice(r.reason || t('meta.notice_sat_fail'));
+        }, { style: canBuy ? 'sticky' : 'ink_box', disabled: !canBuy, fontSize: 11 });
       }
     });
-    this.renderRelationNavSection(ctx, hits, league, 'directive', dirId, dx, dy + 428, dw);
+
+    this.renderRelationFooter(ctx, hits, league, 'directive', dirId, dx, dy + dh - 56, dw);
   }
 
-  private renderSkillInspector(
+  private renderSkillNote(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4345,7 +4533,7 @@ export class MetaScreen {
     dx: number,
     dy: number,
     dw: number,
-    _dh: number,
+    dh: number,
     actions: { onSave: () => void }
   ): void {
     const sk = V6_ACTIVE_SKILL_MAP[skillId];
@@ -4356,116 +4544,86 @@ export class MetaScreen {
     const prereq = this.canUnlockNodeReady(ast, 'skill', skillId);
     const equipped = ast.equippedSkills.includes(skillId);
     const curBranch = ast.skillBranchChoice[skillId] ?? 'A';
+    const padX = dx + 22;
+    const w = dw - 44;
 
-    drawBadge(ctx, dx + 16, dy + 12, 122, 20, 'F键子弹时间主动技', '#0C4A6E', '#38BDF8');
-    drawBadge(ctx, dx + 144, dy + 12, 70, 20, `CD ${sk.cooldownMinutes}分`, '#1E293B', THEME.GOLD_LIGHT);
+    const w1 = this.drawInkTag(ctx, padX, dy + 2, t('meta.tag_f_skill'), '#93C5FD');
+    this.drawInkTag(ctx, padX + w1 + 5, dy + 2, `CD ${sk.cooldownMinutes}'`, '#F3D27A');
+    const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
+    if (skImg && typeof ctx.drawImage === 'function') ctx.drawImage(skImg, padX + w - 40, dy + 2, 38, 38);
 
-    const skStickerImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
-    if (skStickerImg && typeof ctx.drawImage === 'function') {
-      ctx.save();
-      ctx.translate(dx + dw - 46, dy + 58);
-      ctx.rotate((3 * Math.PI) / 180);
-      ctx.drawImage(skStickerImg, -24, -24, 48, 48);
-      ctx.restore();
-    }
-    drawText(ctx, fitText(ctx, sk.name, skStickerImg ? dw - 100 : dw - 32, 18, true), dx + 16, dy + 50, { size: 18, bold: true, color: '#7DD3FC' });
-    drawText(ctx, fitText(ctx, `触发时机：${sk.situationLabel} · 每场限 ${sk.maxPerMatch} 次`, skStickerImg ? dw - 100 : dw - 32, 11.5), dx + 16, dy + 70, {
-      size: 11.5,
-      color: THEME.TX2,
-    });
+    this.drawHandText(ctx, sk.name, padX, dy + 36, { size: 17.5, bold: true, color: '#F2EAD6' });
+    this.drawHandText(ctx, t('meta.skill_limit', { sit: sk.situationLabel, max: sk.maxPerMatch }), padX, dy + 54, { size: 11, color: '#B6C4BC' });
 
-    drawRoundRect(ctx, dx + 16, dy + 86, dw - 32, 60, 8, 'rgba(12, 74, 110, 0.30)', 'rgba(56, 189, 248, 0.45)');
-    drawText(ctx, `⚡ 物理瞬发：${sk.instantLabel}`, dx + 26, dy + 103, { size: 11.5, bold: true, color: THEME.GOLD_LIGHT });
-    drawWrappedText(ctx, `${sk.powerLabel}（持续 ${sk.durationMinutes} 分钟）`, dx + 26, dy + 121, dw - 52, 15, {
-      size: 11.5,
-      color: THEME.TX1,
-      maxLines: 2,
-    });
+    ctx.save();
+    ctx.fillStyle = 'rgba(96, 165, 250, 0.12)';
+    ctx.fillRect(padX, dy + 66, w, 50);
+    ctx.fillStyle = THEME.BLUE_LIGHT;
+    ctx.fillRect(padX, dy + 66, 3, 50);
+    ctx.restore();
+    this.drawHandText(ctx, `⚡ ${sk.instantLabel}`, padX + 8, dy + 79, { size: 12, bold: true, color: '#93C5FD' });
+    drawWrappedText(ctx, `${sk.powerLabel} (${sk.durationMinutes}')`, padX + 8, dy + 92, w - 12, 14, { size: 11.5, color: '#E2EBE6', maxLines: 2 });
 
     if (!unlocked) {
       const isSpecial = sk.source === 'mastery' || sk.source === 'core';
       const canBuy = !isSpecial && prereq.ok && pt >= sk.unlockCost;
-      drawButton(
-        ctx,
-        hits,
-        dx + 16,
-        dy + 158,
-        dw - 32,
-        34,
-        isSpecial
-          ? '请点亮对应宗师印或圆心解锁'
-          : !prereq.ok
-          ? fitText(ctx, `🔒 ${prereq.reason || '前置连线未点亮'}`, dw - 48, 11)
-          : pt >= sk.unlockCost
-          ? `点亮主动技 (消耗 ${sk.unlockCost}pt)`
-          : `点数不足 (需要 ${sk.unlockCost}pt)`,
-        () => {
-          const r = league.unlockV6Skill(skillId);
-          if (r.ok) {
-            SoundEngine.playGoalCheer();
-            this.notice = `已解锁主动技【${sk.name}】${league.getV6Astrolabe().equippedSkills.includes(skillId) ? '并自动装配至底部 F 键槽！' : '！'}`;
-            actions.onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '无法解锁';
-          }
-        },
-        { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11.5 }
-      );
+      this.drawPaperButton(ctx, hits, padX, dy + 124, w, 28, isSpecial ? t('meta.btn_auto_unlock') : !prereq.ok ? t('meta.btn_need_pre') : pt >= sk.unlockCost ? t('meta.btn_unlock_sk', { cost: sk.unlockCost }) : t('meta.btn_no_pts', { cost: sk.unlockCost }), () => {
+        const prevLv = getMasterySealLevelInfo(ast).level;
+        const r = league.unlockV6Skill(skillId);
+        if (r.ok) {
+          league.markTutorialStep('meta');
+          SoundEngine.playGoalCheer();
+          this.triggerUnlockFx(`skill:${skillId}`, THEME.RED_LIGHT);
+          const nextLv = getMasterySealLevelInfo(league.getV6Astrolabe()).level;
+          this.showNotice(nextLv > prevLv ? t('meta.notice_book_complete', { lv: nextLv }) : t('meta.notice_sk_ok', { name: sk.name }));
+          actions.onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_unlock_fail'));
+        }
+      }, { style: canBuy ? 'stamp_btn' : 'ink_box', accent: '#FCA5A5', disabled: !canBuy, fontSize: 12 });
     } else {
-      drawButton(
-        ctx,
-        hits,
-        dx + 16,
-        dy + 158,
-        dw - 32,
-        34,
-        equipped ? `✓ 已装配至 F 键 (${ast.equippedSkills.length}/4) · 点击卸下` : `装配至底部 F 键槽位 (${ast.equippedSkills.length}/4)`,
-        () => {
-          const r = league.toggleV6EquippedSkill(skillId);
-          if (r.ok) {
-            SoundEngine.playClick();
-            this.notice = r.equipped ? `已装配主动技【${sk.name}】` : `已卸下主动技【${sk.name}】`;
-            actions.onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '操作失败';
-          }
-        },
-        { variant: equipped ? 'green' : 'primary', fontSize: 11.5 }
-      );
+      this.drawPaperButton(ctx, hits, padX, dy + 124, w, 28, equipped ? t('meta.btn_in_f', { n: ast.equippedSkills.length }) : t('meta.btn_add_f', { n: ast.equippedSkills.length }), () => {
+        const r = league.toggleV6EquippedSkill(skillId);
+        if (r.ok) {
+          SoundEngine.playClick();
+          this.showNotice(r.equipped ? t('meta.notice_eq_sk', { name: sk.name }) : t('meta.notice_uneq_sk', { name: sk.name }));
+          actions.onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_op_fail'));
+        }
+      }, { style: equipped ? 'highlight' : 'sticky', accent: equipped ? '#BBF7D0' : '#E8D59E', fontSize: 12 });
     }
 
-    drawText(ctx, 'A / B 互斥质变分支（解锁后可随时免费切换）', dx + 16, dy + 210, {
-      size: 11.5,
-      bold: true,
-      color: THEME.GOLD_LIGHT,
-    });
-
+    this.drawHandText(ctx, t('meta.branch_header'), padX, dy + 168, { size: 12, bold: true, color: '#F3D27A' });
     ([['A', sk.branchA], ['B', sk.branchB]] as const).forEach(([ch, br], idx) => {
-      const by = dy + 224 + idx * 78;
+      const by = dy + 180 + idx * 68;
       const chosen = unlocked && curBranch === ch;
-      drawRoundRect(ctx, dx + 16, by, dw - 32, 70, 8, chosen ? 'rgba(6, 78, 59, 0.45)' : THEME.BG_CARD, chosen ? THEME.GREEN : THEME.BORDER, chosen ? 1.6 : 1);
-      drawText(ctx, `分支 ${ch} · ${br.label}`, dx + 26, by + 17, { size: 12, bold: true, color: chosen ? THEME.GREEN : THEME.TX1 });
-      drawText(ctx, chosen ? '生效中 ✓' : unlocked ? '点击切换' : '解锁可用', dx + dw - 26, by + 17, {
-        size: 11,
-        color: chosen ? THEME.GREEN : THEME.TX3,
-        align: 'right',
-      });
-      drawWrappedText(ctx, br.desc, dx + 26, by + 35, dw - 52, 15, { size: 11.5, color: THEME.TX2, maxLines: 2 });
+      ctx.save();
+      ctx.fillStyle = chosen ? 'rgba(74, 222, 128, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+      ctx.strokeStyle = chosen ? '#4ADE80' : 'rgba(243, 210, 122, 0.25)';
+      ctx.lineWidth = chosen ? 1.6 : 1;
+      ctx.fillRect(padX, by, w, 60);
+      ctx.strokeRect(padX, by, w, 60);
+      ctx.restore();
+      this.drawHandText(ctx, t('meta.branch_item', { ch, label: br.label }), padX + 8, by + 15, { size: 12.5, bold: true, color: chosen ? '#86EFAC' : '#F2EAD6' });
+      this.drawHandText(ctx, chosen ? t('meta.branch_on') : unlocked ? t('meta.branch_swap') : '', padX + w - 8, by + 15, { size: 11, bold: chosen, color: chosen ? '#86EFAC' : '#9CAFA4', align: 'right' });
+      drawWrappedText(ctx, br.desc, padX + 8, by + 28, w - 14, 14, { size: 11, color: '#B6C4BC', maxLines: 2 });
       if (unlocked && !chosen) {
-        hits.add(dx + 16, by, dw - 32, 70, () => {
+        hits.add(padX, by, w, 60, () => {
           league.setV6SkillBranch(skillId, ch);
           SoundEngine.playClick();
-          this.notice = `【${sk.name}】已切换为分支 ${ch}：${br.label}`;
+          this.showNotice(t('meta.notice_branch_swapped', { name: sk.name, ch }));
           actions.onSave();
         });
       }
     });
-    this.renderRelationNavSection(ctx, hits, league, 'skill', skillId, dx, dy + 390, dw);
+
+    this.renderRelationFooter(ctx, hits, league, 'skill', skillId, dx, dy + dh - 56, dw);
   }
 
-  private renderFusionInspector(
+  private renderFusionNote(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4484,96 +4642,63 @@ export class MetaScreen {
     const prereq = this.canUnlockNodeReady(ast, 'fusion', fusionId);
     const curBr = ast.fusionBranchChoice[fusionId] ?? 'A';
     const royalDir = V6_DIRECTIVE_MAP[f.royalDirectiveId];
+    const padX = dx + 22;
+    const w = dw - 44;
 
-    drawBadge(ctx, dx + 16, dy + 12, 146, 20, `${SYSTEM_LABELS[f.system].name} × ${STYLE_LABELS[f.style].short}`, '#78350F', THEME.GOLD_LIGHT);
-    const fusionArtImg = AssetLoader.get('v6_borrow_fusion');
-    if (fusionArtImg && typeof ctx.drawImage === 'function') {
-      ctx.save();
-      ctx.translate(dx + dw - 46, dy + 56);
-      ctx.rotate((-3 * Math.PI) / 180);
-      ctx.drawImage(fusionArtImg, -23, -23, 46, 46);
-      ctx.restore();
-    }
-    drawText(ctx, fitText(ctx, f.name, fusionArtImg ? dw - 100 : dw - 32, 18, true), dx + 16, dy + 48, { size: 18, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(
-      ctx,
-      fitText(
-        ctx,
-        unlocked
-          ? '融合奇点已激活 · 规则级质变生效中'
-          : prereq.ok
-          ? '⚡ 星轨双原点已连通 · 可立即激活融合奇点'
-          : `🔒 ${prereq.reason}`,
-        fusionArtImg ? dw - 100 : dw - 32,
-        11.5
-      ),
-      dx + 16,
-      dy + 68,
-      { size: 11.5, color: unlocked || prereq.ok ? THEME.GREEN : '#FBBF24' }
-    );
+    this.drawInkTag(ctx, padX, dy + 2, t('meta.note_fusion_hdr', { style: tStyleName(f.style), sys: SYSTEM_LABELS[f.system].name }), '#F3D27A');
+    this.drawHandText(ctx, f.name, padX, dy + 38, { size: 18, bold: true, color: '#F2EAD6' });
 
     if (!unlocked) {
       const canBuy = prereq.ok && pt >= f.unlockCost;
-      drawButton(
-        ctx,
-        hits,
-        dx + 16,
-        dy + 86,
-        dw - 32,
-        34,
-        !prereq.ok ? '需先点亮两侧原点' : pt >= f.unlockCost ? `点亮融合奇点 (消耗 ${f.unlockCost}pt · 赠3TP王牌)` : `点数不足 (需要 ${f.unlockCost}pt)`,
-        () => {
-          ast.locked = true;
-          const r = league.unlockV6Fusion(fusionId);
-          if (r.ok) {
-            SoundEngine.playGoalCheer();
-            this.notice = `已点亮融合奇点【${f.name}】，同时解锁伴生 3TP 王牌手牌！`;
-            actions.onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '无法解锁';
-          }
-        },
-        { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 11.5 }
-      );
+      this.drawPaperButton(ctx, hits, padX, dy + 58, w, 30, !prereq.ok ? t('meta.btn_need_origins') : pt >= f.unlockCost ? t('meta.btn_unlock_fusion', { cost: f.unlockCost }) : t('meta.btn_no_pts', { cost: f.unlockCost }), () => {
+        ast.locked = true;
+        const r = league.unlockV6Fusion(fusionId);
+        if (r.ok) {
+          SoundEngine.playGoalCheer();
+          this.showNotice(t('meta.notice_fusion_ok', { name: f.name }));
+          actions.onSave();
+        } else {
+          SoundEngine.playWarning();
+          this.showNotice(r.reason || t('meta.notice_unlock_fail'));
+        }
+      }, { style: canBuy ? 'stamp_btn' : 'ink_box', accent: '#FCA5A5', disabled: !canBuy, fontSize: 12 });
     } else {
-      drawBadge(ctx, dx + 16, dy + 86, dw - 32, 30, '融合奇点已激活 · 下方自由切换 A/B 规则分支 ✓', '#14532D', THEME.GREEN);
+      this.drawHandText(ctx, t('meta.fusion_active'), padX, dy + 68, { size: 12.5, bold: true, color: '#86EFAC' });
     }
 
     ([['A', f.branchA], ['B', f.branchB]] as const).forEach(([ch, br], idx) => {
-      const by = dy + 126 + idx * 84;
+      const by = dy + 98 + idx * 74;
       const chosen = unlocked && curBr === ch;
-      drawRoundRect(ctx, dx + 16, by, dw - 32, 76, 8, chosen ? 'rgba(120, 53, 15, 0.36)' : THEME.BG_CARD, chosen ? THEME.GOLD_LIGHT : THEME.BORDER, chosen ? 1.6 : 1);
-      drawText(ctx, `奇点分支 ${ch} · ${br.label}`, dx + 26, by + 16, { size: 12, bold: true, color: chosen ? THEME.GOLD_LIGHT : THEME.TX1 });
-      drawText(ctx, chosen ? '生效中 ✓' : unlocked ? '点击切换' : '', dx + dw - 26, by + 16, {
-        size: 11,
-        color: chosen ? THEME.GREEN : THEME.TX3,
-        align: 'right',
-      });
-      drawWrappedText(ctx, br.desc, dx + 26, by + 34, dw - 52, 15, { size: 11.5, color: THEME.TX2, maxLines: 2 });
+      ctx.save();
+      ctx.fillStyle = chosen ? 'rgba(243, 210, 122, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+      ctx.strokeStyle = chosen ? '#F3D27A' : 'rgba(243, 210, 122, 0.25)';
+      ctx.lineWidth = chosen ? 1.6 : 1;
+      ctx.fillRect(padX, by, w, 66);
+      ctx.strokeRect(padX, by, w, 66);
+      ctx.restore();
+      this.drawHandText(ctx, t('meta.plan_item', { ch, label: br.label }), padX + 8, by + 15, { size: 12.5, bold: true, color: chosen ? '#F3D27A' : '#F2EAD6' });
+      this.drawHandText(ctx, chosen ? t('meta.branch_on') : unlocked ? t('meta.branch_swap') : '', padX + w - 8, by + 15, { size: 11, bold: chosen, color: chosen ? '#86EFAC' : '#9CAFA4', align: 'right' });
+      drawWrappedText(ctx, br.desc, padX + 8, by + 30, w - 14, 15, { size: 11.5, color: '#B6C4BC', maxLines: 2 });
       if (unlocked && !chosen) {
-        hits.add(dx + 16, by, dw - 32, 76, () => {
+        hits.add(padX, by, w, 66, () => {
           league.setV6FusionBranch(fusionId, ch);
           SoundEngine.playClick();
-          this.notice = `奇点【${f.name}】切换至分支 ${ch}：${br.label}`;
+          this.showNotice(t('meta.notice_fusion_swapped', { name: f.name, ch }));
           actions.onSave();
         });
       }
     });
 
     if (royalDir) {
-      const ry = dy + 300;
-      drawRoundRect(ctx, dx + 16, ry, dw - 32, 82, 8, 'rgba(30, 27, 75, 0.45)', '#A855F7');
-      drawText(ctx, `👑 伴生王牌手牌（3 TP）：${royalDir.name}`, dx + 24, ry + 18, { size: 12, bold: true, color: '#E9D5FF' });
-      drawText(ctx, fitText(ctx, `收益：${royalDir.benefitSummary}`, dw - 48, 11), dx + 24, ry + 36, { size: 11, color: THEME.GREEN });
-      drawButton(ctx, hits, dx + 24, ry + 48, dw - 48, 26, '查看并装配此 3TP 王牌手牌 ▶', () => {
-        this.selected = { kind: 'directive', id: royalDir.id };
-      }, { variant: 'primary', fontSize: 11.5 });
+      const ry = dy + 256;
+      this.drawSketchRule(ctx, padX, ry - 4, padX + w, ry - 4, 'rgba(243, 210, 122, 0.22)', 'royal_div', 1, true);
+      this.drawHandText(ctx, t('meta.royal_ace', { name: royalDir.name }), padX, ry + 14, { size: 13, bold: true, color: '#DDD6FE' });
+      drawWrappedText(ctx, royalDir.benefitSummary, padX, ry + 30, w, 15, { size: 11.5, color: '#E2EBE6', maxLines: 2 });
+      this.drawPaperButton(ctx, hits, padX, ry + 68, w, 26, t('meta.btn_view_royal'), () => this.selectNode({ kind: 'directive', id: royalDir.id }), { style: 'sticky', fontSize: 12 });
     }
-    this.renderRelationNavSection(ctx, hits, league, 'fusion', fusionId, dx, dy + 394, dw);
   }
 
-  private renderSealInspector(
+  private renderSealNote(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4587,53 +4712,31 @@ export class MetaScreen {
     const seal = V6_MASTERY_SEAL_MAP[sealId];
     if (!seal) return;
     const ast = league.getV6Astrolabe();
-    const pt = league.getState().metaPointsTotal;
-    const unlocked = ast.unlockedMasterySeals.includes(sealId);
-    const prereq = canUnlockMasterySeal(ast, seal.style);
+    const prog = getTacticalBookProgress(ast, { kind: 'style', style: seal.style });
+    const unlocked = ast.unlockedMasterySeals.includes(sealId) || prog.completed;
     const ult = V6_ACTIVE_SKILL_MAP[seal.activeSkillId];
+    const padX = dx + 22;
+    const w = dw - 44;
 
-    drawBadge(ctx, dx + 16, dy + 12, 116, 22, '宗师大节点 · 宗师印', '#78350F', THEME.GOLD_LIGHT);
-    drawText(ctx, seal.name, dx + 16, dy + 52, { size: 19, bold: true, color: THEME.GOLD_LIGHT });
-    drawWrappedText(ctx, seal.desc, dx + 16, dy + 78, dw - 32, 17, { size: 12, color: THEME.TX1, maxLines: 3 });
+    this.drawInkTag(ctx, padX, dy + 4, t('meta.tag_seal_complete'), '#F3D27A');
+    this.drawHandText(ctx, seal.name, padX, dy + 40, { size: 18, bold: true, color: '#F2EAD6' });
+    drawWrappedText(ctx, seal.desc, padX, dy + 60, w, 17, { size: 12, color: '#B6C4BC', maxLines: 3 });
 
-    drawRoundRect(ctx, dx + 16, dy + 140, dw - 32, 52, 8, THEME.BG_CARD, prereq.ok ? THEME.GREEN : THEME.BORDER);
-    drawWrappedText(
-      ctx,
-      prereq.ok ? '✓ 前置 4 段充能已满，可随时点亮本流派宗师印！' : `前置要求：${prereq.reason}`,
-      dx + 26,
-      dy + 152,
-      dw - 52,
-      16,
-      { size: 11.5, color: prereq.ok ? THEME.GREEN : '#FBBF24', maxLines: 2 }
-    );
-
-    if (!unlocked) {
-      const canBuy = prereq.ok && pt >= seal.unlockCost;
-      drawButton(ctx, hits, dx + 16, dy + 204, dw - 32, 38, `点亮宗师印 (消耗 ${seal.unlockCost}pt)`, () => {
-        const r = league.unlockV6MasterySeal(sealId);
-        if (r.ok) {
-          SoundEngine.playGoalCheer();
-          this.notice = `宗师印【${seal.name}】已点亮！同时解锁宗师终极主动技！`;
-          actions.onSave();
-        } else {
-          this.notice = r.reason || '无法解锁';
-        }
-      }, { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 12.5 });
-    } else {
-      drawBadge(ctx, dx + 16, dy + 204, dw - 32, 34, '宗师印已永久激活 ✓', '#14532D', THEME.GREEN);
-    }
+    this.drawSketchRule(ctx, padX, dy + 118, padX + w, dy + 118, 'rgba(243, 210, 122, 0.22)', 'seal_d1', 1, true);
+    this.drawHandText(ctx, `${prog.title}: ${prog.pct}%`, padX, dy + 136, { size: 13.5, bold: true, color: '#F2EAD6' });
+    this.drawHighlighterBar(ctx, padX, dy + 152, w, 8, prog.pct / 100, unlocked ? '#4ADE80' : '#FACC15');
+    this.drawHandText(ctx, unlocked ? t('meta.seal_done_txt') : t('meta.seal_rem_txt', { rem: prog.remaining }), padX, dy + 174, { size: 11.5, color: unlocked ? '#86EFAC' : '#F3D27A' });
 
     if (ult) {
-      drawRoundRect(ctx, dx + 16, dy + 256, dw - 32, 98, 8, 'rgba(12, 74, 110, 0.35)', '#38BDF8');
-      drawText(ctx, `⚡ 伴生终极主动技：${ult.name}`, dx + 26, dy + 276, { size: 12.5, bold: true, color: '#7DD3FC' });
-      drawWrappedText(ctx, `${ult.instantLabel} · ${ult.powerLabel}`, dx + 26, dy + 294, dw - 52, 15, { size: 11.5, color: THEME.TX1, maxLines: 2 });
-      drawButton(ctx, hits, dx + 26, dy + 320, dw - 52, 26, '查看并装配此终极主动技 ▶', () => {
-        this.selected = { kind: 'skill', id: ult.id };
-      }, { variant: 'primary', fontSize: 11.5 });
+      this.drawSketchRule(ctx, padX, dy + 196, padX + w, dy + 196, 'rgba(243, 210, 122, 0.22)', 'seal_d2', 1, true);
+      this.drawHandText(ctx, t('meta.ult_title', { name: ult.name }), padX, dy + 216, { size: 13.5, bold: true, color: '#93C5FD' });
+      drawWrappedText(ctx, `${ult.instantLabel} · ${ult.powerLabel}`, padX, dy + 234, w, 15, { size: 11.5, color: '#E2EBE6', maxLines: 2 });
+      this.drawPaperButton(ctx, hits, padX, dy + 274, w, 26, t('meta.btn_view_ult'), () => this.selectNode({ kind: 'skill', id: ult.id }), { style: 'sticky', fontSize: 12 });
     }
+    void actions;
   }
 
-  private renderCoreInspector(
+  private renderCoreNote(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
     league: LeagueManager,
@@ -4644,237 +4747,47 @@ export class MetaScreen {
     actions: { onSave: () => void }
   ): void {
     const ast = league.getV6Astrolabe();
-    const pt = league.getState().metaPointsTotal;
-    const chk = canUnlockCore(ast);
+    const sealInfo = getMasterySealLevelInfo(ast);
     const ult = V6_ACTIVE_SKILL_MAP['sk_ult_core'];
+    const padX = dx + 22;
+    const w = dw - 44;
 
-    drawBadge(ctx, dx + 16, dy + 12, 152, 22, '天赋圆心 · 终极核心', '#78350F', '#FEF08A');
-    drawText(ctx, '★ 超级宗师 · 全攻全守', dx + 16, dy + 52, { size: 19, bold: true, color: '#FEF08A' });
-    drawWrappedText(
-      ctx,
-      '单场前/中/后三区均打出过指令后触发【全攻全守交响】：全队四维 +10、失球率 -25% 持续至终场，并解锁圆心终极技《全军破限》！',
-      dx + 16,
-      dy + 78,
-      dw - 32,
-      17,
-      { size: 11.5, color: THEME.TX1, maxLines: 3 }
-    );
-
-    drawRoundRect(ctx, dx + 16, dy + 140, dw - 32, 70, 8, THEME.BG_CARD, chk.ok ? THEME.GREEN : THEME.BORDER_GOLD);
-    drawText(ctx, '双轨解锁条件（二选一，不强迫全修 6 流派）', dx + 26, dy + 158, { size: 11.5, bold: true, color: THEME.GOLD_LIGHT });
-    drawWrappedText(ctx, chk.reason, dx + 26, dy + 176, dw - 52, 15, {
-      size: 11.5,
-      color: chk.ok ? THEME.GREEN : '#CBD5E1',
-      maxLines: 2,
-    });
-
-    if (!ast.coreUnlocked) {
-      const canBuy = chk.ok && pt >= 5;
-      drawButton(ctx, hits, dx + 16, dy + 222, dw - 32, 38, '点亮圆心【★ 超级宗师】(消耗 5pt)', () => {
-        const r = league.unlockV6Core();
-        if (r.ok) {
-          SoundEngine.playGoalCheer();
-          this.notice = '圆心【★ 超级宗师 · 全攻全守】已觉醒！';
-          actions.onSave();
-        } else {
-          this.notice = r.reason || '未满足条件';
-        }
-      }, { variant: canBuy ? 'gold' : 'ghost', disabled: !canBuy, fontSize: 12.5 });
-    } else {
-      drawBadge(ctx, dx + 16, dy + 222, dw - 32, 36, '★ 超级宗师已觉醒 · 全攻全守永久生效 ✓', '#78350F', '#FEF08A');
+    this.drawInkTag(ctx, padX, dy + 2, t('meta.seal_lv_max', { lv: sealInfo.level, max: 9 }), '#FCA5A5');
+    const coreSealImg = AssetLoader.get(getSealRankAssetId(sealInfo.level));
+    if (coreSealImg && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(coreSealImg, padX + w - 42, dy, 40, 40);
     }
+    this.drawHandText(ctx, t('meta.seal_ladder_hdr'), padX, dy + 38, { size: 18, bold: true, color: '#F2EAD6' });
+
+    const tiers: Array<{ lv: number; title: string; desc: string }> = [
+      { lv: 1, title: t('meta.core_t1_title'), desc: t('meta.core_t1_desc') },
+      { lv: 3, title: t('meta.core_t2_title'), desc: t('meta.core_t2_desc') },
+      { lv: 6, title: t('meta.core_t3_title'), desc: t('meta.core_t3_desc') },
+      { lv: 9, title: t('meta.core_t4_title'), desc: t('meta.core_t4_desc') },
+    ];
+
+    tiers.forEach((tierItem, idx) => {
+      const ty = dy + 60 + idx * 58;
+      const reached = sealInfo.level >= tierItem.lv || (tierItem.lv === 3 && sealInfo.totalFootballUnlocked);
+      if (reached) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.12)';
+        ctx.fillRect(padX, ty, w, 50);
+        ctx.fillStyle = '#4ADE80';
+        ctx.fillRect(padX, ty, 3, 50);
+        ctx.restore();
+      } else {
+        this.drawSketchRule(ctx, padX, ty + 52, padX + w, ty + 52, 'rgba(243, 210, 122, 0.16)', `tier_${tierItem.lv}`, 1, true);
+      }
+      this.drawHandText(ctx, `${reached ? '✓ ' : '○ '}${tierItem.title}`, padX + 6, ty + 14, { size: 12.5, bold: true, color: reached ? '#86EFAC' : '#F2EAD6' });
+      drawWrappedText(ctx, tierItem.desc, padX + 6, ty + 27, w - 10, 14, { size: 11, color: '#B6C4BC', maxLines: 2 });
+    });
 
     if (ult) {
-      drawRoundRect(ctx, dx + 16, dy + 272, dw - 32, 90, 8, 'rgba(12, 74, 110, 0.35)', '#38BDF8');
-      drawText(ctx, `⚡ 圆心终极技：${ult.name}`, dx + 26, dy + 292, { size: 12, bold: true, color: '#FEF08A' });
-      drawWrappedText(ctx, ult.powerLabel, dx + 26, dy + 310, dw - 52, 15, { size: 11.5, color: THEME.TX1, maxLines: 2 });
-      drawButton(ctx, hits, dx + 26, dy + 330, dw - 52, 24, '查看并装配圆心终极技 ▶', () => {
-        this.selected = { kind: 'skill', id: ult.id };
-      }, { variant: 'primary', fontSize: 11.5 });
+      const uy = dy + 300;
+      this.drawHandText(ctx, t('meta.ult_title', { name: ult.name }), padX, uy + 10, { size: 13, bold: true, color: '#93C5FD' });
+      this.drawPaperButton(ctx, hits, padX, uy + 28, w, 26, t('meta.btn_view_core_ult'), () => this.selectNode({ kind: 'skill', id: ult.id }), { style: 'sticky', fontSize: 12 });
     }
-  }
-
-  private renderDirectiveCatalog(
-    ctx: CanvasRenderingContext2D,
-    hits: HitRegistry,
-    league: LeagueManager,
-    dx: number,
-    dy: number,
-    dw: number,
-    dh: number,
-    onSave: () => void
-  ): void {
-    const ast = league.getV6Astrolabe();
-    const unlSet = new Set(ast.unlockedDirectives);
-    const eqSet = new Set(ast.checkpointPools[this.activeCheckpoint] ?? []);
-    drawText(ctx, `出战手牌选择 · 已激活 ${ast.unlockedDirectives.length} 张 (${eqSet.size}/4 上阵)`, dx + 16, dy + 22, {
-      size: 13,
-      bold: true,
-      color: THEME.GOLD_LIGHT,
-    });
-
-    const filters: Array<['ALL' | TacticalStyle | 'formation' | 'fusion', string]> = [
-      ['ALL', '全部'],
-      ['tiki_taka', '传控'],
-      ['gegenpress', '高压'],
-      ['wing_play', '两翼'],
-      ['counter', '反击'],
-      ['park_bus', '铁桶'],
-      ['balanced', '均衡'],
-      ['formation', '阵型'],
-      ['fusion', '王牌'],
-    ];
-    filters.forEach(([fk, fl], idx) => {
-      const col = idx % 5;
-      const row = Math.floor(idx / 5);
-      drawButton(ctx, hits, dx + 16 + col * 76, dy + 42 + row * 26, 70, 22, fl, () => {
-        this.catalogFilterStyle = fk;
-        this.catalogPage = 0;
-      }, { active: this.catalogFilterStyle === fk, fontSize: 11.5 });
-    });
-
-    const list: V6DirectiveDef[] = V6_DIRECTIVES.filter(d => {
-      if (this.catalogFilterStyle === 'ALL') return true;
-      if (this.catalogFilterStyle === 'formation') return d.source === 'formation';
-      if (this.catalogFilterStyle === 'fusion') return d.source === 'fusion';
-      return d.style === this.catalogFilterStyle;
-    }).sort((a, b) => Number(eqSet.has(b.id)) - Number(eqSet.has(a.id)) || Number(unlSet.has(b.id)) - Number(unlSet.has(a.id)));
-
-    const pageSize = 6;
-    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
-    if (this.catalogPage >= totalPages) this.catalogPage = totalPages - 1;
-    const slice = list.slice(this.catalogPage * pageSize, (this.catalogPage + 1) * pageSize);
-
-    slice.forEach((d, idx) => {
-      const ry = dy + 100 + idx * 59;
-      const isUnl = unlSet.has(d.id);
-      const isEq = eqSet.has(d.id);
-      drawRoundRect(ctx, dx + 16, ry, dw - 32, 53, 7, isEq ? 'rgba(20,83,45,0.34)' : THEME.BG_CARD, isEq ? THEME.GREEN : isUnl ? ZONE_COLOR[d.zone] : THEME.BORDER);
-      const dImg = AssetLoader.get(getDirectiveAssetId({ source: d.source, style: d.style, system: d.defenseSystem, tendency: d.tendency, zone: d.zone }));
-      if (dImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(dx + 22, ry + 9, 34, 34, 4);
-        ctx.clip();
-        if (!isUnl) ctx.globalAlpha = 0.45;
-        ctx.drawImage(dImg, dx + 22, ry + 9, 34, 34);
-        ctx.restore();
-      }
-      const textX = dImg ? dx + 62 : dx + 24;
-      drawBadge(ctx, textX, ry + 7, 42, 16, `${ZONE_LABEL[d.zone]}·${d.tendency === 'ATK' ? '攻' : '守'}`, '#0F172A', ZONE_COLOR[d.zone]);
-      drawBadge(ctx, textX + 46, ry + 7, 32, 16, `${d.tpCost}TP`, '#78350F', THEME.GOLD_LIGHT);
-      drawText(ctx, fitText(ctx, d.name, 130, 11.5, true), textX + 82, ry + 15, { size: 11.5, bold: true, color: isUnl ? THEME.TX1 : THEME.TX3 });
-      drawText(ctx, fitText(ctx, d.benefitSummary, dw - 140, 10.5), textX, ry + 36, { size: 10.5, color: THEME.TX2 });
-
-      if (isUnl) {
-        drawButton(ctx, hits, dx + dw - 90, ry + 12, 68, 28, isEq ? '✓ 已上阵' : '+ 上阵', () => {
-          const r = league.toggleV6CheckpointCard(this.activeCheckpoint, d.id);
-          if (r.ok) {
-            SoundEngine.playClick();
-            this.notice = r.equipped ? `已将【${d.name}】编入出战手牌` : `已从出战手牌移出【${d.name}】`;
-            onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '操作失败';
-          }
-        }, { variant: isEq ? 'green' : 'primary', fontSize: 10.5 });
-      } else {
-        drawText(ctx, '星盘未激活', dx + dw - 24, ry + 18, { size: 10, color: THEME.TX3, align: 'right' });
-      }
-      hits.add(dx + 16, ry, dw - 110, 53, () => {
-        SoundEngine.playClick();
-        this.selected = { kind: 'directive', id: d.id };
-      });
-    });
-
-    drawButton(ctx, hits, dx + 16, dy + dh - 34, 76, 24, '上一页', () => {
-      this.catalogPage = Math.max(0, this.catalogPage - 1);
-    }, { disabled: this.catalogPage === 0, fontSize: 11.5 });
-    drawText(ctx, `${this.catalogPage + 1} / ${totalPages} (共${list.length}张)`, dx + dw / 2, dy + dh - 22, {
-      size: 11.5,
-      color: THEME.TX2,
-      align: 'center',
-    });
-    drawButton(ctx, hits, dx + dw - 92, dy + dh - 34, 76, 24, '下一页', () => {
-      this.catalogPage = Math.min(totalPages - 1, this.catalogPage + 1);
-    }, { disabled: this.catalogPage >= totalPages - 1, fontSize: 11.5 });
-  }
-
-  private renderSkillCatalog(
-    ctx: CanvasRenderingContext2D,
-    hits: HitRegistry,
-    league: LeagueManager,
-    dx: number,
-    dy: number,
-    dw: number,
-    dh: number,
-    onSave: () => void
-  ): void {
-    const ast = league.getV6Astrolabe();
-    const unlSet = new Set(ast.unlockedSkills);
-    const eqSet = new Set(ast.equippedSkills);
-    drawText(ctx, `F1~F4 主动技上阵 (${ast.unlockedSkills.length}个已激活 · ${ast.equippedSkills.length}/4 上阵)`, dx + 16, dy + 22, {
-      size: 13,
-      bold: true,
-      color: '#38BDF8',
-    });
-
-    const list = [...V6_ACTIVE_SKILLS].sort((a, b) => Number(eqSet.has(b.id)) - Number(eqSet.has(a.id)) || Number(unlSet.has(b.id)) - Number(unlSet.has(a.id)));
-    const pageSize = 7;
-    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
-    if (this.catalogPage >= totalPages) this.catalogPage = totalPages - 1;
-    const slice = list.slice(this.catalogPage * pageSize, (this.catalogPage + 1) * pageSize);
-
-    slice.forEach((sk, idx) => {
-      const ry = dy + 46 + idx * 59;
-      const isUnl = unlSet.has(sk.id);
-      const isEq = eqSet.has(sk.id);
-      const eqSlot = ast.equippedSkills.indexOf(sk.id);
-      drawRoundRect(ctx, dx + 16, ry, dw - 32, 53, 7, isEq ? 'rgba(12, 74, 110, 0.45)' : THEME.BG_CARD, isEq ? '#4ADE80' : isUnl ? '#38BDF8' : THEME.BORDER);
-      const skImg = AssetLoader.get(getSkillAssetId(sk.id, sk.style, sk.tendency));
-      if (skImg && typeof ctx.drawImage === 'function') {
-        ctx.save();
-        if (!isUnl) ctx.globalAlpha = 0.42;
-        ctx.drawImage(skImg, dx + 22, ry + 10, 32, 32);
-        ctx.restore();
-      }
-      const textX = skImg ? dx + 60 : dx + 24;
-      drawText(ctx, sk.name, textX, ry + 15, { size: 11.5, bold: true, color: isEq ? '#4ADE80' : isUnl ? '#7DD3FC' : THEME.TX3 });
-      drawText(ctx, fitText(ctx, `${sk.situationLabel} · CD ${sk.cooldownMinutes}'`, dw - 150, 10.5), textX, ry + 36, {
-        size: 10.5,
-        color: THEME.TX2,
-      });
-      if (isUnl) {
-        drawButton(ctx, hits, dx + dw - 94, ry + 12, 72, 28, isEq ? `✓ F${eqSlot + 1}卸下` : '+ 装入F键', () => {
-          const r = league.toggleV6EquippedSkill(sk.id);
-          if (r.ok) {
-            SoundEngine.playClick();
-            this.notice = r.equipped ? `已装配主动技【${sk.name}】` : `已卸下主动技【${sk.name}】`;
-            onSave();
-          } else {
-            SoundEngine.playWarning();
-            this.notice = r.reason || '操作失败';
-          }
-        }, { variant: isEq ? 'green' : 'primary', fontSize: 10.5 });
-      } else {
-        drawText(ctx, '星盘未激活', dx + dw - 24, ry + 18, { size: 10, color: THEME.TX3, align: 'right' });
-      }
-      hits.add(dx + 16, ry, dw - 114, 53, () => {
-        SoundEngine.playClick();
-        this.selected = { kind: 'skill', id: sk.id };
-      });
-    });
-
-    drawButton(ctx, hits, dx + 16, dy + dh - 34, 76, 24, '上一页', () => {
-      this.catalogPage = Math.max(0, this.catalogPage - 1);
-    }, { disabled: this.catalogPage === 0, fontSize: 11.5 });
-    drawText(ctx, `${this.catalogPage + 1} / ${totalPages} (共${list.length}个)`, dx + dw / 2, dy + dh - 22, {
-      size: 11.5,
-      color: THEME.TX2,
-      align: 'center',
-    });
-    drawButton(ctx, hits, dx + dw - 92, dy + dh - 34, 76, 24, '下一页', () => {
-      this.catalogPage = Math.min(totalPages - 1, this.catalogPage + 1);
-    }, { disabled: this.catalogPage >= totalPages - 1, fontSize: 11.5 });
+    void actions;
   }
 }

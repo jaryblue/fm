@@ -4,6 +4,7 @@
  */
 
 import { ACHIEVEMENTS } from '../../core/src/Achievements';
+import { detectSystemLocale, getLocale, isCJKLocale, setLocale, t, UserLocale } from '../../core/src/i18n';
 import { LeagueManager, NewSeasonOptions } from '../../core/src/LeagueManager';
 import { ArtAssetId, AssetLoader } from './AssetLoader';
 import { drawBackdrop, drawRoundRect, drawText, HitRegistry, NavRailTab, ParticleSystem } from './CanvasKit';
@@ -20,7 +21,7 @@ import { AudioMode, RadioPersistConfig, SoundEngine } from './SoundEngine';
 import { StoryModal } from './StoryModal';
 import { TextInputModal } from './TextInputModal';
 import { IS_MOBILE, THEME } from './Theme';
-import { TutorialOverlay } from './TutorialOverlay';
+import { TutorialAnchors, TutorialOverlay } from './TutorialOverlay';
 import { ClubRosterScreen } from './screens/ClubRosterScreen';
 import { DraftScreen } from './screens/DraftScreen';
 import { LeagueScreen } from './screens/LeagueScreen';
@@ -71,6 +72,8 @@ export class GameApp {
   private radioOverlay = new RadioOverlay();
   private portalLayout: PortalLayoutMode = 'stadium';
   private qualityMode: QualityMode = IS_MOBILE ? 'eco' : 'hd';
+  private userLocale: UserLocale = 'zh-CN';
+  private aiDifficultyPct = 100;
   private saveSlotModal = new SaveSlotModal();
   private cloudSave: CloudSaveService;
   private lastCloudResumeCheckMs = 0;
@@ -119,6 +122,7 @@ export class GameApp {
     } else {
       this.league = new LeagueManager();
     }
+    this.league.setAiDifficultyPct(this.aiDifficultyPct);
     this.knownAchievements = new Set(this.league.getState().hallOfFame?.unlockedAchievements ?? []);
     this.route = 'title';
     this.bootIntro = new BootIntro(() => {
@@ -174,22 +178,22 @@ export class GameApp {
     if (this.route !== 'title') {
       if (!this.otaToastShown) {
         this.otaToastShown = true;
-        this.showToast(`新版本 ${this.pendingOtaVersion} 已就绪，返回主界面即可重启更新`, THEME.LIME);
+        this.showToast(t('app.ota_ready_toast', { ver: this.pendingOtaVersion }), THEME.LIME);
       }
       return;
     }
     if (this.confirmModal.isOpen()) return;
     this.otaPromptShown = true;
-    for (const t of this.otaCheckTimers) window.clearTimeout(t);
+    for (const timer of this.otaCheckTimers) window.clearTimeout(timer);
     this.otaCheckTimers = [];
     this.confirmModal.open(
-      '发现新版本',
-      `新版本 ${this.pendingOtaVersion} 已下载完成，重启后立即生效。当前进度已自动保存，是否现在重启？`,
+      t('app.ota_title'),
+      t('app.ota_msg', { ver: this.pendingOtaVersion }),
       () => {
         this.save();
         restartAppForUpdate();
       },
-      '立即重启',
+      t('app.ota_btn'),
       'primary'
     );
   }
@@ -207,36 +211,65 @@ export class GameApp {
   }
 
   private loadPersistedSettings(): void {
+    let resolvedLocale: UserLocale = detectSystemLocale();
     const raw = this.platform.loadSettings?.();
-    if (!raw) {
-      this.platform.setQualityMode?.(this.qualityMode);
-      return;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as {
+          audioMode?: AudioMode;
+          bgmVolume?: number;
+          sfxVolume?: number;
+          portalLayout?: PortalLayoutMode;
+          qualityMode?: QualityMode;
+          locale?: UserLocale;
+          aiDifficultyPct?: number;
+          radio?: RadioPersistConfig;
+        };
+        if (parsed.radio) SoundEngine.applyRadioPersistConfig(parsed.radio);
+        if (typeof parsed.bgmVolume === 'number') SoundEngine.setBgmVolume(parsed.bgmVolume);
+        if (typeof parsed.sfxVolume === 'number') SoundEngine.setSfxVolume(parsed.sfxVolume);
+        if (parsed.audioMode === 'all' || parsed.audioMode === 'sfx_only' || parsed.audioMode === 'muted') {
+          SoundEngine.setAudioMode(parsed.audioMode);
+        }
+        if (parsed.portalLayout === 'stadium' || parsed.portalLayout === 'classic') {
+          this.portalLayout = parsed.portalLayout;
+        }
+        if (parsed.qualityMode === 'eco' || parsed.qualityMode === 'hd' || parsed.qualityMode === 'ultra') {
+          this.qualityMode = parsed.qualityMode;
+        }
+        if (typeof parsed.aiDifficultyPct === 'number') {
+          this.aiDifficultyPct = Math.max(100, Math.min(150, Math.round(parsed.aiDifficultyPct / 5) * 5));
+        }
+        if (parsed.locale === 'zh-CN' || parsed.locale === 'en') {
+          resolvedLocale = parsed.locale;
+        }
+      } catch {
+        // ignore invalid settings
+      }
     }
+    this.userLocale = resolvedLocale;
+    setLocale(resolvedLocale);
+    // 开发期支持 ?lang=pseudo / ?lang=en / ?lang=zh-CN 快速覆写
     try {
-      const parsed = JSON.parse(raw) as {
-        audioMode?: AudioMode;
-        bgmVolume?: number;
-        sfxVolume?: number;
-        portalLayout?: PortalLayoutMode;
-        qualityMode?: QualityMode;
-        radio?: RadioPersistConfig;
-      };
-      if (parsed.radio) SoundEngine.applyRadioPersistConfig(parsed.radio);
-      if (typeof parsed.bgmVolume === 'number') SoundEngine.setBgmVolume(parsed.bgmVolume);
-      if (typeof parsed.sfxVolume === 'number') SoundEngine.setSfxVolume(parsed.sfxVolume);
-      if (parsed.audioMode === 'all' || parsed.audioMode === 'sfx_only' || parsed.audioMode === 'muted') {
-        SoundEngine.setAudioMode(parsed.audioMode);
-      }
-      if (parsed.portalLayout === 'stadium' || parsed.portalLayout === 'classic') {
-        this.portalLayout = parsed.portalLayout;
-      }
-      if (parsed.qualityMode === 'eco' || parsed.qualityMode === 'hd' || parsed.qualityMode === 'ultra') {
-        this.qualityMode = parsed.qualityMode;
+      if (typeof window !== 'undefined' && window.location?.search) {
+        const qLang = new URLSearchParams(window.location.search).get('lang');
+        if (qLang === 'pseudo' || qLang === 'en' || qLang === 'zh-CN') {
+          setLocale(qLang);
+          if (qLang === 'en' || qLang === 'zh-CN') this.userLocale = qLang;
+        }
       }
     } catch {
-      // ignore invalid settings
+      // ignore
     }
     this.platform.setQualityMode?.(this.qualityMode);
+  }
+
+  private applyUserLocale(next: UserLocale): void {
+    this.userLocale = next;
+    setLocale(next);
+    this.persistSettings();
+    const langLabel = next === 'zh-CN' ? t('settings.lang_zh') : t('settings.lang_en');
+    this.showToast(t('settings.toast_lang_switched', { lang: langLabel }), THEME.GOLD_LIGHT);
   }
 
   private persistSettings(): void {
@@ -247,6 +280,8 @@ export class GameApp {
         sfxVolume: SoundEngine.getSfxVolume(),
         portalLayout: this.portalLayout,
         qualityMode: this.qualityMode,
+        locale: this.userLocale,
+        aiDifficultyPct: this.aiDifficultyPct,
         radio: SoundEngine.getRadioPersistConfig(),
       })
     );
@@ -263,6 +298,7 @@ export class GameApp {
     } else {
       this.league = new LeagueManager();
     }
+    this.league.setAiDifficultyPct(this.aiDifficultyPct);
     this.knownAchievements = new Set(this.league.getState().hallOfFame?.unlockedAchievements ?? []);
     this.grantCaptainHeirloomOnNextSeason = false;
     this.titleScreen.resetEnterAnim();
@@ -298,6 +334,9 @@ export class GameApp {
         } else if (next === 'league') {
           this.leagueScreen.resetEnterAnim();
           SoundEngine.setScene('portal');
+        } else if (next === 'meta') {
+          this.metaScreen.resetEnterAnim();
+          SoundEngine.setScene('portal');
         } else if (next !== 'match') {
           SoundEngine.setScene('portal');
         }
@@ -312,7 +351,7 @@ export class GameApp {
         this.knownAchievements.add(id);
         const def = ACHIEVEMENTS.find(a => a.id === id);
         if (def) {
-          this.showToast(`解锁成就：${def.title} (+${def.metaReward}pt)`, THEME.GOLD_LIGHT);
+          this.showToast(t('app.ach_unlocked_toast', { title: def.title, pts: def.metaReward }), THEME.GOLD_LIGHT);
           this.particles.burst(640, 120, THEME.GOLD_LIGHT, 22);
         }
       }
@@ -326,30 +365,30 @@ export class GameApp {
       this.setRoute('title');
     } else if (tab === 'infra') {
       this.portalScreen.setInfraMode(true);
-      this.setRoute('portal', 'STADIUM INFRASTRUCTURE · 主场基建');
+      this.setRoute('portal', t('app.route.infra'));
     } else if (tab === 'portal') {
       this.portalScreen.setInfraMode(false);
       this.setRoute('portal');
     } else if (tab === 'cards') {
       this.tacticsScreen.setMainTab('loadout');
-      this.setRoute('tactics', 'TACTICAL LOADOUT · 临场指令配装');
+      this.setRoute('tactics', t('app.route.tactics'));
     } else if (tab === 'meta') {
       this.metaReturnRoute = isSeasonTab ? this.route : 'portal';
       this.setRoute('meta');
     } else if (tab === 'hof') {
       this.metaReturnRoute = isSeasonTab ? this.route : 'portal';
-      this.setRoute('hof', 'CLUB MUSEUM · 球队荣誉陈列馆');
+      this.setRoute('hof', t('app.route.hof'));
     } else if (tab === 'transfer_hub') {
       const tutNow = this.league.getTutorialProgress();
-      if (this.route === 'portal' && !tutNow.portal_summer) {
-        this.league.markTutorialStep('portal_summer');
+      if (this.route === 'portal' && !tutNow.portal_summer_channels) {
+        this.league.markTutorialStep('portal_summer_channels');
       }
       if (this.route !== 'roster') {
         this.clubRosterScreen.openOverview(true);
       }
       this.rosterReturnRoute = this.route === 'roster' ? this.rosterReturnRoute : (isSeasonTab ? this.route : 'portal');
       if (this.route !== 'roster') {
-        this.setRoute('roster', 'TRANSFER HUB · 引援中心');
+        this.setRoute('roster', t('app.route.transfer'));
       }
     } else {
       if (tab === 'tactics') {
@@ -364,17 +403,21 @@ export class GameApp {
   private syncRouteFromPhase(): void {
     const st = this.league.getState();
     const phase = st.phase;
-    if (phase === 'INIT_DRAFT') this.setRoute('draft', 'CORE PACKS · 核心开包');
+    if (phase === 'INIT_DRAFT') this.setRoute('draft', t('app.route.draft'));
     else if (phase === 'SUMMER_WINDOW') {
-      this.setRoute('portal', 'SUMMER WINDOW · 季前备战门户');
+      this.setRoute('portal', t('app.route.summer'));
     } else if (phase === 'WINTER_WINDOW') {
       this.clubRosterScreen.openOverview(true);
       this.rosterReturnRoute = 'portal';
-      this.setRoute('roster', 'WINTER WINDOW · 冬季转会窗');
-    } else if (phase === 'RE_DRAFT' || (st.pendingPostMatchReward && !st.pendingPostMatchReward.completed)) {
-      this.setRoute('post_match', 'POST MATCH · 赛后补强');
+      this.setRoute('roster', t('app.route.winter'));
+    } else if (st.pendingPostMatchReward && !st.pendingPostMatchReward.completed) {
+      this.setRoute('post_match', t('app.route.post_match'));
+    } else if (phase === 'RE_DRAFT') {
+      // 兼容旧版存档：RE_DRAFT 已融合进赛后三选一，自动收尾并回到门户
+      this.league.finishReDraft();
+      this.setRoute('portal', t('app.route.portal'));
     } else if (phase === 'SEASON_END') this.setRoute('season_end', 'SEASON FINALE');
-    else this.setRoute('portal', 'CLUB PORTAL · 赛季门户');
+    else this.setRoute('portal', t('app.route.portal'));
   }
 
   private getLocalSlotRaw(slotId: string): string | null {
@@ -401,13 +444,18 @@ export class GameApp {
     const cloudTime = formatSaveTimestamp(conflict.cloudSavedAt ?? conflict.serverMeta.updatedAt);
     const localTime = formatSaveTimestamp(conflict.localSavedAt);
     this.confirmModal.open(
-      `存档位 ${slotNum} 跨设备冲突`,
-      `云端：${conflict.serverMeta.summary || '未知'} (保存于 ${cloudTime})\n本地：${conflict.localSummary} (保存于 ${localTime})\n确认要使用云端最新存档覆盖本地吗？（点取消保留本地，可在存档管理中手动同步）`,
+      t('app.cloud.conflict_title', { slot: slotNum }),
+      t('app.cloud.conflict_msg', {
+        cloudSum: conflict.serverMeta.summary || t('app.cloud.unknown'),
+        cloudTime,
+        localSum: conflict.localSummary,
+        localTime,
+      }),
       () => {
         if (conflict.serverRaw) {
           this.cloudSave.adoptSlotMeta(conflict.slotId, conflict.serverMeta.revision, conflict.serverRaw);
           this.applyCloudSlotRaw(conflict.slotId, conflict.serverRaw);
-          this.showToast(`存档位 ${slotNum} 已更新为云端最新存档`, THEME.LIME);
+          this.showToast(t('app.cloud.updated_slot', { slot: slotNum }), THEME.LIME);
           return;
         }
         const code = this.cloudSave.getCloudCode();
@@ -415,13 +463,19 @@ export class GameApp {
         void this.cloudSave.pullSlot(code, conflict.slotId).then(dl => {
           if (dl.ok && dl.raw) {
             this.applyCloudSlotRaw(conflict.slotId, dl.raw);
-            this.showToast(`存档位 ${slotNum} 已更新为云端最新存档`, THEME.LIME);
+            this.showToast(t('app.cloud.updated_slot', { slot: slotNum }), THEME.LIME);
           }
         });
       },
-      '使用云端存档',
+      t('app.cloud.use_cloud'),
       'primary'
     );
+  }
+
+  public onBackgroundPause(): void {
+    if (this.route === 'match') {
+      this.matchScreen.pauseForBackground();
+    }
   }
 
   public onForegroundResume(): void {
@@ -438,12 +492,12 @@ export class GameApp {
       conflict => this.handleCloudConflict(conflict)
     );
     if (res.pulled > 0 && this.route === 'title') {
-      this.showToast(`已从云端自动同步 ${res.pulled} 个最新存档`, '#38BDF8');
+      this.showToast(t('app.cloud.auto_pulled', { n: res.pulled }), '#38BDF8');
     }
   }
 
   private async handleSyncCloudNow(): Promise<void> {
-    this.showToast('正在同步云存档...', '#38BDF8');
+    this.showToast(t('app.cloud.syncing'), '#38BDF8');
     const res = await this.cloudSave.syncAllSlots(
       slotId => this.getLocalSlotRaw(slotId),
       (slotId, raw) => this.applyCloudSlotRaw(slotId, raw),
@@ -455,9 +509,9 @@ export class GameApp {
     }
     const code = this.cloudSave.getCloudCode();
     if (res.pulled > 0 || res.pushed > 0) {
-      this.showToast(`云同步完成：拉取 ${res.pulled} 档 · 上传 ${res.pushed} 档`, THEME.LIME);
+      this.showToast(t('app.cloud.sync_done', { pulled: res.pulled, pushed: res.pushed }), THEME.LIME);
     } else {
-      this.showToast(`云端已是最新 (${code ?? ''})`, THEME.LIME);
+      this.showToast(t('app.cloud.up_to_date', { code: code ?? '' }), THEME.LIME);
     }
   }
 
@@ -466,56 +520,63 @@ export class GameApp {
     if (!code) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(code).then(
-        () => this.showToast(`已复制唯一码：${code}`, THEME.LIME),
-        () => this.showToast(`你的唯一码：${code}`, THEME.GOLD_LIGHT)
+        () => this.showToast(t('app.cloud.copied', { code }), THEME.LIME),
+        () => this.showToast(t('app.cloud.your_code', { code }), THEME.GOLD_LIGHT)
       );
     } else {
-      this.showToast(`你的唯一码：${code}`, THEME.GOLD_LIGHT);
+      this.showToast(t('app.cloud.your_code', { code }), THEME.GOLD_LIGHT);
     }
   }
 
   private handleEnterCloudCode(): void {
     this.saveSlotModal.close();
     this.textInputModal.open(
-      '输入其他设备的云存档唯一码',
+      t('app.cloud.bind_prompt'),
       '',
       rawInput => {
         const norm = normalizeCloudCode(rawInput);
         if (!norm) {
-          this.showToast('唯一码格式无效，请检查后重试', THEME.RED_LIGHT);
+          this.showToast(t('app.cloud.invalid_code'), THEME.RED_LIGHT);
           return;
         }
         void this.cloudSave.fetchMeta(norm).then(metaRes => {
           if (!metaRes.ok || !metaRes.code || !metaRes.slots) {
-            this.showToast(metaRes.error || '未找到该唯一码的云存档', THEME.RED_LIGHT);
+            this.showToast(metaRes.error || t('app.cloud.not_found'), THEME.RED_LIGHT);
             return;
           }
           const lines = ['slot_1', 'slot_2', 'slot_3']
             .map((id, idx) => {
               const m = metaRes.slots?.[id];
-              return m ? `存档位${idx + 1}：${m.summary || '有存档'}` : `存档位${idx + 1}：空`;
+              return m ? t('app.cloud.slot_has', { n: idx + 1, sum: m.summary || t('app.cloud.slot_has_fb') }) : t('app.cloud.slot_empty', { n: idx + 1 });
             })
             .join('\n');
           this.confirmModal.open(
-            `绑定唯一码 ${metaRes.code}`,
-            `检测到云端存档：\n${lines}\n\n确认绑定此唯一码并拉取最新存档覆盖本机吗？`,
+            t('app.cloud.bind_title', { code: metaRes.code }),
+            t('app.cloud.bind_msg', { lines }),
             () => {
               void this.cloudSave
                 .bindAndPullCode(metaRes.code!, (slotId, raw) => this.applyCloudSlotRaw(slotId, raw))
                 .then(res => {
                   if (res.ok) {
-                    this.showToast(`已绑定 ${res.code} 并拉取 ${res.pulledCount} 个最新存档！`, THEME.LIME);
+                    this.showToast(t('app.cloud.bind_ok', { code: res.code ?? '', n: res.pulledCount ?? 0 }), THEME.LIME);
                   } else {
-                    this.showToast(res.error || '拉取失败', THEME.RED_LIGHT);
+                    this.showToast(res.error || t('app.cloud.pull_fail'), THEME.RED_LIGHT);
                   }
                 });
             },
-            '确认拉取并绑定',
+            t('app.cloud.bind_btn'),
             'gold'
           );
         });
       },
-      { maxLen: 16, platform: this.platform, hideRandomBtn: true }
+      {
+        maxLen: 24,
+        platform: this.platform,
+        hideRandomBtn: true,
+        showPasteBtn: true,
+        mode: 'code',
+        placeholder: t('app.cloud.placeholder'),
+      }
     );
   }
 
@@ -547,6 +608,8 @@ export class GameApp {
       this.tacticsScreen.onPointerMove(x, y);
     } else if (this.route === 'league') {
       this.leagueScreen.onPointerMove(x, y);
+    } else if (this.route === 'match') {
+      this.matchScreen.onPointerMove(x, y);
     }
   }
 
@@ -572,10 +635,14 @@ export class GameApp {
     const modalOpen = this.radioOverlay.isOpen() || this.settingsModal.isOpen() || this.saveSlotModal.isOpen() || this.textInputModal.isOpen() || this.confirmModal.isOpen() || this.playerModal.isOpen();
     if (this.route === 'meta' && !modalOpen) {
       this.metaScreen.onPointerDown(x, y);
+    } else if (this.route === 'hof' && !modalOpen) {
+      this.trophyRoomScreen.onDrawerPointerDown(x, y);
     } else if (this.route === 'tactics' && !modalOpen) {
       this.tacticsScreen.onPointerDown(x, y);
     } else if (this.route === 'league' && !modalOpen) {
       this.leagueScreen.onPointerDown(x, y);
+    } else if (this.route === 'match' && !modalOpen) {
+      this.matchScreen.onPointerDown(x, y);
     }
     const hitHandled = this.hits.handleClick(x, y);
     if (!hitHandled && this.route === 'hof' && !modalOpen) {
@@ -599,6 +666,8 @@ export class GameApp {
       this.tacticsScreen.onPointerUp(x, y);
     } else if (this.route === 'league') {
       this.leagueScreen.onPointerUp();
+    } else if (this.route === 'match') {
+      this.matchScreen.onPointerUp(x, y);
     }
   }
 
@@ -670,6 +739,9 @@ export class GameApp {
       }
       if (this.playerModal.isOpen()) {
         this.playerModal.close();
+        return;
+      }
+      if (this.route === 'title' && this.titleScreen.handleEscape()) {
         return;
       }
       if (this.route === 'portal' && this.portalScreen.handleEscape()) {
@@ -798,6 +870,7 @@ export class GameApp {
 
   public render(ctx: CanvasRenderingContext2D): void {
     this.hits.clear();
+    TutorialAnchors.clear();
 
     if (this.bootIntro.isBlocking()) {
       this.bootIntro.render(ctx, THEME.W, THEME.H, this.hits);
@@ -827,6 +900,7 @@ export class GameApp {
 
     const skipGlobalBackdrop =
       this.route === 'league' ||
+      this.route === 'meta' ||
       (this.route === 'tactics' && this.tacticsScreen.hasActiveCameraIntro());
 
     if (!skipGlobalBackdrop) {
@@ -834,7 +908,7 @@ export class GameApp {
         this.route === 'season_end'
           ? 'bg_season_ceremony'
           : this.route === 'meta'
-          ? 'bg_astrolabe_movement'
+          ? 'bg_tactics'
           : this.route === 'title' ||
             this.route === 'portal' ||
             this.route === 'match' ||
@@ -867,7 +941,7 @@ export class GameApp {
       this.titleScreen.render(ctx, this.hits, this.league, {
         onContinue: () => this.syncRouteFromPhase(),
         onOpenPrologue: () => {
-          this.setRoute('prologue', 'PROLOGUE · 老将归来');
+          this.setRoute('prologue', t('app.route.prologue'));
         },
         onStartNewSeason: (opts: NewSeasonOptions) => {
           this.league.startNewSeason(opts);
@@ -880,11 +954,12 @@ export class GameApp {
             this.grantCaptainHeirloomOnNextSeason = false;
           }
           this.save();
-          this.setRoute('draft', 'CORE PACKS · 核心开包');
+          this.setRoute('draft', t('app.route.draft'));
+          const clubLabel = opts.customName || t('app.new_club_fb');
           this.showToast(
             gotHeirloom
-              ? `${opts.customName || '新俱乐部'} 建队完成 · 老队长 #10 梅利纳（中轴全能 80+）游子归家压阵首季！`
-              : `${opts.customName || '新俱乐部'} 建队完成，开启 3 轮核心开包！`,
+              ? t('prologue.captain_toast', { club: clubLabel })
+              : t('prologue.new_club_toast', { club: clubLabel }),
             gotHeirloom ? THEME.GOLD_LIGHT : THEME.GREEN
           );
         },
@@ -894,42 +969,47 @@ export class GameApp {
         },
         onOpenRoster: () => {
           this.rosterReturnRoute = 'title';
-          this.setRoute('roster', 'CLUB ROSTER · 俱乐部大名单');
+          this.setRoute('roster', t('app.route.roster'));
         },
         onOpenHallOfFame: () => {
           this.metaReturnRoute = 'title';
-          this.setRoute('hof', 'CLUB MUSEUM · 球队荣誉陈列馆');
+          this.setRoute('hof', t('app.route.hof'));
         },
         onResetSave: () => {
           this.confirmModal.open(
-            '重置全部存档',
-            '将清除本地保存的赛季进度、常驻班底与天赋点数并重新开始，确认吗？',
+            t('app.reset_title'),
+            t('app.reset_msg'),
             () => {
               this.platform.clearSave?.(SAVE_KEY);
               this.league = new LeagueManager();
+              this.league.setAiDifficultyPct(this.aiDifficultyPct);
               this.knownAchievements.clear();
               this.grantCaptainHeirloomOnNextSeason = false;
-              this.setRoute('prologue', 'PROLOGUE · 全新生涯开启');
-              this.showToast('存档已重置，从老将序章开启全新生涯！', '#38BDF8');
+              this.setRoute('prologue', t('app.route.new_career'));
+              this.showToast(t('app.reset_toast'), '#38BDF8');
             },
-            '确认重置'
+            t('app.reset_btn')
           );
         },
         onEditName: (current, apply) => {
-          this.textInputModal.open('自定义俱乐部名称', current, apply, {
-            maxLen: 12,
+          this.textInputModal.open(t('app.custom_club_title'), current, apply, {
+            maxLen: isCJKLocale() ? 12 : 22,
             platform: this.platform,
           });
+        },
+        onToggleLocale: () => {
+          const next: UserLocale = getLocale() === 'zh-CN' ? 'en' : 'zh-CN';
+          this.applyUserLocale(next);
         },
         onOpenSettings: () => this.settingsModal.open(),
         onOpenSaveSlots: this.platform.listSaveSlots ? () => this.saveSlotModal.open() : undefined,
         onQuitApp: this.platform.quitApp
           ? () => {
               this.confirmModal.open(
-                '退出游戏',
-                '当前进度已自动保存，确认退出《再开一局》吗？',
+                t('app.exit_title'),
+                t('app.exit_msg'),
                 () => this.platform.quitApp!(),
-                '确认退出',
+                t('app.exit_btn'),
                 'danger'
               );
             }
@@ -937,7 +1017,7 @@ export class GameApp {
         activeSlotLabel: (() => {
           const id = this.platform.getActiveSlotId?.() ?? 'slot_1';
           const n = id.replace('slot_', '');
-          return `存档位 ${n}`;
+          return t('app.slot_label', { n });
         })(),
         hasSavedGame: Boolean(this.platform.loadSave(SAVE_KEY)),
       });
@@ -951,7 +1031,7 @@ export class GameApp {
               this.prologueMatchMode = false;
               this.prologueResumeFromMatch = true;
               this.matchScreen.dispose();
-              this.setRoute('prologue', 'MIDNIGHT CALL · 更衣室未接来电');
+              this.setRoute('prologue', t('app.route.midnight_call'));
             },
             () => {
               this.shake.trigger(8, 0.30);
@@ -960,34 +1040,33 @@ export class GameApp {
             (intensity, dur) => this.shake.trigger(intensity, dur),
             (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 28)
           );
-          this.setRoute('match', 'ACT II · 终场绝唱');
+          this.setRoute('match', t('app.route.act2'));
         },
         onAcceptHometown: () => {
           this.league.markPrologueCompleted();
           this.grantCaptainHeirloomOnNextSeason = true;
           this.save();
           this.titleScreen.openNewSeasonWizard();
-          this.setRoute('title', 'HOMETOWN CLUB · 重返家乡');
-          this.showToast('老队长 #10 梅利纳（80+中轴全能）已整装待发！请为家乡球队定名启程', THEME.GOLD_LIGHT);
+          this.setRoute('title', t('app.route.hometown'));
+          this.showToast(t('app.meledona_ready_toast'), THEME.GOLD_LIGHT);
         },
         onDeclineSecretEnding: () => {
           this.league.markSecretRetiredEnding();
           this.save();
         },
         onReturnTitle: () => {
-          this.setRoute('title', 'THE END · 传奇落幕');
+          this.setRoute('title', t('app.route.the_end'));
         },
         onSkipPrologue: () => {
           this.league.markPrologueCompleted();
           this.save();
           this.titleScreen.openNewSeasonWizard();
-          this.setRoute('title', 'SHUFFLE BUILD · 快速建队');
+          this.setRoute('title', t('app.route.shuffle'));
         },
         onBurst: (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 28),
         onShake: (intensity, dur) => this.shake.trigger(intensity, dur),
       });
     } else if (this.route === 'roster') {
-      const stPhase = this.league.getState().phase;
       const fromSeason = this.rosterReturnRoute !== 'title';
       this.clubRosterScreen.render(ctx, this.hits, this.league, {
         onBack: () => this.setRoute(this.rosterReturnRoute),
@@ -997,27 +1076,30 @@ export class GameApp {
           const res = this.league.startSeasonFromRoster();
           if (res.ok) {
             this.save();
-            this.setRoute('portal', 'NEW SEASON · 出征名单已确认');
-            this.showToast('已将全队大名单带入新赛季，可在战术室自由轮换首发与替补！', THEME.GREEN);
+            this.setRoute('portal', t('app.route.new_season'));
+            this.showToast(t('app.carryover_toast'), THEME.GREEN);
           } else {
-            this.showToast(res.reason || '无法开启新赛季', THEME.RED_LIGHT);
+            this.showToast(res.reason || t('app.cannot_start_season'), THEME.RED_LIGHT);
           }
         },
         onSeasonStarted: () => {
           this.save();
-          this.setRoute('portal', 'SEASON KICKOFF · 新赛季开赛');
-          this.showToast('26 人大名单注册完毕，新赛季正式打响！', THEME.GREEN);
+          this.setRoute('portal', t('app.route.kickoff'));
+          this.showToast(t('app.squad_reg_toast'), THEME.GREEN);
           this.particles.burst(640, 220, THEME.GREEN, 26);
         },
         onWinterClosed: () => {
           this.save();
-          this.setRoute('portal', 'SECOND HALF · 下半程开启');
-          this.showToast('冬季转会窗已关闭，继续下半程征程！', '#38BDF8');
+          this.setRoute('portal', t('app.route.second_half'));
+          this.showToast(t('app.winter_closed_toast'), '#38BDF8');
         },
         onInspectPlayer: (p, opts) => this.playerModal.open(p, opts),
         onSave: () => this.save(),
         onToast: (msg, col) => this.showToast(msg, col),
       });
+      if (!this.playerModal.isOpen() && !this.confirmModal.isOpen()) {
+        this.tutorialOverlay.render(ctx, this.hits, this.league, 'transfer_hub', () => this.save());
+      }
     } else if (this.route === 'meta') {
       const fromSeason = this.metaReturnRoute !== 'title';
       this.metaScreen.render(ctx, this.hits, this.league, {
@@ -1025,10 +1107,13 @@ export class GameApp {
         onNavigate: fromSeason ? (tab) => this.navigateFromRail(tab) : undefined,
         onSave: () => {
           this.save();
-          this.showToast('天赋树升级已保存', '#38BDF8');
+          this.showToast(t('app.study_saved_toast'), '#38BDF8');
           this.particles.burst(640, 360, '#38BDF8', 18);
         },
       });
+      if (!this.playerModal.isOpen() && !this.confirmModal.isOpen()) {
+        this.tutorialOverlay.render(ctx, this.hits, this.league, 'meta', () => this.save());
+      }
     } else if (this.route === 'hof') {
       const fromSeason = this.metaReturnRoute !== 'title' && this.metaReturnRoute !== 'season_end';
       this.trophyRoomScreen.render(ctx, this.hits, this.league, {
@@ -1044,8 +1129,8 @@ export class GameApp {
     } else if (this.route === 'draft') {
       this.draftScreen.render(ctx, this.hits, this.league, {
         onDone: () => {
-          this.setRoute('portal', 'SUMMER WINDOW · 季前备战门户');
-          this.showToast('3 名核心球员已入队！请在门户页引导下前往引援中心凑齐 26 人大名单', THEME.GOLD_LIGHT);
+          this.setRoute('portal', t('app.route.summer'));
+          this.showToast(t('app.core_signed_toast'), THEME.GOLD_LIGHT);
           this.particles.burst(640, 220, THEME.GOLD_LIGHT, 26);
         },
         onSave: () => this.save(),
@@ -1053,15 +1138,15 @@ export class GameApp {
         onBurst: (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 16),
         onRequestAutoComplete: () => {
           this.confirmModal.open(
-            '智能补齐阵容',
-            '将自动花费剩余预算从候选池补齐至 26 名球员，补齐后仍可退选微调再确认开赛，确认继续吗？',
+            t('app.autofill_title'),
+            t('app.autofill_msg'),
             () => {
               this.league.autoCompleteDraft();
               this.save();
-              this.showToast('阵容已补齐 26 人，可退选调整或确认开赛', THEME.GREEN);
+              this.showToast(t('app.autofill_toast'), THEME.GREEN);
               this.particles.burst(1080, 220, THEME.GREEN, 20);
             },
-            '确认补齐',
+            t('app.autofill_btn'),
             'gold'
           );
         },
@@ -1078,15 +1163,15 @@ export class GameApp {
         onToast: (msg, col) => this.showToast(msg, col),
         onSeasonStarted: () => {
           this.save();
-          this.showToast('26 人大名单注册完毕，新赛季正式打响！', THEME.GREEN);
+          this.showToast(t('app.squad_reg_toast'), THEME.GREEN);
           this.particles.burst(640, 220, THEME.GREEN, 26);
         },
         onBurst: (bx, by, col) => this.particles.burst(bx, by, col || THEME.GOLD_LIGHT, 26),
         onShake: (intensity, dur) => this.shake.trigger(intensity, dur),
         onQuickSim: () => {
           this.confirmModal.open(
-            '跳过本轮比赛',
-            '将直接模拟本轮比赛结果并推进赛程，无法撤销。确认跳过吗？',
+            t('app.skip_title'),
+            t('app.skip_msg'),
             () => {
               const res = this.league.simulateUserRound();
               if (res.ok) {
@@ -1095,11 +1180,11 @@ export class GameApp {
                 this.syncRouteFromPhase();
                 const g = res.userGoals ?? 0;
                 const o = res.oppGoals ?? 0;
-                const tag = g > o ? '取胜' : g === o ? '战平' : '惜败';
-                this.showToast(`本轮快进：${g}:${o} ${tag} ${res.oppName || ''}`, g > o ? THEME.GREEN : g === o ? THEME.GOLD_LIGHT : '#FCA5A5');
+                const tag = g > o ? t('app.skip_win') : g === o ? t('app.skip_draw') : t('app.skip_loss');
+                this.showToast(t('app.skip_toast', { g, o, tag, opp: res.oppName || '' }), g > o ? THEME.GREEN : g === o ? THEME.GOLD_LIGHT : '#FCA5A5');
               }
             },
-            '确认跳过',
+            t('app.skip_btn'),
             'primary'
           );
         },
@@ -1126,16 +1211,14 @@ export class GameApp {
         },
       });
       if (!this.playerModal.isOpen() && !this.confirmModal.isOpen() && !this.league.getState().pendingStoryEvent) {
-        const tut = this.league.getTutorialProgress();
-        if (this.league.getState().phase === 'SUMMER_WINDOW') {
-          if (!tut.portal_summer) {
-            this.tutorialOverlay.render(ctx, this.hits, this.league, 'portal_summer', () => this.save());
-          }
+        if (this.portalScreen.isScoutModalOpen()) {
+          this.tutorialOverlay.render(ctx, this.hits, this.league, 'portal_scout', () => this.save());
         } else {
-          if (!tut.portal_prep) {
+          const curPhase = this.league.getState().phase;
+          if (curPhase === 'SUMMER_WINDOW') {
+            this.tutorialOverlay.render(ctx, this.hits, this.league, 'portal_summer', () => this.save());
+          } else if (curPhase === 'REGULAR_SEASON') {
             this.tutorialOverlay.render(ctx, this.hits, this.league, 'portal_prep', () => this.save());
-          } else if (!tut.portal_scout) {
-            this.tutorialOverlay.render(ctx, this.hits, this.league, 'portal_scout', () => this.save());
           }
         }
       }
@@ -1143,7 +1226,13 @@ export class GameApp {
       this.leagueScreen.render(ctx, this.hits, this.league, {
         onNavigate: (tab, opts) => this.navigateFromRail(tab, opts),
         onSave: () => this.save(),
-        onInspectPlayer: (p) => this.playerModal.open(p),
+        onInspectPlayer: (p, opts) => this.playerModal.open(p, opts),
+        onToast: (msg, col) => this.showToast(msg, col),
+        onOpenNegotiation: () => {
+          this.clubRosterScreen.setSubTab('market');
+          this.rosterReturnRoute = 'league';
+          this.setRoute('roster', t('app.route.roster'));
+        },
         onStartMatch: () => {
           this.matchScreen.start(
             this.league,
@@ -1178,12 +1267,13 @@ export class GameApp {
         onInspectPlayer: (p) => this.playerModal.open(p),
         onOpenRoster: () => {
           this.rosterReturnRoute = 'tactics';
-          this.setRoute('roster', 'CLUB ROSTER · 俱乐部大名单');
+          this.setRoute('roster', t('app.route.roster'));
         },
       });
-      if (!this.playerModal.isOpen()) {
+      if (!this.playerModal.isOpen() && !this.confirmModal.isOpen()) {
         this.tutorialOverlay.render(ctx, this.hits, this.league, 'tactics', () => this.save());
       }
+
     } else if (this.route === 'match') {
       this.matchScreen.render(ctx, this.hits, this.league, (result) => {
         SoundEngine.setScene('portal');
@@ -1191,11 +1281,15 @@ export class GameApp {
           this.prologueMatchMode = false;
           this.prologueResumeFromMatch = true;
           this.matchScreen.dispose();
-          this.setRoute('prologue', 'MIDNIGHT CALL · 更衣室未接来电');
+          this.setRoute('prologue', t('app.route.midnight_call'));
           return;
         }
         this.league.consumePlayedCardUses(this.matchScreen.consumePlayedCardIds());
         this.league.completeCurrentRoundWithUserResult(result);
+        const scoutNotice = this.league.consumeLastScoutMissionNotice();
+        if (scoutNotice) {
+          this.showToast(scoutNotice, THEME.GOLD_LIGHT);
+        }
         this.postMatchScreen.setLastMatch(result);
         this.matchScreen.dispose();
         this.save();
@@ -1203,11 +1297,12 @@ export class GameApp {
           this.postMatchScreen.dispose();
           this.setRoute('season_end', 'SEASON FINALE');
         } else {
-          this.setRoute('post_match', 'FULL TIME · 赛后复盘');
+          this.setRoute('post_match', t('app.route.full_time'));
         }
       });
       if (!this.prologueMatchMode) {
         this.tutorialOverlay.render(ctx, this.hits, this.league, 'match', () => this.save());
+        this.tutorialOverlay.render(ctx, this.hits, this.league, 'match_skill', () => this.save());
       }
     } else if (this.route === 'post_match') {
       this.postMatchScreen.render(
@@ -1225,7 +1320,9 @@ export class GameApp {
           onInspectPlayer: (p) => this.playerModal.open(p),
         }
       );
-      this.tutorialOverlay.render(ctx, this.hits, this.league, 'post_match', () => this.save());
+      if (!this.playerModal.isOpen() && !this.confirmModal.isOpen()) {
+        this.tutorialOverlay.render(ctx, this.hits, this.league, 'post_match', () => this.save());
+      }
     } else if (this.route === 'season_end') {
       this.seasonEndScreen.render(ctx, this.hits, this.league, {
         onNewSeason: (carryOver = false) => {
@@ -1238,6 +1335,7 @@ export class GameApp {
               secondaryColor: curClub.secondaryColor,
               awayPrimaryColor: curClub.awayPrimaryColor,
               awaySecondaryColor: curClub.awaySecondaryColor,
+              visuals: curClub.visuals ? JSON.parse(JSON.stringify(curClub.visuals)) : undefined,
               formation: curClub.formation,
               style: curClub.style,
             },
@@ -1248,9 +1346,9 @@ export class GameApp {
           this.save();
           this.syncRouteFromPhase();
           if (carryOver) {
-            this.showToast('已保留常驻班底，进入新赛季夏季转会窗！', THEME.GREEN);
+            this.showToast(t('app.new_season_carry_toast'), THEME.GREEN);
           } else {
-            this.showToast('新赛季开启，开始 3 轮核心开包！', THEME.GOLD_LIGHT);
+            this.showToast(t('app.new_season_draft_toast'), THEME.GOLD_LIGHT);
           }
         },
         onOpenMeta: () => {
@@ -1260,7 +1358,7 @@ export class GameApp {
         onOpenTrophyRoom: () => {
           this.metaReturnRoute = 'season_end';
           this.trophyRoomScreen.setMainHall('trophies');
-          this.setRoute('hof', 'CLUB MUSEUM · 球队荣誉陈列馆');
+          this.setRoute('hof', t('app.route.hof'));
         },
         onGoTitle: () => this.setRoute('title'),
         onSave: () => this.save(),
@@ -1294,31 +1392,33 @@ export class GameApp {
         this.platform.setActiveSlotId?.(slotId);
         this.reloadFromActiveSlot();
         const n = slotId.replace('slot_', '');
-        this.showToast(`已切换至存档位 ${n}`, '#38BDF8');
+        this.showToast(t('app.switched_slot_toast', { n }), '#38BDF8');
       },
       onDeleteSlot: (slotId, label) => {
         this.confirmModal.open(
-          `删除 ${label}`,
-          `确定要永久删除 ${label} 的全部赛季与天赋数据吗？此操作不可撤销。`,
+          t('app.del_slot_title', { label }),
+          t('app.del_slot_msg', { label }),
           () => {
             const active = this.platform.getActiveSlotId?.() ?? 'slot_1';
             this.platform.setActiveSlotId?.(slotId);
             this.platform.clearSave?.(SAVE_KEY);
             this.platform.setActiveSlotId?.(active);
             this.reloadFromActiveSlot();
-            this.showToast(`${label} 已清空`, '#FCA5A5');
+            this.showToast(t('app.del_slot_toast', { label }), '#FCA5A5');
           },
-          '确认删除',
+          t('app.del_slot_btn'),
           'danger'
         );
       },
     });
     this.settingsModal.render(ctx, this.hits, {
       platform: this.platform,
+      locale: this.userLocale,
+      onChangeLocale: (loc) => this.applyUserLocale(loc),
       portalLayout: this.portalLayout,
       onChangePortalLayout: (mode) => {
         this.portalLayout = mode;
-        this.showToast(mode === 'stadium' ? '已切换为「球场门户 · 全景主场」' : '已切换为「经典门户 · 票根高效版」', THEME.LIME);
+        this.showToast(mode === 'stadium' ? t('app.portal_stadium_toast') : t('app.portal_classic_toast'), THEME.LIME);
       },
       qualityMode: this.qualityMode,
       onChangeQualityMode: (mode) => {
@@ -1326,20 +1426,30 @@ export class GameApp {
         this.platform.setQualityMode?.(mode);
         const qMsg =
           mode === 'eco'
-            ? '已切换为「省电流畅 (1.5x)」'
+            ? t('app.perf_eco_toast')
             : mode === 'hd'
-            ? '已切换为「高清锐利 (2.0x)」'
-            : '已开启「高性能超清 (原生全 DPR + 满帧)」';
+            ? t('app.perf_hd_toast')
+            : t('app.perf_ultra_toast');
         this.showToast(qMsg, mode === 'ultra' ? THEME.GOLD_LIGHT : THEME.LIME);
       },
+      aiDifficultyPct: this.aiDifficultyPct,
+      onChangeAiDifficulty: (pct) => {
+        this.aiDifficultyPct = pct;
+        this.league.setAiDifficultyPct(pct);
+      },
       onPersistSettings: () => this.persistSettings(),
+      onResetTutorial: () => {
+        this.league.resetTutorial();
+        this.save();
+        this.showToast(t('app.tut_reset_toast'), THEME.LIME);
+      },
       onRequestQuit: this.platform.quitApp
         ? () => {
             this.confirmModal.open(
-              '退出游戏',
-              '当前进度已自动保存，确认退出《再开一局》吗？',
+              t('app.exit_title'),
+              t('app.exit_msg'),
               () => this.platform.quitApp!(),
-              '确认退出',
+              t('app.exit_btn'),
               'danger'
             );
           }
@@ -1361,8 +1471,13 @@ export class GameApp {
       ctx.font = `bold 13px ${THEME.FONT_FAMILY}`;
       const tw = Math.min(620, Math.max(260, ctx.measureText(this.toast.text).width + 52));
       const tx = 640 - tw / 2;
-      const topSafe = this.route === 'post_match' || this.route === 'season_end';
-      const ty = (topSafe ? 76 : THEME.H - 52) + slide;
+      const topSafe =
+        this.route === 'post_match' ||
+        this.route === 'season_end' ||
+        this.route === 'meta' ||
+        this.route === 'portal' ||
+        this.route === 'hof';
+      const ty = (topSafe ? 74 : THEME.H - 52) + slide;
       drawRoundRect(ctx, tx + 3, ty + 3, tw, 34, 6, THEME.HARD_SHADOW);
       drawRoundRect(ctx, tx, ty, tw, 34, 6, THEME.BG_DEEP, this.toast.color || THEME.BRASS, 2);
       ctx.fillStyle = this.toast.color;

@@ -1,0 +1,1864 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet">
+  <title>品牌 VI 规范 01 — 标识系统与安全规范</title>
+  
+  <defs>
+    <linearGradient id="vi_goldBevel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6DC88"/>
+      <stop offset="45%" stop-color="#D5A43F"/>
+      <stop offset="100%" stop-color="#9A6B1D"/>
+    </linearGradient>
+    <linearGradient id="vi_goldStripe" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ECC564"/>
+      <stop offset="50%" stop-color="#C9922F"/>
+      <stop offset="100%" stop-color="#E3B852"/>
+    </linearGradient>
+    <linearGradient id="vi_crimson" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CC3026"/>
+      <stop offset="100%" stop-color="#941C16"/>
+    </linearGradient>
+    <linearGradient id="vi_creamText" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDF6DA"/>
+      <stop offset="58%" stop-color="#F2E2AA"/>
+      <stop offset="100%" stop-color="#E0C374"/>
+    </linearGradient>
+    <linearGradient id="vi_plaqueBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#192520"/>
+      <stop offset="55%" stop-color="#121B17"/>
+      <stop offset="100%" stop-color="#0D1512"/>
+    </linearGradient>
+    <radialGradient id="vi_ballShade" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="65%" stop-color="#EFE6CE"/>
+      <stop offset="100%" stop-color="#C8BA99"/>
+    </radialGradient>
+    <pattern id="vi_halftoneDark" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#050807" opacity="0.55"/>
+      <circle cx="6" cy="6" r="1.2" fill="#050807" opacity="0.55"/>
+    </pattern>
+    <pattern id="vi_halftoneLight" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2.5" cy="2.5" r="1.1" fill="#F4EFE4" opacity="0.055"/>
+      <circle cx="7.5" cy="7.5" r="1.1" fill="#F4EFE4" opacity="0.055"/>
+    </pattern>
+    <clipPath id="vi_shieldClip">
+      <path d="M 104,72 C 74,84 48,91 34,94 L 34,166 C 34,212 62,240 104,257 C 146,240 174,212 174,166 L 174,94 C 160,91 134,84 104,72 Z"/>
+    </clipPath>
+    <clipPath id="vi_ballClip">
+      <circle cx="104" cy="164" r="43"/>
+    </clipPath>
+    <clipPath id="vi_plaqueClip">
+      <polygon points="145,42 1171,42 1107.5,296 81.5,296"/>
+    </clipPath>
+  </defs>
+  
+  <rect x="0" y="0" width="1920" height="1080" fill="#0A1A14"/>
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#vi_halftoneLight)"/>
+  <rect x="0" y="0" width="1920" height="84" fill="#112920"/>
+  <rect x="0" y="82" width="1920" height="2" fill="#D4A33E" opacity="0.65"/>
+  <rect x="48" y="22" width="8" height="40" rx="2" fill="#C8F230"/>
+  <text x="72" y="40" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="23" font-weight="800" fill="#F4EFE4">品牌标识系统与使用规范</text>
+  <text x="72" y="65" dominant-baseline="central" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="13.5" font-weight="700" letter-spacing="2.2" fill="#ECC96E">BRAND IDENTITY · LOGO LOCKUPS · CLEAR SPACE · USAGE RULES</text>
+  <text x="1772" y="34" text-anchor="end" dominant-baseline="central" font-family="'DIN Condensed', 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" letter-spacing="2" fill="#9AB0A3">PITCH PRINT v1.0 · BRAND IDENTITY</text>
+  <text x="1772" y="58" text-anchor="end" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13.5" fill="#6E8578">再开一局 · ONE MORE MATCH</text>
+  <rect x="1796" y="19" width="76" height="46" rx="6" fill="#0A1A14" stroke="#D4A33E" stroke-width="1.5"/>
+  <text x="1834" y="43" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="22" font-weight="700" fill="#C8F230">01</text>
+  <line x1="48" y1="1038" x2="1872" y2="1038" stroke="#F4EFE4" stroke-opacity="0.14" stroke-width="1"/>
+  <text x="48" y="1060" dominant-baseline="central" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" fill="#6E8578">© 再开一局 / ONE MORE MATCH · A FOOTBALL ROGUELITE · 纯几何贝塞尔品牌视觉识别规范 (SVG)</text>
+  <text x="1872" y="1060" text-anchor="end" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" fill="#6E8578">1920 × 1080 · PURE BÉZIER VECTOR</text>
+
+  
+  <rect x="48" y="108" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="63" y="119" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">01</text>
+  <text x="90" y="119" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">核心主标识与独立盾徽  Primary Lockups &amp; Emblem</text>
+
+  <rect x="48" y="146" width="584" height="240" rx="10" fill="#112920" stroke="#D4A33E" stroke-opacity="0.4" stroke-width="1.5"/>
+  <text x="68" y="170" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" font-weight="700" fill="#ECC96E">中文主标识 · LOGO ZH（纯几何矢量字形）</text>
+  <g transform="translate(76, 188) scale(0.41)">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(248, 72) skewX(-11) scale(0.955, 1)">
+      
+        <g transform="translate(10, 12)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="16" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="15" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+
+  <rect x="652" y="146" width="584" height="240" rx="10" fill="#112920" stroke="#D4A33E" stroke-opacity="0.4" stroke-width="1.5"/>
+  <text x="672" y="170" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" font-weight="700" fill="#ECC96E">英文主标识 · LOGO EN（纯几何矢量字形）</text>
+  <g transform="translate(680, 188) scale(0.41)">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(234, 92) skewX(-11) scale(0.8035, 1.06)">
+      
+        <g transform="translate(9, 11)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="14" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="13" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+
+  <rect x="1256" y="146" width="616" height="240" rx="10" fill="#112920" stroke="#D4A33E" stroke-opacity="0.4" stroke-width="1.5"/>
+  <text x="1276" y="170" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" font-weight="700" fill="#ECC96E">独立品牌盾徽 · EMBLEM CREST</text>
+  <g transform="translate(1378, 276) scale(0.80) translate(-104, -163)">
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g></g>
+  <text x="1496" y="216" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#F4EFE4">适用场景</text>
+  <text x="1496" y="244" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" fill="#9AB0A3">• App Icon / Steam 方形徽标</text>
+  <text x="1496" y="270" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" fill="#9AB0A3">• 社交媒体圆形头像 / 水印角标</text>
+  <text x="1496" y="296" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" fill="#9AB0A3">• 金属胸针 / 围巾刺绣 / 笔记本烫金</text>
+  <text x="1496" y="330" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="13" fill="#C8F230">最小数字尺寸：28 × 28 px</text>
+  <text x="1496" y="352" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="13" fill="#C8F230">最小印刷尺寸：10 × 10 mm</text>
+
+  
+  <rect x="48" y="412" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="63" y="423" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">02</text>
+  <text x="90" y="423" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">安全留白网格与最小尺寸  Clear Space &amp; Minimum Scale</text>
+  <rect x="48" y="450" width="880" height="292" rx="10" fill="#F4EFE4" stroke="#0C100E" stroke-width="2"/>
+  <rect x="108" y="480" width="604" height="232" fill="none" stroke="#2B6BE6" stroke-width="1.5" stroke-dasharray="6,5"/>
+  <rect x="148" y="512" width="524" height="168" fill="none" stroke="#E03A2E" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <rect x="108" y="480" width="40" height="32" fill="#2B6BE6" opacity="0.16"/>
+  <text x="128" y="497" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" font-weight="700" fill="#2B6BE6">1X</text>
+  <rect x="672" y="680" width="40" height="32" fill="#2B6BE6" opacity="0.16"/>
+  <text x="692" y="697" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12" font-weight="700" fill="#2B6BE6">1X</text>
+  <g transform="translate(154, 514) scale(0.395)">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(248, 72) skewX(-11) scale(0.955, 1)">
+      
+        <g transform="translate(10, 12)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="16" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="15" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+  <text x="738" y="512" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#0C100E">安全空间定义</text>
+  <text x="738" y="538" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#556159">X = 副标绿带高度</text>
+  <text x="738" y="560" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#556159">四周保留 ≥ 1X 空白</text>
+  <line x1="738" y1="582" x2="904" y2="582" stroke="#0C100E" stroke-opacity="0.16"/>
+  <text x="738" y="608" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#0C100E">最小使用尺寸</text>
+  <text x="738" y="634" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#BA2B23">屏幕端：宽 ≥ 180 px</text>
+  <text x="738" y="656" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#BA2B23">印刷端：宽 ≥ 45 mm</text>
+  <text x="738" y="684" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#556159">小于此尺寸请改用</text>
+  <text x="738" y="702" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#556159">独立品牌盾徽</text>
+
+  
+  <rect x="956" y="412" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="971" y="423" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">03</text>
+  <text x="998" y="423" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">底色适配与单色版本  Backgrounds &amp; Monochrome</text>
+  <rect x="956" y="450" width="448" height="138" rx="8" fill="#0A1A14" stroke="#D4A33E" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="974" y="472" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#C8F230">首选 · 深松柏绿底 (#0A1A14)</text>
+  <g transform="translate(1032, 480) scale(0.23)">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(248, 72) skewX(-11) scale(0.955, 1)">
+      
+        <g transform="translate(10, 12)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="16" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="15" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+
+  <rect x="1424" y="450" width="448" height="138" rx="8" fill="#F4EFE4" stroke="#0C100E" stroke-width="1.5"/>
+  <text x="1442" y="472" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#0C100E">暖象牙纸底 (#F4EFE4)</text>
+  <g transform="translate(1500, 480) scale(0.23)">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(234, 92) skewX(-11) scale(0.8035, 1.06)">
+      
+        <g transform="translate(9, 11)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="14" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="13" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+
+  <rect x="956" y="604" width="448" height="138" rx="8" fill="#18221D" stroke="#6E8578" stroke-width="1.2"/>
+  <text x="974" y="626" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#F4EFE4">单色反白版（丝印 / 烫金 / 水印）</text>
+  <g transform="translate(1032, 634) scale(0.23)">
+  <g>
+    
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#0A1A14" stroke="#F4EFE4" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#F4EFE4"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="#F4EFE4"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="#0A1A14" stroke="#F4EFE4" stroke-width="2"/>
+    
+    
+    <g transform="translate(248, 72) skewX(-11) scale(0.955, 1)">
+      
+      <g fill="#F4EFE4" >
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+    </g>
+    <g>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#0A1A14">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#F4EFE4" stroke="#F4EFE4" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="#F4EFE4"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#F4EFE4"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="#0A1A14"/>
+      <rect x="82" y="68" width="44" height="196" fill="#F4EFE4" opacity="0.28"/>
+      
+      <rect x="77" y="68" width="4" height="196" fill="#F4EFE4" opacity="0.45"/>
+      <rect x="127" y="68" width="4" height="196" fill="#F4EFE4" opacity="0.45"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#F4EFE4" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#F4EFE4" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#F4EFE4"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#F4EFE4"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#F4EFE4"/>
+    <circle cx="104" cy="164" r="43" fill="#0A1A14"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#F4EFE4" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#F4EFE4"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#F4EFE4"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#F4EFE4"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#F4EFE4"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#F4EFE4"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#F4EFE4"/>
+      
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#F4EFE4" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+
+  <rect x="1424" y="604" width="448" height="138" rx="8" fill="#E7DEC9" stroke="#0C100E" stroke-width="1.2"/>
+  <text x="1442" y="626" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="700" fill="#0C100E">单色墨黑版（黑白印刷 / 印章）</text>
+  <g transform="translate(1500, 634) scale(0.23)">
+  <g>
+    
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F4EFE4" stroke="#0C100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0C100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="#0C100E"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="#F4EFE4" stroke="#0C100E" stroke-width="2"/>
+    
+    
+    <g transform="translate(234, 92) skewX(-11) scale(0.8035, 1.06)">
+      
+      <g fill="#0C100E" >
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+    </g>
+    <g>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0C100E" stroke="#0C100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F4EFE4">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="#0C100E"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="#F4EFE4"/>
+      <rect x="82" y="68" width="44" height="196" fill="#0C100E" opacity="0.28"/>
+      
+      <rect x="77" y="68" width="4" height="196" fill="#0C100E" opacity="0.45"/>
+      <rect x="127" y="68" width="4" height="196" fill="#0C100E" opacity="0.45"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#0C100E" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#0C100E" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#0C100E" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#0C100E"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#0C100E"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="#0C100E" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="#F4EFE4"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#0C100E" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#0C100E"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#0C100E"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#0C100E"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#0C100E"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#0C100E"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#0C100E"/>
+      
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+
+  
+  <rect x="48" y="766" width="30" height="22" rx="4" fill="#D4A33E"/>
+  <text x="63" y="777" text-anchor="middle" dominant-baseline="central" font-family="'DIN Alternate', 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="12.5" font-weight="700" fill="#0C100E">04</text>
+  <text x="90" y="777" dominant-baseline="central" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#F4EFE4">禁止错误用法  Logo Misuse Guidelines</text>
+  
+  <g>
+    <rect x="48" y="804" width="438" height="208" rx="8" fill="#16231D" stroke="#E03A2E" stroke-opacity="0.55" stroke-width="1.5"/>
+    <g transform="translate(92, 848) scale(0.28, 0.14)" opacity="1">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(248, 72) skewX(-11) scale(0.955, 1)">
+      
+        <g transform="translate(10, 12)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="16" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="15" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+    
+    <circle cx="460" cy="830" r="14" fill="#E03A2E"/>
+    <line x1="454" y1="824" x2="466" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="466" y1="824" x2="454" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="68" y="972" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#FCA5A5">禁止非等比拉伸或压扁</text>
+    <text x="68" y="994" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#6E8578">Do not stretch or distort aspect ratio</text>
+  </g>
+  <g>
+    <rect x="510" y="804" width="438" height="208" rx="8" fill="#16231D" stroke="#E03A2E" stroke-opacity="0.55" stroke-width="1.5"/>
+    <g transform="translate(576, 822) rotate(11) scale(0.22)" opacity="1">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(234, 92) skewX(-11) scale(0.8035, 1.06)">
+      
+        <g transform="translate(9, 11)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="14" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="13" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+    
+    <circle cx="922" cy="830" r="14" fill="#E03A2E"/>
+    <line x1="916" y1="824" x2="928" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="928" y1="824" x2="916" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="530" y="972" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#FCA5A5">禁止随意倾斜或旋转角度</text>
+    <text x="530" y="994" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#6E8578">Do not rotate beyond native slant</text>
+  </g>
+  <g>
+    <rect x="972" y="804" width="438" height="208" rx="8" fill="#16231D" stroke="#E03A2E" stroke-opacity="0.55" stroke-width="1.5"/>
+    <g transform="translate(1042, 838) scale(0.22)" opacity="0.28">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(248, 72) skewX(-11) scale(0.955, 1)">
+      
+        <g transform="translate(10, 12)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="16" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="15" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M 10,0 L 174,0 L 174,27 L 10,27 Z M 79,23 L 105,23 L 105,134 L 79,134 Z M 22,44 L 49,44 L 49,188 L 22,188 Z M 22,44 L 162,44 L 162,69 L 22,69 Z M 135,44 L 162,44 L 162,188 L 108,188 L 108,162 L 135,162 Z M 45,87 L 139,87 L 139,110 L 45,110 Z M 0,126 L 184,126 L 184,152 L 0,152 Z"/>
+        <path transform="translate(216,0)" d="M 18,0 L 166,0 L 166,27 L 18,27 Z M 0,74 L 184,74 L 184,102 L 0,102 Z M 44,23 L 72,23 L 72,106 C 72,146 57,172 28,188 L 4,173 C 30,157 44,136 44,103 Z M 118,23 L 147,23 L 147,188 L 118,188 Z"/>
+        <path transform="translate(432,0)" d="M 2,78 L 166,78 L 166,112 L 2,112 Z"/>
+        <path transform="translate(632,0)" d="M 22,0 L 170,0 L 170,25 L 22,25 Z M 143,0 L 170,0 L 170,63 L 143,63 Z M 44,40 L 170,40 L 170,63 L 44,63 Z M 22,0 L 49,0 L 49,96 C 49,142 36,170 14,188 L -6,173 C 14,155 22,132 22,94 Z M 44,78 L 178,78 L 178,144 C 178,174 162,188 128,188 L 94,188 L 94,162 L 128,162 C 144,162 150,156 150,141 L 150,103 L 44,103 Z M 56,118 L 126,118 L 126,136 L 56,136 Z M 56,154 L 126,154 L 126,172 L 56,172 Z M 56,118 L 76,118 L 76,172 L 56,172 Z M 106,118 L 126,118 L 126,172 L 106,172 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+    
+    <circle cx="1384" cy="830" r="14" fill="#E03A2E"/>
+    <line x1="1378" y1="824" x2="1390" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="1390" y1="824" x2="1378" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="992" y="972" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#FCA5A5">禁止降低对比度或半透明叠底</text>
+    <text x="992" y="994" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#6E8578">Do not use low-contrast washed tint</text>
+  </g>
+  <g>
+    <rect x="1434" y="804" width="438" height="208" rx="8" fill="#16231D" stroke="#E03A2E" stroke-opacity="0.55" stroke-width="1.5"/>
+    <g transform="translate(1504, 838) scale(0.22)" opacity="1">
+  <g>
+    <polygon points="142,42 1214,42 1140,338 68,338" fill="#060A08"/>
+    <polygon points="124,20 1196,20 1122,316 50,316" fill="#F0E9D4" stroke="#0B100E" stroke-width="3.5" stroke-linejoin="miter"/>
+    <polygon points="132,29 1186,29 1116.5,307 62.5,307" fill="#0B100E"/>
+    <polygon points="137,34 1180,34 1113,302 70,302" fill="url(#vi_goldBevel)"/>
+    <polygon points="145,42 1171,42 1107.5,296 81.5,296" fill="url(#vi_plaqueBg)" stroke="#0B100E" stroke-width="2"/>
+    
+    <g clip-path="url(#vi_plaqueClip)">
+      <polygon points="900,40 1180,40 1110,298 830,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+      <polygon points="70,160 390,160 330,298 70,298" fill="url(#vi_halftoneDark)" opacity="0.82"/>
+    </g>
+    
+    
+    <g transform="translate(234, 92) skewX(-11) scale(0.8035, 1.06)">
+      
+        <g transform="translate(9, 11)">
+      <g fill="#BA2B23" stroke="#0B100E" stroke-width="14" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g></g>
+        
+      <g fill="#0B100E" stroke="#0B100E" stroke-width="13" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+        
+      <g fill="url(#vi_creamText)" stroke="#CFA244" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill">
+        <path transform="translate(0,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(82,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 51,92 L 51,0 L 72,0 L 72,148 L 51,148 L 21,54 L 21,148 L 0,148 Z"/>
+<path transform="translate(164,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(364,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(446,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(526,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(628,0)" fill-rule="evenodd" d="M 0,0 L 23,0 L 44,74 L 65,0 L 88,0 L 88,148 L 67,148 L 67,50 L 50,112 L 38,112 L 21,50 L 21,148 L 0,148 Z"/>
+<path transform="translate(726,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(810,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(888,0)" fill-rule="evenodd" d="M 18,0 L 50,0 Q 68,0 68,18 L 68,46 L 47,46 L 47,22 L 21,22 L 21,126 L 47,126 L 47,100 L 68,100 L 68,130 Q 68,148 50,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(966,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,62 L 50,62 L 50,0 L 72,0 L 72,148 L 50,148 L 50,84 L 22,84 L 22,148 L 0,148 Z"/>
+      </g>
+      
+    </g>
+    <g>
+      
+      <polygon points="662,314 1210,314 1190.5,392 642.5,392" fill="#060A08"/>
+      <polygon points="650,300 1198,300 1178.5,378 630.5,378" fill="#BA2B23" stroke="#0B100E" stroke-width="4" stroke-linejoin="miter"/>
+      
+      <polygon points="636,286 1184,286 1164.5,364 616.5,364" fill="#0E3624" stroke="#0B100E" stroke-width="4.5" stroke-linejoin="miter"/>
+      <g transform="translate(902, 325) skewX(-12) scale(0.2977, 0.2162) translate(-702.0, -74)" fill="#F3E29E">
+    <path transform="translate(0,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(112,0)" fill-rule="evenodd" d="M 0,0 L 62,0 L 62,22 L 22,22 L 22,62 L 54,62 L 54,84 L 22,84 L 22,148 L 0,148 Z"/>
+<path transform="translate(184,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(266,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(348,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(426,0)" fill-rule="evenodd" d="M 0,0 L 48,0 Q 68,0 68,20 L 68,54 Q 68,69 55,73 Q 70,77 70,94 L 70,128 Q 70,148 50,148 L 0,148 Z M 22,22 L 22,63 L 45,63 Q 48,63 48,58 L 48,27 Q 48,22 45,22 Z M 22,83 L 22,126 L 46,126 Q 49,126 49,121 L 49,88 Q 49,83 46,83 Z"/>
+<path transform="translate(506,0)" fill-rule="evenodd" d="M 25,0 L 49,0 L 74,148 L 52,148 L 47,114 L 27,114 L 22,148 L 0,148 Z M 30,93 L 44,93 L 37,36 Z"/>
+<path transform="translate(590,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(660,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(758,0)" fill-rule="evenodd" d="M 0,0 L 50,0 Q 70,0 70,20 L 70,62 Q 70,80 54,84 L 72,148 L 49,148 L 33,87 L 22,87 L 22,148 L 0,148 Z M 22,22 L 22,65 L 46,65 Q 49,65 49,60 L 49,27 Q 49,22 46,22 Z"/>
+<path transform="translate(838,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z M 21,22 L 21,126 L 51,126 L 51,22 Z"/>
+<path transform="translate(920,0)" fill-rule="evenodd" d="M 18,0 L 54,0 Q 72,0 72,18 L 72,46 L 50,46 L 50,22 L 22,22 L 22,126 L 50,126 L 50,88 L 36,88 L 36,68 L 72,68 L 72,130 Q 72,148 54,148 L 18,148 Q 0,148 0,130 L 0,18 Q 0,0 18,0 Z"/>
+<path transform="translate(1002,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 48,126 L 48,0 L 70,0 L 70,130 Q 70,148 52,148 L 18,148 Q 0,148 0,130 Z"/>
+<path transform="translate(1082,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+<path transform="translate(1156,0)" fill-rule="evenodd" d="M 0,0 L 22,0 L 22,126 L 60,126 L 60,148 L 0,148 Z"/>
+<path transform="translate(1226,0)" fill-rule="evenodd" d="M 2,0 L 24,0 L 24,148 L 2,148 Z"/>
+<path transform="translate(1262,0)" fill-rule="evenodd" d="M 0,0 L 68,0 L 68,22 L 45,22 L 45,148 L 23,148 L 23,22 L 0,22 Z"/>
+<path transform="translate(1340,0)" fill-rule="evenodd" d="M 0,0 L 64,0 L 64,22 L 22,22 L 22,62 L 56,62 L 56,84 L 22,84 L 22,126 L 64,126 L 64,148 L 0,148 Z"/>
+  </g>
+    </g>
+    <g transform="translate(6, 12)">
+      
+  <g>
+    
+    <path d="M 110,60 C 78,73 50,80 26,84 L 26,170 C 26,222 58,256 110,275 C 162,256 194,222 194,170 L 194,84 C 170,80 142,73 110,60 Z"
+          fill="#050807" opacity="0.58"/>
+    
+    <path d="M 104,54 C 72,67 44,74 20,78 L 20,167 C 20,219 52,253 104,272 C 156,253 188,219 188,167 L 188,78 C 164,74 136,67 104,54 Z"
+          fill="#0C100E" stroke="#0C100E" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 104,61 C 74,73 47,80 27,84 L 27,166 C 27,215 57,246 104,264 C 151,246 181,215 181,166 L 181,84 C 161,80 134,73 104,61 Z"
+          fill="url(#vi_goldBevel)"/>
+    <path d="M 104,69 C 75,81 49,88 32,91 L 32,166 C 32,213 61,242 104,259 C 147,242 176,213 176,166 L 176,91 C 159,88 133,81 104,69 Z"
+          fill="#0C100E"/>
+    <g clip-path="url(#vi_shieldClip)">
+      <rect x="28" y="68" width="152" height="196" fill="url(#vi_crimson)"/>
+      <rect x="82" y="68" width="44" height="196" fill="url(#vi_goldStripe)" opacity="1"/>
+      
+      <rect x="76" y="68" width="6" height="196" fill="#F6F0DC"/>
+      <rect x="126" y="68" width="6" height="196" fill="#F6F0DC"/>
+      
+      
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      <g transform="translate(208, 0) scale(-1, 1)">
+        
+  <g>
+    <path d="M 55,148 C 46,128 49,108 66,95" fill="none" stroke="#EBC15A" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M 51,140 C 40,136 37,127 42,121 C 48,124 52,132 51,140 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 48,128 C 38,123 36,113 42,108 C 48,112 50,120 48,128 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 50,115 C 42,108 42,98 49,94 C 54,99 54,108 50,115 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 56,103 C 51,95 54,87 62,85 C 65,91 62,99 56,103 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 54,137 C 56,128 63,124 68,128 C 65,135 59,138 54,137 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 52,124 C 55,115 62,111 68,116 C 64,122 58,125 52,124 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 55,111 C 59,103 67,100 72,105 C 68,111 61,113 55,111 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+    <path d="M 65,96 C 68,87 76,84 81,89 C 77,95 70,98 65,96 Z" fill="#EBC15A" stroke="#0C100E" stroke-width="0.8"/>
+  </g>
+      </g>
+      <path d="M 43,192 C 51,215 65,231 84,242 C 68,225 60,210 56,193 C 51,189 45,189 43,192 Z" fill="#EBC15A"/>
+      <path d="M 165,192 C 157,215 143,231 124,242 C 140,225 148,210 152,193 C 157,189 163,189 165,192 Z" fill="#EBC15A"/>
+    </g>
+    <circle cx="104" cy="164" r="49" fill="url(#vi_goldBevel)" stroke="#0C100E" stroke-width="2.5"/>
+    <circle cx="104" cy="164" r="45.5" fill="#0C100E"/>
+    <circle cx="104" cy="164" r="43" fill="url(#vi_ballShade)"/>
+    <g clip-path="url(#vi_ballClip)">
+      <g stroke="#101513" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M 104,148 L 104,126"/>
+        <path d="M 119,159 L 139,151"/>
+        <path d="M 113,177 L 127,196"/>
+        <path d="M 95,177 L 81,196"/>
+        <path d="M 89,159 L 69,151"/>
+        <path d="M 104,126 Q 124,131 139,151"/>
+        <path d="M 139,151 Q 141,175 127,196"/>
+        <path d="M 127,196 Q 104,205 81,196"/>
+        <path d="M 81,196 Q 67,175 69,151"/>
+        <path d="M 69,151 Q 84,131 104,126"/>
+      </g>
+      <polygon points="104,146 120,158 114,177 94,177 88,158" fill="#101513"/>
+      <path d="M 104,126 L 122,122 L 116,112 L 92,112 L 86,122 Z" fill="#101513"/>
+      <path d="M 139,151 L 149,138 L 154,160 L 143,171 L 136,162 Z" fill="#101513"/>
+      <path d="M 127,196 L 144,193 L 138,210 L 118,210 L 116,200 Z" fill="#101513"/>
+      <path d="M 81,196 L 64,193 L 70,210 L 90,210 L 92,200 Z" fill="#101513"/>
+      <path d="M 69,151 L 59,138 L 54,160 L 65,171 L 72,162 Z" fill="#101513"/>
+      <path d="M 136,132 A 43,43 0 0,1 74,196 A 50,50 0 0,0 136,132 Z" fill="#0C100E" opacity="0.14"/>
+    </g>
+    <circle cx="104" cy="164" r="43" fill="none" stroke="#0C100E" stroke-width="3"/>
+  </g>
+    </g>
+  </g></g>
+    <rect x="1450" y="820" width="96" height="118" fill="#16231D"/>
+    <circle cx="1846" cy="830" r="14" fill="#E03A2E"/>
+    <line x1="1840" y1="824" x2="1852" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="1852" y1="824" x2="1840" y2="836" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="1454" y="972" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#FCA5A5">禁止裁切或遮挡品牌盾徽</text>
+    <text x="1454" y="994" font-family="'PingFang SC', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#6E8578">Do not crop or detach emblem crest</text>
+  </g>
+</svg>

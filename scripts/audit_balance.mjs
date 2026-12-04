@@ -117,13 +117,18 @@ export function runAiSymmetryCheck() {
         if (!c.isUser && p.strainWarning) aiStrainEver++;
       }
     }
-    const rw = mgr.getState().pendingPostMatchReward;
-    if (rw && !rw.completed) {
-      mgr.pickPostMatchRewardCategory(rw.categories[0]);
+    let rwGuard = 0;
+    while (mgr.getState().pendingPostMatchReward && !mgr.getState().pendingPostMatchReward.completed && rwGuard < 4) {
+      rwGuard++;
       const rw2 = mgr.getState().pendingPostMatchReward;
-      if (rw2?.options?.[0]) {
-        const a = mgr.applyPostMatchRewardOption(rw2.options[0].id);
-        if (a.needsTarget && uClub.squad[0]) mgr.applyPostMatchRewardOption(rw2.options[0].id, uClub.squad[0].id);
+      const picked = new Set(rw2.pickedOptionIds ?? []);
+      const opt = rw2.options?.find((o) => !picked.has(o.id)) ?? rw2.options?.[0];
+      if (!opt) break;
+      if (opt.interactiveEvent) {
+        mgr.resolvePostMatchEventChoice(opt.id, opt.interactiveEvent.choices?.[0]?.key ?? 'A');
+      } else {
+        const a = mgr.applyPostMatchRewardOption(opt.id);
+        if (a.needsTarget && uClub.squad[0]) mgr.applyPostMatchRewardOption(opt.id, uClub.squad[0].id);
       }
     }
   }

@@ -23,17 +23,6 @@ function runFullSeasonTest() {
     const st = lm.getState();
 
     if (st.phase === 'RE_DRAFT' && st.reDraft) {
-      // 挑最低 CA 球员换最高 CA 新秀 + 选第 1 张词条卡
-      const weakest = [...lm.getUserClub().squad]
-        .filter(p => p.role !== 'GK')
-        .sort((a, b) => a.ca - b.ca)[0];
-      const bestNew = st.reDraft.candidates[0];
-      if (weakest && bestNew) {
-        lm.swapPlayerInReDraft(weakest.id, bestNew.id);
-      }
-      if (st.reDraft.perkChoices[0]) {
-        lm.chooseReDraftPerk(st.reDraft.perkChoices[0].id);
-      }
       lm.finishReDraft();
       continue;
     }
@@ -41,6 +30,25 @@ function runFullSeasonTest() {
     const engine = lm.createUserMatchEngine();
     const res = engine.simulateMatch();
     lm.completeCurrentRoundWithUserResult(res);
+
+    // 赛后直接三选一自动领奖（兼容 3 选 2 与 A/B/C 档案事件）
+    let guard = 0;
+    while (lm.getState().pendingPostMatchReward && !lm.getState().pendingPostMatchReward!.completed && guard < 4) {
+      guard++;
+      const rw = lm.getState().pendingPostMatchReward!;
+      const picked = new Set(rw.pickedOptionIds ?? []);
+      const opt = rw.options.find(o => !picked.has(o.id)) ?? rw.options[0];
+      if (!opt) break;
+      if (opt.interactiveEvent) {
+        lm.resolvePostMatchEventChoice(opt.id, opt.interactiveEvent.choices[0]?.key ?? 'A');
+      } else {
+        const resPick = lm.applyPostMatchRewardOption(opt.id);
+        if (resPick.needsTarget) {
+          const targetId = lm.getUserClub().squad[0]?.id;
+          if (targetId) lm.applyPostMatchRewardOption(opt.id, targetId);
+        }
+      }
+    }
   }
 
   // 3. 验证序列化与反序列化还原
@@ -50,7 +58,7 @@ function runFullSeasonTest() {
   const standings = restored.getStandings();
 
   console.log(`\n2) 赛季结束! 耗时: ${Date.now() - t0} ms | 存档 JSON 大小: ${(savedJson.length / 1024).toFixed(1)} KB`);
-  console.log(`   最终名次: 第 ${summary.finalRank} 名 (常规赛第 ${summary.regularRank} 名, ${summary.points} 分) | 获得 Meta 点数: +${summary.metaPointsEarned}`);
+  console.log(`   最终名次: 第 ${summary.finalRank} 名 (常规赛第 ${summary.regularRank} 名, ${summary.points} 分) | 获得 天赋点: +${summary.metaPointsEarned}`);
   if (summary.topScorer) {
     console.log(`   联赛金靴: ${summary.topScorer.name} (${summary.topScorer.clubName}) - ${summary.topScorer.goals} 球`);
   }

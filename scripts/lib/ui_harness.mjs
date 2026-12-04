@@ -196,11 +196,22 @@ export async function createSession(opts = {}) {
    * 永远是页面最右下那颗 140~560 宽、34+ 高的按钮。
    */
   async function tapCta(label, expectRoute, waitMs = 1200) {
-    const hs = await hits();
-    const cands = hs
-      .filter((r) => r.w >= 140 && r.w <= 560 && r.h >= 34 && r.y >= 480)
-      .sort((a, b) => (b.x + b.w) - (a.x + a.w) || (b.y + b.h) - (a.y + a.h));
-    if (!cands.length) return null;
+    const deadline = Date.now() + 1800;
+    let cands = [];
+    while (Date.now() < deadline) {
+      const hs = await hits();
+      cands = hs
+        .filter((r) => r.w >= 140 && r.w <= 560 && r.h >= 34 && r.y >= 480)
+        .sort((a, b) => (b.x + b.w) - (a.x + a.w) || (b.y + b.h) - (a.y + a.h));
+      if (cands.length) break;
+      await sleep(150);
+    }
+    if (!cands.length) {
+      if (expectRoute) {
+        throw new Error(`${label} 未找到底部 CTA 热区（当前 route=${await route()}）`);
+      }
+      return null;
+    }
     const r = cands[0];
     const cx = Math.round(r.x + r.w / 2);
     const cy = Math.round(r.y + r.h / 2);
@@ -280,21 +291,31 @@ export async function createSession(opts = {}) {
    * 简报型底部只有一颗 300×46 的「接下战书」；抉择型要先点方案卡再点「选择此方案」。
    */
   async function dismissStoryModal(maxRounds = 4) {
+    const sliceTopModalHits = (hs) => {
+      let backdropIdx = -1;
+      for (let j = hs.length - 1; j >= 0; j--) {
+        if (hs[j].w >= 1200 && hs[j].h >= 680) {
+          backdropIdx = j;
+          break;
+        }
+      }
+      return backdropIdx >= 0 ? hs.slice(backdropIdx + 1) : hs;
+    };
     for (let i = 0; i < maxRounds; i++) {
       if (!(await modals()).includes('storyModal')) return true;
-      const hs = await hits();
-      const btn = hs
+      const modalHits = sliceTopModalHits(await hits());
+      const btn = modalHits
         .filter((r) => r.w >= 260 && r.w <= 360 && r.h >= 40 && r.h <= 60 && r.y > 420)
         .sort((a, b) => a.x - b.x)[0];
       if (btn) {
         await tap(Math.round(btn.x + btn.w / 2), Math.round(btn.y + btn.h / 2), 900);
         continue;
       }
-      const card = hs.filter((r) => r.w > 250 && r.h > 150 && r.y > 140).sort((a, b) => a.x - b.x)[0];
+      const card = modalHits.filter((r) => r.w > 250 && r.h > 150 && r.y > 140).sort((a, b) => a.x - b.x)[0];
       if (card) {
         await tap(Math.round(card.x + card.w / 2), Math.round(card.y + card.h / 2), 600);
-        const hs2 = await hits();
-        const pick = hs2
+        const modalHits2 = sliceTopModalHits(await hits());
+        const pick = modalHits2
           .filter((r) => r.w > 200 && r.h >= 30 && r.h <= 50 && r.y > 300)
           .sort((a, b) => a.x - b.x)[0];
         if (pick) await tap(Math.round(pick.x + pick.w / 2), Math.round(pick.y + pick.h / 2), 900);

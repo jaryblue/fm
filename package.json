@@ -29,9 +29,12 @@
     "audit:quick": "node scripts/audit_balance.mjs --quick",
     "audit:balance": "node scripts/audit_balance.mjs",
     "cli:ui": "node scripts/capture_ui_all.mjs",
+    "record:gif": "node scripts/record_demo_gif.mjs",
     "test:ui": "npm run build:web && npm run cli:ui",
     "test:ui:fast": "npm run build:web && npm run cli:ui -- --no-shots",
-    "verify": "npm run typecheck && npm run cli:e2e && npm run test:ui:fast",
+    "audit:palette": "node scripts/audit_palette.mjs",
+    "test:r3": "node scripts/test_record_r3_compat.mjs",
+    "verify": "npm run typecheck && npm run audit:palette && npm run test:r3 && npm run cli:e2e && npm run test:ui:fast",
     "art:optimize": "node scripts/optimize_art_assets.mjs"
   },
   "devDependencies": {
@@ -41,6 +44,7 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
     "typescript": "^7.0.2"
   }
 }

@@ -60,13 +60,16 @@ function getSettingsPath() {
 }
 
 function createWindow() {
-  const iconPath = path.join(__dirname, '..', 'assets', 'art', 'app_icon.png');
+  const macIconPath = path.join(__dirname, '..', 'assets', 'art', 'app_icon_mac.png');
+  const fallbackIconPath = path.join(__dirname, '..', 'assets', 'art', 'app_icon.png');
+  const iconPath =
+    process.platform === 'darwin' && fs.existsSync(macIconPath) ? macIconPath : fallbackIconPath;
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 720,
     minWidth: 960,
     minHeight: 540,
-    backgroundColor: '#04070D',
+    backgroundColor: '#0A1A14',
     autoHideMenuBar: true,
     useContentSize: true,
     icon: iconPath,

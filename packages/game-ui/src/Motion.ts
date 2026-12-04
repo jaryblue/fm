@@ -3,6 +3,7 @@
  * 零外部依赖，零 shadowBlur / ctx.filter，60fps 纯 Canvas 2D 运行
  */
 
+import { isCJKLocale, t } from '../../core/src/i18n';
 import { AssetLoader } from './AssetLoader';
 import { drawButton, drawPrintCard, drawRoundRect, drawText, getHalftonePattern, HitRegistry } from './CanvasKit';
 import { SoundEngine } from './SoundEngine';
@@ -220,13 +221,29 @@ export class StampSlam {
     }
   }
 
-  public getTransform(): { scale: number; alpha: number; active: boolean; settled: boolean } {
-    if (!this.settled) return { scale: 1, alpha: 0, active: false, settled: false };
-    if (!this.active) return { scale: 1, alpha: 1, active: false, settled: true };
+  public getTransform(): { scale: number; scaleX: number; scaleY: number; alpha: number; active: boolean; settled: boolean } {
+    if (!this.settled) return { scale: 1, scaleX: 1, scaleY: 1, alpha: 0, active: false, settled: false };
+    if (!this.active) return { scale: 1, scaleX: 1, scaleY: 1, alpha: 1, active: false, settled: true };
     const t = Math.min(1, this.timer / this.duration);
     const p = easeOutBack(t);
+    const scale = 1.48 - 0.48 * p;
+    let scaleX = scale;
+    let scaleY = scale;
+    if (t < 0.55) {
+      const fallT = t / 0.55;
+      const stretch = 0.08 * (1 - fallT * 0.5);
+      scaleX = scale * (1 - stretch * 0.75);
+      scaleY = scale * (1 + stretch);
+    } else {
+      const impactT = (t - 0.55) / 0.45;
+      const squash = Math.sin(impactT * Math.PI) * 0.14;
+      scaleX = scale * (1 + squash);
+      scaleY = scale * (1 - squash * 0.85);
+    }
     return {
-      scale: 1.48 - 0.48 * p,
+      scale,
+      scaleX,
+      scaleY,
       alpha: Math.min(1, t * 2.2),
       active: true,
       settled: true,
@@ -241,8 +258,10 @@ export class ValuePulse {
   private timer = 0;
   private readonly duration = 0.22;
   private active = false;
+  private peakScale = 1.22;
 
-  public trigger(): void {
+  public trigger(peakScale = 1.22): void {
+    this.peakScale = peakScale;
     this.timer = 0;
     this.active = true;
   }
@@ -258,11 +277,32 @@ export class ValuePulse {
 
   public getScale(): number {
     if (!this.active) return 1;
+    const delta = this.peakScale - 1;
     const half = this.duration * 0.4;
     if (this.timer <= half) {
-      return 1 + 0.22 * easeOutCubic(this.timer / half);
+      return 1 + delta * easeOutCubic(this.timer / half);
     }
-    return 1.22 - 0.22 * easeOutCubic((this.timer - half) / (this.duration - half));
+    return this.peakScale - delta * easeOutCubic((this.timer - half) / (this.duration - half));
+  }
+
+  public getSquash(): { scaleX: number; scaleY: number } {
+    if (!this.active) return { scaleX: 1, scaleY: 1 };
+    const ratio = (this.peakScale - 1) / 0.22;
+    const dx = 0.18 * ratio;
+    const dy = 0.10 * ratio;
+    const half = this.duration * 0.4;
+    if (this.timer <= half) {
+      const p = easeOutCubic(this.timer / half);
+      return {
+        scaleX: 1 + dx * p,
+        scaleY: 1 - dy * p,
+      };
+    }
+    const p = easeOutCubic((this.timer - half) / (this.duration - half));
+    return {
+      scaleX: 1 + dx - dx * p,
+      scaleY: 1 - dy + dy * p,
+    };
   }
 
   public isFlash(): boolean {
@@ -427,7 +467,7 @@ export class MangaCutIn {
       });
     }
     if (this.timer < total - 0.1) {
-      drawText(ctx, '点击任意位置跳过 ▶', w - 28 - skew * 0.2, bandTop + bandH - 30, {
+      drawText(ctx, t('motion.skip_cutin'), w - 28 - skew * 0.2, bandTop + bandH - 30, {
         size: 13,
         bold: true,
         color: THEME.PAPER_CREAM,
@@ -590,6 +630,14 @@ export function drawGameLogoEmblem(
   ctx.translate(cx, cy);
 
   if (shape === 'circle') {
+    const crestImg = AssetLoader.get('game_logo_emblem');
+    if (crestImg && typeof ctx.drawImage === 'function') {
+      ctx.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
+      ctx.drawImage(crestImg, -size * 0.5, -size * 0.5, size, size);
+      ctx.restore();
+      return;
+    }
     const r = size * 0.46;
     ctx.fillStyle = THEME.HARD_SHADOW;
     ctx.beginPath();
@@ -640,9 +688,17 @@ export function drawGameLogoEmblem(
     return;
   }
 
-  // showcase 模式：纯矢量高清牌匾 + 100% 矢量「再开一局」& FOOTBALL ROGUELITE + 左侧红金麦穗盾牌
+  // showcase 模式：优先渲染 brand-vi 全矢量导出的中/英文主标；图片尚未就绪时降级到纯矢量兜底绘制
   const lw = Math.round(size * 3.05);
-  const lh = Math.round(lw * 0.336);
+  const lh = Math.round(lw * (431 / 1280));
+  const primaryLogo = AssetLoader.get(isCJKLocale() ? 'game_logo' : 'game_logo_en') ?? AssetLoader.get('game_logo');
+  if (primaryLogo && typeof ctx.drawImage === 'function') {
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
+    ctx.drawImage(primaryLogo, -lw / 2, -lh / 2, lw, lh);
+    ctx.restore();
+    return;
+  }
   const py = -lh * 0.44;
   const ph = lh * 0.76;
   const sk = ph * 0.15;
@@ -701,13 +757,14 @@ export function drawGameLogoEmblem(
   ctx.restore();
 
   // 4. 「再开一局」100% 纯矢量高清大字（漫画斜切 + 朱红硬投影 + 粗黑外描边 + 暖象牙填充）
-  const titleFontSize = Math.round(ph * 0.68);
+  const logoTitle = t('motion.logo_title');
+  const titleFontSize = Math.round(ph * (isCJKLocale() ? 0.68 : 0.44));
   const titleX = lw * 0.085;
   const titleY = py + ph * 0.50;
   ctx.save();
   ctx.translate(titleX, titleY);
   ctx.transform(1, 0, -0.15, 1, 0, 0);
-  ctx.font = `900 ${titleFontSize}px ${THEME.DISPLAY_FONT_CN}`;
+  ctx.font = `900 ${titleFontSize}px ${isCJKLocale() ? THEME.DISPLAY_FONT_CN : THEME.NUM_FONT_FAMILY}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -718,19 +775,19 @@ export function drawGameLogoEmblem(
   const shDy = Math.max(4.5, titleFontSize * 0.072);
   ctx.strokeStyle = THEME.INK_LINE;
   ctx.lineWidth = Math.max(8, titleFontSize * 0.13);
-  ctx.strokeText('再开一局', shDx, shDy);
+  ctx.strokeText(logoTitle, shDx, shDy);
   ctx.fillStyle = '#C9332B';
   ctx.strokeStyle = '#C9332B';
   ctx.lineWidth = Math.max(3, titleFontSize * 0.05);
-  ctx.strokeText('再开一局', shDx, shDy);
-  ctx.fillText('再开一局', shDx, shDy);
+  ctx.strokeText(logoTitle, shDx, shDy);
+  ctx.fillText(logoTitle, shDx, shDy);
 
   // 4b. 主字粗黑描边 + 暖象牙白填充
   ctx.strokeStyle = THEME.INK_LINE;
   ctx.lineWidth = Math.max(7.5, titleFontSize * 0.115);
-  ctx.strokeText('再开一局', 0, 0);
+  ctx.strokeText(logoTitle, 0, 0);
   ctx.fillStyle = '#F6ECC9';
-  ctx.fillText('再开一局', 0, 0);
+  ctx.fillText(logoTitle, 0, 0);
   ctx.restore();
 
   // 5. 右下角「FOOTBALL ROGUELITE」纯矢量斜切丝带
@@ -777,51 +834,7 @@ export function drawGameLogoEmblem(
   ctx.restore();
   ctx.restore();
 
-  // 6. 左侧红金麦穗足球盾牌（按盾牌轮廓精准裁切原图，彻底去除边缘残留线条；未加载时回退矢量盾牌）
-  const logoImg = AssetLoader.get('game_logo');
-  if (logoImg && typeof ctx.drawImage === 'function') {
-    const iw = logoImg.naturalWidth || logoImg.width || 1670;
-    const ih = logoImg.naturalHeight || logoImg.height || 562;
-    const swRatio = 0.156;
-    const shRatio = 0.67;
-    const syRatio = 0.11;
-    const drawW = lw * swRatio;
-    const drawH = lh * shRatio;
-    const dx = -lw * 0.492;
-    const dy = -lh * 0.39;
-    ctx.save();
-    // 用精准盾牌外轮廓做 clip，消除原图盾牌外侧残留的旧牌匾线条
-    const sxC = dx + drawW * 0.50;
-    const syTop = dy + drawH * 0.03;
-    const syMid = dy + drawH * 0.55;
-    const syBot = dy + drawH * 0.96;
-    const halfW = drawW * 0.47;
-    ctx.beginPath();
-    ctx.moveTo(sxC, syTop);
-    ctx.lineTo(sxC + halfW, dy + drawH * 0.14);
-    ctx.lineTo(sxC + halfW * 0.96, syMid);
-    ctx.quadraticCurveTo(sxC + halfW * 0.78, dy + drawH * 0.84, sxC, syBot);
-    ctx.quadraticCurveTo(sxC - halfW * 0.78, dy + drawH * 0.84, sxC - halfW * 0.96, syMid);
-    ctx.lineTo(sxC - halfW, dy + drawH * 0.14);
-    ctx.closePath();
-    ctx.clip();
-    ctx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
-    ctx.drawImage(
-      logoImg,
-      Math.round(iw * 0.004),
-      Math.round(ih * syRatio),
-      Math.round(iw * swRatio),
-      Math.round(ih * shRatio),
-      dx,
-      dy,
-      drawW,
-      drawH
-    );
-    ctx.restore();
-    ctx.restore();
-    return;
-  }
+  // 6. 兜底：原图尚未加载完时的纯矢量左侧盾牌
 
   // 兜底：原图尚未加载完时的纯矢量左侧盾牌
   ctx.save();
@@ -992,7 +1005,7 @@ export class BootIntro {
     drawGameLogoEmblem(ctx, 0, 0, 174, this.elapsed, 'showcase');
     ctx.restore();
 
-    drawText(ctx, 'ONE MORE RUN · 15 分钟一局肉鸽足球经理', cx, cy + 62, {
+    drawText(ctx, t('motion.boot_subtitle'), cx, cy + 62, {
       size: 14,
       bold: true,
       color: THEME.BRASS,
@@ -1021,25 +1034,25 @@ export class BootIntro {
     if (this.hasLoadErrors) {
       drawText(
         ctx,
-        `部分核心资源未就绪 (${core.loaded}/${core.total})，可直接进入并由后台继续补全`,
+        t('motion.boot_err_partial', { loaded: core.loaded, total: core.total }),
         cx,
         barY + 32,
         { size: 13.5, color: THEME.GOLD_LIGHT, align: 'center', rawSize: true }
       );
       if (hits) {
-        drawButton(ctx, hits, cx - 156, barY + 56, 144, 42, '重试加载', () => {
+        drawButton(ctx, hits, cx - 156, barY + 56, 144, 42, t('motion.boot_retry'), () => {
           this.hasLoadErrors = false;
           AssetLoader.retryFailedPreloads();
           SoundEngine.retryFailedRadioPreloads();
         }, { variant: 'ghost', fontSize: 14, icon: 'refresh' });
-        drawButton(ctx, hits, cx + 12, barY + 56, 144, 42, '直接进入', () => {
+        drawButton(ctx, hits, cx + 12, barY + 56, 144, 42, t('motion.boot_enter_now'), () => {
           this.enterTitle();
         }, { variant: 'primary', fontSize: 14 });
       }
     } else {
       const label = core.aud.total > 0
-        ? `正在加载核心美术 (${core.img.loaded}/${core.img.total}) 与音乐 (${core.aud.loaded}/${core.aud.total}) · ${pct}%`
-        : `正在加载核心启动包 (${core.loaded}/${core.total}) · ${pct}%`;
+        ? t('motion.boot_loading_full', { imgLoaded: core.img.loaded, imgTotal: core.img.total, audLoaded: core.aud.loaded, audTotal: core.aud.total, pct })
+        : t('motion.boot_loading_core', { loaded: core.loaded, total: core.total, pct });
       drawText(
         ctx,
         label,
@@ -1048,11 +1061,11 @@ export class BootIntro {
         { size: 13.5, color: THEME.TX2, align: 'center', rawSize: true }
       );
       if (this.elapsed >= this.allowSkipAfterSec && hits) {
-        drawButton(ctx, hits, cx - 84, barY + 54, 168, 38, '先行进入（后台继续加载）', () => {
+        drawButton(ctx, hits, cx - 84, barY + 54, 168, 38, t('motion.boot_skip_bg'), () => {
           this.enterTitle();
         }, { variant: 'ghost', fontSize: 12.5 });
       } else {
-        drawText(ctx, '最小启动包加载完成后自动进入 · 完整资源将在后台静默补全', cx, h - 42, {
+        drawText(ctx, t('motion.boot_hint'), cx, h - 42, {
           size: 12.5,
           color: THEME.TX3,
           align: 'center',

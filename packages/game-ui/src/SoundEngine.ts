@@ -4,6 +4,7 @@
  * - 切台附带 120ms FM 调频白噪扫频，支持单曲点播、跳过/屏蔽、解说闪避、最小包远程回退与后台自动暂停
  */
 
+import { t } from '../../core/src/i18n';
 import {
   EXTERNAL_SFX_FILES,
   EXTERNAL_VOICE_FILES,
@@ -203,9 +204,9 @@ class SoundEngineImpl {
   }
 
   public getAudioModeLabel(): string {
-    if (this.audioMode === 'sfx_only') return '仅音效';
-    if (this.audioMode === 'muted') return '静音';
-    return '全开';
+    if (this.audioMode === 'sfx_only') return t('sound.mode_sfx_only');
+    if (this.audioMode === 'muted') return t('sound.mode_muted');
+    return t('sound.mode_all');
   }
 
   private ensureContext(): AudioContext | null {
@@ -2113,22 +2114,25 @@ class SoundEngineImpl {
     });
   }
 
-  public playCommandCard(corrupted = false): void {
+  public playCommandCard(corrupted = false, comboCount = 0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = corrupted ? [392, 466.16, 311.13] : [440, 554.37, 659.25];
+    const pitchMul = comboCount > 0 ? Math.pow(2, (Math.min(5, comboCount) * 2) / 12) : 1;
+    const baseNotes = corrupted ? [392, 466.16, 311.13] : [440, 554.37, 659.25];
+    const notes = comboCount >= 2 && !corrupted ? [...baseNotes, 880] : baseNotes;
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      const t = now + i * 0.04;
+      const t = now + i * 0.038;
       osc.type = corrupted ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(corrupted ? 0.045 : 0.06, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.frequency.setValueAtTime(freq * pitchMul, t);
+      const peakGain = (corrupted ? 0.045 : 0.06) * (comboCount > 0 ? Math.min(1.35, 1 + comboCount * 0.08) : 1);
+      gain.gain.setValueAtTime(peakGain, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18 + (comboCount >= 2 ? 0.04 : 0));
       osc.connect(gain).connect(this.getSfxBus(ctx));
       osc.start(t);
-      osc.stop(t + 0.2);
+      osc.stop(t + 0.24);
     });
   }
 

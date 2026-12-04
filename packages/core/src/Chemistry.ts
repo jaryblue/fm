@@ -7,6 +7,7 @@
 
 import { FORMATIONS, FORMATION_SYSTEMS, getDefenseSystem } from '../../engine/src/formations';
 import { FormationName, PlayerRole } from '../../engine/src/types';
+import { t } from './i18n';
 import { ChemistryLink, DraftPlayer, LeagueClub } from './types';
 
 function hashStr(s: string): number {
@@ -153,26 +154,26 @@ export function getFormationLinks(
   const sts = starters.filter(s => s.role === 'ST');
 
   // 1. 中轴脊柱：GK -> 中卫 -> 后腰/中前卫 -> 前腰 -> 中锋
-  if (gk && cbs[0]) pushLink(gk.idx, cbs[0].idx, 'spine', '门卫出球');
-  if (cbs[0] && dms[0]) pushLink(cbs[0].idx, dms[0].idx, 'spine', '中后衔接');
-  if (dms.length >= 2) pushLink(dms[0].idx, dms[1].idx, 'spine', '中场双核');
+  if (gk && cbs[0]) pushLink(gk.idx, cbs[0].idx, 'spine', t('chem.link.gk_cb'));
+  if (cbs[0] && dms[0]) pushLink(cbs[0].idx, dms[0].idx, 'spine', t('chem.link.cb_dm'));
+  if (dms.length >= 2) pushLink(dms[0].idx, dms[1].idx, 'spine', t('chem.link.dm_twin'));
   const topMid = cams[0] ?? dms[dms.length - 1];
-  if (dms[0] && cams[0]) pushLink(dms[0].idx, cams[0].idx, 'spine', '中轴枢纽');
-  if (topMid && sts[0]) pushLink(topMid.idx, sts[0].idx, 'spine', '中轴连线');
+  if (dms[0] && cams[0]) pushLink(dms[0].idx, cams[0].idx, 'spine', t('chem.link.dm_cam'));
+  if (topMid && sts[0]) pushLink(topMid.idx, sts[0].idx, 'spine', t('chem.link.mid_st'));
 
   // 2. 双中卫 / 双前锋横向搭档
-  if (cbs.length >= 2) pushLink(cbs[0].idx, cbs[1].idx, 'twin', '钢铁双塔');
-  if (cbs.length >= 3) pushLink(cbs[0].idx, cbs[2].idx, 'twin', '三卫协防');
-  if (sts.length >= 2) pushLink(sts[0].idx, sts[1].idx, 'twin', '锋线双煞');
+  if (cbs.length >= 2) pushLink(cbs[0].idx, cbs[1].idx, 'twin', t('chem.link.cb_twin'));
+  if (cbs.length >= 3) pushLink(cbs[0].idx, cbs[2].idx, 'twin', t('chem.link.cb_trio'));
+  if (sts.length >= 2) pushLink(sts[0].idx, sts[1].idx, 'twin', t('chem.link.st_twin'));
 
   // 3. 左右边路走廊
   const leftBack = starters.find(s => s.role === 'LB' || s.role === 'LWB');
   const leftWing = starters.find(s => s.role === 'LW' || s.role === 'LM');
-  if (leftBack && leftWing) pushLink(leftBack.idx, leftWing.idx, 'flank', '左翼走廊');
+  if (leftBack && leftWing) pushLink(leftBack.idx, leftWing.idx, 'flank', t('chem.link.left_flank'));
 
   const rightBack = starters.find(s => s.role === 'RB' || s.role === 'RWB');
   const rightWing = starters.find(s => s.role === 'RW' || s.role === 'RM');
-  if (rightBack && rightWing) pushLink(rightBack.idx, rightWing.idx, 'flank', '右翼走廊');
+  if (rightBack && rightWing) pushLink(rightBack.idx, rightWing.idx, 'flank', t('chem.link.right_flank'));
 
   return res;
 }

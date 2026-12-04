@@ -12,6 +12,7 @@ import {
   DEFAULT_REGION_ID,
   generateRegionClubIdentity,
   generateRegionPlayerName,
+  getClubDisplayName,
 } from './regions';
 
 let activeGenerationRegionId: string = DEFAULT_REGION_ID;
@@ -479,7 +480,7 @@ export function rollSeasonStoryline(
   userClubId: string,
   opts?: {
     seasonNumber?: number;
-    clubs?: Array<{ id: string; name: string; isUser?: boolean; baseStrength?: number; squad?: DraftPlayer[] }>;
+    clubs?: Array<{ id: string; name: string; nameEn?: string; isUser?: boolean; baseStrength?: number; squad?: DraftPlayer[] }>;
     squad?: DraftPlayer[];
   }
 ): SeasonStoryline {
@@ -494,7 +495,7 @@ export function rollSeasonStoryline(
 
   // 从当前同级真实对手中挑选纸面战力前 3 的劲旅作为宿敌（修复旧版跨级抽不到宿敌的问题）
   const sameTierOpps = (opts?.clubs ?? []).filter(c => !c.isUser && c.id !== userClubId);
-  let rival: { id: string; name: string } | undefined;
+  let rival: { id: string; name: string; nameEn?: string } | undefined;
   if (sameTierOpps.length > 0) {
     const sortedOpps = [...sameTierOpps].sort((a, b) => {
       const sa = a.baseStrength ?? (a.squad?.length ? a.squad.reduce((s, p) => s + p.ca, 0) / a.squad.length : 50);
@@ -520,12 +521,13 @@ export function rollSeasonStoryline(
     },
   ];
   if (rival) {
+    const rivalName = getClubDisplayName(rival);
     pool.push({
       id: 'revenge',
       title: t('storyline.revenge.title'),
-      description: t('storyline.revenge.desc', { rival: rival.name }),
+      description: t('storyline.revenge.desc', { rival: rivalName }),
       rivalClubId: rival.id,
-      rivalClubName: rival.name,
+      rivalClubName: rivalName,
     });
   }
   // 阵容资格校验：有足够目标人群（或尚在选秀前空名单）才进入对应剧本池
@@ -955,10 +957,12 @@ export function generateYouthProspect(
   currentTier: number,
   scoutLv = 0,
   bandBonus = 0,
-  ticketTier: YouthTicketTier = 'local'
+  ticketTier: YouthTicketTier = 'local',
+  target?: { allowedRoles?: PlayerRole[]; targetStyle?: TacticalStyle }
 ): DraftPlayer {
-  const roles: PlayerRole[] = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
-  const role = roles[randInt(0, roles.length - 1)];
+  const defaultRoles: PlayerRole[] = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+  const rolePool = target?.allowedRoles && target.allowedRoles.length > 0 ? target.allowedRoles : defaultRoles;
+  const role = rolePool[randInt(0, rolePool.length - 1)];
   const caps = getTierProgressionCaps(currentTier);
   const acaBonus = Math.min(6, academyLv * 0.8);
 
@@ -981,6 +985,40 @@ export function generateYouthProspect(
   const age = randInt(16, 18);
   const p = generateDraftPlayer(role, band, age);
 
+  // 定向战术流派属性倾斜（不打破级别战力上限，确保高体系契合度）
+  if (target?.targetStyle && role !== 'GK') {
+    const st = target.targetStyle;
+    const bump = (k: keyof DraftPlayer['attributes'], delta: number) => {
+      p.attributes[k] = Math.max(25, Math.min(92, p.attributes[k] + delta));
+    };
+    if (st === 'tiki_taka') {
+      bump('passing', 4);
+      bump('composure', 3);
+      bump('dribbling', 2);
+    } else if (st === 'gegenpress') {
+      bump('stamina', 4);
+      bump('pace', 3);
+      bump('defending', 2);
+    } else if (st === 'wing_play') {
+      bump('pace', 4);
+      bump('dribbling', 3);
+      bump('passing', 2);
+    } else if (st === 'counter') {
+      bump('pace', 4);
+      bump('shooting', 3);
+      bump('positioning', 2);
+    } else if (st === 'park_bus') {
+      bump('defending', 4);
+      bump('strength', 3);
+      bump('positioning', 3);
+    } else {
+      bump('passing', 2);
+      bump('stamina', 2);
+      bump('positioning', 2);
+    }
+    p.ca = Math.min(caps.caMax - 1, computeWeightedCA(role, p.attributes));
+  }
+
   let targetPA: number;
   if (rarity === 'prismatic') {
     targetPA = randInt(Math.max(caps.regularPaCap + 2, caps.rarePaCap - 2), caps.rarePaCap);
@@ -993,13 +1031,27 @@ export function generateYouthProspect(
   }
   p.pa = Math.max(p.ca + 2, Math.min(caps.rarePaCap, targetPA));
 
+  const styleTraitPick = (): string => {
+    if (role === 'GK') return TRAIT_ID.SHOT_STOPPER;
+    if (target?.targetStyle === 'tiki_taka') return TRAIT_ID.KILLER_PASS;
+    if (target?.targetStyle === 'gegenpress') return TRAIT_ID.SLIDE_TACKLE;
+    if (target?.targetStyle === 'wing_play') return TRAIT_ID.FAST_STARTER;
+    if (target?.targetStyle === 'counter') return TRAIT_ID.FOX_IN_BOX;
+    if (target?.targetStyle === 'park_bus') return TRAIT_ID.SLIDE_TACKLE;
+    return ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(role)
+      ? TRAIT_ID.SLIDE_TACKLE
+      : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(role)
+        ? TRAIT_ID.KILLER_PASS
+        : TRAIT_ID.FOX_IN_BOX;
+  };
+
   // 稀世/金卡附带额外招牌特质，增强刮奖爽感
   if (rarity === 'prismatic' && (p.goldTraits?.length ?? 0) === 0) {
-    const starTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : ['CB', 'LB', 'RB'].includes(role) ? TRAIT_ID.SLIDE_TACKLE : ['CDM', 'CM', 'CAM'].includes(role) ? TRAIT_ID.KILLER_PASS : TRAIT_ID.FOX_IN_BOX;
+    const starTrait = styleTraitPick();
     p.goldTraits = [starTrait];
     p.traits = Array.from(new Set([starTrait, ...(p.traits ?? [])]));
   } else if (rarity === 'gold' && (p.silverTraits?.length ?? 0) === 0) {
-    const sTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : TRAIT_ID.METRONOME;
+    const sTrait = role === 'GK' ? TRAIT_ID.SHOT_STOPPER : target?.targetStyle ? styleTraitPick() : TRAIT_ID.METRONOME;
     p.silverTraits = [sTrait];
     p.traits = Array.from(new Set([sTrait, ...(p.traits ?? [])]));
   }

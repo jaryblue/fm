@@ -28,20 +28,21 @@ import {
   V5_STYLE_CARDS,
   V5CardTemplate,
 } from './CardCatalog';
+import { t } from './i18n';
 
 export * from './CardCatalog';
 
 export const MECHANIC_LABELS: Record<CardMechanic, string> = {
-  offside_trap: '造越位返还1能量',
-  set_piece_nuke: '定位球xG+35%',
-  super_sub: '替补登场+10全能',
-  high_press_blitz: '高位抢断率+12%',
-  tiki_taka_flow: '传控每6脚回体2%',
-  gk_counter_launch: '门将快发xG+25%',
-  wing_overload: '边路传中抢点+20%',
-  long_shot_cannon: '远射命中与xG+30%',
-  iron_wall_block: '禁区封堵率+18%',
-  blood_frenzy: '落后时全队+8射/速',
+  get offside_trap() { return t('cmd.mech.offside_trap'); },
+  get set_piece_nuke() { return t('cmd.mech.set_piece_nuke'); },
+  get super_sub() { return t('cmd.mech.super_sub'); },
+  get high_press_blitz() { return t('cmd.mech.high_press_blitz'); },
+  get tiki_taka_flow() { return t('cmd.mech.tiki_taka_flow'); },
+  get gk_counter_launch() { return t('cmd.mech.gk_counter_launch'); },
+  get wing_overload() { return t('cmd.mech.wing_overload'); },
+  get long_shot_cannon() { return t('cmd.mech.long_shot_cannon'); },
+  get iron_wall_block() { return t('cmd.mech.iron_wall_block'); },
+  get blood_frenzy() { return t('cmd.mech.blood_frenzy'); },
 };
 
 export type ElementId = CardGene;
@@ -55,29 +56,39 @@ export interface ElementDef {
   desc: string;
 }
 
+function makeEl(id: ElementId, symbol: string, color: string): ElementDef {
+  return {
+    id,
+    get name() { return t(`cmd.el.${id}.name`); },
+    symbol,
+    color,
+    get desc() { return t(`cmd.el.${id}.desc`); },
+  };
+}
+
 export const TACTICAL_ELEMENTS: ElementDef[] = [
-  { id: 'press', name: '高压', symbol: 'Pr', color: '#EF4444', desc: '激进因子：逼抢/抢断/造越位，拉高爆发与负面风险' },
-  { id: 'pass',  name: '短传', symbol: 'Ps', color: '#38BDF8', desc: '稳定剂：传控/默契/冷静，显著降低负面异变率' },
-  { id: 'wing',  name: '边路', symbol: 'Wg', color: '#F59E0B', desc: '联动因子：宽度/速度/传中/造角球' },
-  { id: 'iron',  name: '铁血', symbol: 'Fe', color: '#22C55E', desc: '中和剂：防守/扑救/体能，中和激进反噬' },
-  { id: 'blitz', name: '奇袭', symbol: 'Bz', color: '#A855F7', desc: '催化剂：射门/直塞/远射/造任意球，拉高爆发与彩蛋率' },
+  makeEl('press', 'Pr', '#EF4444'),
+  makeEl('pass', 'Ps', '#38BDF8'),
+  makeEl('wing', 'Wg', '#F59E0B'),
+  makeEl('iron', 'Fe', '#22C55E'),
+  makeEl('blitz', 'Bz', '#A855F7'),
 ];
 
 export const GENE_LABELS: Record<CardGene, string> = {
-  press: '高压',
-  pass: '短传',
-  wing: '边路',
-  iron: '铁血',
-  blitz: '奇袭',
+  get press() { return t('cmd.el.press.name'); },
+  get pass() { return t('cmd.el.pass.name'); },
+  get wing() { return t('cmd.el.wing.name'); },
+  get iron() { return t('cmd.el.iron.name'); },
+  get blitz() { return t('cmd.el.blitz.name'); },
 };
 
 export const STANCE_LABELS: Record<TacticalStyle, string> = {
-  tiki_taka: '传控',
-  gegenpress: '绞杀',
-  wing_play: '两翼',
-  counter: '防反',
-  park_bus: '铁桶',
-  balanced: '阵地',
+  get tiki_taka() { return t('cmd.stance.tiki_taka'); },
+  get gegenpress() { return t('cmd.stance.gegenpress'); },
+  get wing_play() { return t('cmd.stance.wing_play'); },
+  get counter() { return t('cmd.stance.counter'); },
+  get park_bus() { return t('cmd.stance.park_bus'); },
+  get balanced() { return t('cmd.stance.balanced'); },
 };
 
 export interface CommandCard extends CommandCardEffect {
@@ -99,11 +110,11 @@ export interface CommandCard extends CommandCardEffect {
 }
 
 export const LINE_LABELS: Record<CardTargetLine, string> = {
-  GK: '仅门将',
-  DEF: '仅后卫线',
-  MID: '仅中场线',
-  ATT: '仅前锋线',
-  ALL: '全队通用',
+  get GK() { return t('cmd.line.GK'); },
+  get DEF() { return t('cmd.line.DEF'); },
+  get MID() { return t('cmd.line.MID'); },
+  get ATT() { return t('cmd.line.ATT'); },
+  get ALL() { return t('cmd.line.ALL'); },
 };
 
 let cardInstanceSeq = 0;
@@ -229,14 +240,14 @@ export interface ReactorPreview {
 export function canCardEnterReactor(card: CommandCard): { ok: boolean; reason?: string } {
   const tier = card.tier ?? (card.isBase ? 0 : 1);
   if (card.isBase || tier === 0) {
-    return { ok: false, reason: '0 阶基础常备卡不可投入反应釜' };
+    return { ok: false, reason: t('cmd.forge.err_base') };
   }
   if (tier >= 3) {
-    return { ok: false, reason: '3 阶传说神卡已达巅峰，不可再次入炉' };
+    return { ok: false, reason: t('cmd.forge.err_t3') };
   }
   const rem = card.remainingUses ?? card.maxUses ?? 0;
   if (rem < 2) {
-    return { ok: false, reason: '剩余耐久不足 2 次（残血卡仅可打完或回收资金）' };
+    return { ok: false, reason: t('cmd.forge.err_durability') };
   }
   return { ok: true };
 }
@@ -281,11 +292,11 @@ function matchTier3Chemical(genes: CardGene[]): V5CardTemplate {
 export function previewReactor(cards: CommandCard[]): ReactorPreview {
   const emptyOdds: ReactorAffixOdds = { purePct: 100, positivePct: 0, negativePct: 0, easterEggPct: 0 };
   if (cards.length < 2 || cards.length > 3) {
-    return { valid: false, reason: '请投入 2 或 3 张可入炉的消耗卡', odds: emptyOdds, genes: [] };
+    return { valid: false, reason: t('cmd.forge.err_count'), odds: emptyOdds, genes: [] };
   }
   const seen = new Set<string>();
   for (const c of cards) {
-    if (seen.has(c.id)) return { valid: false, reason: '不能重复投入同一张卡', odds: emptyOdds, genes: [] };
+    if (seen.has(c.id)) return { valid: false, reason: t('cmd.forge.err_dup'), odds: emptyOdds, genes: [] };
     seen.add(c.id);
     const chk = canCardEnterReactor(c);
     if (!chk.ok) return { valid: false, reason: chk.reason, odds: emptyOdds, genes: [] };
@@ -298,7 +309,7 @@ export function previewReactor(cards: CommandCard[]): ReactorPreview {
   if (cards.length === 2 && tiers[0] !== tiers[1]) {
     return {
       valid: false,
-      reason: '1 阶与 2 阶混搭需再补 1 张卡（凑满 3 张合成 3 阶传说神卡）',
+      reason: t('cmd.forge.err_mix'),
       odds: emptyOdds,
       genes,
     };
@@ -343,7 +354,7 @@ export function craftFromReactor(
 ): { ok: boolean; card?: CommandCard; affix?: CardAffix; reason?: string } {
   const prev = previewReactor(cards);
   if (!prev.valid || !prev.targetCard) {
-    return { ok: false, reason: prev.reason || '当前组合无法发生化学反应' };
+    return { ok: false, reason: prev.reason || t('cmd.forge.err_invalid') };
   }
 
   let tpl = prev.targetCard;
@@ -392,11 +403,11 @@ export function evaluateCardEffectiveCost(
 
   // 彩蛋词条：【弗格森时间】80' 后打出 0 费
   if (card.affix?.fergieTime && ms.minute >= 80) {
-    return { cost: 0, discounted: true, reason: '弗格森时间 0 费' };
+    return { cost: 0, discounted: true, reason: t('cmd.cost.fergie') };
   }
 
   let discount = scoutResonant ? 1 : 0;
-  let reason = scoutResonant ? '破绽共振 -1费' : undefined;
+  let reason = scoutResonant ? t('cmd.cost.scout') : undefined;
 
   if (card.timingCondition && (card.timingDiscount ?? 0) > 0) {
     let met = false;
@@ -425,7 +436,7 @@ export function evaluateCardEffectiveCost(
     }
     if (met) {
       discount += card.timingDiscount!;
-      reason = '时机触发减费';
+      reason = t('cmd.cost.timing');
     }
   }
 
@@ -440,18 +451,18 @@ export function createInitialElements(): Record<ElementId, number> {
 }
 
 export function formatCardSummary(card: Pick<CommandCard, 'summary' | 'durationMinutes'>): string {
-  return card.summary || `${card.durationMinutes}分 战术指令`;
+  return card.summary || t('cmd.intent.fallback', { min: card.durationMinutes });
 }
 
 export function formatCardHumanIntent(card: Pick<CommandCard, 'summary' | 'mechanic' | 'targetLine'>): string {
   if (card.summary) return card.summary;
   if (card.mechanic && MECHANIC_LABELS[card.mechanic]) return MECHANIC_LABELS[card.mechanic];
-  return '阶段性改变球队攻防偏好与场上属性';
+  return t('cmd.intent.default');
 }
 
 export interface ChemistryPreview {
   card: CommandCard;
-  stability: '稳定' | '双刃剑' | '高危反噬';
+  stability: string;
   stabilityColor: string;
   formula: string;
 }
@@ -470,10 +481,10 @@ export function synthesizeChemistry(
   const card = commit
     ? (craftFromReactor(mockCards).card ?? instantiateV5Card(V5_CHEMICAL_CARDS[0]))
     : instantiateV5Card(prev.targetCard ?? V5_CHEMICAL_CARDS[0]);
-  const stability: ChemistryPreview['stability'] =
-    prev.odds.negativePct >= 25 ? '高危反噬' : prev.odds.negativePct > 0 ? '双刃剑' : '稳定';
+  const negLevel = prev.odds.negativePct >= 25 ? 'danger' : prev.odds.negativePct > 0 ? 'risky' : 'stable';
+  const stability = t(`cmd.stab.${negLevel}`);
   const stabilityColor =
-    stability === '高危反噬' ? '#EF4444' : stability === '双刃剑' ? '#F59E0B' : '#22C55E';
+    negLevel === 'danger' ? '#EF4444' : negLevel === 'risky' ? '#F59E0B' : '#22C55E';
   return {
     card,
     stability,
@@ -541,8 +552,8 @@ export function evaluateAdjacencySynergy(
     return {
       active: true,
       kind: 'combo',
-      label: '连击',
-      detail: right.comboRule.label || '态势连击触发增效',
+      label: t('cmd.syn.combo_lbl'),
+      detail: right.comboRule.label || t('cmd.syn.combo_detail'),
       color: '#C084FC',
     };
   }
@@ -563,8 +574,8 @@ export function evaluateAdjacencySynergy(
     return {
       active: true,
       kind: 'setup',
-      label: '造势',
-      detail: '造势后优先摸取并延长 +2 分',
+      label: t('cmd.syn.setup_lbl'),
+      detail: t('cmd.syn.setup_detail'),
       color: '#FACC15',
     };
   }
@@ -572,8 +583,8 @@ export function evaluateAdjacencySynergy(
     return {
       active: true,
       kind: 'gene',
-      label: '共鸣',
-      detail: '同基因串联 · 下张持续 +2 分',
+      label: t('cmd.syn.res_lbl'),
+      detail: t('cmd.syn.res_detail'),
       color: '#38BDF8',
     };
   }
@@ -586,35 +597,35 @@ export function pickStyleOnboardingCard(
   excludeCatalogIds?: Set<string>
 ): { card: CommandCard; tip: string; stage: 'combo' | 'timing' | 'skill'; openerName: string } | null {
   const baseCards = getStyleBaseCards(style);
-  const openerName = baseCards[0]?.name ?? '主力态势卡';
+  const openerName = baseCards[0]?.name ?? t('cmd.tut.opener_fb');
   const stylePool = V5_STYLE_CARDS.filter(
-    t => t.styleTag === style && !excludeCatalogIds?.has(t.catalogId)
+    item => item.styleTag === style && !excludeCatalogIds?.has(item.catalogId)
   );
-  const allPool = V5_STYLE_CARDS.filter(t => !excludeCatalogIds?.has(t.catalogId));
+  const allPool = V5_STYLE_CARDS.filter(item => !excludeCatalogIds?.has(item.catalogId));
 
   let tpl: V5CardTemplate | undefined;
   let tip = '';
   if (stage === 'combo') {
     tpl =
-      stylePool.find(t => !!t.comboRule) ??
-      allPool.find(t => !!t.comboRule);
+      stylePool.find(item => !!item.comboRule) ??
+      allPool.find(item => !!item.comboRule);
     if (tpl) {
-      tip = `先打【${openerName}】切出态势，再打【${tpl.name}】即可触发【${tpl.comboRule?.label ?? '态势连击'}】！入队后会自动排在【${openerName}】后面。`;
+      tip = t('cmd.tut.tip_combo', { opener: openerName, card: tpl.name, combo: tpl.comboRule?.label ?? t('cmd.tut.combo_fb') });
     }
   } else if (stage === 'timing') {
     tpl =
-      stylePool.find(t => !!t.timingCondition && !t.comboRule) ??
-      stylePool.find(t => !!t.timingCondition) ??
-      allPool.find(t => !!t.timingCondition);
+      stylePool.find(item => !!item.timingCondition && !item.comboRule) ??
+      stylePool.find(item => !!item.timingCondition) ??
+      allPool.find(item => !!item.timingCondition);
     if (tpl) {
-      tip = `开局先捏在手里别急着出！等场上满足条件时卡片会亮绿，此时点击即可【0 费白嫖】打出！`;
+      tip = t('cmd.tut.tip_timing');
     }
   } else {
     tpl =
-      stylePool.find(t => !!t.skillSynergy) ??
-      allPool.find(t => !!t.skillSynergy);
+      stylePool.find(item => !!item.skillSynergy) ??
+      allPool.find(item => !!item.skillSynergy);
     if (tpl) {
-      tip = `在需要破局时打出【${tpl.name}】，可大幅加速弹出对应的子弹时间主动大招！`;
+      tip = t('cmd.tut.tip_skill', { card: tpl.name });
     }
   }
 

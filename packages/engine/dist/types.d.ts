@@ -70,6 +70,14 @@ export interface ScoutExploitConfig {
     label: string;
     potency: number;
 }
+export interface ScoutExploitStats {
+    targetedTackles: number;
+    targetedBeatDefenders: number;
+    targetedPasses: number;
+    targetedShots: number;
+    exploitGoals: number;
+    exploitXG: number;
+}
 export interface TacticalMods {
     overlapDepthBonus?: number;
     dualOverlap?: boolean;
@@ -87,6 +95,15 @@ export interface TacticalMods {
     cornerRateMul?: number;
     freeKickRateMul?: number;
     blockBonus?: number;
+    tempoMul?: number;
+    foulRateMul?: number;
+    oppShotXgPenalty?: number;
+    oppThroughPassBonus?: number;
+    interceptRangeBonus?: number;
+    interceptProbBonus?: number;
+    oppLongShotBonus?: number;
+    offsideTrapBonus?: number;
+    oppStaminaDrainPerMin?: number;
     bypassOffside?: boolean;
     scoutExploit?: ScoutExploitConfig;
 }
@@ -305,7 +322,7 @@ export interface MatchEvent {
     xG?: number;
     text: string;
     level?: 'critical' | 'important' | 'normal' | 'minor' | 'phase';
-    narrativeTag?: 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
+    narrativeTag?: 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL' | 'SCOUT_EXPLOIT';
 }
 export interface TacticalCallout {
     id: string;
@@ -315,6 +332,8 @@ export interface TacticalCallout {
     label: string;
     kind: 'trait' | 'chemistry' | 'scout' | 'tactic';
     pos: Vec2;
+    targetPlayerId?: string;
+    targetPos?: Vec2;
 }
 export interface TeamMatchStats {
     goals: number;
@@ -516,6 +535,8 @@ export interface MatchState {
         chemPasses: number;
         scoutCounters: number;
     };
+    scoutExploit?: ScoutExploitConfig | null;
+    scoutExploitStats?: ScoutExploitStats;
     skillResolution?: {
         skillName: string;
         outcomeText: string;

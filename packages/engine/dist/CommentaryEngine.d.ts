@@ -5,7 +5,7 @@
  */
 import { TeamSide } from './types';
 export type CommentaryLevel = 'critical' | 'important' | 'normal' | 'minor' | 'phase';
-export type NarrativeTag = 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL';
+export type NarrativeTag = 'BRACE' | 'HATTRICK' | 'HAUL' | 'LATE_WINNER' | 'MOMENTUM' | 'LULL' | 'SCOUT_EXPLOIT';
 export interface CommentaryResult {
     text: string;
     level: CommentaryLevel;

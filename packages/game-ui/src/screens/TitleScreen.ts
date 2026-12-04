@@ -6,9 +6,16 @@
  */
 
 import { ACHIEVEMENTS } from '../../../core/src/Achievements';
+import { isCJKLocale, t, tStyleName, tTierName } from '../../../core/src/i18n';
 import { LeagueManager, NewSeasonOptions } from '../../../core/src/LeagueManager';
-import { FICTIONAL_CLUBS } from '../../../core/src/PlayerPool';
-import { generateFictionalClubName } from '../../../core/src/namePool';
+import { FICTIONAL_CLUBS, setActiveGenerationRegion } from '../../../core/src/PlayerPool';
+import {
+  generateRegionClubIdentity,
+  getClubDisplayName,
+  getDefaultRegionForLocale,
+  getRegionLabel,
+  getRegionsByTier,
+} from '../../../core/src/regions';
 import {
   INNER_RING_SYSTEMS,
   OUTER_RING_STYLES,
@@ -22,22 +29,16 @@ import {
   V6_PASSIVE_MAP,
   V6_STYLE_PASSIVES,
 } from '../../../core/src/v6';
-import { FORMATION_SYSTEMS, getDefenseSystem } from '../../../engine/src/formations';
+import { FORMATION_SYSTEMS, FORMATIONS, getDefenseSystem } from '../../../engine/src/formations';
 import { DefenseSystem, FormationName, TACTICAL_PRESETS, TacticalStyle } from '../../../engine/src/types';
 import {
   ASTROLABE_STYLE_GLYPH,
   ASTROLABE_SYSTEM_GLYPH,
   ASTROLABE_ZONE_COLOR,
   ASTROLABE_ZONE_LABEL,
-  drawAstrolabeBackdropAndRings,
-  drawAstrolabeCircleNode,
-  drawAstrolabeDiamondSkillNode,
-  drawAstrolabeDirectiveNode,
-  drawAstrolabePolarCircuitEdge,
-  drawAstrolabeHexFusionNode,
-  getAstrolabePassiveGlyph,
 } from '../AstrolabeVisuals';
-import { ArtAssetId, AssetLoader } from '../AssetLoader';
+import { ArtAssetId, AssetLoader, getDirectiveAssetId, getSkillAssetId } from '../AssetLoader';
+import { renderFormationPitchPreview } from '../components/TacticalPitchView';
 import {
   drawBadge,
   drawButton,
@@ -53,19 +54,89 @@ import {
   getPaperGrainPattern,
   HitRegistry,
 } from '../CanvasKit';
-import { drawClubCrest, drawJerseyIcon } from '../ClubVisuals';
+import {
+  buildDefaultClubVisuals,
+  CLUB_VISUAL_PALETTE,
+  ClubVisualConfig,
+  CREST_EMBLEM_DEFS,
+  CREST_EMBLEM_IDS,
+  CREST_PATTERN_MAP,
+  CREST_PATTERNS,
+  CREST_SHAPE_MAP,
+  CREST_SHAPES,
+  drawClubCrest,
+  drawCrestConfig,
+  drawJerseyConfig,
+  isLightHex,
+  JERSEY_COLLARS,
+  JERSEY_PATTERN_MAP,
+  JERSEY_PATTERNS,
+  JERSEY_TRIMS,
+  randomizeClubVisuals,
+} from '../ClubVisuals';
 import { drawGameLogoEmblem, easeOutBack, easeOutCubic } from '../Motion';
 import { getRunningVersion } from '../RuntimeInfo';
 import { SoundEngine } from '../SoundEngine';
 import { THEME, VIEWPORT } from '../Theme';
 import { drawIcon, drawSkillGlyph } from '../VectorIcons';
 
-const HOME_PRIMARY_PALETTE = ['#DC2626', '#2563EB', '#059669', '#EA580C', '#7C3AED', '#0284C7'];
-const HOME_SECONDARY_PALETTE = ['#FACC15', '#F8FAFC', '#1E293B', '#38BDF8', '#F59E0B'];
-const AWAY_PRIMARY_PALETTE = ['#F8FAFC', '#FACC15', '#38BDF8', '#0F172A', '#EC4899', '#10B981'];
-const AWAY_SECONDARY_PALETTE = ['#0F172A', '#DC2626', '#2563EB', '#FACC15', '#F8FAFC'];
+const BEAST_EMBLEM_IDS = ['dragon', 'bull', 'eagle', 'horse'] as const;
 const SYS_TABS: DefenseSystem[] = ['4-back', '3-back', '5-back'];
-const STYLE_LIST: TacticalStyle[] = ['tiki_taka', 'gegenpress', 'balanced', 'wing_play', 'counter', 'park_bus'];
+const STYLE_LIST: TacticalStyle[] = ['tiki_taka', 'gegenpress', 'wing_play', 'counter', 'park_bus', 'balanced'];
+
+const STYLE_BOOK_SPINE: Record<TacticalStyle, ArtAssetId> = {
+  tiki_taka: 'book_spine_tiki_taka',
+  gegenpress: 'book_spine_gegenpress',
+  wing_play: 'book_spine_wing_play',
+  counter: 'book_spine_counter',
+  park_bus: 'book_spine_park_bus',
+  balanced: 'book_spine_balanced',
+};
+
+const SYSTEM_BOOK_SPINE: Record<DefenseSystem, ArtAssetId> = {
+  '4-back': 'book_spine_4back',
+  '3-back': 'book_spine_3back',
+  '5-back': 'book_spine_5back',
+};
+
+const STYLE_CHALK_ICON: Record<TacticalStyle, ArtAssetId> = {
+  tiki_taka: 'icon_style_tiki',
+  gegenpress: 'icon_style_press',
+  wing_play: 'icon_style_wing',
+  counter: 'icon_style_counter',
+  park_bus: 'icon_style_bus',
+  balanced: 'icon_style_balanced',
+};
+
+const STYLE_LEATHER: Record<TacticalStyle, { outer: string; inner: string }> = {
+  tiki_taka: { outer: '#144B5A', inner: '#0D333E' },
+  gegenpress: { outer: '#6B1F1F', inner: '#481313' },
+  wing_play: { outer: '#6A441A', inner: '#472D10' },
+  counter: { outer: '#3D275C', inner: '#27173D' },
+  park_bus: { outer: '#2B3E2B', inner: '#1B281B' },
+  balanced: { outer: '#203B5E', inner: '#13263E' },
+};
+
+const getStyleTagline = (s: TacticalStyle): string => t(`wizard.style.${s}.sub`);
+const getStylePitchHint = (s: TacticalStyle): string => t(`wizard.style.${s}.brief`);
+const getStyleProsCons = (s: TacticalStyle): { pros: string; cons: string } => ({
+  pros: t(`wizard.style.${s}.pros`),
+  cons: t(`wizard.style.${s}.cons`),
+});
+const getFormationTagline = (f: FormationName, sys: DefenseSystem): string => {
+  const key = `wizard.form.${f}`;
+  const val = t(key);
+  return val === key ? t(`wizard.sys.${sys}`) : val;
+};
+
+const STYLE_DEFAULT_FORMATION: Record<TacticalStyle, FormationName> = {
+  tiki_taka: '4-3-3',
+  gegenpress: '4-2-3-1',
+  wing_play: '4-4-2',
+  counter: '3-5-2',
+  park_bus: '5-4-1',
+  balanced: '4-4-2',
+};
 
 const STYLE_BASE_RADAR: Record<TacticalStyle, [number, number, number, number, number]> = {
   // [控球组织, 前场逼抢, 防线稳固, 边路推进, 反击纵深]
@@ -83,48 +154,36 @@ const SYSTEM_RADAR_DELTA: Record<DefenseSystem, [number, number, number, number,
   '5-back': [-8, -6, 14, -4, 10],
 };
 
-const STYLE_PROS_CONS: Record<TacticalStyle, { pros: string; cons: string }> = {
-  tiki_taka: { pros: '阵地传导极强 · 肋部渗透破铁桶', cons: '防线偏高 · 怕高位疯狂反抢' },
-  gegenpress: { pros: '抢断转换极快 · 压迫传控出球', cons: '体能消耗极大 · 身后易留空当' },
-  wing_play: { pros: '双翼宽度拉满 · 传中造角能力强', cons: '中路密度略降 · 忌五后卫铁桶' },
-  counter: { pros: '纵深直塞致命 · 专克高位逼抢', cons: '控球率偏低 · 面对铁桶难破门' },
-  park_bus: { pros: '禁区封堵拉满 · 强队克星护盾多', cons: '进攻兵力有限 · 阵地推进较慢' },
-  balanced: { pros: '攻守天平连携 · 单段双面全队+3且反噬减半', cons: '单点极限爆发略逊专精流派' },
-};
-
-const SYSTEM_NOTE: Record<DefenseSystem, string> = {
-  '4-back': '四后卫攻守均衡',
-  '3-back': '三后卫边翼前压',
-  '5-back': '五后卫禁区铁闸',
-};
-
 interface TitlePosterDef {
   id: ArtAssetId;
-  stageLabel: string;
-  title: string;
   /** null=默认解锁(00老将登场), 7..1=升入对应级别解锁, 0=夺得超级联赛冠军解锁 */
   unlockTier: number | null;
-  unlockHint: string;
 }
 
 const TITLE_POSTERS: TitlePosterDef[] = [
-  { id: 'bg_title_00_veteran', stageLabel: '00 · 开局', title: '老将登场', unlockTier: null, unlockHint: '默认解锁' },
-  { id: 'bg_title_01_amateur', stageLabel: 'T7 · 业余', title: '社区业余联赛', unlockTier: 7, unlockHint: '开启生涯解锁' },
-  { id: 'bg_title_02_district', stageLabel: 'T6 · 地区', title: '地区联赛', unlockTier: 6, unlockHint: '升入第6级解锁' },
-  { id: 'bg_title_03_tier5', stageLabel: 'T5 · 丙级', title: '丙级联赛', unlockTier: 5, unlockHint: '升入第5级解锁' },
-  { id: 'bg_title_04_tier4', stageLabel: 'T4 · 乙级', title: '乙级联赛', unlockTier: 4, unlockHint: '升入第4级解锁' },
-  { id: 'bg_title_05_tier3', stageLabel: 'T3 · 甲级', title: '甲级联赛', unlockTier: 3, unlockHint: '升入第3级解锁' },
-  { id: 'bg_title_06_championship', stageLabel: 'T2 · 冠军', title: '冠军联赛', unlockTier: 2, unlockHint: '升入第2级解锁' },
-  { id: 'bg_title_07_super', stageLabel: 'T1 · 超级', title: '超级联赛', unlockTier: 1, unlockHint: '升入第1级解锁' },
-  { id: 'bg_title_08_dynasty', stageLabel: '王朝 · 捧杯', title: '超级联赛王朝', unlockTier: 0, unlockHint: '超级联赛夺冠解锁' },
+  { id: 'bg_title_00_veteran', unlockTier: null },
+  { id: 'bg_title_01_amateur', unlockTier: 7 },
+  { id: 'bg_title_02_district', unlockTier: 6 },
+  { id: 'bg_title_03_tier5', unlockTier: 5 },
+  { id: 'bg_title_04_tier4', unlockTier: 4 },
+  { id: 'bg_title_05_tier3', unlockTier: 3 },
+  { id: 'bg_title_06_championship', unlockTier: 2 },
+  { id: 'bg_title_07_super', unlockTier: 1 },
+  { id: 'bg_title_08_dynasty', unlockTier: 0 },
 ];
 
 export class TitleScreen {
   private selectedPosterIdx: number | null = null;
   private wizardOpen = false;
   private wizardStep: 1 | 2 = 1;
-  private previewKitMode: 'home' | 'away' = 'home';
+  private editingPart: 'crest' | 'home' | 'away' | null = null;
+  private crestColorChannel: 'base' | 'pattern' | 'frame' | 'emblem' | 'accent' = 'base';
+  private kitColorChannel: 'base' | 'pattern' | 'trim' | 'number' = 'base';
+  private visuals: ClubVisualConfig = buildDefaultClubVisuals(FICTIONAL_CLUBS[0]);
   private selectedClubId = FICTIONAL_CLUBS[0].id;
+  private regionId: string = getDefaultRegionForLocale();
+  private regionPickerOpen = false;
+  private regionPickerTab: 1 | 2 | 3 = 1;
   private customName = FICTIONAL_CLUBS[0].name;
   private primaryColor = FICTIONAL_CLUBS[0].primaryColor;
   private secondaryColor = FICTIONAL_CLUBS[0].secondaryColor;
@@ -133,6 +192,8 @@ export class TitleScreen {
   private formation: FormationName = '4-3-3';
   private sysTab: DefenseSystem = '4-back';
   private style: TacticalStyle = 'tiki_taka';
+  private formationPickerOpen = false;
+  private userPickedFormation = false;
   private enterTime = 0;
   private ambientTime = 0;
 
@@ -145,14 +206,46 @@ export class TitleScreen {
   private rotFlashTimer = 0;
   private rotFlashRing: 'outer' | 'inner' = 'outer';
 
+  public handleEscape(): boolean {
+    if (this.wizardOpen && this.regionPickerOpen) {
+      this.regionPickerOpen = false;
+      return true;
+    }
+    if (this.wizardOpen && this.wizardStep === 1 && this.editingPart !== null) {
+      this.editingPart = null;
+      return true;
+    }
+    if (this.wizardOpen && this.wizardStep === 2 && this.formationPickerOpen) {
+      this.formationPickerOpen = false;
+      return true;
+    }
+    return false;
+  }
+
   public resetEnterAnim(): void {
     this.enterTime = 0;
   }
 
+  private rollClubNameForRegion(regionId: string): string {
+    const gen = generateRegionClubIdentity(regionId);
+    return isCJKLocale() ? gen.name.zh : gen.name.en;
+  }
+
   public openNewSeasonWizard(): void {
     this.wizardStep = 1;
-    this.previewKitMode = 'home';
+    this.editingPart = null;
+    this.regionPickerOpen = false;
+    this.regionPickerTab = 1;
+    this.regionId = getDefaultRegionForLocale();
+    setActiveGenerationRegion(this.regionId);
+    this.customName = this.rollClubNameForRegion(this.regionId);
+    this.crestColorChannel = 'base';
+    this.kitColorChannel = 'base';
     this.wizardOpen = true;
+    this.formationPickerOpen = false;
+    this.userPickedFormation = false;
+    this.formation = STYLE_DEFAULT_FORMATION[this.style];
+    this.sysTab = getDefenseSystem(this.formation);
     this.step2AnimTime = 1.2;
     this.outerRotOffset = 0;
     this.outerRotVel = 0;
@@ -176,6 +269,7 @@ export class TitleScreen {
   private enterStep2(): void {
     if (this.wizardStep === 2) return;
     this.wizardStep = 2;
+    this.formationPickerOpen = false;
     this.step2AnimTime = 0;
     this.outerRotOffset = Math.PI / 2.2;
     this.outerRotVel = -1.9;
@@ -195,6 +289,10 @@ export class TitleScreen {
     if (delta < -3) delta += 6;
     if (delta === 0) delta = 1;
     this.style = nextStyle;
+    if (!this.userPickedFormation) {
+      this.formation = STYLE_DEFAULT_FORMATION[nextStyle];
+      this.sysTab = getDefenseSystem(this.formation);
+    }
     this.outerRotOffset -= delta * (Math.PI / 3);
     this.outerRotVel = delta * 1.75;
     this.rotFlashTimer = 0.65;
@@ -261,14 +359,19 @@ export class TitleScreen {
     }
   }
 
+  private syncLegacyColorsFromVisuals(): void {
+    this.primaryColor = this.visuals.homeKit.baseColor;
+    this.secondaryColor = this.visuals.homeKit.patternColor;
+    this.awayPrimaryColor = this.visuals.awayKit.baseColor;
+    this.awaySecondaryColor = this.visuals.awayKit.patternColor;
+  }
+
   private selectTemplate(clubId: string): void {
     const tpl = FICTIONAL_CLUBS.find(c => c.id === clubId) || FICTIONAL_CLUBS[0];
     this.selectedClubId = tpl.id;
     this.customName = tpl.name;
-    this.primaryColor = tpl.primaryColor;
-    this.secondaryColor = tpl.secondaryColor;
-    this.awayPrimaryColor = tpl.awayPrimaryColor || '#F8FAFC';
-    this.awaySecondaryColor = tpl.awaySecondaryColor || tpl.primaryColor;
+    this.visuals = buildDefaultClubVisuals(tpl);
+    this.syncLegacyColorsFromVisuals();
   }
 
   public render(
@@ -284,6 +387,7 @@ export class TitleScreen {
       onOpenHallOfFame: () => void;
       onResetSave?: () => void;
       onEditName?: (current: string, apply: (next: string) => void) => void;
+      onToggleLocale?: () => void;
       onOpenSettings?: () => void;
       onOpenSaveSlots?: () => void;
       onQuitApp?: () => void;
@@ -326,16 +430,13 @@ export class TitleScreen {
 
     // PITCH PRINT 非对称电影海报构图：优先渲染阶段演进主视觉底图（未解锁时置灰预览）
     ctx.save();
-    ctx.fillStyle = '#0A1A14';
+    ctx.fillStyle = THEME.BG_DEEP;
     ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
 
     if (posterImg && typeof ctx.drawImage === 'function') {
       ctx.save();
       if (!posterUnlocked) {
-        if ('filter' in ctx) {
-          ctx.filter = 'grayscale(100%) brightness(0.45) contrast(0.9)';
-        }
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.52;
       }
       const piw = posterImg.naturalWidth || posterImg.width || THEME.W;
       const pih = posterImg.naturalHeight || posterImg.height || THEME.H;
@@ -345,8 +446,8 @@ export class TitleScreen {
       ctx.drawImage(posterImg, THEME.W * 0.5 - pdw * 0.5, THEME.H * 0.5 - pdh * 0.5, pdw, pdh);
       ctx.restore();
       if (!posterUnlocked) {
-        // 未解锁置灰遮罩（兼顾无 ctx.filter 的小游戏环境）
-        ctx.fillStyle = 'rgba(10, 20, 18, 0.56)';
+        // 未解锁暗色蒙层（零 ctx.filter，保持渲染性能与跨平台一致）
+        ctx.fillStyle = 'rgba(10, 20, 18, 0.64)';
         ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
       }
       // 左侧 45% 温和暗角压底，保障菜单与卡片绝对高对比度
@@ -397,12 +498,12 @@ export class TitleScreen {
     let toolRightX = VIEWPORT.bleedX > 20 ? Math.min(VIEWPORT.right - 28, THEME.W + 124) : 1256;
     if (actions.onQuitApp) {
       toolRightX -= 88;
-      drawButton(ctx, hits, toolRightX, 20, 88, 44, '退出', actions.onQuitApp, { variant: 'ghost', fontSize: 13.5 });
+      drawButton(ctx, hits, toolRightX, 20, 88, 44, t('title.quit'), actions.onQuitApp, { variant: 'ghost', fontSize: 13.5 });
       toolRightX -= 10;
     }
     if (actions.onOpenSettings) {
       toolRightX -= 96;
-      drawButton(ctx, hits, toolRightX, 20, 96, 44, '设置', actions.onOpenSettings, { variant: 'ghost', fontSize: 13.5, icon: 'gear' });
+      drawButton(ctx, hits, toolRightX, 20, 96, 44, t('title.settings'), actions.onOpenSettings, { variant: 'ghost', fontSize: 13.5, icon: 'gear' });
       toolRightX -= 10;
     } else {
       toolRightX -= 114;
@@ -411,14 +512,19 @@ export class TitleScreen {
       }, { variant: 'ghost', fontSize: 13.5, icon: SoundEngine.muted ? 'sound_off' : 'sound_on' });
       toolRightX -= 10;
     }
+    if (actions.onToggleLocale) {
+      toolRightX -= 96;
+      drawButton(ctx, hits, toolRightX, 20, 96, 44, t('title.lang_capsule'), actions.onToggleLocale, { variant: 'ghost', fontSize: 12.5 });
+      toolRightX -= 10;
+    }
     if (actions.onOpenSaveSlots) {
       toolRightX -= 126;
-      drawButton(ctx, hits, toolRightX, 20, 126, 44, actions.activeSlotLabel || '存档位 1', actions.onOpenSaveSlots, { variant: 'gold', fontSize: 13.5 });
+      drawButton(ctx, hits, toolRightX, 20, 126, 44, actions.activeSlotLabel || t('title.slot_label', { n: 1 }), actions.onOpenSaveSlots, { variant: 'gold', fontSize: 13.5 });
       toolRightX -= 10;
     }
     if (hasActiveRun && actions.onResetSave) {
       toolRightX -= 104;
-      drawButton(ctx, hits, toolRightX, 20, 104, 44, '重置存档', actions.onResetSave, { variant: 'ghost', fontSize: 13.5 });
+      drawButton(ctx, hits, toolRightX, 20, 104, 44, t('title.reset_save'), actions.onResetSave, { variant: 'ghost', fontSize: 13.5 });
     }
 
     // 左侧非对称主视觉专栏（宽屏自适应向左舒展，让右侧海报主视觉完整展示）
@@ -460,7 +566,7 @@ export class TitleScreen {
     ctx.save();
     ctx.globalAlpha = Math.max(0.05, Math.min(1, pCard));
 
-    const slotLbl = actions.activeSlotLabel || '存档位 1';
+    const slotLbl = actions.activeSlotLabel || t('title.slot_label', { n: 1 });
     const tab1W = 148;
     const tabH = 34;
     const tabY = dockY - tabH + 4;
@@ -478,7 +584,7 @@ export class TitleScreen {
       });
       const tab2X = dockX + 16 + tab1W + 8;
       drawRoundRect(ctx, tab2X, tabY + 4, 118, tabH + 4, 3, THEME.BG_CARD_DARK, THEME.INK_LINE, 2.0);
-      drawText(ctx, '切换槽位 ⇄', tab2X + 59, tabY + 19, {
+      drawText(ctx, t('title.switch_slot'), tab2X + 59, tabY + 19, {
         size: 13,
         bold: true,
         color: THEME.TX1,
@@ -512,18 +618,19 @@ export class TitleScreen {
     if (hasActiveRun) {
       const standings = league.getStandings();
       const myRank = standings.findIndex(r => r.isUser) + 1;
-      const tierInfo = league.getCurrentTierInfo();
+      const tierLabel = tTierName(st.currentTier ?? 7);
       const totalRounds = league.getTotalRegularRounds();
       const phaseText =
-        st.phase === 'INIT_DRAFT' ? `${tierInfo.shortLabel} · 核心开包 (${userClub.squad.length}/11人)` :
-        st.phase === 'SUMMER_WINDOW' ? `${tierInfo.shortLabel} · 夏季转会窗 (${userClub.squad.length}/26人)` :
-        st.phase === 'WINTER_WINDOW' ? `${tierInfo.shortLabel} · 冬季转会窗 · 第 ${st.currentRound}/${totalRounds} 轮` :
-        st.phase === 'RE_DRAFT' ? `${tierInfo.shortLabel} · 第 ${st.currentRound} 轮赛后补强` :
-        `${tierInfo.shortLabel} · 第 ${st.currentRound}/${totalRounds} 轮 · 第 ${myRank} 名`;
+        st.phase === 'INIT_DRAFT' ? t('title.phase_draft', { tier: tierLabel, count: userClub.squad.length }) :
+        st.phase === 'SUMMER_WINDOW' ? t('title.phase_summer', { tier: tierLabel, count: userClub.squad.length }) :
+        st.phase === 'WINTER_WINDOW' ? t('title.phase_winter', { tier: tierLabel, cur: st.currentRound, total: totalRounds }) :
+        st.phase === 'RE_DRAFT' ? t('title.phase_redraft', { tier: tierLabel, cur: st.currentRound }) :
+        t('title.phase_regular', { tier: tierLabel, cur: st.currentRound, total: totalRounds, rank: myRank });
 
       drawRoundRect(ctx, innerX, row1Y, dockInnerW, row1H, 3, THEME.PAPER_WARM, THEME.INK_LINE, 2);
       drawClubCrest(ctx, innerX + 50, row1Y + row1H / 2, 28, userClub);
-      drawText(ctx, fitText(ctx, `第 ${st.seasonNumber} 赛季 · ${userClub.name}`, dockInnerW - 280, 21, true), innerX + 94, row1Y + 40, {
+      const userClubName = getClubDisplayName(userClub);
+      drawText(ctx, fitText(ctx, t('title.season_club', { season: st.seasonNumber, club: userClubName }), dockInnerW - 280, 21, true), innerX + 94, row1Y + 40, {
         size: 21,
         bold: true,
         color: THEME.PAPER_INK,
@@ -533,14 +640,14 @@ export class TitleScreen {
         bold: true,
         color: THEME.PAPER_MUTED,
       });
-      drawStamp(ctx, `S${st.seasonNumber} 在任`, innerX + dockInnerW - 216, row1Y + 26, THEME.VERMILION, -7, 0.85);
-      drawButton(ctx, hits, innerX + dockInnerW - 166, row1Y + (row1H - 52) / 2, 152, 52, '继续赛季', actions.onContinue, {
+      drawStamp(ctx, t('title.season_active_stamp', { season: st.seasonNumber }), innerX + dockInnerW - 216, row1Y + 26, THEME.VERMILION, -7, 0.85);
+      drawButton(ctx, hits, innerX + dockInnerW - 166, row1Y + (row1H - 52) / 2, 152, 52, t('title.continue_season'), actions.onContinue, {
         variant: 'primary',
         fontSize: 16,
         icon: 'play',
       });
     } else {
-      drawButton(ctx, hits, innerX, row1Y, dockInnerW, row1H, '开始新赛季', () => {
+      drawButton(ctx, hits, innerX, row1Y, dockInnerW, row1H, t('title.start_new_season'), () => {
         if (!league.isPrologueCompleted() && actions.onOpenPrologue) {
           actions.onOpenPrologue();
         } else {
@@ -555,17 +662,17 @@ export class TitleScreen {
     const dockGap = 12;
     ctx.save();
     ctx.globalAlpha = Math.max(0.05, Math.min(1, pBtns));
-    drawButton(ctx, hits, innerX, row2Y, dockBtnW, row2H, `教练天赋 (${st.metaPointsTotal})`, actions.onOpenMeta, {
+    drawButton(ctx, hits, innerX, row2Y, dockBtnW, row2H, t('title.coach_talents', { pts: st.metaPointsTotal }), actions.onOpenMeta, {
       variant: 'ghost',
       fontSize: 14,
       icon: 'talent',
     });
-    drawButton(ctx, hits, innerX + dockBtnW + dockGap, row2Y, dockBtnW, row2H, '我的球队', actions.onOpenRoster, {
+    drawButton(ctx, hits, innerX + dockBtnW + dockGap, row2Y, dockBtnW, row2H, t('title.my_club'), actions.onOpenRoster, {
       variant: 'ghost',
       fontSize: 14,
       icon: 'tactics',
     });
-    const trophyCount = Object.values(league.getHallOfFame().trophies ?? {}).filter(t => t.count > 0).length;
+    const trophyCount = Object.values(league.getHallOfFame().trophies ?? {}).filter(tr => tr.count > 0).length;
     drawButton(
       ctx,
       hits,
@@ -573,7 +680,7 @@ export class TitleScreen {
       row2Y,
       dockBtnW,
       row2H,
-      `荣誉馆 (${trophyCount}杯·${hof?.unlockedAchievements.length ?? 0}成就)`,
+      t('title.hall_of_fame', { trophies: trophyCount, achs: hof?.unlockedAchievements.length ?? 0 }),
       actions.onOpenHallOfFame,
       {
         variant: 'ghost',
@@ -609,9 +716,12 @@ export class TitleScreen {
       }, { variant: 'ghost', fontSize: 13 });
 
       const midX = barX + barW / 2;
+      const posterStage = t(`title.poster.${posterIdx}.stage`);
+      const posterTitle = t(`title.poster.${posterIdx}.title`);
+      const posterHint = t(`title.poster.${posterIdx}.hint`);
       const titleLabel = posterUnlocked
-        ? `${activePoster.stageLabel} · ${activePoster.title}`
-        : `🔒 ${activePoster.stageLabel} · ${activePoster.title}`;
+        ? `${posterStage} · ${posterTitle}`
+        : `🔒 ${posterStage} · ${posterTitle}`;
       drawText(ctx, fitText(ctx, titleLabel, barW - 92, 12.5, true), midX, barY + 14, {
         size: 12.5,
         bold: true,
@@ -619,8 +729,8 @@ export class TitleScreen {
         align: 'center',
       });
       const subLabel = posterUnlocked
-        ? `主视觉 ${posterIdx + 1}/${TITLE_POSTERS.length} · 已解锁`
-        : `未解锁 · ${activePoster.unlockHint} (${posterIdx + 1}/${TITLE_POSTERS.length})`;
+        ? t('title.poster_unlocked', { idx: posterIdx + 1, total: TITLE_POSTERS.length })
+        : t('title.poster_locked', { hint: posterHint, idx: posterIdx + 1, total: TITLE_POSTERS.length });
       drawText(ctx, fitText(ctx, subLabel, barW - 92, 11), midX, barY + 30, {
         size: 11,
         color: posterUnlocked ? THEME.TX2 : '#64748B',
@@ -869,53 +979,48 @@ export class TitleScreen {
     const contentW = rightEdge - padX;
 
     drawStamp(ctx, 'NEW SEASON', padX + 58, 34, THEME.LIME, -3, 0.78, THEME.BG_DEEP);
-    drawText(ctx, '新赛季建队', padX + 128, 35, { size: 22, bold: true, color: THEME.BRASS });
+    drawText(ctx, t('wizard.title'), padX + 128, 35, { size: 22, bold: true, color: THEME.BRASS });
 
+    // 步骤条紧贴标题右侧，避开顶部居中的 FM 战术电台胶囊
     const steps: Array<[1 | 2, string]> = [
-      [1, '1. 俱乐部形象室'],
-      [2, '2. 阵型与战术天赋'],
+      [1, t('wizard.step1')],
+      [2, t('wizard.step2')],
     ];
-    const tabCenterX = THEME.W / 2;
+    const stepStartX = padX + 248;
     steps.forEach(([s, lbl], i) => {
-      drawButton(ctx, hits, tabCenterX - 224 + i * 232, 13, 216, 42, lbl, () => {
+      const bw = i === 0 ? 128 : 152;
+      const bx = i === 0 ? stepStartX : stepStartX + 136;
+      drawButton(ctx, hits, bx, 15, bw, 36, lbl, () => {
         if (s === 2) this.enterStep2();
         else this.wizardStep = 1;
-      }, { active: this.wizardStep === s, fontSize: 14.5 });
+      }, { active: this.wizardStep === s, fontSize: 13 });
     });
 
-    drawButton(ctx, hits, rightEdge - 108, 13, 108, 42, '返回主页', () => {
+    drawButton(ctx, hits, rightEdge - 108, 13, 108, 42, t('wizard.back_home'), () => {
       this.wizardOpen = false;
+      this.regionPickerOpen = false;
     }, { variant: 'ghost', fontSize: 13.5, icon: 'close' });
 
     const sx = padX;
     const sy = 80;
     const sh = 622;
-    const sw = this.wizardStep === 2
-      ? Math.round(contentW * 0.48)
-      : Math.round(contentW * 0.43);
 
     if (this.wizardStep === 1) {
-      this.renderStep1LeftShowcase(ctx, hits, sx, sy, sw, sh, metaLv);
+      this.renderStep1(ctx, hits, padX, sy, contentW, rightEdge, metaLv, actions);
     } else {
-      this.renderStep2AstrolabeViewport(ctx, sx, sy, sw, sh);
-    }
-
-    const rx = sx + sw + 22;
-    const ry = 80;
-    const rw = rightEdge - rx;
-
-    if (this.wizardStep === 1) {
-      this.renderStep1RightPanel(ctx, hits, rx, ry, rw, actions);
-      drawButton(ctx, hits, rightEdge - 284, 646, 284, 52, '下一步：天赋与哲学 ▶', () => {
-        this.enterStep2();
-      }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
-    } else {
-      this.renderStep2RightPanel(ctx, hits, rx, ry, rw);
-      drawButton(ctx, hits, rx, 646, 160, 52, '◀ 上一步', () => {
+      const sw = Math.round(contentW * 0.58);
+      this.renderStep2AstrolabeViewport(ctx, hits, sx, sy, sw, sh - 68);
+      const rx = sx + sw + 22;
+      const rw = rightEdge - rx;
+      this.renderStep2RightPanel(ctx, hits, rx, sy, rw, sh - 68);
+      drawButton(ctx, hits, sx, 646, 154, 50, t('common.prev_step'), () => {
         this.wizardStep = 1;
       }, { variant: 'ghost', fontSize: 14.5 });
-      drawButton(ctx, hits, rightEdge - 314, 646, 314, 52, '确认建队 · 开启核心开包 ▶', () => {
+      drawButton(ctx, hits, rightEdge - 314, 646, 314, 50, t('wizard.confirm_create'), () => {
         this.wizardOpen = false;
+        this.regionPickerOpen = false;
+        this.syncLegacyColorsFromVisuals();
+        setActiveGenerationRegion(this.regionId);
         actions.onStartNewSeason({
           clubId: this.selectedClubId,
           customName: this.customName,
@@ -923,845 +1028,1230 @@ export class TitleScreen {
           secondaryColor: this.secondaryColor,
           awayPrimaryColor: this.awayPrimaryColor,
           awaySecondaryColor: this.awaySecondaryColor,
+          visuals: JSON.parse(JSON.stringify(this.visuals)),
           formation: this.formation,
           style: this.style,
+          regionId: this.regionId,
         });
       }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
     }
-  }
 
-  private renderStep1LeftShowcase(
-    ctx: CanvasRenderingContext2D,
-    hits: HitRegistry,
-    sx: number,
-    sy: number,
-    sw: number,
-    sh: number,
-    metaLv: { scout: number; finance: number; [key: string]: number }
-  ): void {
-    const isHome = this.previewKitMode === 'home';
-    const homeKit = {
-      id: this.selectedClubId,
-      primaryColor: this.primaryColor,
-      secondaryColor: this.secondaryColor,
-    };
-    const awayKit = {
-      id: this.selectedClubId,
-      primaryColor: this.awayPrimaryColor,
-      secondaryColor: this.awaySecondaryColor,
-    };
-
-    drawPrintCard(ctx, sx, sy, sw, sh, {
-      paper: false,
-      topBandColor: isHome ? this.primaryColor : this.awayPrimaryColor,
-      topBandHeight: 6,
-      radius: 10,
-      shadowOffset: 6,
-      strokeColor: THEME.INK_LINE,
-      lineWidth: 2.5,
-    });
-
-    // 顶部俱乐部名片栏（队徽 + 队名 + 阵型打法）
-    drawRoundRect(ctx, sx + 22, sy + 20, 68, 68, 34, THEME.BG_DEEP, THEME.BRASS, 2.5);
-    drawClubCrest(ctx, sx + 56, sy + 54, 26, homeKit);
-    drawText(ctx, this.customName.slice(0, 12), sx + 106, sy + 42, {
-      size: 25,
-      bold: true,
-      color: THEME.TX1,
-    });
-    drawText(ctx, fitText(ctx, `EST. 2026 · ${this.formation} · ${TACTICAL_PRESETS[this.style].name}`, sw - 126, 13.5, true), sx + 106, sy + 72, {
-      size: 13.5,
-      bold: true,
-      color: THEME.BRASS,
-    });
-
-    // 双球衣同屏展示台：主场战袍 + 客场战袍（点击任意球衣即切换配色编辑对象，选中态带高亮聚光灯与标识）
-    drawText(ctx, '点击主 / 客场球衣直接切换配色设置', sx + 22, sy + 114, {
-      size: 13.5,
-      bold: true,
-      color: THEME.TX2,
-    });
-    drawBadge(
-      ctx,
-      sx + sw - 154,
-      sy + 102,
-      132,
-      24,
-      isHome ? '编辑中：主场' : '编辑中：客场',
-      THEME.BG_DEEP,
-      isHome ? THEME.LIME : '#7DD3FC'
-    );
-
-    const cardGap = 16;
-    const cardW = Math.floor((sw - 44 - cardGap) / 2);
-    const cardH = 304;
-    const cardY = sy + 138;
-    const jerseyFloat = Math.sin(this.ambientTime * 2.2) * 3;
-
-    const kits: Array<{
-      mode: 'home' | 'away';
-      title: string;
-      enTag: string;
-      kit: { id: string; primaryColor: string; secondaryColor: string };
-      accent: string;
-      x: number;
-    }> = [
-      { mode: 'home', title: '主场战袍', enTag: 'HOME KIT', kit: homeKit, accent: THEME.LIME, x: sx + 22 },
-      { mode: 'away', title: '客场战袍', enTag: 'AWAY KIT', kit: awayKit, accent: '#7DD3FC', x: sx + 22 + cardW + cardGap },
-    ];
-
-    for (const item of kits) {
-      const selected = this.previewKitMode === item.mode;
-      const hovered = hits.isHovered(item.x, cardY, cardW, cardH);
-      const liftY = selected ? -4 : hovered ? -2 : 0;
-      const cy = cardY + liftY;
-
-      ctx.save();
-      if (!selected && !hovered) {
-        ctx.globalAlpha = 0.84;
-      }
-
-      // 选中卡片硬阴影 + 外框发光描边
-      drawRoundRect(ctx, item.x + (selected ? 6 : 3), cy + (selected ? 6 : 3), cardW, cardH, 10, THEME.HARD_SHADOW);
-      drawRoundRect(
-        ctx,
-        item.x,
-        cy,
-        cardW,
-        cardH,
-        10,
-        selected ? THEME.BG_PITCH_ALT : THEME.BG_DEEP,
-        selected ? item.accent : hovered ? THEME.BRASS : THEME.INK_LINE,
-        selected ? 3.5 : 2
-      );
-
-      // 顶部状态色条
-      ctx.fillStyle = selected ? item.accent : item.kit.primaryColor;
-      ctx.fillRect(item.x + 2, cy + 2, cardW - 4, selected ? 6 : 4);
-
-      // 选中态聚光灯底晕
-      if (selected) {
-        const spot = ctx.createRadialGradient(
-          item.x + cardW / 2,
-          cy + 148,
-          12,
-          item.x + cardW / 2,
-          cy + 148,
-          cardW * 0.56
-        );
-        spot.addColorStop(0, `${item.kit.primaryColor}48`);
-        spot.addColorStop(0.55, `${item.accent}1C`);
-        spot.addColorStop(1, 'rgba(10, 26, 20, 0)');
-        ctx.fillStyle = spot;
-        ctx.fillRect(item.x + 4, cy + 8, cardW - 8, cardH - 16);
-      }
-
-      // 顶部标签 + 选中徽章
-      drawText(ctx, item.enTag, item.x + 14, cy + 24, {
-        size: 12,
-        bold: true,
-        color: selected ? item.accent : THEME.TX3,
-        mono: true,
-      });
-      if (selected) {
-        drawBadge(ctx, item.x + cardW - 82, cy + 12, 70, 22, '✓ 选中', item.accent, THEME.PAPER_INK);
-      } else {
-        drawBadge(ctx, item.x + cardW - 76, cy + 12, 64, 22, '点此切换', THEME.BG_CARD_DARK, THEME.TX2);
-      }
-
-      // 大号球衣绘制
-      const jScale = selected ? 124 : 110;
-      drawJerseyIcon(ctx, item.x + cardW / 2, cy + 148 + (selected ? jerseyFloat : 0), jScale, item.kit, 10);
-
-      // 主副色圆点预览
-      drawRoundRect(ctx, item.x + cardW / 2 - 22, cy + 226, 18, 18, 9, item.kit.primaryColor, THEME.INK_LINE, 1.8);
-      drawRoundRect(ctx, item.x + cardW / 2 + 4, cy + 226, 18, 18, 9, item.kit.secondaryColor, THEME.INK_LINE, 1.8);
-
-      // 底部标题与动作提示条
-      drawText(ctx, item.title, item.x + cardW / 2, cy + 260, {
-        size: 16,
-        bold: true,
-        color: selected ? THEME.TX1 : THEME.TX2,
-        align: 'center',
-      });
-      drawRoundRect(
-        ctx,
-        item.x + 14,
-        cy + cardH - 32,
-        cardW - 28,
-        22,
-        5,
-        selected ? THEME.BG_DEEP : 'rgba(10, 26, 20, 0.55)',
-        selected ? item.accent : THEME.INK_LINE,
-        1.5
-      );
-      drawText(ctx, selected ? '正在配置此战袍配色' : '点击选中并编辑配色', item.x + cardW / 2, cy + cardH - 21, {
-        size: 12,
-        bold: selected,
-        color: selected ? item.accent : THEME.TX3,
-        align: 'center',
-      });
-      ctx.restore();
-
-      hits.addTouchTarget(item.x, cardY, cardW, cardH, () => {
-        SoundEngine.playClick();
-        this.previewKitMode = item.mode;
-      });
+    if (this.regionPickerOpen) {
+      this.renderRegionPickerModal(ctx, hits);
     }
-
-    // 底部建队档案卡
-    const infoY = sy + 462;
-    const infoH = sh - 480;
-    drawPrintCard(ctx, sx + 22, infoY, sw - 44, infoH, {
-      paper: true,
-      radius: 8,
-      shadowOffset: 4,
-      strokeColor: THEME.INK_LINE,
-      lineWidth: 2,
-    });
-    const startFunds = 900 + (metaLv.finance || 0) * 150;
-    const rowStep = Math.floor((infoH - 24) / 3);
-    drawText(ctx, '初始俱乐部资金', sx + 38, infoY + 28, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
-    drawText(ctx, formatFunds(startFunds), sx + sw - 38, infoY + 28, { size: 16, bold: true, color: '#15803D', align: 'right', mono: true });
-
-    drawText(ctx, '新赛季建队流程', sx + 38, infoY + 28 + rowStep, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
-    drawText(ctx, '3 次核心开包 → 夏窗补齐 26 人', sx + sw - 38, infoY + 28 + rowStep, { size: 14, bold: true, color: THEME.VERMILION, align: 'right' });
-
-    drawText(ctx, '比赛防撞色机制', sx + 38, infoY + 28 + rowStep * 2, { size: 13.5, bold: true, color: THEME.PAPER_MUTED });
-    drawText(ctx, '已启用 · 撞色自动切换客场战袍', sx + sw - 38, infoY + 28 + rowStep * 2, { size: 13.5, bold: true, color: THEME.COBALT, align: 'right' });
   }
 
-  private renderStep1RightPanel(
+  private randomizeCrestOnly(): void {
+    const rnd = randomizeClubVisuals();
+    this.visuals.crest = rnd.crest;
+  }
+
+  private randomizeKitOnly(mode: 'home' | 'away'): void {
+    const rnd = randomizeClubVisuals();
+    if (mode === 'home') this.visuals.homeKit = rnd.homeKit;
+    else this.visuals.awayKit = rnd.awayKit;
+    this.syncLegacyColorsFromVisuals();
+  }
+
+  private renderStep1(
     ctx: CanvasRenderingContext2D,
     hits: HitRegistry,
-    rx: number,
-    ry: number,
-    rw: number,
+    padX: number,
+    sy: number,
+    contentW: number,
+    rightEdge: number,
+    metaLv: { scout: number; finance: number; [key: string]: number },
     actions: { onEditName?: (current: string, apply: (next: string) => void) => void }
   ): void {
-    drawText(ctx, '俱乐部名称', rx, ry + 14, { size: 15.5, bold: true, color: THEME.BRASS });
-    drawText(ctx, '点击输入框自定义（最多 12 字）或随机生成', rx + 108, ry + 14, { size: 13, color: THEME.TX2 });
+    const startFunds = 900 + (metaLv.finance || 0) * 150;
 
-    const nameBoxW = rw - 172;
-    drawRoundRect(ctx, rx, ry + 34, nameBoxW, 48, 8, THEME.BG_CARD, hits.isHovered(rx, ry + 34, nameBoxW, 48) ? THEME.LIME : THEME.INK_LINE, 2.2);
-    drawText(ctx, this.customName, rx + 18, ry + 58, { size: 20, bold: true, color: THEME.TX1 });
-    drawIcon(ctx, 'edit', rx + nameBoxW - 72, ry + 58, 14, THEME.BRASS);
-    drawText(ctx, '编辑', rx + nameBoxW - 16, ry + 58, { size: 14, color: THEME.BRASS, align: 'right' });
+    if (this.editingPart === null) {
+      this.renderStep1Centerpiece(ctx, hits, padX, sy, contentW, actions);
+
+      // 底部操作栏：左「✨ 换一套」+ 地区选择胶囊 + 极简资金说明，右「下一步」
+      drawButton(ctx, hits, padX, 648, 136, 48, t('wizard.shuffle_all'), () => {
+        this.visuals = randomizeClubVisuals();
+        this.syncLegacyColorsFromVisuals();
+      }, { variant: 'gold', fontSize: 14.5, icon: 'sparkle' });
+
+      const regLabel = t('wizard.region_label', { region: getRegionLabel(this.regionId) });
+      drawButton(ctx, hits, padX + 148, 648, 198, 48, regLabel, () => {
+        this.regionPickerOpen = true;
+      }, { variant: 'ghost', fontSize: 13.5 });
+
+      drawText(ctx, t('wizard.start_funds', { funds: formatFunds(startFunds) }), padX + 362, 672, {
+        size: 13.5,
+        bold: true,
+        color: THEME.LIME,
+        mono: true,
+      });
+      drawText(ctx, t('wizard.kit_clash_hint'), padX + 510, 672, {
+        size: 12.5,
+        color: THEME.TX2,
+      });
+    } else {
+      this.renderStep1EditStudio(ctx, hits, padX, sy, contentW, actions);
+
+      drawButton(ctx, hits, padX, 648, 168, 48, t('wizard.back_overview'), () => {
+        this.editingPart = null;
+      }, { variant: 'ghost', fontSize: 14.5 });
+    }
+
+    drawButton(ctx, hits, rightEdge - 284, 646, 284, 52, t('wizard.next_philosophy'), () => {
+      this.enterStep2();
+    }, { variant: 'primary', fontSize: 16, icon: 'sparkle' });
+  }
+
+  /**
+   * 建队向导三档国家/地区分组选择弹窗（仅影响命名风味，数值完全公平）
+   */
+  private renderRegionPickerModal(ctx: CanvasRenderingContext2D, hits: HitRegistry): void {
+    ctx.fillStyle = 'rgba(7, 16, 12, 0.86)';
+    ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
+    hits.clear();
+
+    const mw = 860;
+    const mh = 540;
+    const mx = (THEME.W - mw) / 2;
+    const my = (THEME.H - mh) / 2;
+
+    drawPrintCard(ctx, mx, my, mw, mh, {
+      paper: false,
+      topBandColor: THEME.BRASS,
+      topBandHeight: 5,
+      radius: 12,
+      shadowOffset: 8,
+      strokeColor: THEME.BORDER_GOLD,
+      lineWidth: 2,
+    });
+
+    drawText(ctx, t('wizard.region_modal_title'), mx + 26, my + 34, {
+      size: 20,
+      bold: true,
+      color: THEME.GOLD_LIGHT,
+    });
+    drawText(ctx, t('wizard.region_modal_subtitle'), mx + 26, my + 58, {
+      size: 12.5,
+      color: THEME.TX2,
+    });
+    drawButton(ctx, hits, mx + mw - 104, my + 18, 80, 36, t('common.close'), () => {
+      this.regionPickerOpen = false;
+    }, { variant: 'ghost', fontSize: 12.5, icon: 'close' });
+
+    const tabY = my + 78;
+    const tabs: Array<[1 | 2 | 3, string]> = [
+      [1, t('wizard.region_group_featured')],
+      [2, t('wizard.region_group_tier2')],
+      [3, t('wizard.region_group_tier3')],
+    ];
+    const tabGap = 12;
+    const tabW = Math.floor((mw - 52 - tabGap * 2) / 3);
+    tabs.forEach(([tier, lbl], idx) => {
+      const tx = mx + 26 + idx * (tabW + tabGap);
+      drawButton(ctx, hits, tx, tabY, tabW, 38, lbl, () => {
+        this.regionPickerTab = tier;
+      }, { active: this.regionPickerTab === tier, variant: this.regionPickerTab === tier ? 'gold' : 'ghost', fontSize: 13 });
+    });
+
+    const regions = getRegionsByTier(this.regionPickerTab);
+    const cols = this.regionPickerTab === 1 ? 3 : 4;
+    const gridX = mx + 26;
+    const gridY = tabY + 54;
+    const gridW = mw - 52;
+    const colGap = 12;
+    const rowGap = 10;
+    const cellW = Math.floor((gridW - colGap * (cols - 1)) / cols);
+    const cellH = this.regionPickerTab === 1 ? 66 : 44;
+
+    regions.forEach((desc, idx) => {
+      const c = idx % cols;
+      const r = Math.floor(idx / cols);
+      const bx = gridX + c * (cellW + colGap);
+      const by = gridY + r * (cellH + rowGap);
+      const isSelected = this.regionId === desc.id;
+      const label = isCJKLocale() ? `${desc.label.zh} (${desc.id})` : `${desc.label.en} (${desc.id})`;
+      drawButton(ctx, hits, bx, by, cellW, cellH, label, () => {
+        this.regionId = desc.id;
+        setActiveGenerationRegion(desc.id);
+        this.customName = this.rollClubNameForRegion(desc.id);
+        this.regionPickerOpen = false;
+      }, {
+        active: isSelected,
+        variant: isSelected ? 'lime' : 'ghost',
+        fontSize: this.regionPickerTab === 1 ? 14.5 : 13,
+      });
+    });
+  }
+
+  /**
+   * Step 1 默认展示态：极简对称三卡舞台 —— 主场球衣（左）｜队徽 + 下方队名（中）｜客场球衣（右）
+   */
+  private renderStep1Centerpiece(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    padX: number,
+    sy: number,
+    contentW: number,
+    actions: { onEditName?: (current: string, apply: (next: string) => void) => void }
+  ): void {
+    const crest = this.visuals.crest;
+    const homeKit = this.visuals.homeKit;
+    const awayKit = this.visuals.awayKit;
+    const gap = 22;
+    const sideW = Math.floor((contentW - gap * 2) * 0.305);
+    const centerW = contentW - gap * 2 - sideW * 2;
+    const leftX = padX;
+    const centerX = leftX + sideW + gap;
+    const rightX = centerX + centerW + gap;
+
+    const sideY = sy + 16;
+    const sideH = 524;
+    const centerY = sy + 6;
+    const centerH = 544;
+    const jerseyFloat = Math.sin(this.ambientTime * 1.9) * 2.2;
+
+    // 1. 左侧：主场球衣卡片
+    this.renderStep1KitCard(ctx, hits, leftX, sideY, sideW, sideH, {
+      mode: 'home',
+      title: t('wizard.home_kit'),
+      kit: homeKit,
+      accent: THEME.LIME,
+      floatY: jerseyFloat,
+    });
+
+    // 2. 中央：俱乐部队徽 + 球队名字主视觉卡
+    drawPrintCard(ctx, centerX, centerY, centerW, centerH, {
+      paper: false,
+      topBandColor: THEME.BRASS,
+      topBandHeight: 5,
+      radius: 12,
+      shadowOffset: 7,
+      strokeColor: 'rgba(216, 168, 66, 0.55)',
+      lineWidth: 2,
+    });
+
+    const cMidX = centerX + centerW / 2;
+    drawText(ctx, t('wizard.club_crest'), cMidX, centerY + 34, {
+      size: 16,
+      bold: true,
+      color: THEME.BRASS,
+      align: 'center',
+    });
+
+    // 队徽聚光灯
+    const crestCenterY = centerY + 190;
+    const spot = ctx.createRadialGradient(cMidX, crestCenterY, 12, cMidX, crestCenterY, 134);
+    spot.addColorStop(0, `${crest.frameColor}34`);
+    spot.addColorStop(0.65, `${crest.baseColor}16`);
+    spot.addColorStop(1, 'rgba(10, 26, 20, 0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(centerX + 8, centerY + 46, centerW - 16, 286);
+
+    drawCrestConfig(ctx, cMidX, crestCenterY, 96, crest);
+
+    // 球队名字（紧贴队徽下方：点击直接编辑 + 右侧骰子随机队名）
+    const platePad = 28;
+    const plateW = centerW - platePad * 2;
+    const diceW = 50;
+    const nameGap = 10;
+    const nameBoxW = plateW - diceW - nameGap;
+    const nameBoxX = centerX + platePad;
+    const nameBoxY = centerY + 332;
+    const nameH = 52;
+    const nameHov = hits.isHovered(nameBoxX, nameBoxY, nameBoxW, nameH);
+
+    drawRoundRect(
+      ctx,
+      nameBoxX,
+      nameBoxY,
+      nameBoxW,
+      nameH,
+      9,
+      THEME.BG_DEEP,
+      nameHov ? THEME.LIME : 'rgba(216, 168, 66, 0.42)',
+      nameHov ? 2.2 : 1.6
+    );
+    drawText(ctx, fitText(ctx, this.customName, nameBoxW - 48, 22, true), nameBoxX + (nameBoxW - 22) / 2, nameBoxY + nameH / 2, {
+      size: 22,
+      bold: true,
+      color: THEME.TX1,
+      align: 'center',
+    });
+    drawIcon(ctx, 'edit', nameBoxX + nameBoxW - 22, nameBoxY + nameH / 2, 14, nameHov ? THEME.LIME : THEME.BRASS);
     if (actions.onEditName) {
-      hits.addTouchTarget(rx, ry + 34, nameBoxW, 48, () => {
+      hits.addTouchTarget(nameBoxX, nameBoxY, nameBoxW, nameH, () => {
         SoundEngine.playClick();
         actions.onEditName!(this.customName, (next) => {
           this.customName = next;
         });
       });
     }
-    drawButton(ctx, hits, rx + nameBoxW + 14, ry + 34, 158, 48, '随机队名', () => {
-      this.customName = generateFictionalClubName();
-    }, { variant: 'primary', fontSize: 14.5, icon: 'dice' });
 
-    drawText(ctx, '选择队徽与底色模板', rx, ry + 108, { size: 15.5, bold: true, color: THEME.BRASS });
-    FICTIONAL_CLUBS.forEach((c, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const bw = Math.floor((rw - 14) / 2);
-      const bx = rx + col * (bw + 14);
-      const by = ry + 128 + row * 52;
-      const active = this.selectedClubId === c.id;
-      drawRoundRect(ctx, bx, by, bw, 46, 8, active ? THEME.BG_PITCH_ALT : THEME.BG_CARD, active ? THEME.LIME : THEME.INK_LINE, active ? 2.5 : 1.8);
-      drawClubCrest(ctx, bx + 24, by + 23, 14, c);
-      drawText(ctx, c.name, bx + 48, by + 23, { size: 14.5, bold: active, color: active ? THEME.LIME : THEME.TX1 });
-      drawRoundRect(ctx, bx + bw - 48, by + 16, 15, 15, 7.5, c.primaryColor, THEME.INK_LINE, 1.5);
-      drawRoundRect(ctx, bx + bw - 26, by + 16, 15, 15, 7.5, c.secondaryColor, THEME.INK_LINE, 1.5);
-      hits.addTouchTarget(bx, by, bw, 46, () => {
-        SoundEngine.playClick();
-        this.selectTemplate(c.id);
-      });
+    drawButton(ctx, hits, nameBoxX + nameBoxW + nameGap, nameBoxY, diceW, nameH, '', () => {
+      this.customName = this.rollClubNameForRegion(this.regionId);
+    }, { variant: 'ghost', icon: 'dice' });
+
+    const shapeKey = CREST_SHAPE_MAP[crest.shape]?.name;
+    const shapeName = shapeKey ? t(shapeKey) : t('wizard.default_shape');
+    const embKey = CREST_EMBLEM_DEFS[crest.emblem]?.name;
+    const embName = embKey ? t(embKey) : t('wizard.default_emblem');
+    drawText(ctx, `EST. 2026 · ${getRegionLabel(this.regionId)} · ${shapeName} · ${embName}`, cMidX, nameBoxY + nameH + 24, {
+      size: 13,
+      color: THEME.TX2,
+      align: 'center',
     });
 
-    const isHome = this.previewKitMode === 'home';
-    const palY = ry + 354;
-    const palH = 192;
-    drawPrintCard(ctx, rx, palY, rw, palH, {
+    // 中央底部：队徽「随机」「编辑」双按钮
+    const cBtnGap = 12;
+    const cBtnW = Math.floor((plateW - cBtnGap) / 2);
+    const cBtnY = centerY + centerH - 64;
+    drawButton(ctx, hits, nameBoxX, cBtnY, cBtnW, 42, t('wizard.random_crest'), () => {
+      this.randomizeCrestOnly();
+    }, { variant: 'ghost', fontSize: 14, icon: 'dice' });
+    drawButton(ctx, hits, nameBoxX + cBtnW + cBtnGap, cBtnY, cBtnW, 42, t('wizard.edit_crest'), () => {
+      this.editingPart = 'crest';
+    }, { variant: 'ghost', fontSize: 14, icon: 'edit' });
+
+    // 3. 右侧：客场球衣卡片
+    this.renderStep1KitCard(ctx, hits, rightX, sideY, sideW, sideH, {
+      mode: 'away',
+      title: t('wizard.away_kit'),
+      kit: awayKit,
+      accent: '#7DD3FC',
+      floatY: -jerseyFloat,
+    });
+  }
+
+  private renderStep1KitCard(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    opts: {
+      mode: 'home' | 'away';
+      title: string;
+      kit: ClubVisualConfig['homeKit'];
+      accent: string;
+      floatY: number;
+    }
+  ): void {
+    const crest = this.visuals.crest;
+    const midX = x + w / 2;
+
+    drawPrintCard(ctx, x, y, w, h, {
       paper: false,
-      topBandColor: isHome ? THEME.LIME : '#7DD3FC',
-      topBandHeight: 5,
-      radius: 10,
-      shadowOffset: 4,
-      strokeColor: isHome ? THEME.LIME : '#7DD3FC',
-      lineWidth: 2,
-    });
-    drawText(
-      ctx,
-      isHome ? '正在编辑：【主场战袍】配色' : '正在编辑：【客场战袍】配色',
-      rx + 18,
-      palY + 30,
-      { size: 15.5, bold: true, color: isHome ? THEME.LIME : '#7DD3FC' }
-    );
-    drawButton(ctx, hits, rx + rw - 186, palY + 12, 168, 38, isHome ? '切换编辑客场 ⇄' : '切换编辑主场 ⇄', () => {
-      this.previewKitMode = isHome ? 'away' : 'home';
-    }, { variant: 'ghost', fontSize: 13 });
-
-    const curPrimPalette = isHome ? HOME_PRIMARY_PALETTE : AWAY_PRIMARY_PALETTE;
-    const curSecPalette = isHome ? HOME_SECONDARY_PALETTE : AWAY_SECONDARY_PALETTE;
-    const curPrimVal = isHome ? this.primaryColor : this.awayPrimaryColor;
-    const curSecVal = isHome ? this.secondaryColor : this.awaySecondaryColor;
-
-    drawText(ctx, '主色:', rx + 18, palY + 86, { size: 14.5, bold: true, color: THEME.TX1 });
-    curPrimPalette.forEach((col, i) => {
-      const px = rx + 76 + i * 58;
-      const sel = curPrimVal === col;
-      drawRoundRect(ctx, px, palY + 62, 48, 48, 8, col, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3.2 : 2);
-      if (sel) {
-        const chk = col === '#F8FAFC' || col === '#FACC15' ? '#141916' : '#F4EFE4';
-        drawIcon(ctx, 'check', px + 24, palY + 86, 15, chk);
-      }
-      hits.addTouchTarget(px, palY + 62, 48, 48, () => {
-        SoundEngine.playClick();
-        if (isHome) this.primaryColor = col;
-        else this.awayPrimaryColor = col;
-      });
+      topBandColor: opts.mode === 'home' ? opts.kit.baseColor : opts.accent,
+      topBandHeight: 4,
+      radius: 11,
+      shadowOffset: 5,
+      strokeColor: 'rgba(148, 163, 184, 0.28)',
+      lineWidth: 1.6,
     });
 
-    drawText(ctx, '副色:', rx + 18, palY + 148, { size: 14.5, bold: true, color: THEME.TX1 });
-    curSecPalette.forEach((col, i) => {
-      const px = rx + 76 + i * 58;
-      const sel = curSecVal === col;
-      drawRoundRect(ctx, px, palY + 124, 48, 48, 8, col, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3.2 : 2);
-      if (sel) {
-        const chk = col === '#F8FAFC' || col === '#FACC15' ? '#141916' : '#F4EFE4';
-        drawIcon(ctx, 'check', px + 24, palY + 148, 15, chk);
-      }
-      hits.addTouchTarget(px, palY + 124, 48, 48, () => {
-        SoundEngine.playClick();
-        if (isHome) this.secondaryColor = col;
-        else this.awaySecondaryColor = col;
-      });
+    drawText(ctx, opts.title, midX, y + 34, {
+      size: 16,
+      bold: true,
+      color: THEME.TX1,
+      align: 'center',
     });
 
-    drawText(
-      ctx,
-      '可直接点击左侧主/客场球衣切换',
-      rx + rw - 18,
-      palY + 148,
-      { size: 12.5, color: THEME.TX2, align: 'right' }
-    );
+    const collarKey = JERSEY_COLLARS.find(c => c.id === opts.kit.collar)?.name;
+    const collarName = collarKey ? t(collarKey) : t('wizard.default_collar');
+    const patKey = JERSEY_PATTERN_MAP[opts.kit.pattern]?.name;
+    const patName = patKey ? t(patKey) : t('wizard.default_pattern');
+    drawText(ctx, `${collarName} · ${patName}`, midX, y + 58, {
+      size: 12.5,
+      color: THEME.TX2,
+      align: 'center',
+    });
+
+    // 球衣背后柔和聚光
+    const jCenterY = y + 264 + opts.floatY;
+    const jSpot = ctx.createRadialGradient(midX, jCenterY, 12, midX, jCenterY, 132);
+    jSpot.addColorStop(0, 'rgba(244, 239, 228, 0.08)');
+    jSpot.addColorStop(1, 'rgba(10, 26, 20, 0)');
+    ctx.fillStyle = jSpot;
+    ctx.fillRect(x + 8, y + 74, w - 16, 360);
+
+    drawJerseyConfig(ctx, midX, jCenterY, 214, opts.kit, 10, crest);
+
+    const pad = 22;
+    const btnGap = 12;
+    const btnW = Math.floor((w - pad * 2 - btnGap) / 2);
+    const btnY = y + h - 62;
+    drawButton(ctx, hits, x + pad, btnY, btnW, 42, t('common.random'), () => {
+      this.randomizeKitOnly(opts.mode);
+    }, { variant: 'ghost', fontSize: 14, icon: 'dice' });
+    drawButton(ctx, hits, x + pad + btnW + btnGap, btnY, btnW, 42, t('common.edit'), () => {
+      this.editingPart = opts.mode;
+    }, { variant: 'ghost', fontSize: 14, icon: 'edit' });
   }
 
   /**
-   * Step 2 左侧：全屏震撼八卦星盘主视口
-   * - 100% 复用星盘视觉与弹簧旋转，大幅放大星盘半径并展示相邻扇区微弱轮廓，旋转对齐 12 点钟时极具震撼感
+   * Step 1 专注编辑态：左 42% 放大实时预览 + 顶部三项直切，右 56% 极简三层步进器与配色板
+   */
+  private renderStep1EditStudio(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    padX: number,
+    sy: number,
+    contentW: number,
+    actions: { onEditName?: (current: string, apply: (next: string) => void) => void }
+  ): void {
+    const part = this.editingPart!;
+    const isCrest = part === 'crest';
+    const isHome = part === 'home';
+    const accent = part === 'away' ? '#7DD3FC' : THEME.LIME;
+    const crest = this.visuals.crest;
+    const homeKit = this.visuals.homeKit;
+    const awayKit = this.visuals.awayKit;
+
+    const studioY = sy + 6;
+    const studioH = 544;
+    const gap = 22;
+    const leftW = Math.round(contentW * 0.42);
+    const rightX = padX + leftW + gap;
+    const rightW = contentW - leftW - gap;
+
+    // ==================== 左侧：放大实时预览台 ====================
+    drawPrintCard(ctx, padX, studioY, leftW, studioH, {
+      paper: false,
+      topBandColor: accent,
+      topBandHeight: 4,
+      radius: 11,
+      shadowOffset: 6,
+      strokeColor: accent,
+      lineWidth: 1.8,
+    });
+
+    // 顶部三项直切胶囊（主场球衣 | 队徽 | 客场球衣）
+    const swPad = 18;
+    const swGap = 8;
+    const swW = Math.floor((leftW - swPad * 2 - swGap * 2) / 3);
+    const tabs: Array<{ key: 'home' | 'crest' | 'away'; label: string }> = [
+      { key: 'home', label: t('wizard.home_kit') },
+      { key: 'crest', label: t('wizard.tab_crest') },
+      { key: 'away', label: t('wizard.away_kit') },
+    ];
+    tabs.forEach((tab, ti) => {
+      const tx = padX + swPad + ti * (swW + swGap);
+      drawButton(ctx, hits, tx, studioY + 18, swW, 34, tab.label, () => {
+        this.editingPart = tab.key;
+      }, { active: part === tab.key, fontSize: 13 });
+    });
+
+    const midX = padX + leftW / 2;
+    if (isCrest) {
+      const cY = studioY + 236;
+      const spot = ctx.createRadialGradient(midX, cY, 14, midX, cY, 150);
+      spot.addColorStop(0, `${crest.frameColor}38`);
+      spot.addColorStop(1, 'rgba(10, 26, 20, 0)');
+      ctx.fillStyle = spot;
+      ctx.fillRect(padX + 10, studioY + 64, leftW - 20, 340);
+
+      drawCrestConfig(ctx, midX, cY, 110, crest);
+
+      // 下方队名点击直改
+      const nW = leftW - 76;
+      const nX = padX + 38;
+      const nY = studioY + 392;
+      const nHov = hits.isHovered(nX, nY, nW, 46);
+      drawRoundRect(ctx, nX, nY, nW, 46, 8, THEME.BG_DEEP, nHov ? THEME.LIME : 'rgba(216, 168, 66, 0.36)', 1.6);
+      drawText(ctx, fitText(ctx, this.customName, nW - 40, 20, true), midX - 8, nY + 23, {
+        size: 20,
+        bold: true,
+        color: THEME.TX1,
+        align: 'center',
+      });
+      drawIcon(ctx, 'edit', nX + nW - 20, nY + 23, 13, THEME.BRASS);
+      if (actions.onEditName) {
+        hits.addTouchTarget(nX, nY, nW, 46, () => {
+          SoundEngine.playClick();
+          actions.onEditName!(this.customName, (next) => {
+            this.customName = next;
+          });
+        });
+      }
+
+      const shapeKey = CREST_SHAPE_MAP[crest.shape]?.name;
+      const shapeName = shapeKey ? t(shapeKey) : t('wizard.default_shape');
+      const embKey = CREST_EMBLEM_DEFS[crest.emblem]?.name;
+      const embName = embKey ? t(embKey) : t('wizard.default_emblem');
+      drawText(ctx, `${shapeName} · ${embName}`, midX, studioY + 464, {
+        size: 13,
+        color: THEME.TX2,
+        align: 'center',
+      });
+    } else {
+      const activeKit = isHome ? homeKit : awayKit;
+      const otherKit = isHome ? awayKit : homeKit;
+      const floatY = Math.sin(this.ambientTime * 2.0) * 2.2;
+
+      drawJerseyConfig(ctx, midX, studioY + 242 + floatY, 232, activeKit, 10, crest);
+
+      // 底部紧凑参考条：对照另一套球衣与队徽，方便防撞色检查
+      const refY = studioY + 432;
+      const refH = 88;
+      drawRoundRect(ctx, padX + 20, refY, leftW - 40, refH, 9, THEME.BG_DEEP, 'rgba(148, 163, 184, 0.22)', 1.2);
+      drawCrestConfig(ctx, padX + 68, refY + refH / 2, 24, crest);
+      drawJerseyConfig(ctx, padX + 136, refY + refH / 2 + 2, 58, otherKit, 10, crest);
+      drawText(ctx, isHome ? t('wizard.ref_away') : t('wizard.ref_home'), padX + 186, refY + 32, {
+        size: 13.5,
+        bold: true,
+        color: THEME.TX1,
+      });
+      drawText(ctx, t('wizard.contrast_tip'), padX + 186, refY + 56, {
+        size: 12,
+        color: THEME.TX2,
+      });
+    }
+
+    // ==================== 右侧：清爽三层精修抽屉 ====================
+    drawPrintCard(ctx, rightX, studioY, rightW, studioH, {
+      paper: false,
+      topBandColor: accent,
+      topBandHeight: 4,
+      radius: 11,
+      shadowOffset: 5,
+      strokeColor: 'rgba(148, 163, 184, 0.28)',
+      lineWidth: 1.6,
+    });
+
+    const innerX = rightX + 24;
+    const innerW = rightW - 48;
+    const titleStr = isCrest ? t('wizard.edit_crest') : isHome ? t('wizard.edit_home_kit') : t('wizard.edit_away_kit');
+    drawText(ctx, titleStr, innerX, studioY + 36, { size: 19, bold: true, color: accent });
+
+    drawButton(ctx, hits, rightX + rightW - 236, studioY + 18, 108, 36, t('wizard.random_this'), () => {
+      if (isCrest) this.randomizeCrestOnly();
+      else this.randomizeKitOnly(part);
+    }, { variant: 'ghost', fontSize: 13, icon: 'dice' });
+
+    drawButton(ctx, hits, rightX + rightW - 118, studioY + 18, 94, 36, t('wizard.done_check'), () => {
+      this.editingPart = null;
+    }, { variant: 'gold', fontSize: 13.5 });
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(innerX, studioY + 68, innerW, 1);
+
+    const drawStepper = (
+      y: number,
+      tag: string,
+      label: string,
+      idx: number,
+      total: number,
+      onPrev: () => void,
+      onNext: () => void
+    ) => {
+      drawText(ctx, tag, innerX, y + 22, { size: 15, bold: true, color: THEME.BRASS });
+      const boxX = innerX + 78;
+      const boxW = innerW - 78;
+      drawButton(ctx, hits, boxX, y, 46, 44, '◀', onPrev, { variant: 'ghost', fontSize: 15 });
+      drawRoundRect(ctx, boxX + 56, y, boxW - 112, 44, 8, THEME.BG_DEEP, THEME.INK_LINE, 1.5);
+      drawText(ctx, `${label}  (${idx + 1}/${total})`, boxX + boxW / 2, y + 22, {
+        size: 15.5,
+        bold: true,
+        color: THEME.TX1,
+        align: 'center',
+      });
+      drawButton(ctx, hits, boxX + boxW - 46, y, 46, 44, '▶', onNext, { variant: 'ghost', fontSize: 15 });
+    };
+
+    if (isCrest) {
+      const sIdx = Math.max(0, CREST_SHAPES.findIndex(s => s.id === crest.shape));
+      const pIdx = Math.max(0, CREST_PATTERNS.findIndex(p => p.id === crest.pattern));
+      const eIdx = Math.max(0, CREST_EMBLEM_IDS.indexOf(crest.emblem));
+
+      drawStepper(
+        studioY + 90,
+        t('wizard.crest_shape'),
+        t(CREST_SHAPES[sIdx].name),
+        sIdx,
+        CREST_SHAPES.length,
+        () => { crest.shape = CREST_SHAPES[(sIdx - 1 + CREST_SHAPES.length) % CREST_SHAPES.length].id; },
+        () => { crest.shape = CREST_SHAPES[(sIdx + 1) % CREST_SHAPES.length].id; }
+      );
+      drawStepper(
+        studioY + 150,
+        t('wizard.crest_pattern'),
+        t(CREST_PATTERNS[pIdx].name),
+        pIdx,
+        CREST_PATTERNS.length,
+        () => { crest.pattern = CREST_PATTERNS[(pIdx - 1 + CREST_PATTERNS.length) % CREST_PATTERNS.length].id; },
+        () => { crest.pattern = CREST_PATTERNS[(pIdx + 1) % CREST_PATTERNS.length].id; }
+      );
+      drawStepper(
+        studioY + 210,
+        t('wizard.crest_emblem'),
+        t(CREST_EMBLEM_DEFS[CREST_EMBLEM_IDS[eIdx]].name),
+        eIdx,
+        CREST_EMBLEM_IDS.length,
+        () => { crest.emblem = CREST_EMBLEM_IDS[(eIdx - 1 + CREST_EMBLEM_IDS.length) % CREST_EMBLEM_IDS.length]; },
+        () => { crest.emblem = CREST_EMBLEM_IDS[(eIdx + 1) % CREST_EMBLEM_IDS.length]; }
+      );
+
+      // 4 通道配色
+      const chY = studioY + 290;
+      const chDefs: Array<{ key: 'base' | 'pattern' | 'frame' | 'emblem'; label: string; color: string }> = [
+        { key: 'base', label: t('wizard.crest_base_color'), color: crest.baseColor },
+        { key: 'pattern', label: t('wizard.crest_pattern_color'), color: crest.patternColor },
+        { key: 'frame', label: t('wizard.crest_frame_color'), color: crest.frameColor },
+        { key: 'emblem', label: t('wizard.crest_emblem_color'), color: crest.emblemColor },
+      ];
+      if (this.crestColorChannel === 'accent') this.crestColorChannel = 'emblem';
+      const chW = Math.floor((innerW - 24) / 4);
+      chDefs.forEach((ch, ci) => {
+        const cx = innerX + ci * (chW + 8);
+        const active = this.crestColorChannel === ch.key;
+        drawRoundRect(ctx, cx, chY, chW, 38, 7, active ? THEME.BG_PITCH_ALT : THEME.BG_DEEP, active ? THEME.LIME : THEME.INK_LINE, active ? 2 : 1.4);
+        drawRoundRect(ctx, cx + 12, chY + 11, 16, 16, 8, ch.color, THEME.INK_LINE, 1.4);
+        drawText(ctx, ch.label, cx + 36, chY + 19, { size: 13.5, bold: active, color: active ? THEME.LIME : THEME.TX2 });
+        hits.addTouchTarget(cx, chY, chW, 38, () => {
+          SoundEngine.playClick();
+          this.crestColorChannel = ch.key;
+        });
+      });
+
+      const activeHex =
+        this.crestColorChannel === 'base' ? crest.baseColor :
+        this.crestColorChannel === 'pattern' ? crest.patternColor :
+        this.crestColorChannel === 'frame' ? crest.frameColor : crest.emblemColor;
+
+      this.drawColorSwatchGrid(ctx, hits, innerX, studioY + 348, innerW, activeHex, (hex) => {
+        if (this.crestColorChannel === 'base') crest.baseColor = hex;
+        else if (this.crestColorChannel === 'pattern') {
+          crest.patternColor = hex;
+          crest.emblemAccentColor = hex;
+        } else if (this.crestColorChannel === 'frame') crest.frameColor = hex;
+        else crest.emblemColor = hex;
+      });
+    } else {
+      const kit = isHome ? homeKit : awayKit;
+      const cIdx = Math.max(0, JERSEY_COLLARS.findIndex(c => c.id === kit.collar));
+      const pIdx = Math.max(0, JERSEY_PATTERNS.findIndex(p => p.id === kit.pattern));
+      const tIdx = Math.max(0, JERSEY_TRIMS.findIndex(tr => tr.id === kit.trim));
+
+      drawStepper(
+        studioY + 90,
+        t('wizard.kit_collar'),
+        t(JERSEY_COLLARS[cIdx].name),
+        cIdx,
+        JERSEY_COLLARS.length,
+        () => { kit.collar = JERSEY_COLLARS[(cIdx - 1 + JERSEY_COLLARS.length) % JERSEY_COLLARS.length].id; },
+        () => { kit.collar = JERSEY_COLLARS[(cIdx + 1) % JERSEY_COLLARS.length].id; }
+      );
+      drawStepper(
+        studioY + 150,
+        t('wizard.kit_pattern'),
+        t(JERSEY_PATTERNS[pIdx].name),
+        pIdx,
+        JERSEY_PATTERNS.length,
+        () => { kit.pattern = JERSEY_PATTERNS[(pIdx - 1 + JERSEY_PATTERNS.length) % JERSEY_PATTERNS.length].id; },
+        () => { kit.pattern = JERSEY_PATTERNS[(pIdx + 1) % JERSEY_PATTERNS.length].id; }
+      );
+      drawStepper(
+        studioY + 210,
+        t('wizard.kit_accent'),
+        t(JERSEY_TRIMS[tIdx].name),
+        tIdx,
+        JERSEY_TRIMS.length,
+        () => { kit.trim = JERSEY_TRIMS[(tIdx - 1 + JERSEY_TRIMS.length) % JERSEY_TRIMS.length].id; },
+        () => { kit.trim = JERSEY_TRIMS[(tIdx + 1) % JERSEY_TRIMS.length].id; }
+      );
+
+      // 3 通道独立配色 + 一键同步队徽配色
+      const chY = studioY + 290;
+      const syncW = 126;
+      const chAreaW = innerW - syncW - 10;
+      const chDefs: Array<{ key: 'base' | 'pattern' | 'trim'; label: string; color: string }> = [
+        { key: 'base', label: t('wizard.kit_base_color'), color: kit.baseColor },
+        { key: 'pattern', label: t('wizard.kit_pattern_color'), color: kit.patternColor },
+        { key: 'trim', label: t('wizard.kit_trim_color'), color: kit.trimColor },
+      ];
+      if (this.kitColorChannel === 'number') this.kitColorChannel = 'base';
+      const chW = Math.floor((chAreaW - 16) / 3);
+      chDefs.forEach((ch, ci) => {
+        const cx = innerX + ci * (chW + 8);
+        const active = this.kitColorChannel === ch.key;
+        drawRoundRect(ctx, cx, chY, chW, 38, 7, active ? THEME.BG_PITCH_ALT : THEME.BG_DEEP, active ? accent : THEME.INK_LINE, active ? 2 : 1.4);
+        drawRoundRect(ctx, cx + 12, chY + 11, 16, 16, 8, ch.color, THEME.INK_LINE, 1.4);
+        drawText(ctx, ch.label, cx + 36, chY + 19, { size: 13.5, bold: active, color: active ? accent : THEME.TX2 });
+        hits.addTouchTarget(cx, chY, chW, 38, () => {
+          SoundEngine.playClick();
+          this.kitColorChannel = ch.key;
+        });
+      });
+
+      drawButton(ctx, hits, innerX + chAreaW + 10, chY, syncW, 38, t('wizard.sync_crest_color'), () => {
+        if (isHome) {
+          kit.baseColor = crest.baseColor;
+          kit.patternColor = crest.patternColor;
+          kit.trimColor = crest.frameColor;
+        } else {
+          kit.baseColor = isLightHex(crest.baseColor) ? '#0F172A' : '#F5EFE0';
+          kit.patternColor = crest.baseColor;
+          kit.trimColor = crest.frameColor;
+        }
+        kit.numberColor = isLightHex(kit.baseColor) ? '#0F172A' : '#FFFFFF';
+        this.syncLegacyColorsFromVisuals();
+      }, { variant: 'ghost', fontSize: 12.5 });
+
+      const activeHex =
+        this.kitColorChannel === 'base' ? kit.baseColor :
+        this.kitColorChannel === 'pattern' ? kit.patternColor : kit.trimColor;
+
+      this.drawColorSwatchGrid(ctx, hits, innerX, studioY + 348, innerW, activeHex, (hex) => {
+        if (this.kitColorChannel === 'base') {
+          kit.baseColor = hex;
+          kit.numberColor = isLightHex(hex) ? '#0F172A' : '#FFFFFF';
+        } else if (this.kitColorChannel === 'pattern') {
+          kit.patternColor = hex;
+        } else {
+          kit.trimColor = hex;
+        }
+        this.syncLegacyColorsFromVisuals();
+      });
+    }
+  }
+
+  private drawColorSwatchGrid(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    x: number,
+    y: number,
+    w: number,
+    selectedHex: string,
+    onSelect: (hex: string) => void
+  ): void {
+    const cols = 8;
+    const gap = 10;
+    const sw = Math.floor((w - gap * (cols - 1)) / cols);
+    const sh = 62;
+    CLUB_VISUAL_PALETTE.forEach((item, idx) => {
+      const c = idx % cols;
+      const r = Math.floor(idx / cols);
+      const bx = x + c * (sw + gap);
+      const by = y + r * (sh + gap);
+      const sel = selectedHex.toUpperCase() === item.hex.toUpperCase();
+      drawRoundRect(ctx, bx, by, sw, sh, 8, item.hex, sel ? THEME.LIME : THEME.INK_LINE, sel ? 3 : 1.6);
+      if (sel) {
+        const chk = isLightHex(item.hex) ? THEME.PAPER_INK : '#F8FAFC';
+        drawIcon(ctx, 'check', bx + sw / 2, by + sh / 2, 16, chk);
+      }
+      hits.addTouchTarget(bx, by, sw, sh, () => {
+        SoundEngine.playClick();
+        onSelect(item.hex);
+      });
+    });
+  }
+
+  /**
+   * Step 2 左侧主舞台（方案 B 极简）：默认 3×2「6 选 1 主帅哲学」，点击“更换阵型”后原位展开阵型面板
    */
   private renderStep2AstrolabeViewport(
     ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
     sx: number,
     sy: number,
     sw: number,
     sh: number
   ): void {
-    const sys = getDefenseSystem(this.formation);
-    const styleInfo = STYLE_LABELS[this.style];
-    const sysInfo = SYSTEM_LABELS[sys];
-    const fusion = V6_FUSION_KEYSTONES.find(f => f.system === sys && f.style === this.style)!;
-
-    const pEnter = Math.min(1, this.step2AnimTime / 0.55);
-    const pScale = easeOutCubic(pEnter);
-    const pFade = Math.min(1, this.step2AnimTime / 0.28);
-    const scaleFactor = 0.68 + 0.32 * pScale;
-
-    drawPrintCard(ctx, sx, sy, sw, sh, {
-      paper: false,
-      topBandColor: styleInfo.color,
-      topBandHeight: 6,
-      radius: 10,
-      shadowOffset: 6,
-      strokeColor: THEME.INK_LINE,
-      lineWidth: 2.5,
-    });
+    const pEnter = Math.min(1, this.step2AnimTime / 0.45);
+    const pFade = easeOutCubic(pEnter);
 
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(sx + 2, sy + 2, sw - 4, sh - 4);
-    ctx.clip();
     ctx.globalAlpha = pFade;
 
-    const cx = sx + sw / 2;
-    const baseR = Math.min(sw * 0.86, sh * 0.82) * scaleFactor;
-    const cy = sy + sh + 44;
-
-    // 1. 曜石蓝珐琅实体主齿轮 + 咬合卫星齿轮 + 对齐冲击波
-    const styleDialAngle = (Math.max(0, OUTER_RING_STYLES.indexOf(this.style)) * Math.PI) / 3 + this.outerRotOffset;
-    const sysDialAngle = (Math.max(0, INNER_RING_SYSTEMS.indexOf(sys)) * 2 * Math.PI) / 3 + this.innerRotOffset;
-    drawAstrolabeBackdropAndRings(
-      ctx,
-      cx,
-      cy,
-      baseR,
-      { x: sx, y: sy, w: sw, h: sh },
-      this.ambientTime,
-      this.rotFlashTimer,
-      this.rotFlashRing,
-      { backdropAlpha: 0.45, topArchOnly: true, outerAngle: styleDialAngle, innerAngle: sysDialAngle }
-    );
-
-    // 2. Step1 -> Step2 降临星芒扫射光柱
-    if (this.step2AnimTime < 0.85) {
-      const bp = this.step2AnimTime / 0.85;
-      const bAlpha = Math.max(0, (1 - bp) * 0.78);
-      const fx = cx;
-      const fy = cy - baseR * 0.50;
-      ctx.save();
-      const burstGrad = ctx.createRadialGradient(fx, fy, 6, fx, fy, 290 * (0.4 + bp * 0.9));
-      burstGrad.addColorStop(0, `rgba(254, 240, 138, ${bAlpha.toFixed(3)})`);
-      burstGrad.addColorStop(0.35, `${styleInfo.color}${Math.round(bAlpha * 145).toString(16).padStart(2, '0')}`);
-      burstGrad.addColorStop(1, 'rgba(10, 26, 20, 0)');
-      ctx.fillStyle = burstGrad;
-      ctx.fillRect(sx, sy, sw, sh);
-
-      // 12道金色星盘校准光线
-      ctx.strokeStyle = `rgba(254, 240, 138, ${(bAlpha * 0.58).toFixed(3)})`;
-      ctx.lineWidth = 1.8;
-      for (let ri = 0; ri < 12; ri++) {
-        const ra = -Math.PI / 2 + ((ri - 5.5) * 0.19);
-        const rLen = 90 + bp * 240;
-        ctx.beginPath();
-        ctx.moveTo(fx + Math.cos(ra) * 20, fy + Math.sin(ra) * 20);
-        ctx.lineTo(fx + Math.cos(ra) * rLen, fy + Math.sin(ra) * rLen);
-        ctx.stroke();
-      }
+    if (this.formationPickerOpen) {
+      this.renderStep2FormationPicker(ctx, hits, sx, sy, sw, sh, pFade);
       ctx.restore();
+      return;
     }
 
-    const outerAngle = -Math.PI / 2 + this.outerRotOffset;
-    const innerAngle = -Math.PI / 2 + this.innerRotOffset;
+    // ==================== 默认态：6 选 1 主帅哲学大卡 (3×2) ====================
+    drawText(ctx, t('wizard.choose_philosophy'), sx, sy + 16, {
+      size: 18,
+      bold: true,
+      color: THEME.GOLD_LIGHT,
+    });
+    drawText(ctx, t('wizard.philosophy_hint'), sx + sw, sy + 16, {
+      size: 12.5,
+      color: THEME.TX2,
+      align: 'right',
+    });
 
-    // 2.5 相邻外环扇区微弱轮廓（增强巨型机械星盘旋转纵深感）
-    const curStyleIdx = Math.max(0, OUTER_RING_STYLES.indexOf(this.style));
-    for (const stepOff of [-1, 1]) {
-      const nbStyle = OUTER_RING_STYLES[(curStyleIdx + stepOff + 6) % 6];
-      const nbInfo = STYLE_LABELS[nbStyle];
-      const nbAngle = outerAngle + stepOff * (Math.PI / 3);
+    const colGap = 14;
+    const rowGap = 14;
+    const gridY = sy + 42;
+    const cardW = Math.floor((sw - colGap * 2) / 3);
+    const cardH = Math.floor((sy + sh - gridY - rowGap) / 2);
+
+    STYLE_LIST.forEach((s, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const bx = sx + col * (cardW + colGap);
+      const baseY = gridY + row * (cardH + rowGap);
+      const active = this.style === s;
+      const hov = hits.isHovered(bx, baseY - 6, cardW, cardH + 6);
+      const lift = active ? 6 : hov ? 3 : 0;
+      const by = baseY - lift;
+      const sInfo = STYLE_LABELS[s];
+      const defFm = STYLE_DEFAULT_FORMATION[s];
+
+      ctx.save();
+
+      // 卡片硬阴影（全不透明，杜绝半透明叠底发脏）
+      ctx.fillStyle = active ? 'rgba(4, 10, 8, 0.72)' : 'rgba(4, 10, 8, 0.42)';
+      ctx.beginPath();
+      ctx.roundRect(bx + (active ? 6 : 3), by + (active ? 7 : 4), cardW, cardH, 9);
+      ctx.fill();
+
+      // 统一暖纸印刷卡片底板（选中更亮白，未选温润羊皮纸）
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, baseR * 1.03, nbAngle - Math.PI / 6, nbAngle + Math.PI / 6);
-      ctx.closePath();
-      ctx.fillStyle = `${nbInfo.color}0E`;
+      ctx.roundRect(bx, by, cardW, cardH, 9);
+      ctx.clip();
+
+      ctx.fillStyle = active ? '#FAF5E8' : hov ? '#F4ECE0' : '#EBE3D2';
+      ctx.fillRect(bx, by, cardW, cardH);
+
+      // 顶部流派主题色带
+      ctx.fillStyle = sInfo.color;
+      ctx.fillRect(bx, by, cardW, active ? 5 : 4);
+
+      // 顶部角标区（与精装书主体完全错开，不遮挡封面插画）
+      const badgeY = by + 11;
+      if (active) {
+        drawBadge(ctx, bx + 10, badgeY, 64, 20, t('wizard.selected_badge'), THEME.LIME, THEME.PAPER_INK);
+      }
+      const fmPillText = active ? this.formation : t('wizard.default_form', { form: defFm });
+      const fmPillW = active ? (this.formation.length > 5 ? 72 : 58) : (defFm.length > 5 ? 96 : 84);
+      drawBadge(
+        ctx,
+        bx + cardW - fmPillW - 10,
+        badgeY,
+        fmPillW,
+        20,
+        fmPillText,
+        active ? '#143326' : '#2C3732',
+        active ? '#F3D27A' : '#F5EFE2'
+      );
+
+      // 中部：完整 1:1 精装书展示（从 512x512 高清图等比绘制，零裁切、零拉伸）
+      const bookSize = Math.min(124, cardH - 122);
+      const bookX = Math.round(bx + (cardW - bookSize) / 2);
+      const bookY = by + 37;
+
+      // 书本落纸投影
+      ctx.fillStyle = 'rgba(20, 25, 22, 0.28)';
+      ctx.beginPath();
+      ctx.roundRect(bookX + 4, bookY + 5, bookSize, bookSize, 5);
       ctx.fill();
-      ctx.strokeStyle = `${nbInfo.color}30`;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      const lblX = cx + Math.cos(nbAngle) * (baseR * 0.80);
-      const lblY = cy + Math.sin(nbAngle) * (baseR * 0.80);
-      drawText(ctx, nbInfo.short, lblX, lblY, {
-        size: 13,
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(bookX, bookY, bookSize, bookSize, 5);
+      ctx.clip();
+      const spImg = AssetLoader.get(STYLE_BOOK_SPINE[s]);
+      if (spImg && typeof ctx.drawImage === 'function') {
+        ctx.drawImage(spImg, bookX, bookY, bookSize, bookSize);
+      } else {
+        ctx.fillStyle = sInfo.color;
+        ctx.fillRect(bookX, bookY, bookSize, bookSize);
+      }
+      ctx.restore();
+
+      // 书本精致细墨线外框
+      drawRoundRect(ctx, bookX, bookY, bookSize, bookSize, 5, undefined, '#1E2420', 1.4);
+
+      // 下半部分：高对比暖纸铭牌文字（全部清晰黑墨字）
+      const textTopY = bookY + bookSize + 8;
+      const sName = tStyleName(s);
+      drawText(ctx, isCJKLocale() ? `《${sName}》` : sName, bx + cardW / 2, textTopY + 14, {
+        size: 17,
         bold: true,
-        color: `${nbInfo.color}88`,
+        color: THEME.PAPER_INK,
+        align: 'center',
+      });
+      drawText(ctx, fitText(ctx, getStyleTagline(s), cardW - 20, 12.5, true), bx + cardW / 2, textTopY + 37, {
+        size: 12.5,
+        bold: true,
+        color: active ? '#9A3412' : '#5C4B33',
+        align: 'center',
+      });
+      drawText(ctx, fitText(ctx, getStylePitchHint(s), cardW - 22, 11.5), bx + cardW / 2, textTopY + 58, {
+        size: 11.5,
+        color: '#4A433B',
         align: 'center',
       });
       ctx.restore();
-    }
 
-    // 3. 当前已选外环扇区高亮光带
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, baseR * 1.04, outerAngle - Math.PI / 6, outerAngle + Math.PI / 6);
-    ctx.closePath();
-    const wedgeGrad = ctx.createRadialGradient(cx, cy, baseR * 0.44, cx, cy, baseR * 1.04);
-    wedgeGrad.addColorStop(0, `${styleInfo.color}0C`);
-    wedgeGrad.addColorStop(0.55, `${styleInfo.color}2A`);
-    wedgeGrad.addColorStop(1, `${styleInfo.color}10`);
-    ctx.fillStyle = wedgeGrad;
-    ctx.fill();
-    ctx.strokeStyle = `${styleInfo.color}88`;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.restore();
-
-    // 4. 当前已选内环防线扇区高亮光带
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, baseR * 0.48, innerAngle - Math.PI / 5, innerAngle + Math.PI / 5);
-    ctx.closePath();
-    ctx.fillStyle = `${sysInfo.color}22`;
-    ctx.fill();
-    ctx.strokeStyle = `${sysInfo.color}66`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-
-    // 5. 计算正上方局部节点坐标
-    const polar = (ang: number, ratio: number) => ({
-      x: cx + Math.cos(ang) * (baseR * ratio),
-      y: cy + Math.sin(ang) * (baseR * ratio),
-    });
-
-    const sysOriginId = SYSTEM_ORIGIN_PASSIVE[sys];
-    const sysOriginDef = V6_PASSIVE_MAP[sysOriginId];
-    const sysOriginPos = polar(innerAngle, 0.295);
-    const formPos = polar(innerAngle, 0.40);
-
-    const fusionPos = polar(-Math.PI / 2, 0.50);
-
-    const styleOriginId = STYLE_ORIGIN_PASSIVE[this.style];
-    const styleOriginDef = V6_PASSIVE_MAP[styleOriginId];
-    const styleOriginPos = polar(outerAngle, 0.595);
-
-    const stylePassives = V6_STYLE_PASSIVES.filter(p => p.style === this.style && p.id !== styleOriginId);
-    const atkPassive = stylePassives.find(p => p.tendency === 'ATK');
-    const defPassive = stylePassives.find(p => p.tendency === 'DEF');
-    const atkPassivePos = polar(outerAngle - 0.145, 0.685);
-    const defPassivePos = polar(outerAngle + 0.145, 0.685);
-
-    const styleSkills = V6_ACTIVE_SKILLS.filter(s => s.source === 'style' && s.style === this.style);
-    const atkSkill = styleSkills.find(s => s.tendency !== 'DEF') ?? styleSkills[0];
-    const defSkill = styleSkills.find(s => s.tendency === 'DEF') ?? styleSkills[1];
-    const atkSkillPos = polar(outerAngle - 0.165, 0.79);
-    const defSkillPos = polar(outerAngle + 0.165, 0.79);
-
-    const styleDirs = V6_DIRECTIVES.filter(d => d.source === 'style' && d.style === this.style && d.route === 'steady');
-    const atkDir = styleDirs.find(d => d.tendency === 'ATK') ?? styleDirs[0];
-    const defDir = styleDirs.find(d => d.tendency === 'DEF') ?? styleDirs[1];
-    const atkDirPos = polar(outerAngle - 0.118, 0.895);
-    const defDirPos = polar(outerAngle + 0.118, 0.895);
-
-    const emblemPos = polar(outerAngle, 0.725);
-
-    // 6. 先画极坐标精密电路板走线
-    drawAstrolabePolarCircuitEdge(ctx, cx, cy, sysOriginPos.x, sysOriginPos.y, formPos.x, formPos.y, true, false, sysInfo.color, this.ambientTime, false);
-    drawAstrolabePolarCircuitEdge(ctx, cx, cy, sysOriginPos.x, sysOriginPos.y, fusionPos.x, fusionPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
-    drawAstrolabePolarCircuitEdge(ctx, cx, cy, fusionPos.x, fusionPos.y, styleOriginPos.x, styleOriginPos.y, true, false, THEME.GOLD_LIGHT, this.ambientTime, true);
-
-    if (atkPassive) {
-      drawAstrolabePolarCircuitEdge(ctx, cx, cy, styleOriginPos.x, styleOriginPos.y, atkPassivePos.x, atkPassivePos.y, true, false, styleInfo.color, this.ambientTime);
-    }
-    if (defPassive) {
-      drawAstrolabePolarCircuitEdge(ctx, cx, cy, styleOriginPos.x, styleOriginPos.y, defPassivePos.x, defPassivePos.y, true, false, styleInfo.color, this.ambientTime);
-    }
-    if (atkSkill && atkPassive) {
-      drawAstrolabePolarCircuitEdge(ctx, cx, cy, atkPassivePos.x, atkPassivePos.y, atkSkillPos.x, atkSkillPos.y, true, false, '#38BDF8', this.ambientTime);
-    }
-    if (defSkill && defPassive) {
-      drawAstrolabePolarCircuitEdge(ctx, cx, cy, defPassivePos.x, defPassivePos.y, defSkillPos.x, defSkillPos.y, true, false, '#38BDF8', this.ambientTime);
-    }
-    if (atkDir && atkPassive) {
-      drawAstrolabePolarCircuitEdge(ctx, cx, cy, atkPassivePos.x, atkPassivePos.y, atkDirPos.x, atkDirPos.y, true, false, ASTROLABE_ZONE_COLOR[atkDir.zone], this.ambientTime);
-    }
-    if (defDir && defPassive) {
-      drawAstrolabePolarCircuitEdge(ctx, cx, cy, defPassivePos.x, defPassivePos.y, defDirPos.x, defDirPos.y, true, false, ASTROLABE_ZONE_COLOR[defDir.zone], this.ambientTime);
-    }
-
-    // 7. 绘制各层星盘节点（按大视口等比放大节点尺寸）
-    if (sysOriginDef) {
-      drawAstrolabeCircleNode(
+      // 外框描边（选中态荧光绿高亮粗框，未选干净墨线）
+      drawRoundRect(
         ctx,
-        sysOriginPos.x,
-        sysOriginPos.y,
-        14,
-        getAstrolabePassiveGlyph(sysOriginDef),
-        sysInfo.color,
-        true,
-        false,
-        false,
-        this.ambientTime,
-        true
+        bx,
+        by,
+        cardW,
+        cardH,
+        9,
+        undefined,
+        active ? THEME.LIME : hov ? THEME.BRASS : '#3A3228',
+        active ? 3.2 : 1.6
       );
-      drawText(ctx, sysInfo.name.slice(0, 3), sysOriginPos.x + 22, sysOriginPos.y + 4, {
-        size: 13,
-        bold: true,
-        color: sysInfo.color,
-      });
-    }
 
-    ctx.save();
-    ctx.fillStyle = THEME.BG_PITCH_ALT;
-    ctx.beginPath();
-    ctx.arc(formPos.x, formPos.y, 17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = THEME.LIME;
-    ctx.stroke();
-    ctx.restore();
-    drawText(ctx, this.formation, formPos.x, formPos.y + 1, {
-      size: 12.5,
-      bold: true,
-      color: THEME.TX1,
-      align: 'center',
-      mono: true,
+      ctx.restore();
+
+      hits.addTouchTarget(bx, baseY - 6, cardW, cardH + 6, () => {
+        this.selectStyle(s);
+      });
     });
 
-    drawAstrolabeHexFusionNode(
+    ctx.restore();
+  }
+
+  /**
+   * Step 2 原位展开的「微调初始阵型」面板（覆盖左侧主舞台，选完自动收起）
+   */
+  private renderStep2FormationPicker(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    pFade: number
+  ): void {
+    const styleInfo = STYLE_LABELS[this.style];
+    const defFm = STYLE_DEFAULT_FORMATION[this.style];
+
+    drawRoundRect(ctx, sx, sy, sw, sh, 10, '#101C17', THEME.BRASS, 2);
+
+    // 顶部栏：标题 + 恢复默认 + 返回哲学选择
+    drawText(ctx, t('wizard.tweak_formation'), sx + 18, sy + 26, {
+      size: 18,
+      bold: true,
+      color: THEME.GOLD_LIGHT,
+    });
+    drawText(ctx, fitText(ctx, t('wizard.tweak_formation_sub', { style: tStyleName(this.style) }), sw - 330, 12.5), sx + 188, sy + 26, {
+      size: 12.5,
+      color: THEME.TX2,
+    });
+    drawButton(ctx, hits, sx + sw - 144, sy + 10, 128, 32, t('wizard.back_philosophy'), () => {
+      this.formationPickerOpen = false;
+    }, { variant: 'ghost', fontSize: 12.5 });
+
+    // 防线体系 Tab + 恢复默认按钮
+    const tabY = sy + 56;
+    const tabW = 114;
+    const tabGap = 10;
+    SYS_TABS.forEach((sys, si) => {
+      const lbl = t(`wizard.sys_tab.${sys}`);
+      drawButton(ctx, hits, sx + 18 + si * (tabW + tabGap), tabY, tabW, 32, lbl, () => {
+        this.sysTab = sys;
+      }, { active: this.sysTab === sys, fontSize: 12.5 });
+    });
+
+    if (this.formation !== defFm) {
+      drawButton(ctx, hits, sx + sw - 166, tabY, 150, 32, t('wizard.reset_default_form', { form: defFm }), () => {
+        this.userPickedFormation = false;
+        this.selectFormation(defFm);
+        this.formationPickerOpen = false;
+      }, { variant: 'gold', fontSize: 12 });
+    }
+
+    // 4×2 大阵型卡（保留精致迷你绿茵点阵，去掉冗余“四后卫”灰标签）
+    const forms = FORMATION_SYSTEMS[this.sysTab].formations;
+    const gridX = sx + 18;
+    const gridY = sy + 104;
+    const gridW = sw - 36;
+    const gridH = sh - 122;
+    const colGap = 12;
+    const rowGap = 14;
+    const fw = Math.floor((gridW - colGap * 3) / 4);
+    const fh = Math.floor((gridH - rowGap) / 2);
+
+    forms.forEach((f, i) => {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const fx = gridX + col * (fw + colGap);
+      const fy = gridY + row * (fh + rowGap);
+      const active = this.formation === f;
+      const isDefault = f === defFm;
+      const hov = hits.isHovered(fx, fy, fw, fh);
+      const fmSys = getDefenseSystem(f);
+
+      ctx.save();
+      if (!active && !hov) {
+        ctx.globalAlpha = pFade * 0.84;
+      }
+
+      drawRoundRect(ctx, fx + (active ? 4 : 2), fy + (active ? 5 : 2), fw, fh, 8, THEME.HARD_SHADOW);
+      drawRoundRect(
+        ctx,
+        fx,
+        fy,
+        fw,
+        fh,
+        8,
+        active ? '#163A29' : '#13211B',
+        active ? THEME.LIME : hov ? THEME.BRASS : '#2A3B32',
+        active ? 3 : 1.5
+      );
+
+      // 左侧迷你绿茵球场（共享 TacticalPitchView）
+      const pw = 62;
+      const ph = fh - 24;
+      const px = fx + 10;
+      const py = fy + 12;
+      renderFormationPitchPreview(ctx, {
+        x: px,
+        y: py,
+        w: pw,
+        h: ph,
+        formation: f,
+        orientation: 'vertical',
+        variant: 'mini',
+        active,
+      });
+
+      // 右侧阵型大号编号 + 定位
+      const tx = px + pw + 10;
+      const tw = fx + fw - tx - 8;
+      if (active) {
+        drawBadge(ctx, tx, fy + 16, Math.min(64, tw), 20, t('wizard.selected_badge'), THEME.LIME, THEME.PAPER_INK);
+      } else if (isDefault) {
+        drawBadge(ctx, tx, fy + 16, Math.min(64, tw), 20, t('wizard.recommended_badge'), '#292115', '#F3D27A');
+      }
+      drawText(ctx, f, tx, fy + Math.round(fh * 0.52), {
+        size: 19,
+        bold: true,
+        color: active ? THEME.LIME : '#F5EFE2',
+        mono: true,
+      });
+      drawText(ctx, fitText(ctx, getFormationTagline(f, fmSys), tw, 12), tx, fy + Math.round(fh * 0.72), {
+        size: 12,
+        bold: active,
+        color: active ? '#E2E8F0' : '#94A3B8',
+      });
+      ctx.restore();
+
+      hits.addTouchTarget(fx, fy, fw, fh, () => {
+        this.userPickedFormation = true;
+        this.selectFormation(f);
+        this.formationPickerOpen = false;
+      });
+    });
+  }
+
+  /**
+   * Step 2 右侧伴随反馈区（彻底极简）：当前方案 + 更换阵型入口 + 放大版 11 人站位图 + 雷达与大白话优缺点
+   */
+  private renderStep2RightPanel(
+    ctx: CanvasRenderingContext2D,
+    hits: HitRegistry,
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number
+  ): void {
+    const pRight = easeOutCubic(Math.min(1, Math.max(0, (this.step2AnimTime - 0.08) / 0.42)));
+    const yOff = Math.round((1 - pRight) * 14);
+    const sys = getDefenseSystem(this.formation);
+    const styleInfo = STYLE_LABELS[this.style];
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.05, pRight);
+    const topY = ry + yOff;
+
+    // 单一沉稳伴随面板
+    drawRoundRect(ctx, rx, topY, rw, rh, 10, '#121D18', 'rgba(216, 168, 66, 0.40)', 1.6);
+    ctx.fillStyle = styleInfo.color;
+    ctx.fillRect(rx + 2, topY + 2, rw - 4, 4);
+
+    // 1. 顶部执教方案摘要 + 「更换阵型」折叠入口
+    drawText(ctx, t('wizard.current_plan'), rx + 18, topY + 22, { size: 11.5, bold: true, color: THEME.TX3 });
+    const curStyleName = tStyleName(this.style);
+    drawText(ctx, isCJKLocale() ? `《${curStyleName}》` : curStyleName, rx + 18, topY + 48, {
+      size: 22,
+      bold: true,
+      color: '#F3D27A',
+    });
+
+    const sysText = t(`wizard.sys_short.${sys}`);
+    drawBadge(ctx, rx + 18, topY + 66, 126, 22, `${this.formation} · ${sysText}`, '#182C23', THEME.LIME);
+    drawText(ctx, getFormationTagline(this.formation, sys), rx + 154, topY + 77, {
+      size: 12.5,
+      color: THEME.TX2,
+    });
+
+    drawButton(
       ctx,
-      fusionPos.x,
-      fusionPos.y,
-      19,
-      true,
-      false,
-      true,
-      this.ambientTime
+      hits,
+      rx + rw - 134,
+      topY + 26,
+      116,
+      36,
+      this.formationPickerOpen ? t('wizard.collapse_formation') : t('wizard.change_formation'),
+      () => {
+        this.formationPickerOpen = !this.formationPickerOpen;
+      },
+      { variant: this.formationPickerOpen ? 'gold' : 'ghost', fontSize: 12.5 }
     );
 
-    if (styleOriginDef) {
-      drawAstrolabeCircleNode(
-        ctx,
-        styleOriginPos.x,
-        styleOriginPos.y,
-        15,
-        getAstrolabePassiveGlyph(styleOriginDef),
-        styleInfo.color,
-        true,
-        false,
-        false,
-        this.ambientTime,
-        true
-      );
-    }
-
-    ctx.save();
-    ctx.fillStyle = THEME.BG_PANEL;
-    ctx.beginPath();
-    ctx.arc(emblemPos.x, emblemPos.y, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.8;
-    ctx.strokeStyle = THEME.BRASS;
-    ctx.stroke();
-    ctx.strokeStyle = `${styleInfo.color}AA`;
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.arc(emblemPos.x, emblemPos.y, 30, this.ambientTime * 0.55, this.ambientTime * 0.55 + Math.PI * 1.5);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    drawSkillGlyph(ctx, ASTROLABE_STYLE_GLYPH[this.style], emblemPos.x, emblemPos.y, 28, styleInfo.color, THEME.BRASS);
-    ctx.restore();
-
-    if (atkPassive) {
-      drawAstrolabeCircleNode(ctx, atkPassivePos.x, atkPassivePos.y, 10, getAstrolabePassiveGlyph(atkPassive), styleInfo.color, true, false, false, this.ambientTime);
-    }
-    if (defPassive) {
-      drawAstrolabeCircleNode(ctx, defPassivePos.x, defPassivePos.y, 10, getAstrolabePassiveGlyph(defPassive), styleInfo.color, true, false, false, this.ambientTime);
-    }
-    if (atkSkill) {
-      drawAstrolabeDiamondSkillNode(ctx, atkSkillPos.x, atkSkillPos.y, 12.5, ASTROLABE_STYLE_GLYPH[this.style], true, false, true, false, atkSkill.name);
-    }
-    if (defSkill) {
-      drawAstrolabeDiamondSkillNode(ctx, defSkillPos.x, defSkillPos.y, 12.5, ASTROLABE_STYLE_GLYPH[this.style], true, false, true, false, defSkill.name);
-    }
-    if (atkDir) {
-      drawAstrolabeDirectiveNode(ctx, cx, cy, atkDirPos.x, atkDirPos.y, 10.5, atkDir.tendency, atkDir.zone, true, false, true, false, [], atkDir.name);
-    }
-    if (defDir) {
-      drawAstrolabeDirectiveNode(ctx, cx, cy, defDirPos.x, defDirPos.y, 10.5, defDir.tendency, defDir.zone, true, false, true, false, [], defDir.name);
-    }
-
-    // 顶部星盘共鸣铭牌
-    drawRoundRect(ctx, sx + 16, sy + 14, sw - 32, 56, 8, 'rgba(10, 26, 20, 0.90)', styleInfo.color, 2.2);
-    drawSkillGlyph(ctx, ASTROLABE_SYSTEM_GLYPH[sys], sx + 42, sy + 42, 22, sysInfo.color, THEME.BRASS);
-    drawText(ctx, `${styleInfo.name} × ${this.formation}`, sx + sw / 2, sy + 32, {
-      size: 17,
-      bold: true,
-      color: THEME.TX1,
-      align: 'center',
+    // 2. 中部：放大版 11 人绿茵站位图（横向左攻右，充分利用宽幅比例）
+    const pitchX = rx + 18;
+    const pitchY = topY + 102;
+    const pitchW = rw - 36;
+    const pitchH = 236;
+    renderFormationPitchPreview(ctx, {
+      x: pitchX,
+      y: pitchY,
+      w: pitchW,
+      h: pitchH,
+      formation: this.formation,
+      orientation: 'horizontal',
+      variant: 'wizard',
+      accentColor: styleInfo.color,
+      showRoleLabels: true,
+      showAttackDirLabel: t('wizard.attack_dir'),
     });
-    drawText(ctx, '12 点钟八卦天赋共鸣预览 · 切换右侧阵型与打法实时旋转对齐', sx + sw / 2, sy + 54, {
-      size: 12,
-      color: styleInfo.color,
-      align: 'center',
-    });
-    drawSkillGlyph(ctx, ASTROLABE_STYLE_GLYPH[this.style], sx + sw - 42, sy + 42, 22, styleInfo.color, THEME.BRASS);
 
-    // 底部融合奇点铭牌
-    drawRoundRect(ctx, sx + 16, sy + sh - 74, sw - 32, 60, 8, 'rgba(10, 26, 20, 0.92)', THEME.BRASS, 2.2);
-    drawText(ctx, `✦ 碰撞奇点：${fusion.name}`, sx + sw / 2, sy + sh - 52, {
-      size: 15.5,
-      bold: true,
-      color: THEME.BRASS,
-      align: 'center',
+    // 3. 下部：五维雷达 + 两句大白话优缺点
+    const statsY = pitchY + pitchH + 16;
+    const radarColW = 186;
+    const baseAxes = STYLE_BASE_RADAR[this.style];
+    const sysDelta = SYSTEM_RADAR_DELTA[sys];
+    const axes = baseAxes.map((v, idx) => Math.max(20, Math.min(98, v + sysDelta[idx])));
+    this.drawTacticalRadar(
+      ctx,
+      rx + 18 + radarColW / 2,
+      statsY + 76,
+      44,
+      axes,
+      [
+        t('wizard.radar.possession'),
+        t('wizard.radar.pressing'),
+        t('wizard.radar.defense'),
+        t('wizard.radar.width'),
+        t('wizard.radar.counter'),
+      ],
+      styleInfo.color
+    );
+
+    const pc = getStyleProsCons(this.style);
+    const descX = rx + 18 + radarColW + 14;
+    const descW = rw - 36 - radarColW - 14;
+
+    drawRoundRect(ctx, descX, statsY + 14, descW, 56, 7, '#162B21', 'rgba(200, 242, 48, 0.28)', 1.2);
+    drawText(ctx, t('wizard.pros'), descX + 12, statsY + 30, { size: 11.5, bold: true, color: THEME.LIME });
+    drawText(ctx, fitText(ctx, pc.pros, descW - 24, 12.5), descX + 12, statsY + 51, {
+      size: 12.5,
+      color: '#F1F5F9',
     });
-    drawText(ctx, `${fusion.branchA.label} / ${fusion.branchB.label}`, sx + sw / 2, sy + sh - 28, {
-      size: 13,
-      color: THEME.TX1,
+
+    drawRoundRect(ctx, descX, statsY + 82, descW, 56, 7, 'rgba(185, 28, 28, 0.16)', 'rgba(252, 165, 165, 0.24)', 1.2);
+    drawText(ctx, t('wizard.cons'), descX + 12, statsY + 98, { size: 11.5, bold: true, color: '#FCA5A5' });
+    drawText(ctx, fitText(ctx, pc.cons, descW - 24, 12.5), descX + 12, statsY + 119, {
+      size: 12.5,
+      color: '#F1F5F9',
+    });
+
+    // 4. 底部轻量提示（不剧透系统术语）
+    drawText(ctx, t('wizard.step2_footer'), rx + rw / 2, topY + rh - 18, {
+      size: 11.5,
+      color: THEME.TX3,
       align: 'center',
     });
 
     ctx.restore();
   }
 
-  private renderStep2RightPanel(
+  /**
+   * 右侧预览用的放大版横向 11 人绿茵站位图（左守右攻）
+   */
+  private drawStep2LargePitch(
     ctx: CanvasRenderingContext2D,
-    hits: HitRegistry,
-    rx: number,
-    ry: number,
-    rw: number
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    accentColor: string
   ): void {
-    const pRight = easeOutCubic(Math.min(1, Math.max(0, (this.step2AnimTime - 0.08) / 0.42)));
-    const yOff = Math.round((1 - pRight) * 14);
-
     ctx.save();
-    ctx.globalAlpha = Math.max(0.05, pRight);
-    const baseY = ry + yOff;
+    drawRoundRect(ctx, px, py, pw, ph, 8, '#17482E', 'rgba(244, 239, 228, 0.42)', 1.5);
 
-    // 1. 阵型选择 (4/3/5后卫)
-    drawText(ctx, '选择初始阵型 (内环防线)', rx, baseY + 12, { size: 13.5, bold: true, color: THEME.GOLD_LIGHT });
-    SYS_TABS.forEach((sys, si) => {
-      const lbl = sys === '4-back' ? '四后卫 (8)' : sys === '3-back' ? '三后卫 (4)' : '五后卫 (4)';
-      drawButton(ctx, hits, rx + rw - 372 + si * 126, baseY + 1, 118, 24, lbl, () => {
-        this.sysTab = sys;
-      }, { active: this.sysTab === sys, fontSize: 12 });
-    });
-
-    const forms = FORMATION_SYSTEMS[this.sysTab].formations;
-    const fw = Math.floor((rw - 30) / 4);
-    forms.forEach((f, i) => {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
-      drawButton(ctx, hits, rx + col * (fw + 10), baseY + 32 + row * 34, fw, 29, f, () => {
-        this.selectFormation(f);
-      }, { active: this.formation === f, fontSize: 12 });
-    });
-
-    // 2. 六大战术哲学选择 (外环打法)
-    const styleY = baseY + 108;
-    drawText(ctx, '选择战术哲学 (外环打法)', rx, styleY + 10, { size: 13.5, bold: true, color: THEME.GOLD_LIGHT });
-    const swBtn = Math.floor((rw - 20) / 3);
-    STYLE_LIST.forEach((s, i) => {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const bx = rx + col * (swBtn + 10);
-      const by = styleY + 26 + row * 40;
-      const active = this.style === s;
-      const sCol = STYLE_LABELS[s].color;
-      drawRoundRect(
-        ctx,
-        bx,
-        by,
-        swBtn,
-        34,
-        6,
-        active ? THEME.BG_PITCH_ALT : THEME.BG_CARD_DARK,
-        active ? sCol : hits.isHovered(bx, by, swBtn, 34) ? THEME.BRASS : THEME.INK_LINE,
-        active ? 2.5 : 1.8
-      );
-      ctx.fillStyle = sCol;
-      ctx.beginPath();
-      ctx.arc(bx + 16, by + 17, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      drawText(ctx, TACTICAL_PRESETS[s].name, bx + 28, by + 17, {
-        size: 12.5,
-        bold: active,
-        color: active ? THEME.LIME : THEME.TX1,
-      });
-      if (active) {
-        drawText(ctx, '★', bx + swBtn - 16, by + 17, { size: 12, color: sCol, align: 'center' });
-      }
-      hits.addTouchTarget(bx, by, swBtn, 34, () => {
-        this.selectStyle(s);
-      });
-    });
-
-    // 3. 实时「阵型 × 打法」协同看板：左侧五维雷达优劣势 + 右侧代表技能与手牌
-    const dashY = styleY + 114;
-    const dashH = 226;
-    const sys = getDefenseSystem(this.formation);
-    const styleInfo = STYLE_LABELS[this.style];
-    drawPrintCard(ctx, rx, dashY, rw, dashH, { paper: false, topBandColor: styleInfo.color, topBandHeight: 5, radius: 8, shadowOffset: 5, strokeColor: THEME.INK_LINE, lineWidth: 2.5 });
-
-    // 3a. 左侧：图形化五维雷达图 + 优势/短板
-    const leftW = 266;
-    drawText(ctx, `战术画像 · ${SYSTEM_NOTE[sys]}`, rx + 14, dashY + 20, {
-      size: 12.5,
-      bold: true,
-      color: THEME.BRASS,
-    });
-
-    const baseAxes = STYLE_BASE_RADAR[this.style];
-    const sysDelta = SYSTEM_RADAR_DELTA[sys];
-    const axes = baseAxes.map((v, idx) => Math.max(20, Math.min(98, v + sysDelta[idx])));
-    this.drawTacticalRadar(
-      ctx,
-      rx + leftW / 2,
-      dashY + 102,
-      50,
-      axes,
-      ['控球', '逼抢', '防守', '边路', '反击'],
-      styleInfo.color
-    );
-
-    const pc = STYLE_PROS_CONS[this.style];
-    drawRoundRect(ctx, rx + 12, dashY + 164, leftW - 20, 26, 4, THEME.BG_PITCH_ALT, THEME.INK_LINE, 1.5);
-    drawText(ctx, `优：${fitText(ctx, pc.pros, leftW - 36, 12)}`, rx + 20, dashY + 177, {
-      size: 12,
-      bold: true,
-      color: THEME.LIME,
-    });
-    drawRoundRect(ctx, rx + 12, dashY + 194, leftW - 20, 26, 4, 'rgba(224, 58, 46, 0.22)', THEME.INK_LINE, 1.5);
-    drawText(ctx, `弱：${fitText(ctx, pc.cons, leftW - 36, 12)}`, rx + 20, dashY + 207, {
-      size: 12,
-      bold: true,
-      color: '#FCA5A5',
-    });
-
-    ctx.strokeStyle = THEME.INK_LINE;
-    ctx.lineWidth = 2;
+    // 裁剪草坪条纹
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(rx + leftW + 4, dashY + 12);
-    ctx.lineTo(rx + leftW + 4, dashY + dashH - 12);
+    ctx.roundRect(px + 1.5, py + 1.5, pw - 3, ph - 3, 7);
+    ctx.clip();
+    const stripes = 8;
+    const sw = pw / stripes;
+    for (let i = 0; i < stripes; i++) {
+      if (i % 2 === 1) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+        ctx.fillRect(px + i * sw, py, sw, ph);
+      }
+    }
+
+    // 球场标线
+    ctx.strokeStyle = 'rgba(244, 239, 228, 0.34)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(px + 8, py + 8, pw - 16, ph - 16);
+    // 中线与中圈
+    ctx.beginPath();
+    ctx.moveTo(px + pw / 2, py + 8);
+    ctx.lineTo(px + pw / 2, py + ph - 8);
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px + pw / 2, py + ph / 2, ph * 0.16, 0, Math.PI * 2);
+    ctx.stroke();
+    // 左右大禁区与小禁区
+    ctx.strokeRect(px + 8, py + ph * 0.22, pw * 0.14, ph * 0.56);
+    ctx.strokeRect(px + 8, py + ph * 0.36, pw * 0.055, ph * 0.28);
+    ctx.strokeRect(px + pw - 8 - pw * 0.14, py + ph * 0.22, pw * 0.14, ph * 0.56);
+    ctx.strokeRect(px + pw - 8 - pw * 0.055, py + ph * 0.36, pw * 0.055, ph * 0.28);
 
-    const rColX = rx + leftW + 16;
-    const rColW = rw - leftW - 28;
-
-    const styleSkill = V6_ACTIVE_SKILLS.find(s => s.source === 'style' && s.style === this.style);
-    const formSkill = V6_ACTIVE_SKILLS.find(s => s.source === 'formation' && s.formation === this.formation);
-    const repSkills = [styleSkill, formSkill].filter((x): x is NonNullable<typeof x> => !!x).slice(0, 2);
-
-    drawText(ctx, '代表主动技 (天赋解锁后 F 键瞬发)', rColX, dashY + 20, {
-      size: 12.5,
+    // 进攻方向轻提示箭头
+    drawText(ctx, t('wizard.attack_dir'), px + pw - 16, py + ph - 16, {
+      size: 10.5,
       bold: true,
-      color: THEME.LIME,
-    });
-    repSkills.forEach((sk, idx) => {
-      const cardY = dashY + 32 + idx * 44;
-      drawPrintCard(ctx, rColX, cardY, rColW, 40, { paper: true, radius: 5, shadowOffset: 2, strokeColor: THEME.INK_LINE, lineWidth: 1.8 });
-      drawBadge(ctx, rColX + 6, cardY + 8, 54, 24, sk.source === 'formation' ? '阵型技' : '流派技', THEME.BG_PANEL, THEME.LIME);
-      drawText(ctx, sk.name, rColX + 66, cardY + 13, { size: 13, bold: true, color: THEME.PAPER_INK });
-      drawText(ctx, fitText(ctx, `${sk.situationLabel} · ${sk.instantLabel}`, rColW - 74, 12), rColX + 66, cardY + 30, {
-        size: 12,
-        color: THEME.PAPER_MUTED,
-      });
+      color: 'rgba(244, 239, 228, 0.40)',
+      align: 'right',
     });
 
-    const styleDir = V6_DIRECTIVES.find(d => d.source === 'style' && d.style === this.style && d.route === 'steady');
-    const formDir = V6_DIRECTIVES.find(d => d.source === 'formation' && d.formation === this.formation)
-      ?? V6_DIRECTIVES.find(d => d.source === 'style' && d.style === this.style && d.id !== styleDir?.id);
-    const repDirs = [styleDir, formDir].filter((x): x is NonNullable<typeof x> => !!x).slice(0, 2);
+    // 11 人站位点与位置标签
+    const slots = FORMATIONS[this.formation] ?? [];
+    for (const slot of slots) {
+      const dx = px + 26 + (slot.baseX / 88) * (pw - 64);
+      const dy = py + 24 + (slot.baseY / 68) * (ph - 48);
+      const isGk = slot.role === 'GK';
 
-    const dirTitleY = dashY + 125;
-    drawText(ctx, '代表临场手牌 (比赛四赛段拍板)', rColX, dirTitleY, {
-      size: 12.5,
-      bold: true,
-      color: THEME.BRASS,
-    });
-    repDirs.forEach((d, idx) => {
-      const cardY = dirTitleY + 12 + idx * 45;
-      const zCol = ASTROLABE_ZONE_COLOR[d.zone];
-      drawPrintCard(ctx, rColX, cardY, rColW, 41, { paper: true, radius: 5, shadowOffset: 2, strokeColor: THEME.INK_LINE, lineWidth: 1.8 });
-      ctx.fillStyle = zCol;
-      ctx.fillRect(rColX + 2, cardY + 4, 4, 33);
-      drawBadge(ctx, rColX + 10, cardY + 9, 44, 24, `${d.tpCost}TP`, THEME.BG_PANEL, THEME.BRASS);
-      drawText(ctx, `${d.name} (${ASTROLABE_ZONE_LABEL[d.zone]}·${d.tendency === 'ATK' ? '攻' : '守'})`, rColX + 60, cardY + 13, {
-        size: 12.5,
+      ctx.fillStyle = 'rgba(4, 12, 8, 0.45)';
+      ctx.beginPath();
+      ctx.arc(dx + 1.5, dy + 2, 13.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isGk ? '#EAB308' : accentColor;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#F5EFE2';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      drawText(ctx, slot.role, dx, dy + 0.5, {
+        size: slot.role.length >= 3 ? 8.5 : 10,
         bold: true,
-        color: THEME.PAPER_INK,
+        color: isGk ? THEME.PAPER_INK : '#F8FAFC',
+        align: 'center',
+        mono: true,
       });
-      drawText(ctx, fitText(ctx, d.benefitSummary, rColW - 68, 12), rColX + 60, cardY + 30, {
-        size: 12,
-        bold: true,
-        color: '#15803D',
-      });
-    });
+    }
 
+    ctx.restore();
     ctx.restore();
   }
 

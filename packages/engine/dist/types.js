@@ -2,6 +2,7 @@
  * @fm-league/engine - 核心类型与球场常量定义
  * 零平台依赖，适用于 Node / 浏览器 / Steam / 微信小游戏
  */
+import { et } from './i18nBridge';
 export const PITCH = {
     LENGTH: 105,
     WIDTH: 68,
@@ -21,7 +22,7 @@ export const SIM_CONFIG = {
 };
 export const TACTICAL_PRESETS = {
     balanced: {
-        name: '均衡阵地',
+        get name() { return et('style.balanced', 'Balanced'); },
         lineHeight: 2,
         widthScale: 1.0,
         directness: 0.50,
@@ -31,7 +32,7 @@ export const TACTICAL_PRESETS = {
         shootBias: 1.02,
     },
     tiki_taka: {
-        name: '传控渗透',
+        get name() { return et('style.tiki_taka', 'Tiki-Taka'); },
         lineHeight: 4,
         widthScale: 0.90,
         directness: 0.46,
@@ -41,7 +42,7 @@ export const TACTICAL_PRESETS = {
         shootBias: 1.12,
     },
     gegenpress: {
-        name: '高位逼抢',
+        get name() { return et('style.gegenpress', 'Gegenpress'); },
         lineHeight: 6,
         widthScale: 1.02,
         directness: 0.60,
@@ -51,33 +52,33 @@ export const TACTICAL_PRESETS = {
         shootBias: 1.12,
     },
     counter: {
-        name: '快速反击',
-        lineHeight: -6,
+        get name() { return et('style.counter', 'Counter'); },
+        lineHeight: -4,
         widthScale: 0.96,
-        directness: 0.82,
+        directness: 0.72,
         tempo: 1.10,
-        pressDistance: 11,
+        pressDistance: 12,
         pressIntensity: 0.95,
         shootBias: 1.16,
     },
     wing_play: {
-        name: '两翼齐飞',
+        get name() { return et('style.wing_play', 'Wing Play'); },
         lineHeight: 4,
         widthScale: 1.07,
         directness: 0.57,
-        tempo: 1.04,
+        tempo: 1.07,
         pressDistance: 14,
         pressIntensity: 1.04,
-        shootBias: 1.02,
+        shootBias: 1.08,
     },
     park_bus: {
-        name: '铁桶防反',
+        get name() { return et('style.park_bus', 'Park the Bus'); },
         lineHeight: -6,
         widthScale: 0.90,
         directness: 0.78,
         tempo: 1.04,
         pressDistance: 11,
         pressIntensity: 0.95,
-        shootBias: 1.08,
+        shootBias: 1.03,
     },
 };

@@ -7,19 +7,41 @@
  */
 
 import { ACHIEVEMENTS } from '../../../core/src/Achievements';
+import { formatAmount, t, tStyleName, tTierName } from '../../../core/src/i18n';
 import { LeagueManager } from '../../../core/src/LeagueManager';
+import { META_BRANCHES } from '../../../core/src/MetaTree';
+import { getClubDisplayName } from '../../../core/src/regions';
 import {
+  HonorBoardCategory,
   HonorBoardItem,
   HonorBoardPinStyle,
   HonorBoardTheme,
+  MetaBranch,
   NewspaperClipping,
   ShowcaseItemKind,
   ShowcasePinItem,
 } from '../../../core/src/types';
-import { getRelicDescAtLevel, getRelicLevel, V6_RELICS } from '../../../core/src/v6/AstrolabeManager';
-import { V6_ACTIVE_SKILLS } from '../../../core/src/v6/skillsCatalog';
+import {
+  getAllTacticalBooksProgress,
+  getMasterySealLevelInfo,
+  getRelicDescAtLevel,
+  getRelicLevel,
+  STYLE_LABELS,
+  SYSTEM_LABELS,
+  V6_RELICS,
+} from '../../../core/src/v6/AstrolabeManager';
+import { V6_DIRECTIVES, V6_DIRECTIVE_MAP } from '../../../core/src/v6/directivesCatalog';
+import { V6_FUSION_KEYSTONES, V6_FUSION_MAP } from '../../../core/src/v6/passivesAndFusionsCatalog';
+import { V6_ACTIVE_SKILLS, V6_ACTIVE_SKILL_MAP } from '../../../core/src/v6/skillsCatalog';
 import type { V6RelicId } from '../../../core/src/v6/types';
-import { ArtAssetId, AssetLoader, getNewsPhotoLayers, getRelicAssetId, getSkillAssetId } from '../AssetLoader';
+import {
+  ArtAssetId,
+  AssetLoader,
+  getDirectiveAssetId,
+  getNewsPhotoLayers,
+  getRelicAssetId,
+  getSkillAssetId,
+} from '../AssetLoader';
 import {
   drawBadge,
   drawBroadcastHeader,
@@ -38,7 +60,7 @@ import {
 } from '../CanvasKit';
 import { drawClubCrest } from '../ClubVisuals';
 import { SoundEngine } from '../SoundEngine';
-import { THEME, VIEWPORT } from '../Theme';
+import { IS_MOBILE, THEME, VIEWPORT } from '../Theme';
 import { drawIcon, IconName } from '../VectorIcons';
 
 export interface TrophyCatalogEntry {
@@ -53,29 +75,29 @@ export interface TrophyCatalogEntry {
 }
 
 export const TROPHY_CATALOG: TrophyCatalogEntry[] = [
-  { id: 'league_t7', title: 'T7 社区业余联赛冠军杯', shortTitle: 'T7 业余冠军', category: 'league', artId: 'trophy_league_t7_amateur', unlockHint: '夺得第 7 级社区业余联赛总冠军', lore: '锈迹与草皮泥点见证梦开始的地方，每一座王朝都从社区球场起步。', accent: '#CD7F32' },
-  { id: 'league_t6', title: 'T6 地区联赛冠军杯', shortTitle: 'T6 地区冠军', category: 'league', artId: 'trophy_league_t6_district', unlockHint: '夺得第 6 级地区联赛总冠军', lore: '走出街区、称霸整座城市的铜质高脚杯，看台上第一次响起整齐的助威歌。', accent: '#D97706' },
-  { id: 'league_t5', title: 'T5 丙级联赛冠军杯', shortTitle: 'T5 丙级冠军', category: 'league', artId: 'trophy_league_t5_tier5', unlockHint: '夺得第 5 级丙级联赛总冠军', lore: '迈入职业足球序列的首座正式银杯，标志着俱乐部告别半职业时代。', accent: '#94A3B8' },
-  { id: 'league_t4', title: 'T4 乙级联赛冠军杯', shortTitle: 'T4 乙级冠军', category: 'league', artId: 'trophy_league_t4_tier4', unlockHint: '夺得第 4 级乙级联赛总冠军', lore: '双耳纯银奖杯，唯有经受住漫长双循环赛程考验的铁血之师方能举起。', accent: '#CBD5E1' },
-  { id: 'league_t3', title: 'T3 甲级联赛冠军杯', shortTitle: 'T3 甲级冠军', category: 'league', artId: 'trophy_league_t3_tier3', unlockHint: '夺得第 3 级甲级联赛总冠军', lore: '鎏金束腰杯身，距离次级巅峰与全国转播聚光灯仅一步之遥。', accent: '#F59E0B' },
-  { id: 'league_t2', title: 'T2 冠军联赛金杯', shortTitle: 'T2 冠联金杯', category: 'league', artId: 'trophy_league_t2_championship', unlockHint: '夺得第 2 级冠军联赛总冠军', lore: '最残酷的冲超修罗场桂冠，捧起它便拿到了顶级联赛的入场券。', accent: '#FBBF24' },
-  { id: 'league_t1', title: 'T1 超级联赛大耳朵圣杯', shortTitle: 'T1 超级联赛', category: 'league', artId: 'trophy_league_t1_super', unlockHint: '夺得第 1 级超级联赛总冠军', lore: '足球金字塔之巅的至高荣耀，刻满冠军年份的纯金底座将永载史册。', accent: '#FDE047' },
+  { id: 'league_t7', title: 'trophy.cat.league_t7.title', shortTitle: 'trophy.cat.league_t7.short', category: 'league', artId: 'trophy_league_t7_amateur', unlockHint: 'trophy.cat.league_t7.hint', lore: 'trophy.cat.league_t7.lore', accent: '#CD7F32' },
+  { id: 'league_t6', title: 'trophy.cat.league_t6.title', shortTitle: 'trophy.cat.league_t6.short', category: 'league', artId: 'trophy_league_t6_district', unlockHint: 'trophy.cat.league_t6.hint', lore: 'trophy.cat.league_t6.lore', accent: '#D97706' },
+  { id: 'league_t5', title: 'trophy.cat.league_t5.title', shortTitle: 'trophy.cat.league_t5.short', category: 'league', artId: 'trophy_league_t5_tier5', unlockHint: 'trophy.cat.league_t5.hint', lore: 'trophy.cat.league_t5.lore', accent: '#94A3B8' },
+  { id: 'league_t4', title: 'trophy.cat.league_t4.title', shortTitle: 'trophy.cat.league_t4.short', category: 'league', artId: 'trophy_league_t4_tier4', unlockHint: 'trophy.cat.league_t4.hint', lore: 'trophy.cat.league_t4.lore', accent: '#CBD5E1' },
+  { id: 'league_t3', title: 'trophy.cat.league_t3.title', shortTitle: 'trophy.cat.league_t3.short', category: 'league', artId: 'trophy_league_t3_tier3', unlockHint: 'trophy.cat.league_t3.hint', lore: 'trophy.cat.league_t3.lore', accent: '#F59E0B' },
+  { id: 'league_t2', title: 'trophy.cat.league_t2.title', shortTitle: 'trophy.cat.league_t2.short', category: 'league', artId: 'trophy_league_t2_championship', unlockHint: 'trophy.cat.league_t2.hint', lore: 'trophy.cat.league_t2.lore', accent: '#FBBF24' },
+  { id: 'league_t1', title: 'trophy.cat.league_t1.title', shortTitle: 'trophy.cat.league_t1.short', category: 'league', artId: 'trophy_league_t1_super', unlockHint: 'trophy.cat.league_t1.hint', lore: 'trophy.cat.league_t1.lore', accent: '#FDE047' },
 
-  { id: 'golden_boot', title: '赛季联赛金靴奖', shortTitle: '联赛金靴', category: 'milestone', artId: 'trophy_golden_boot', unlockHint: '本队球员荣膺单赛季联赛射手王', lore: '纯金锻造的战靴雕塑，献给在禁区内一剑封喉的顶级杀手。', accent: '#F59E0B' },
-  { id: 'golden_glove', title: '赛季联赛金手套奖', shortTitle: '联赛金手套', category: 'milestone', artId: 'trophy_golden_glove', unlockHint: '本队门将荣膺单赛季零封王', lore: '属于最后一道铁闸的最高褒奖，用一次次神扑守护球门不失。', accent: '#34D399' },
-  { id: 'golden_ball', title: '赛季最佳金球奖', shortTitle: '赛季金球', category: 'milestone', artId: 'trophy_golden_ball', unlockHint: '率队夺得联赛冠军并诞生赛季 MVP', lore: '璀璨金球加冕队内绝对核心，记录一个近乎完美的夺冠赛季。', accent: '#FDE047' },
-  { id: 'salver_plate', title: '常规赛优胜银盘', shortTitle: '常规赛银盘', category: 'milestone', artId: 'trophy_salver_plate', unlockHint: '常规赛阶段排名第 1', lore: '雕花纯银礼盘，嘉奖整个常规赛最稳定、最具统治力的领跑者。', accent: '#CBD5E1' },
-  { id: 'dynasty_crown', title: '双冠王朝皇冠', shortTitle: '王朝皇冠', category: 'milestone', artId: 'trophy_dynasty_crown', unlockHint: '执教生涯累计夺得 2 座及以上总冠军', lore: '镶嵌红宝石的复古王冠，象征俱乐部已建立难以撼动的铁血王朝。', accent: '#EF4444' },
-  { id: 'tactical_master', title: '战术宗师纪念杯', shortTitle: '战术宗师', category: 'milestone', artId: 'trophy_tactical_master', unlockHint: '解锁成就「流派成型」或「配方大师」', lore: '献给将阵型哲学、手牌连携与词条共振融会贯通的绿茵棋手。', accent: '#38BDF8' },
-  { id: 'silver_urn', title: '零封铁闸银壶', shortTitle: '铁闸银壶', category: 'milestone', artId: 'trophy_silver_urn', unlockHint: '解锁成就「零封铁闸」', lore: '古典双耳银壶，铭刻密不透风的防守纪律与全队协防意识。', accent: '#94A3B8' },
-  { id: 'bronze_wood', title: '戴帽锋线橡木盾', shortTitle: '戴帽橡木盾', category: 'milestone', artId: 'trophy_bronze_wood', unlockHint: '解锁成就「戴帽时刻」', lore: '青铜浮雕配胡桃木盾座，纪念单场连入三球的个人英雄主义之夜。', accent: '#D97706' },
-  { id: 'modern_spiral', title: '觉醒潜能螺旋杯', shortTitle: '觉醒螺旋杯', category: 'milestone', artId: 'trophy_modern_spiral', unlockHint: '解锁成就「慧眼识珠」', lore: '流线型现代雕塑杯，见证隐藏特质在绿茵场上绽放的瞬间。', accent: '#A78BFA' },
-  { id: 'twin_pillar', title: '名帅基石双柱杯', shortTitle: '名帅双柱杯', category: 'milestone', artId: 'trophy_twin_pillar', unlockHint: '解锁成就「名帅之路」', lore: '双柱擎天之姿，表彰在青训、球探与财政建设上达到满级造诣的主帅。', accent: '#FBBF24' },
+  { id: 'golden_boot', title: 'trophy.cat.golden_boot.title', shortTitle: 'trophy.cat.golden_boot.short', category: 'milestone', artId: 'trophy_golden_boot', unlockHint: 'trophy.cat.golden_boot.hint', lore: 'trophy.cat.golden_boot.lore', accent: '#F59E0B' },
+  { id: 'golden_glove', title: 'trophy.cat.golden_glove.title', shortTitle: 'trophy.cat.golden_glove.short', category: 'milestone', artId: 'trophy_golden_glove', unlockHint: 'trophy.cat.golden_glove.hint', lore: 'trophy.cat.golden_glove.lore', accent: '#34D399' },
+  { id: 'golden_ball', title: 'trophy.cat.golden_ball.title', shortTitle: 'trophy.cat.golden_ball.short', category: 'milestone', artId: 'trophy_golden_ball', unlockHint: 'trophy.cat.golden_ball.hint', lore: 'trophy.cat.golden_ball.lore', accent: '#FDE047' },
+  { id: 'salver_plate', title: 'trophy.cat.salver_plate.title', shortTitle: 'trophy.cat.salver_plate.short', category: 'milestone', artId: 'trophy_salver_plate', unlockHint: 'trophy.cat.salver_plate.hint', lore: 'trophy.cat.salver_plate.lore', accent: '#CBD5E1' },
+  { id: 'dynasty_crown', title: 'trophy.cat.dynasty_crown.title', shortTitle: 'trophy.cat.dynasty_crown.short', category: 'milestone', artId: 'trophy_dynasty_crown', unlockHint: 'trophy.cat.dynasty_crown.hint', lore: 'trophy.cat.dynasty_crown.lore', accent: '#EF4444' },
+  { id: 'tactical_master', title: 'trophy.cat.tactical_master.title', shortTitle: 'trophy.cat.tactical_master.short', category: 'milestone', artId: 'trophy_tactical_master', unlockHint: 'trophy.cat.tactical_master.hint', lore: 'trophy.cat.tactical_master.lore', accent: '#38BDF8' },
+  { id: 'silver_urn', title: 'trophy.cat.silver_urn.title', shortTitle: 'trophy.cat.silver_urn.short', category: 'milestone', artId: 'trophy_silver_urn', unlockHint: 'trophy.cat.silver_urn.hint', lore: 'trophy.cat.silver_urn.lore', accent: '#94A3B8' },
+  { id: 'bronze_wood', title: 'trophy.cat.bronze_wood.title', shortTitle: 'trophy.cat.bronze_wood.short', category: 'milestone', artId: 'trophy_bronze_wood', unlockHint: 'trophy.cat.bronze_wood.hint', lore: 'trophy.cat.bronze_wood.lore', accent: '#D97706' },
+  { id: 'modern_spiral', title: 'trophy.cat.modern_spiral.title', shortTitle: 'trophy.cat.modern_spiral.short', category: 'milestone', artId: 'trophy_modern_spiral', unlockHint: 'trophy.cat.modern_spiral.hint', lore: 'trophy.cat.modern_spiral.lore', accent: '#A78BFA' },
+  { id: 'twin_pillar', title: 'trophy.cat.twin_pillar.title', shortTitle: 'trophy.cat.twin_pillar.short', category: 'milestone', artId: 'trophy_twin_pillar', unlockHint: 'trophy.cat.twin_pillar.hint', lore: 'trophy.cat.twin_pillar.lore', accent: '#FBBF24' },
 
-  { id: 'cup_fa', title: '季后赛争冠典藏杯', shortTitle: '争冠典藏杯', category: 'cup', artId: 'trophy_cup_fa', unlockHint: '任意赛季常规赛排名前 3 晋级冲级/争冠区', lore: '古典足总杯形制，纪念俱乐部跻身赛季最高舞台的荣耀征程。', accent: '#CBD5E1' },
-  { id: 'cup_league', title: '火力全开联赛杯', shortTitle: '火力联赛杯', category: 'cup', artId: 'trophy_cup_league', unlockHint: '单赛季联赛总进球达到 35 球及以上', lore: '三耳银杯，专门授予用狂风骤雨般进攻火力征服观众席的球队。', accent: '#60A5FA' },
-  { id: 'cup_super', title: '卫冕传奇超级杯', shortTitle: '卫冕超级杯', category: 'cup', artId: 'trophy_cup_super', unlockHint: '执教生涯累计夺得 2 次及以上联赛总冠军', lore: '鎏金盾形高杯，属于一次次站上巅峰并捍卫王者尊严的冠军之师。', accent: '#F59E0B' },
-  { id: 'cup_continental', title: '洲际荣耀圣杯', shortTitle: '洲际圣杯', category: 'cup', artId: 'trophy_cup_continental', unlockHint: '称霸 T1 超级联赛，代表联赛站上洲际之巅', lore: '镶金带翼的传世圣杯，是整个荣誉陈列馆最耀眼的镇馆之宝。', accent: '#FDE047' },
+  { id: 'cup_fa', title: 'trophy.cat.cup_fa.title', shortTitle: 'trophy.cat.cup_fa.short', category: 'cup', artId: 'trophy_cup_fa', unlockHint: 'trophy.cat.cup_fa.hint', lore: 'trophy.cat.cup_fa.lore', accent: '#CBD5E1' },
+  { id: 'cup_league', title: 'trophy.cat.cup_league.title', shortTitle: 'trophy.cat.cup_league.short', category: 'cup', artId: 'trophy_cup_league', unlockHint: 'trophy.cat.cup_league.hint', lore: 'trophy.cat.cup_league.lore', accent: THEME.BLUE_LIGHT },
+  { id: 'cup_super', title: 'trophy.cat.cup_super.title', shortTitle: 'trophy.cat.cup_super.short', category: 'cup', artId: 'trophy_cup_super', unlockHint: 'trophy.cat.cup_super.hint', lore: 'trophy.cat.cup_super.lore', accent: '#F59E0B' },
+  { id: 'cup_continental', title: 'trophy.cat.cup_continental.title', shortTitle: 'trophy.cat.cup_continental.short', category: 'cup', artId: 'trophy_cup_continental', unlockHint: 'trophy.cat.cup_continental.hint', lore: 'trophy.cat.cup_continental.lore', accent: '#FDE047' },
 ];
 
 export interface HeritageKeepsakeEntry {
@@ -92,31 +114,31 @@ export interface HeritageKeepsakeEntry {
 export const HERITAGE_CATALOG: HeritageKeepsakeEntry[] = [
   {
     id: 'merina_debut_2006',
-    title: '梅利纳 2006 出道复古海报',
-    shortTitle: '梅利纳出道海报',
+    title: 'trophy.her.meledona.title',
+    shortTitle: 'trophy.her.meledona.short',
     yearTag: 'DEBUT 2006 · #10',
-    subtitle: '俱乐部青训旧藏 · 18 岁一线队首秀纪念',
-    lore: '2006 年秋，18 岁的梅利纳身披 10 号球衣在这座老球场完成一线队首秀，一记 30 米落叶球至今仍是老球迷茶余饭后的谈资。二十年后他重返故土，海报却一直留在主帅战术黑板上。',
+    subtitle: 'trophy.her.meledona.sub',
+    lore: 'trophy.her.meledona.lore',
     artId: 'poster_merina_debut',
     accent: THEME.VERMILION,
   },
   {
     id: 'old_glory_1998',
-    title: '1998 丙级联赛亚军 · 发黄剪报',
-    shortTitle: '1998 丙级亚军剪报',
-    yearTag: '城市体育报 · 1998.05',
-    subtitle: '俱乐部历史最高排名 · 老球场最后荣光',
-    lore: '“差一分冲乙！”——1998 年那个雨夜，老看台最后一次座无虚席。此后二十年因资金断链与青训流失，俱乐部一路跌回第 7 级社区业余联赛，只剩这张沾着茶渍的剪报证明它曾经辉煌过。',
+    title: 'trophy.her.1998.title',
+    shortTitle: 'trophy.her.1998.short',
+    yearTag: 'trophy.her.1998.year',
+    subtitle: 'trophy.her.1998.sub',
+    lore: 'trophy.her.1998.lore',
     artId: 'prologue_04_hometown_club',
     accent: THEME.BRASS,
   },
   {
     id: 'old_cup_2006',
-    title: '2006 地区杯冠军 · 褪色锦旗与旧票根',
-    shortTitle: '2006 地区杯旧锦旗',
+    title: 'trophy.her.2006.title',
+    shortTitle: 'trophy.her.2006.short',
     yearTag: 'DIST. CUP · 2006',
-    subtitle: '陈列室最后一座锦标 · 89 分钟绝杀留念',
-    lore: '俱乐部陈列室里最后一座像样的锦标——2006 年地区杯决赛第 89 分钟，18 岁的梅利纳替补绝杀。锦旗流苏已经泛白，附带一张 ¥5 主场 B 区旧票根，那之后奖杯柜空了整整二十年。',
+    subtitle: 'trophy.her.2006.sub',
+    lore: 'trophy.her.2006.lore',
     artId: 'trophy_bronze_wood',
     accent: '#D97706',
   },
@@ -131,22 +153,22 @@ interface SkillStickerDef {
 }
 
 const SKILL_STICKER_DEFS: SkillStickerDef[] = [
-  { id: 'skill_scalpel_pass', title: '手术刀直塞', artId: 'skill_scalpel_pass', desc: '撕裂对手防线肋部的精准地面渗透传球。', accent: '#22D3EE' },
-  { id: 'skill_tiki_flow', title: '传控行云流水', artId: 'skill_tiki_flow', desc: '高频一脚出球与三角传递，牢牢掌控中场节奏。', accent: '#06B6D4' },
-  { id: 'skill_dribble_foul', title: '灵巧过人造犯规', artId: 'skill_dribble_foul', desc: '禁区前沿变向摆脱，迫使对手交出致命定位球。', accent: '#38BDF8' },
-  { id: 'skill_gegenpress_swarm', title: '高位围猎反抢', artId: 'skill_gegenpress_swarm', desc: '丢球后三秒就地合围，将对手压死在半场出球点。', accent: '#F43F5E' },
-  { id: 'skill_blitz_counter', title: '闪电防反突击', artId: 'skill_blitz_counter', desc: '断球瞬间全速纵向推进，直插对手身后空当。', accent: '#A855F7' },
-  { id: 'skill_solo_finish', title: '单刀冷静终结', artId: 'skill_solo_finish', desc: '面对出击门将从容推射远角，一锤定音。', accent: '#EF4444' },
-  { id: 'skill_power_volley', title: '重炮凌空世界波', artId: 'skill_power_volley', desc: '禁区外迎球怒射，皮球如出膛炮弹直挂死角。', accent: '#F97316' },
-  { id: 'skill_aerial_header', title: '空霸强力头槌', artId: 'skill_aerial_header', desc: '后点力压中卫高高跃起，精准砸向球门死角。', accent: '#F59E0B' },
-  { id: 'skill_wing_switch', title: '两翼大范围转移', artId: 'skill_wing_switch', desc: '跨越球场的精准斜长传，瞬间拉开边路走廊。', accent: '#EAB308' },
-  { id: 'skill_long_ball', title: '过顶长传制导', artId: 'skill_long_ball', desc: '越过中场缠斗的精确制导长传，直接连线锋线尖刀。', accent: '#3B82F6' },
-  { id: 'skill_gk_save', title: '门神极限扑救', artId: 'skill_gk_save', desc: '舒展双臂单掌托出必进球，提振整条后防士气。', accent: '#10B981' },
-  { id: 'skill_gk_launch', title: '门将手抛快发', artId: 'skill_gk_launch', desc: '没收皮球后第一时间精准手抛，瞬间发动反击。', accent: '#14B8A6' },
-  { id: 'skill_slide_tackle', title: '精准倒地铲断', artId: 'skill_slide_tackle', desc: '电光火石间干净利落地断下对手脚下球。', accent: '#22C55E' },
-  { id: 'skill_iron_fortress', title: '禁区钢铁防线', artId: 'skill_iron_fortress', desc: '全员落位封堵射门线路，筑起密不透风的城墙。', accent: '#16A34A' },
-  { id: 'skill_captain_roar', title: '老队长的怒吼', artId: 'skill_captain_roar', desc: '振臂高呼唤醒全队斗志，逆境中稳住军心。', accent: '#FBBF24' },
-  { id: 'skill_total_football_ult', title: '全攻全守终极奥义', artId: 'skill_total_football_ult', desc: '十一人无间换位与压迫，足球哲学的终极形态。', accent: '#FDE047' },
+  { id: 'skill_scalpel_pass', title: 'trophy.sk.skill_scalpel_pass.title', artId: 'skill_scalpel_pass', desc: 'trophy.sk.skill_scalpel_pass.desc', accent: '#22D3EE' },
+  { id: 'skill_tiki_flow', title: 'trophy.sk.skill_tiki_flow.title', artId: 'skill_tiki_flow', desc: 'trophy.sk.skill_tiki_flow.desc', accent: '#06B6D4' },
+  { id: 'skill_dribble_foul', title: 'trophy.sk.skill_dribble_foul.title', artId: 'skill_dribble_foul', desc: 'trophy.sk.skill_dribble_foul.desc', accent: '#38BDF8' },
+  { id: 'skill_gegenpress_swarm', title: 'trophy.sk.skill_gegenpress_swarm.title', artId: 'skill_gegenpress_swarm', desc: 'trophy.sk.skill_gegenpress_swarm.desc', accent: '#F43F5E' },
+  { id: 'skill_blitz_counter', title: 'trophy.sk.skill_blitz_counter.title', artId: 'skill_blitz_counter', desc: 'trophy.sk.skill_blitz_counter.desc', accent: '#A855F7' },
+  { id: 'skill_solo_finish', title: 'trophy.sk.skill_solo_finish.title', artId: 'skill_solo_finish', desc: 'trophy.sk.skill_solo_finish.desc', accent: '#EF4444' },
+  { id: 'skill_power_volley', title: 'trophy.sk.skill_power_volley.title', artId: 'skill_power_volley', desc: 'trophy.sk.skill_power_volley.desc', accent: '#F97316' },
+  { id: 'skill_aerial_header', title: 'trophy.sk.skill_aerial_header.title', artId: 'skill_aerial_header', desc: 'trophy.sk.skill_aerial_header.desc', accent: '#F59E0B' },
+  { id: 'skill_wing_switch', title: 'trophy.sk.skill_wing_switch.title', artId: 'skill_wing_switch', desc: 'trophy.sk.skill_wing_switch.desc', accent: '#EAB308' },
+  { id: 'skill_long_ball', title: 'trophy.sk.skill_long_ball.title', artId: 'skill_long_ball', desc: 'trophy.sk.skill_long_ball.desc', accent: '#3B82F6' },
+  { id: 'skill_gk_save', title: 'trophy.sk.skill_gk_save.title', artId: 'skill_gk_save', desc: 'trophy.sk.skill_gk_save.desc', accent: '#10B981' },
+  { id: 'skill_gk_launch', title: 'trophy.sk.skill_gk_launch.title', artId: 'skill_gk_launch', desc: 'trophy.sk.skill_gk_launch.desc', accent: '#14B8A6' },
+  { id: 'skill_slide_tackle', title: 'trophy.sk.skill_slide_tackle.title', artId: 'skill_slide_tackle', desc: 'trophy.sk.skill_slide_tackle.desc', accent: '#22C55E' },
+  { id: 'skill_iron_fortress', title: 'trophy.sk.skill_iron_fortress.title', artId: 'skill_iron_fortress', desc: 'trophy.sk.skill_iron_fortress.desc', accent: '#16A34A' },
+  { id: 'skill_captain_roar', title: 'trophy.sk.skill_captain_roar.title', artId: 'skill_captain_roar', desc: 'trophy.sk.skill_captain_roar.desc', accent: '#FBBF24' },
+  { id: 'skill_total_football_ult', title: 'trophy.sk.skill_total_football_ult.title', artId: 'skill_total_football_ult', desc: 'trophy.sk.skill_total_football_ult.desc', accent: '#FDE047' },
 ];
 
 interface RewardStickerDef {
@@ -159,26 +181,26 @@ interface RewardStickerDef {
 }
 
 const REWARD_STICKER_DEFS: RewardStickerDef[] = [
-  { id: 'v6_borrow_fusion', title: '跨界奇点借用', artId: 'v6_borrow_fusion', group: '肉鸽补强', desc: '单赛季临时借用未解锁的天赋融合奇点，打造奇兵流派。', accent: '#FDE047' },
-  { id: 'reward_stat_boost', title: '核心属性精训', artId: 'reward_stat_boost', group: '肉鸽补强', desc: '赛后特训强化关键球员的核心比赛属性。', accent: '#22C55E' },
-  { id: 'reward_line_boost', title: '整条战线升格', artId: 'reward_line_boost', group: '肉鸽补强', desc: '锋线、中场或防线整体获得赛季战力增幅。', accent: '#3B82F6' },
-  { id: 'reward_trait_forge', title: '特质熔炉觉醒', artId: 'reward_trait_forge', group: '肉鸽补强', desc: '为队内核心锻造或觉醒稀有比赛特质。', accent: '#A855F7' },
-  { id: 'reward_tactical_pact', title: '战术密约契书', artId: 'reward_tactical_pact', group: '肉鸽补强', desc: '签下高风险高回报的赛季战术契约。', accent: '#EF4444' },
-  { id: 'reward_chemistry_forge', title: '更衣室默契锻造', artId: 'reward_chemistry_forge', group: '肉鸽补强', desc: '大幅提升首发搭档之间的绿线化学反应。', accent: '#10B981' },
-  { id: 'reward_event_morale', title: '士气沸腾时刻', artId: 'reward_event_morale', group: '肉鸽补强', desc: '赛后更衣室嘉奖与媒体造势，令全队士气高涨。', accent: '#F59E0B' },
-  { id: 'perk_attack', title: '进攻流派词条', artId: 'perk_attack', group: '流派词条', desc: '强化射门终结、边路突击与禁区抢点的进攻词条系。', accent: '#EF4444' },
-  { id: 'perk_defense', title: '铁血防守词条', artId: 'perk_defense', group: '流派词条', desc: '强化拦截封堵、门将扑救与防线抗压的防守词条系。', accent: '#10B981' },
-  { id: 'perk_control', title: '节奏掌控词条', artId: 'perk_control', group: '流派词条', desc: '强化传导组织、体能续航与临场指令效率的掌控词条系。', accent: '#3B82F6' },
-  { id: 'pack_recruit', title: '球探引援盲盒', artId: 'pack_recruit', group: '赛后卡包', desc: '开启球探推荐的潜力股与即战力球员包。', accent: '#38BDF8' },
-  { id: 'pack_tactics', title: '战术大师卡包', artId: 'pack_tactics', group: '赛后卡包', desc: '获取临场指令附魔与手牌超频强化的战术包。', accent: '#F59E0B' },
-  { id: 'pack_perk', title: '流派词条盲盒', artId: 'pack_perk', group: '赛后卡包', desc: '三选一赛季 Rogue 词条，凑齐同系激活共振。', accent: '#A855F7' },
-  { id: 'pack_relic', title: '战术传承宝箱', artId: 'pack_relic', group: '赛后卡包', desc: '开出改变整季规则的强力战术传承或传承升星。', accent: '#FDE047' },
-  { id: 'pack_line', title: '战线特训卡包', artId: 'pack_line', group: '赛后卡包', desc: '定向强化门将、后卫、中场或前锋线的集体能力。', accent: '#22C55E' },
-  { id: 'pack_chemistry', title: '默契羁绊卡包', artId: 'pack_chemistry', group: '赛后卡包', desc: '催化锋线双煞与中后场铁三角的默契连线。', accent: '#14B8A6' },
-  { id: 'pack_gamble', title: '豪赌奇兵卡包', artId: 'pack_gamble', group: '赛后卡包', desc: '高波动、高上限的搏命型补强盲盒。', accent: '#EF4444' },
-  { id: 'pack_pact', title: '禁区密约卡包', artId: 'pack_pact', group: '赛后卡包', desc: '与神秘经纪人或战术顾问缔结特殊赛季协议。', accent: '#F97316' },
-  { id: 'pack_trait', title: '特质觉醒卡包', artId: 'pack_trait', group: '赛后卡包', desc: '激发队内关键球员隐藏潜能的稀有卡包。', accent: '#C084FC' },
-  { id: 'pack_event', title: '更衣室奇遇包', artId: 'pack_event', group: '赛后卡包', desc: '触发俱乐部突发事件与额外声望红利。', accent: '#FBBF24' },
+  { id: 'v6_borrow_fusion', title: 'trophy.rw.v6_borrow_fusion.title', artId: 'v6_borrow_fusion', group: 'trophy.rw.grp.post', desc: 'trophy.rw.v6_borrow_fusion.desc', accent: '#FDE047' },
+  { id: 'reward_stat_boost', title: 'trophy.rw.reward_stat_boost.title', artId: 'reward_stat_boost', group: 'trophy.rw.grp.post', desc: 'trophy.rw.reward_stat_boost.desc', accent: '#22C55E' },
+  { id: 'reward_line_boost', title: 'trophy.rw.reward_line_boost.title', artId: 'reward_line_boost', group: 'trophy.rw.grp.post', desc: 'trophy.rw.reward_line_boost.desc', accent: '#3B82F6' },
+  { id: 'reward_trait_forge', title: 'trophy.rw.reward_trait_forge.title', artId: 'reward_trait_forge', group: 'trophy.rw.grp.post', desc: 'trophy.rw.reward_trait_forge.desc', accent: '#A855F7' },
+  { id: 'reward_tactical_pact', title: 'trophy.rw.reward_tactical_pact.title', artId: 'reward_tactical_pact', group: 'trophy.rw.grp.post', desc: 'trophy.rw.reward_tactical_pact.desc', accent: '#EF4444' },
+  { id: 'reward_chemistry_forge', title: 'trophy.rw.reward_chemistry_forge.title', artId: 'reward_chemistry_forge', group: 'trophy.rw.grp.post', desc: 'trophy.rw.reward_chemistry_forge.desc', accent: '#10B981' },
+  { id: 'reward_event_morale', title: 'trophy.rw.reward_event_morale.title', artId: 'reward_event_morale', group: 'trophy.rw.grp.post', desc: 'trophy.rw.reward_event_morale.desc', accent: '#F59E0B' },
+  { id: 'perk_attack', title: 'trophy.rw.perk_attack.title', artId: 'perk_attack', group: 'trophy.rw.grp.perk', desc: 'trophy.rw.perk_attack.desc', accent: '#EF4444' },
+  { id: 'perk_defense', title: 'trophy.rw.perk_defense.title', artId: 'perk_defense', group: 'trophy.rw.grp.perk', desc: 'trophy.rw.perk_defense.desc', accent: '#10B981' },
+  { id: 'perk_control', title: 'trophy.rw.perk_control.title', artId: 'perk_control', group: 'trophy.rw.grp.perk', desc: 'trophy.rw.perk_control.desc', accent: '#3B82F6' },
+  { id: 'pack_recruit', title: 'trophy.rw.pack_recruit.title', artId: 'pack_recruit', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_recruit.desc', accent: '#38BDF8' },
+  { id: 'pack_tactics', title: 'trophy.rw.pack_tactics.title', artId: 'pack_tactics', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_tactics.desc', accent: '#F59E0B' },
+  { id: 'pack_perk', title: 'trophy.rw.pack_perk.title', artId: 'pack_perk', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_perk.desc', accent: '#A855F7' },
+  { id: 'pack_relic', title: 'trophy.rw.pack_relic.title', artId: 'pack_relic', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_relic.desc', accent: '#FDE047' },
+  { id: 'pack_line', title: 'trophy.rw.pack_line.title', artId: 'pack_line', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_line.desc', accent: '#22C55E' },
+  { id: 'pack_chemistry', title: 'trophy.rw.pack_chemistry.title', artId: 'pack_chemistry', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_chemistry.desc', accent: '#14B8A6' },
+  { id: 'pack_gamble', title: 'trophy.rw.pack_gamble.title', artId: 'pack_gamble', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_gamble.desc', accent: '#EF4444' },
+  { id: 'pack_pact', title: 'trophy.rw.pack_pact.title', artId: 'pack_pact', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_pact.desc', accent: '#F97316' },
+  { id: 'pack_trait', title: 'trophy.rw.pack_trait.title', artId: 'pack_trait', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_trait.desc', accent: '#C084FC' },
+  { id: 'pack_event', title: 'trophy.rw.pack_event.title', artId: 'pack_event', group: 'trophy.rw.grp.pack', desc: 'trophy.rw.pack_event.desc', accent: '#FBBF24' },
 ];
 
 const ACH_ART_IDS: Array<{ id: string; artId: ArtAssetId }> = [
@@ -204,13 +226,13 @@ const ACH_VISUAL_MAP: Record<string, { art?: ArtAssetId; icon: IconName; tint: s
   ach_dynasty: { art: 'ach_dynasty', icon: 'star', tint: THEME.GOLD_LIGHT },
   ach_hattrick: { art: 'ach_hattrick', icon: 'ball', tint: THEME.GOLD_LIGHT },
   ach_clean_sheet: { art: 'ach_clean_sheet', icon: 'shield', tint: THEME.LIME },
-  ach_craft_card: { art: 'ach_craft_card', icon: 'craft', tint: '#60A5FA' },
+  ach_craft_card: { art: 'ach_craft_card', icon: 'craft', tint: THEME.BLUE_LIGHT },
   ach_recipe_5: { art: 'ach_recipe_5', icon: 'card', tint: '#C084FC' },
   ach_hidden_trait: { art: 'ach_hidden_trait', icon: 'sparkle', tint: THEME.GOLD_HOT },
   ach_synergy: { art: 'ach_synergy', icon: 'bolt', tint: THEME.LIME },
   ach_meta_lv3: { art: 'ach_meta_lv3', icon: 'talent', tint: THEME.GOLD },
   ach_secret_retire: { icon: 'star', tint: THEME.GOLD_LIGHT },
-  ach_skill_rank3: { icon: 'bolt', tint: '#60A5FA' },
+  ach_skill_rank3: { icon: 'bolt', tint: THEME.BLUE_LIGHT },
   ach_skill_mutate: { icon: 'sparkle', tint: '#C084FC' },
   ach_fusion_power: { icon: 'craft', tint: THEME.GOLD },
   ach_lv4_card: { icon: 'card', tint: THEME.GOLD_LIGHT },
@@ -219,7 +241,7 @@ const ACH_VISUAL_MAP: Record<string, { art?: ArtAssetId; icon: IconName; tint: s
   ach_big_win: { icon: 'ball', tint: THEME.GOLD_LIGHT },
   ach_comeback_win: { icon: 'bolt', tint: THEME.LIME },
   ach_triple_synergy: { icon: 'link', tint: '#A78BFA' },
-  ach_scout_master: { icon: 'sparkle', tint: '#60A5FA' },
+  ach_scout_master: { icon: 'sparkle', tint: THEME.BLUE_LIGHT },
   ach_top_tier: { icon: 'trophy', tint: THEME.GOLD_LIGHT },
 };
 
@@ -234,6 +256,7 @@ export interface ResolvedShowcaseItem {
   description: string;
   statusLabel: string;
   artId: ArtAssetId;
+  infraSticker?: { branch: MetaBranch; level: number };
   isDieCut: boolean;
   unlocked: boolean;
   count?: number;
@@ -251,6 +274,37 @@ function formatShortRealDate(iso?: string): string {
   return iso;
 }
 
+const STADIUM_POSTCARDS: Array<{
+  tier: number;
+  id: string;
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+  lore: string;
+  artId: ArtAssetId;
+  accent: string;
+}> = [
+  { tier: 7, id: 'stadium_t7', title: 'trophy.st.t7.title', shortTitle: 'trophy.st.t7.short', subtitle: 'trophy.st.t7.sub', lore: 'trophy.st.t7.lore', artId: 'bg_portal_stadium_t7', accent: '#CD7F32' },
+  { tier: 6, id: 'stadium_t6', title: 'trophy.st.t6.title', shortTitle: 'trophy.st.t6.short', subtitle: 'trophy.st.t6.sub', lore: 'trophy.st.t6.lore', artId: 'bg_portal_stadium_t6', accent: '#D97706' },
+  { tier: 5, id: 'stadium_t5', title: 'trophy.st.t5.title', shortTitle: 'trophy.st.t5.short', subtitle: 'trophy.st.t5.sub', lore: 'trophy.st.t5.lore', artId: 'bg_portal_stadium_t5', accent: '#94A3B8' },
+  { tier: 4, id: 'stadium_t4', title: 'trophy.st.t4.title', shortTitle: 'trophy.st.t4.short', subtitle: 'trophy.st.t4.sub', lore: 'trophy.st.t4.lore', artId: 'bg_portal_stadium_t4', accent: '#CBD5E1' },
+  { tier: 3, id: 'stadium_t3', title: 'trophy.st.t3.title', shortTitle: 'trophy.st.t3.short', subtitle: 'trophy.st.t3.sub', lore: 'trophy.st.t3.lore', artId: 'bg_portal_stadium_t3', accent: '#F59E0B' },
+  { tier: 2, id: 'stadium_t2', title: 'trophy.st.t2.title', shortTitle: 'trophy.st.t2.short', subtitle: 'trophy.st.t2.sub', lore: 'trophy.st.t2.lore', artId: 'bg_portal_stadium_t2', accent: '#FBBF24' },
+  { tier: 1, id: 'stadium_t1', title: 'trophy.st.t1.title', shortTitle: 'trophy.st.t1.short', subtitle: 'trophy.st.t1.sub', lore: 'trophy.st.t1.lore', artId: 'bg_portal_stadium_t1', accent: '#FDE047' },
+];
+
+const BOOK_SPINE_ART: Record<string, ArtAssetId> = {
+  'style:tiki_taka': 'book_spine_tiki_taka',
+  'style:gegenpress': 'book_spine_gegenpress',
+  'style:wing_play': 'book_spine_wing_play',
+  'style:counter': 'book_spine_counter',
+  'style:park_bus': 'book_spine_park_bus',
+  'style:balanced': 'book_spine_balanced',
+  'system:4-back': 'book_spine_4back',
+  'system:3-back': 'book_spine_3back',
+  'system:5-back': 'book_spine_5back',
+};
+
 /** 供荣誉黑板与门户页共用：将任意展品解析为可渲染的美术与文案信息 */
 export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem): ResolvedShowcaseItem | null {
   const hof = league.getHallOfFame();
@@ -264,15 +318,36 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
     return {
       kind: 'heritage',
       id: hDef.id,
-      title: hDef.title,
-      shortTitle: hDef.shortTitle,
-      subtitle: hDef.subtitle,
-      description: hDef.lore,
-      statusLabel: '球队旧藏',
+      title: t(hDef.title),
+      shortTitle: t(hDef.shortTitle),
+      subtitle: t(hDef.subtitle),
+      description: t(hDef.lore),
+      statusLabel: t('trophy.status_heritage'),
       artId: hDef.artId,
       isDieCut: false,
       unlocked: true,
       accent: hDef.accent,
+    };
+  }
+
+  if (item.kind === 'stadium') {
+    const sDef = STADIUM_POSTCARDS.find(s => s.id === item.id);
+    if (!sDef) return null;
+    const curTier = st.currentTier ?? 7;
+    const unlocked = curTier <= sDef.tier || (hof.trophies?.[`league_t${sDef.tier}`]?.count ?? 0) > 0;
+    return {
+      kind: 'stadium',
+      id: sDef.id,
+      dateTag: t('trophy.stadium_tag', { tier: sDef.tier }),
+      title: t(sDef.title),
+      shortTitle: t(sDef.shortTitle),
+      subtitle: unlocked ? t(sDef.subtitle) : t('trophy.stadium_locked', { tier: sDef.tier }),
+      description: t(sDef.lore),
+      statusLabel: unlocked ? t('trophy.status_home') : t('trophy.status_unreached'),
+      artId: sDef.artId,
+      isDieCut: false,
+      unlocked,
+      accent: sDef.accent,
     };
   }
 
@@ -286,12 +361,12 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
       dateTag: `S${clip.season}·R${clip.round}`,
       title: clip.headline,
       shortTitle: clip.headline,
-      subtitle: `《绿茵快报》第 ${clip.season} 季第 ${clip.round} 轮 · ${clip.tag} · ${clip.clippedAt}`,
+      subtitle: t('trophy.clip_sub', { season: clip.season, round: clip.round, tag: clip.tag, date: clip.clippedAt }),
       description:
         clip.section === 'golden_boy' && clip.leaderboardLines?.length
           ? clip.leaderboardLines.join('\n')
           : clip.body || clip.summary,
-      statusLabel: '剪报典藏',
+      statusLabel: t('trophy.status_clip'),
       artId: layers.bg,
       isDieCut: false,
       unlocked: true,
@@ -299,8 +374,103 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
     };
   }
 
+  if (item.kind === 'chronicle') {
+    const chron = league.getChronicles().find(c => c.id === item.id);
+    if (!chron) return null;
+    const unlocked = chron.status !== 'locked';
+    return {
+      kind: 'chronicle',
+      id: chron.id,
+      dateTag: chron.status === 'completed' ? t('trophy.chron_done') : t('trophy.chron_ch', { cur: chron.chapter, max: chron.maxChapters }),
+      title: chron.title,
+      shortTitle: chron.title,
+      subtitle: unlocked ? `${chron.statSnapshot}${chron.memorableMoment ? ` · ${chron.memorableMoment}` : ''}` : t('trophy.chron_unlock', { sub: chron.subtitle }),
+      description: chron.subtitle,
+      statusLabel: chron.status === 'completed' ? t('trophy.chron_done') : unlocked ? t('trophy.chron_ongoing') : t('trophy.chron_locked'),
+      artId: chron.artId as ArtAssetId,
+      isDieCut: false,
+      unlocked,
+      accent: chron.status === 'completed' ? THEME.BRASS : THEME.LIME,
+    };
+  }
+
+  if (item.kind === 'book') {
+    const books = getAllTacticalBooksProgress(ast);
+    const bk = books.find(b => b.key === item.id);
+    if (!bk) return null;
+    const artId = BOOK_SPINE_ART[bk.key] ?? 'book_spine_balanced';
+    return {
+      kind: 'book',
+      id: bk.key,
+      dateTag: bk.completed ? t('trophy.book_done_tag') : `${bk.pct}%`,
+      title: t('trophy.book_title', { title: bk.title }),
+      shortTitle: bk.shortTitle,
+      subtitle: bk.completed
+        ? t('trophy.book_sub_done', { total: bk.total })
+        : t('trophy.book_sub_prog', { unlocked: bk.unlocked, total: bk.total, pct: bk.pct }),
+      description: bk.completed
+        ? t('trophy.book_desc_done', { title: bk.title })
+        : t('trophy.book_desc_prog', { title: bk.title, rem: bk.remaining }),
+      statusLabel: bk.completed ? t('trophy.status_gold_book') : `${bk.pct}%`,
+      artId,
+      isDieCut: false,
+      unlocked: bk.completed,
+      accent: bk.color,
+    };
+  }
+
+  if (item.kind === 'seal') {
+    const sealInfo = getMasterySealLevelInfo(ast);
+    const artId: ArtAssetId =
+      sealInfo.level >= 9
+        ? 'seal_rank_lv9'
+        : sealInfo.level >= 6
+          ? 'seal_rank_lv6_8'
+          : sealInfo.level >= 3
+            ? 'seal_rank_lv3_5'
+            : sealInfo.level >= 1
+              ? 'seal_rank_lv1_2'
+              : 'seal_rank_lv0';
+    return {
+      kind: 'seal',
+      id: 'mastery_seal',
+      dateTag: `Lv.${sealInfo.level}`,
+      title: t('trophy.seal_title', { lv: sealInfo.level, max: sealInfo.maxLevel }),
+      shortTitle: t('trophy.seal_short', { lv: sealInfo.level }),
+      subtitle: t('trophy.seal_sub', { done: sealInfo.completedBooks, sum: sealInfo.currentSummary }),
+      description: t('trophy.seal_desc', { sum: sealInfo.currentSummary, next: sealInfo.nextMilestoneLabel }),
+      statusLabel: sealInfo.level >= 1 ? t('trophy.status_seal_lv', { lv: sealInfo.level }) : t('trophy.status_unawakened'),
+      artId,
+      isDieCut: true,
+      unlocked: sealInfo.level >= 1,
+      accent: THEME.GOLD_LIGHT,
+    };
+  }
+
+  if (item.kind === 'fusion') {
+    const fDef = V6_FUSION_MAP[item.id];
+    if (!fDef) return null;
+    const unlocked = ast.unlockedFusions.includes(fDef.id);
+    const stName = tStyleName(fDef.style);
+    const sysName = SYSTEM_LABELS[fDef.system]?.name ?? fDef.system;
+    return {
+      kind: 'fusion',
+      id: fDef.id,
+      dateTag: `${stName}×${sysName.slice(0, 3)}`,
+      title: t('trophy.fusion_title', { name: fDef.name }),
+      shortTitle: fDef.name,
+      subtitle: unlocked ? t('trophy.fusion_sub_on', { style: stName, sys: sysName }) : t('trophy.fusion_sub_off', { style: stName, sys: sysName }),
+      description: `${fDef.branchA.label}: ${fDef.branchA.desc} | ${fDef.branchB.label}: ${fDef.branchB.desc}`,
+      statusLabel: unlocked ? t('trophy.status_wax_on') : t('trophy.status_wax_off'),
+      artId: 'stamp_fusion_wax',
+      isDieCut: true,
+      unlocked,
+      accent: STYLE_LABELS[fDef.style]?.color ?? THEME.BRASS,
+    };
+  }
+
   if (item.kind === 'trophy') {
-    const def = TROPHY_CATALOG.find(t => t.id === item.id);
+    const def = TROPHY_CATALOG.find(tr => tr.id === item.id);
     if (!def) return null;
     const rec = hof.trophies?.[def.id];
     const unlocked = !!rec && rec.count > 0;
@@ -310,28 +480,31 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
       : instList[instList.length - 1];
     const seasonNum = inst?.seasonNumber ?? rec?.lastSeason ?? rec?.firstSeason ?? 1;
     const realDate = inst?.obtainedAt ?? '';
-    const clubLabel = inst?.clubName || rec?.clubName || league.getUserClub().name;
+    const clubLabel = inst?.clubName || rec?.clubName || getClubDisplayName(league.getUserClub());
     const dateTag = unlocked
       ? realDate
         ? `S${seasonNum} · ${formatShortRealDate(realDate)}`
-        : `S${seasonNum} 夺冠`
+        : t('trophy.trophy_won_tag', { season: seasonNum })
       : undefined;
+    const datePart = realDate ? ` · ${realDate}` : '';
+    const cntPart = rec && rec.count > 1 ? t('trophy.trophy_cnt_suffix', { n: rec.count }) : '';
     const subtitle = unlocked
       ? item.instanceId
-        ? `${clubLabel} · 第 ${seasonNum} 赛季${realDate ? ` · ${realDate}` : ''}`
-        : `${clubLabel} · 第 ${seasonNum} 赛季${realDate ? ` · ${realDate}` : ''}${rec.count > 1 ? ` · 共 ${rec.count} 座` : ''}`
-      : `解锁条件：${def.unlockHint}`;
+        ? t('trophy.trophy_sub_inst', { club: clubLabel, season: seasonNum, date: datePart })
+        : t('trophy.trophy_sub_cnt', { club: clubLabel, season: seasonNum, date: datePart, cnt: cntPart })
+      : t('trophy.unlock_cond', { hint: t(def.unlockHint) });
     const noteText = inst?.note || rec?.note || rec?.bestNote;
+    const loreText = t(def.lore);
     return {
       kind: 'trophy',
       id: def.id,
       instanceId: inst?.instanceId,
       dateTag,
-      title: def.title,
-      shortTitle: def.shortTitle,
+      title: t(def.title),
+      shortTitle: t(def.shortTitle),
       subtitle,
-      description: unlocked && noteText ? `${noteText}。${def.lore}` : def.lore,
-      statusLabel: unlocked ? (item.instanceId ? `S${seasonNum} 典藏` : `已获得 ×${rec.count}`) : '虚位以待',
+      description: unlocked && noteText ? `${noteText}. ${loreText}` : loreText,
+      statusLabel: unlocked ? (item.instanceId ? t('trophy.status_s_inst', { season: seasonNum }) : t('trophy.status_won_cnt', { n: rec.count })) : t('trophy.status_vacant'),
       artId: def.artId,
       isDieCut: true,
       unlocked,
@@ -347,16 +520,16 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
     const equipped = rogue.seasonRelics.includes(item.id as V6RelicId);
     const collected = equipped || (hof.collectedRelics ?? []).includes(item.id);
     const lv = equipped ? getRelicLevel(rogue, item.id as V6RelicId) : 1;
-    const rarLabel = rDef.rarity === 'mythic' ? '神话传承' : rDef.rarity === 'gold' ? '传说传承' : '史诗传承';
+    const rarLabel = rDef.rarity === 'mythic' ? t('trophy.rar_mythic') : rDef.rarity === 'gold' ? t('trophy.rar_gold') : t('trophy.rar_epic');
     const rarCol = rDef.rarity === 'mythic' ? THEME.VERMILION : rDef.rarity === 'gold' ? THEME.BRASS : THEME.VIOLET;
     return {
       kind: 'relic',
       id: item.id,
       title: rDef.name,
       shortTitle: rDef.name,
-      subtitle: `${rarLabel}${equipped ? ` · 本季装备 Lv.${lv}` : collected ? ' · 已永久收录图鉴' : ' · 赛后传承盲盒获取'}`,
+      subtitle: `${rarLabel}${equipped ? t('trophy.relic_eq', { lv }) : collected ? t('trophy.relic_col') : t('trophy.relic_locked')}`,
       description: getRelicDescAtLevel(item.id as V6RelicId, lv),
-      statusLabel: equipped ? `本季 Lv.${lv}` : collected ? '已收藏' : '未收录',
+      statusLabel: equipped ? t('trophy.status_relic_lv', { lv }) : collected ? t('trophy.status_collected') : t('trophy.status_uncollected'),
       artId,
       isDieCut: true,
       unlocked: collected,
@@ -365,29 +538,95 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
   }
 
   if (item.kind === 'skill') {
+    const sk = V6_ACTIVE_SKILL_MAP[item.id];
+    if (sk) {
+      const artId = getSkillAssetId(sk.id, sk.style, sk.tendency);
+      const unlocked = ast.unlockedSkills.includes(sk.id);
+      const equipped = ast.equippedSkills.includes(sk.id);
+      const styleLabel = sk.style ? tStyleName(sk.style) : t('trophy.core_ult_label');
+      const accent = sk.style ? STYLE_LABELS[sk.style]?.color ?? THEME.GOLD_LIGHT : THEME.GOLD_LIGHT;
+      return {
+        kind: 'skill',
+        id: sk.id,
+        title: sk.name,
+        shortTitle: sk.name,
+        subtitle: equipped
+          ? t('trophy.sk_sub_eq', { style: styleLabel })
+          : unlocked
+            ? t('trophy.sk_sub_unl', { style: styleLabel })
+            : t('trophy.sk_sub_lock', { style: styleLabel }),
+        description: `${sk.situationLabel} · ${sk.powerLabel} | ${sk.branchA.label} / ${sk.branchB.label}`,
+        statusLabel: equipped ? t('trophy.status_equipped') : unlocked ? t('trophy.status_lit') : t('trophy.status_unlit'),
+        artId,
+        isDieCut: true,
+        unlocked,
+        accent,
+      };
+    }
+
     const sDef = SKILL_STICKER_DEFS.find(s => s.id === item.id);
     if (!sDef) return null;
     const unlockedArtSet = new Set<ArtAssetId>();
     const equippedArtSet = new Set<ArtAssetId>();
-    for (const sk of V6_ACTIVE_SKILLS) {
-      const aid = getSkillAssetId(sk.id, sk.style, sk.tendency);
-      if (ast.unlockedSkills.includes(sk.id)) unlockedArtSet.add(aid);
-      if (ast.equippedSkills.includes(sk.id)) equippedArtSet.add(aid);
+    for (const vsk of V6_ACTIVE_SKILLS) {
+      const aid = getSkillAssetId(vsk.id, vsk.style, vsk.tendency);
+      if (ast.unlockedSkills.includes(vsk.id)) unlockedArtSet.add(aid);
+      if (ast.equippedSkills.includes(vsk.id)) equippedArtSet.add(aid);
     }
     const equipped = equippedArtSet.has(sDef.artId);
     const unlocked = unlockedArtSet.has(sDef.artId);
     return {
       kind: 'skill',
       id: sDef.id,
-      title: sDef.title,
-      shortTitle: sDef.title,
-      subtitle: equipped ? '当前已装备至比赛 F1-F4 绝技槽' : unlocked ? '已在战术天赋点亮' : '在教练天赋解锁对应流派主动技',
-      description: sDef.desc,
-      statusLabel: equipped ? '已装备' : unlocked ? '已点亮' : '未点亮',
+      title: t(sDef.title),
+      shortTitle: t(sDef.title),
+      subtitle: equipped ? t('trophy.sk_fb_eq') : unlocked ? t('trophy.sk_fb_unl') : t('trophy.sk_fb_lock'),
+      description: t(sDef.desc),
+      statusLabel: equipped ? t('trophy.status_equipped') : unlocked ? t('trophy.status_lit') : t('trophy.status_unlit'),
       artId: sDef.artId,
       isDieCut: true,
       unlocked,
       accent: sDef.accent,
+    };
+  }
+
+  if (item.kind === 'directive') {
+    const def = V6_DIRECTIVE_MAP[item.id];
+    if (!def) return null;
+    const artId = getDirectiveAssetId({
+      id: def.id,
+      source: def.source,
+      style: def.style,
+      system: def.defenseSystem,
+      tendency: def.tendency,
+      zone: def.zone,
+    });
+    const unlocked = ast.unlockedDirectives.includes(def.id);
+    const sourceLabel =
+      def.source === 'fusion'
+        ? t('trophy.dir_src_fusion')
+        : def.source === 'formation'
+          ? t('trophy.dir_src_form', { form: def.formation ?? '' })
+          : t('trophy.dir_src_style', { style: def.style ? tStyleName(def.style) : '' });
+    const accent = def.source === 'fusion'
+      ? THEME.GOLD_HOT
+      : def.style
+        ? STYLE_LABELS[def.style]?.color ?? THEME.BRASS
+        : THEME.BLUE_LIGHT;
+    const riskPart = def.riskSummary && def.riskSummary !== '\u65e0' && def.riskSummary !== 'None' ? t('trophy.dir_risk', { risk: def.riskSummary }) : '';
+    return {
+      kind: 'directive',
+      id: def.id,
+      dateTag: `${def.tpCost}TP`,
+      title: def.name,
+      shortTitle: def.name,
+      subtitle: unlocked ? t('trophy.dir_sub_unl', { src: sourceLabel, cost: def.tpCost }) : t('trophy.dir_sub_lock', { src: sourceLabel }),
+      description: t('trophy.dir_desc', { gain: def.benefitSummary, risk: riskPart }),
+      statusLabel: unlocked ? (def.source === 'fusion' ? t('trophy.status_ace') : t('trophy.status_lit')) : t('trophy.status_unlit'),
+      artId,
+      isDieCut: false,
+      unlocked,
+      accent,
     };
   }
 
@@ -401,9 +640,9 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
       id: ach.id,
       title: ach.title,
       shortTitle: ach.title,
-      subtitle: unlocked ? `已解锁里程碑成就 · 奖励 +${ach.metaReward} 天赋点` : `未解锁 · 奖励 +${ach.metaReward} 天赋点`,
+      subtitle: unlocked ? t('trophy.ach_sub_on', { pts: ach.metaReward }) : t('trophy.ach_sub_off', { pts: ach.metaReward }),
       description: ach.desc,
-      statusLabel: unlocked ? '已解锁' : '未解锁',
+      statusLabel: unlocked ? t('trophy.status_unlocked') : t('trophy.status_locked'),
       artId: artDef.artId,
       isDieCut: false,
       unlocked,
@@ -422,11 +661,11 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
     return {
       kind: 'reward',
       id: rw.id,
-      title: rw.title,
-      shortTitle: rw.title,
-      subtitle: `${rw.group} · 赛季征程模切贴纸`,
-      description: rw.desc,
-      statusLabel: hasProgress ? '图鉴收录' : '征程解锁',
+      title: t(rw.title),
+      shortTitle: t(rw.title),
+      subtitle: t('trophy.rw_sub', { grp: t(rw.group) }),
+      description: t(rw.desc),
+      statusLabel: hasProgress ? t('trophy.status_in_binder') : t('trophy.status_journey'),
       artId: rw.artId,
       isDieCut: true,
       unlocked: hasProgress,
@@ -434,11 +673,37 @@ export function resolveShowcaseItem(league: LeagueManager, item: ShowcasePinItem
     };
   }
 
+  if (item.kind === 'infra') {
+    const [brRaw, lvRaw] = item.id.split(':');
+    const branch = brRaw as MetaBranch;
+    const level = Math.max(1, Math.min(8, Number(lvRaw) || 1));
+    const bDef = META_BRANCHES.find(b => b.id === branch);
+    if (!bDef) return null;
+    const curLv = league.getMetaLevels()[branch] ?? 0;
+    const unlocked = curLv >= level;
+    const desc = bDef.levelDescriptions[level - 1] ?? '';
+    return {
+      kind: 'infra',
+      id: item.id,
+      dateTag: `Lv.${level}`,
+      title: `${bDef.name} Lv.${level}`,
+      shortTitle: `${bDef.name} Lv.${level}`,
+      subtitle: unlocked ? t('trophy.infra_sub', { lv: level }) : t('trophy.infra_lock', { name: bDef.name, lv: level }),
+      description: desc,
+      statusLabel: unlocked ? t('trophy.status_unlocked') : t('trophy.status_locked'),
+      artId: 'trophy_bronze_wood',
+      infraSticker: { branch, level },
+      isDieCut: true,
+      unlocked,
+      accent: bDef.accent,
+    };
+  }
+
   return null;
 }
 
 type MainHall = 'trophies' | 'stickers' | 'career' | 'chronicles';
-type DrawerTab = 'trophy' | 'relic' | 'skill' | 'reward' | 'heritage' | 'clipping' | 'career' | 'chronicles';
+type DrawerTab = 'trophy' | 'ach' | 'infra' | 'relic' | 'study' | 'skill' | 'directive' | 'reward' | 'heritage' | 'clipping' | 'career' | 'chronicles';
 
 export interface TrophyRoomActions {
   onBack: () => void;
@@ -487,6 +752,9 @@ export class TrophyRoomScreen {
   private dragOriginItemX = 0;
   private dragOriginItemY = 0;
   private dragMoved = false;
+  private drawerSwipeStartX: number | null = null;
+  private drawerSwipeStartY = 0;
+  private drawerSwiped = false;
 
   public setMainHall(hall: MainHall): void {
     if (hall === 'career') {
@@ -562,8 +830,23 @@ export class TrophyRoomScreen {
     return true;
   }
 
+  public onDrawerPointerDown(x: number, y: number): void {
+    if (this.detailItem || this.expandModalOpen || !this.lastLeagueRef) return;
+    if (this.drawerOpen && y >= THEME.H - 432) {
+      this.drawerSwipeStartX = x;
+      this.drawerSwipeStartY = y;
+      this.drawerSwiped = false;
+    }
+  }
+
   public onPointerDown(x: number, y: number): void {
     if (this.detailItem || this.expandModalOpen || !this.lastLeagueRef) return;
+    if (this.drawerOpen && y >= THEME.H - 432) {
+      this.drawerSwipeStartX = x;
+      this.drawerSwipeStartY = y;
+      this.drawerSwiped = false;
+      return;
+    }
     // 若抽屉处于展开状态且点击了黑板上半区，先允许拖拽或点击黑板；点击黑板空白处收起抽屉
     const b = this.lastBoardRect;
     const insideBoard = x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
@@ -604,6 +887,26 @@ export class TrophyRoomScreen {
   }
 
   public onPointerMove(x: number, y: number): void {
+    if (this.drawerSwipeStartX !== null && this.drawerOpen && !this.drawerSwiped) {
+      const dx = x - this.drawerSwipeStartX;
+      const dy = y - this.drawerSwipeStartY;
+      if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        this.drawerSwiped = true;
+        const step = dx < 0 ? 1 : -1;
+        if (this.drawerTab === 'career') {
+          const totalPages = Math.max(1, Math.ceil(ACHIEVEMENTS.length / 6));
+          this.achPage = Math.max(0, Math.min(totalPages - 1, this.achPage + step));
+        } else if (this.drawerTab === 'chronicles') {
+          const totalPages = this.lastLeagueRef ? Math.max(1, Math.ceil(this.lastLeagueRef.getChronicles().length / 3)) : 3;
+          this.chronPage = Math.max(0, Math.min(totalPages - 1, this.chronPage + step));
+        } else if (this.lastLeagueRef) {
+          const totalPages = Math.max(1, Math.ceil(this.getDrawerCollectibles(this.lastLeagueRef, this.drawerTab).length / 10));
+          this.page = Math.max(0, Math.min(totalPages - 1, this.page + step));
+        }
+        SoundEngine.playClick();
+        return;
+      }
+    }
     if (!this.draggingItem) return;
     const dx = x - this.dragStartX;
     const dy = y - this.dragStartY;
@@ -617,6 +920,8 @@ export class TrophyRoomScreen {
   }
 
   public onPointerUp(_x: number, _y: number, onSave: () => void): void {
+    this.drawerSwipeStartX = null;
+    this.drawerSwiped = false;
     if (!this.draggingItem) return;
     const didMove = this.dragMoved;
     this.draggingItem = null;
@@ -632,7 +937,12 @@ export class TrophyRoomScreen {
       if (item.id === 'old_glory_1998') return { w: 184, h: 146 };
       return { w: 152, h: 158 };
     }
+    if (item.kind === 'stadium') return { w: 194, h: 138 };
+    if (item.kind === 'chronicle') return { w: 186, h: 140 };
     if (item.kind === 'clipping') return { w: 190, h: 154 };
+    if (item.kind === 'book') return { w: 102, h: 144 };
+    if (item.kind === 'directive') return { w: 118, h: 134 };
+    if (item.kind === 'seal' || item.kind === 'fusion') return { w: 116, h: 128 };
     if (item.kind === 'trophy') return { w: 122, h: 144 };
     if (item.kind === 'ach') return { w: 118, h: 132 };
     return { w: 108, h: 124 };
@@ -645,32 +955,68 @@ export class TrophyRoomScreen {
     const hasKey = (k: ShowcaseItemKind, id: string, instanceId?: string) =>
       items.some(x => boardItemKey(x.kind, x.id, x.instanceId) === boardItemKey(k, id, instanceId));
 
-    // 若黑板件数较少，顺手把已解锁但还没上墙的奖杯实例/圣物自动带上来
+    const activeCat = league.getActiveHonorCategory();
     if (items.length < 9) {
-      for (const t of TROPHY_CATALOG) {
-        const rec = hof.trophies?.[t.id];
-        if (!rec || rec.count <= 0) continue;
-        const insts = rec.instances ?? [];
-        if (insts.length > 0) {
-          for (const inst of insts) {
-            if (!hasKey('trophy', t.id, inst.instanceId) && items.length < 12) {
-              items.push({ kind: 'trophy', id: t.id, instanceId: inst.instanceId, x: 0.5, y: 0.5, scale: 1.0, rotDeg: 0, pinStyle: 'pin' });
+      if (activeCat === 'infra') {
+        const meta = league.getMetaLevels();
+        for (const b of META_BRANCHES) {
+          const curLv = meta[b.id] ?? 0;
+          for (let lv = curLv; lv >= 1; lv--) {
+            const id = `${b.id}:${lv}`;
+            if (!hasKey('infra', id) && items.length < 12) {
+              items.push({ kind: 'infra', id, x: 0.5, y: 0.5, scale: 0.96, rotDeg: 0, pinStyle: 'tape' });
             }
           }
-        } else if (!hasKey('trophy', t.id) && items.length < 12) {
-          items.push({ kind: 'trophy', id: t.id, x: 0.5, y: 0.5, scale: 1.0, rotDeg: 0, pinStyle: 'pin' });
         }
-      }
-      for (const rid of hof.collectedRelics ?? []) {
-        if (!hasKey('relic', rid) && items.length < 12) {
-          items.push({ kind: 'relic', id: rid, x: 0.5, y: 0.5, scale: 0.96, rotDeg: 0, pinStyle: 'tape' });
+      } else if (activeCat === 'clipping') {
+        for (const c of league.getNewspaperClippings()) {
+          if (!hasKey('clipping', c.id) && items.length < 12) {
+            items.push({ kind: 'clipping', id: c.id, x: 0.5, y: 0.5, scale: 1.0, rotDeg: 0, pinStyle: 'pin' });
+          }
+        }
+      } else if (activeCat === 'skills') {
+        for (const sk of V6_ACTIVE_SKILLS) {
+          if (league.getV6Astrolabe().unlockedSkills.includes(sk.id) && !hasKey('skill', sk.id) && items.length < 12) {
+            items.push({ kind: 'skill', id: sk.id, x: 0.5, y: 0.5, scale: 0.96, rotDeg: 0, pinStyle: 'tape' });
+          }
+        }
+      } else if (activeCat === 'directives') {
+        for (const d of V6_DIRECTIVES) {
+          if (league.getV6Astrolabe().unlockedDirectives.includes(d.id) && !hasKey('directive', d.id) && items.length < 12) {
+            items.push({ kind: 'directive', id: d.id, x: 0.5, y: 0.5, scale: 0.94, rotDeg: 0, pinStyle: 'pin' });
+          }
+        }
+      } else {
+        for (const tr of TROPHY_CATALOG) {
+          const rec = hof.trophies?.[tr.id];
+          if (!rec || rec.count <= 0) continue;
+          const insts = rec.instances ?? [];
+          if (insts.length > 0) {
+            for (const inst of insts) {
+              if (!hasKey('trophy', tr.id, inst.instanceId) && items.length < 12) {
+                items.push({ kind: 'trophy', id: tr.id, instanceId: inst.instanceId, x: 0.5, y: 0.5, scale: 1.0, rotDeg: 0, pinStyle: 'pin' });
+              }
+            }
+          } else if (!hasKey('trophy', tr.id) && items.length < 12) {
+            items.push({ kind: 'trophy', id: tr.id, x: 0.5, y: 0.5, scale: 1.0, rotDeg: 0, pinStyle: 'pin' });
+          }
+        }
+        for (const achId of hof.unlockedAchievements ?? []) {
+          if (!hasKey('ach', achId) && items.length < 12) {
+            items.push({ kind: 'ach', id: achId, x: 0.5, y: 0.5, scale: 0.94, rotDeg: 0, pinStyle: 'pin' });
+          }
+        }
+        for (const rid of hof.collectedRelics ?? []) {
+          if (!hasKey('relic', rid) && items.length < 12) {
+            items.push({ kind: 'relic', id: rid, x: 0.5, y: 0.5, scale: 0.96, rotDeg: 0, pinStyle: 'tape' });
+          }
         }
       }
     }
 
     const mode = this.layoutPresetIdx % 3;
     this.layoutPresetIdx += 1;
-    const modeNames = ['复古剪报墙', '金字塔阵型', '整齐陈列'];
+    const modeNames = [t('trophy.layout_0'), t('trophy.layout_1'), t('trophy.layout_2')];
 
     const n = items.length;
     if (mode === 0) {
@@ -726,7 +1072,7 @@ export class TrophyRoomScreen {
     SoundEngine.playRewardChime();
     actions.onSave?.();
     actions.onBurst?.(this.lastBoardRect.x + this.lastBoardRect.w / 2, this.lastBoardRect.y + this.lastBoardRect.h / 2, THEME.GOLD_LIGHT);
-    actions.onToast?.(`已切换布局：「${modeNames[mode]}」`, THEME.GOLD_LIGHT);
+    actions.onToast?.(t('trophy.toast_layout', { name: modeNames[mode] }), THEME.GOLD_LIGHT);
   }
 
   public render(
@@ -749,11 +1095,16 @@ export class TrophyRoomScreen {
     const completedChronCount = chronicles.filter(c => c.status === 'completed').length;
 
     drawBroadcastHeader(ctx, hits, {
-      kicker: 'COACH HONOR BOARD · 战术室自由荣誉黑板',
-      title: '主帅荣誉黑板',
+      kicker: t('trophy.kicker'),
+      title: t('trophy.header_title'),
       club: hasRail ? league.getUserClub() : undefined,
       onBack: hasRail ? undefined : actions.onBack,
-      badge: `黑板 ${boardsInfo.activeIndex + 1}/${boardsInfo.boards.length} · 本板 ${board.items.length}/24 · 资金 ¥${league.getClubFunds()}万`,
+      badge: t('trophy.header_badge', {
+        cur: boardsInfo.activeIndex + 1,
+        total: boardsInfo.boards.length,
+        items: board.items.length,
+        funds: formatAmount(league.getClubFunds()),
+      }),
       metaPoints: st.metaPointsTotal,
       showSoundToggle: true,
     });
@@ -795,7 +1146,7 @@ export class TrophyRoomScreen {
 
     // 右下角轻量拖拽提示（仅在未展开夹板且未选中时显示）
     if (!this.selectedKey && this.drawerAnim < 0.1) {
-      const tipText = '拖拽任意物件自由摆墙 · 点击可旋转 / 缩放 / 换图钉胶带 / 看故事';
+      const tipText = t('trophy.board_tip');
       const tipW = 412;
       const tipX = boardX + boardW - tipW - 18;
       const tipY = boardY + boardH - 34;
@@ -887,13 +1238,13 @@ export class TrophyRoomScreen {
 
       // 左上粉笔手写标语
       ctx.globalAlpha = 0.42;
-      drawText(ctx, `${club.name} · 复兴作战荣誉墙`, ix + 34, iy + 78, {
+      drawText(ctx, t('trophy.board_club_title', { club: getClubDisplayName(club) }), ix + 34, iy + 78, {
         size: 16,
         bold: true,
         italic: true,
         color: '#E5EFE8',
       });
-      drawText(ctx, '“哪怕跌回谷底，也要把奖杯一座座赢回来。”', ix + 34, iy + 100, {
+      drawText(ctx, t('trophy.board_motto'), ix + 34, iy + 100, {
         size: 12,
         italic: true,
         color: '#B8D0C2',
@@ -1005,13 +1356,13 @@ export class TrophyRoomScreen {
       const subColor = theme === 'newsprint' ? '#6B5A45' : '#C9DDD0';
       ctx.save();
       ctx.globalAlpha = 0.85;
-      drawText(ctx, `${activePage?.name ?? '新荣誉黑板'} · 虚位以待`, ix + iw / 2, iy + ih * 0.46, {
+      drawText(ctx, t('trophy.empty_board_title', { name: activePage?.name ?? t('trophy.empty_board_fallback') }), ix + iw / 2, iy + ih * 0.46, {
         size: 20,
         bold: true,
         color: titleColor,
         align: 'center',
       });
-      drawText(ctx, '点击底部「展开藏品图鉴夹板」贴入奖杯 / 传承 / 剪报，或在旧黑板选中物件点「移板」', ix + iw / 2, iy + ih * 0.46 + 32, {
+      drawText(ctx, t('trophy.empty_board_sub'), ix + iw / 2, iy + ih * 0.46 + 32, {
         size: 13,
         color: subColor,
         align: 'center',
@@ -1048,16 +1399,104 @@ export class TrophyRoomScreen {
     const cy = by + 18;
     const right = bx + bw - 18;
     const board = league.getHonorBoard();
-    const boardsInfo = league.getHonorBoardsInfo();
+    const activeCat = league.getActiveHonorCategory();
+    const catInfo = league.getHonorCategoryBoards(activeCat);
 
-    // 左侧：一键摆墙 & 恢复旧物（仅1号板显示挂回旧物）
-    drawButton(ctx, hits, bx + 20, cy, 96, 30, '一键摆墙', () => {
+    // 左侧：一键摆墙
+    drawButton(ctx, hits, bx + 18, cy, 104, 30, t('trophy.btn_auto_layout'), () => {
       this.applyAutoLayout(league, actions);
     }, { variant: 'gold', fontSize: 12, icon: 'sparkle' });
 
+    // 中间：6 大主题展馆页签（首面全部免费开放，主墙自由混搭，其余 5 馆按品类聚焦）
+    const categories: Array<{ key: HonorBoardCategory; defaultDrawer: DrawerTab; w: number }> = [
+      { key: 'main', defaultDrawer: 'trophy', w: 90 },
+      { key: 'trophies', defaultDrawer: 'trophy', w: 94 },
+      { key: 'infra', defaultDrawer: 'infra', w: 94 },
+      { key: 'clipping', defaultDrawer: 'clipping', w: 88 },
+      { key: 'skills', defaultDrawer: 'skill', w: 102 },
+      { key: 'directives', defaultDrawer: 'directive', w: 90 },
+    ];
+    const tabGap = 6;
+    const totalTabsW = categories.reduce((s, c) => s + c.w, 0) + (categories.length - 1) * tabGap;
+    const centerLeft = bx + 132;
+    const centerRight = right - (62 * 3 + 12) - 10;
+    let cx = Math.max(centerLeft, Math.round((centerLeft + centerRight - totalTabsW) / 2));
+
+    for (const cat of categories) {
+      const isActive = activeCat === cat.key;
+      const lbl = t(`trophy.cat_tab.${cat.key}`);
+      drawButton(ctx, hits, cx, cy, cat.w, 30, lbl, () => {
+        const res = league.switchHonorCategory(cat.key, 0);
+        if (res.ok) {
+          this.selectedKey = null;
+          this.drawerTab = cat.defaultDrawer;
+          this.page = 0;
+          SoundEngine.playClick();
+          actions.onSave?.();
+        }
+      }, { variant: isActive ? 'gold' : 'ghost', fontSize: 11.5 });
+      cx += cat.w + tabGap;
+    }
+
+    // 右侧：3 种底板材质切换
+    const themes: Array<{ key: HonorBoardTheme; label: string; w: number }> = [
+      { key: 'chalkboard', label: t('trophy.theme.chalkboard'), w: 62 },
+      { key: 'corkboard', label: t('trophy.theme.corkboard'), w: 62 },
+      { key: 'newsprint', label: t('trophy.theme.newsprint'), w: 62 },
+    ];
+    let tx = right - (62 * 3 + 12);
+    for (const th of themes) {
+      drawButton(ctx, hits, tx, cy, th.w, 30, th.label, () => {
+        league.setHonorBoardTheme(th.key);
+        SoundEngine.playClick();
+        actions.onSave?.();
+      }, { variant: theme === th.key ? 'lime' : 'ghost', fontSize: 11.5 });
+      tx += th.w + 6;
+    }
+
+    // 馆内副板条（黑板左上内框：展示当前馆的第1面/第2面... + 按类付费加建副板按钮）
+    const subY = by + 56;
+    let sx = bx + 20;
+    const pageCount = Math.max(1, catInfo.pages.length);
+    for (let si = 0; si < pageCount; si++) {
+      const isSubAct = si === catInfo.activeSubIndex;
+      drawButton(ctx, hits, sx, subY, 64, 24, t('trophy.sub_board', { n: si + 1 }), () => {
+        if (si === catInfo.activeSubIndex) return;
+        league.switchHonorCategory(activeCat, si);
+        this.selectedKey = null;
+        SoundEngine.playClick();
+        actions.onSave?.();
+      }, { variant: isSubAct ? 'lime' : 'ghost', fontSize: 11 });
+      sx += 70;
+    }
+    if (catInfo.nextExpandCost !== null) {
+      const cost = catInfo.nextExpandCost;
+      const canAfford = league.getClubFunds() >= cost;
+      drawButton(ctx, hits, sx, subY, 120, 24, t('trophy.btn_add_sub_board', { cost: formatAmount(cost) }), () => {
+        const res = league.expandHonorCategoryBoard(activeCat);
+        if (res.ok) {
+          this.selectedKey = null;
+          SoundEngine.playRewardChime();
+          actions.onSave?.();
+          actions.onToast?.(
+            t('trophy.toast_sub_expanded', {
+              cat: t(`trophy.cat_tab.${activeCat}`),
+              n: catInfo.pages.length + 1,
+              cost: formatAmount(cost),
+            }),
+            THEME.GOLD_LIGHT
+          );
+        } else {
+          SoundEngine.playWarning();
+          actions.onToast?.(res.reason || '', THEME.RED_LIGHT);
+        }
+      }, { variant: canAfford ? 'primary' : 'ghost', fontSize: 11 });
+      sx += 126;
+    }
+
     const missingHeritage = HERITAGE_CATALOG.some(h => !board.items.some(it => it.kind === 'heritage' && it.id === h.id));
-    if (boardsInfo.activeIndex === 0 && missingHeritage) {
-      drawButton(ctx, hits, bx + 122, cy, 86, 30, '挂回旧物', () => {
+    if (activeCat === 'main' && catInfo.activeSubIndex === 0 && missingHeritage) {
+      drawButton(ctx, hits, sx, subY, 84, 24, t('trophy.btn_restore_her'), () => {
         const defaults: HonorBoardItem[] = [
           { kind: 'heritage', id: 'merina_debut_2006', x: 0.21, y: 0.48, scale: 1.06, rotDeg: -4, pinStyle: 'tape' },
           { kind: 'heritage', id: 'old_glory_1998', x: 0.50, y: 0.43, scale: 1.0, rotDeg: 2, pinStyle: 'pin' },
@@ -1070,58 +1509,8 @@ export class TrophyRoomScreen {
         }
         SoundEngine.playRewardChime();
         actions.onSave?.();
-        actions.onToast?.('已将球队旧藏重新钉回荣誉黑板！', THEME.GOLD_LIGHT);
-      }, { variant: 'ghost', fontSize: 12 });
-    }
-
-    // 中间：多黑板切换页签 + 花费资金扩建黑板按钮
-    const tabW = 64;
-    const tabGap = 6;
-    const expandW = boardsInfo.nextExpandCost !== null ? 132 : 76;
-    const totalCenterW = boardsInfo.boards.length * (tabW + tabGap) + expandW;
-    const centerAreaLeft = bx + 216;
-    const centerAreaRight = right - (64 * 3 + 12) - 10;
-    let cx = Math.max(centerAreaLeft, Math.round((centerAreaLeft + centerAreaRight - totalCenterW) / 2));
-
-    boardsInfo.boards.forEach((pg, idx) => {
-      const isActive = idx === boardsInfo.activeIndex;
-      drawButton(ctx, hits, cx, cy, tabW, 30, pg.name, () => {
-        if (idx === boardsInfo.activeIndex) return;
-        league.switchHonorBoard(idx);
-        this.selectedKey = null;
-        SoundEngine.playClick();
-        actions.onSave?.();
-      }, { variant: isActive ? 'gold' : 'ghost', fontSize: 12 });
-      cx += tabW + tabGap;
-    });
-
-    if (boardsInfo.nextExpandCost !== null) {
-      const cost = boardsInfo.nextExpandCost;
-      const canAfford = league.getClubFunds() >= cost;
-      drawButton(ctx, hits, cx, cy, expandW, 30, `+ 扩建 ¥${cost}万`, () => {
-        this.selectedKey = null;
-        this.drawerOpen = false;
-        this.expandModalOpen = true;
-        SoundEngine.playClick();
-      }, { variant: canAfford ? 'primary' : 'ghost', fontSize: 12 });
-    } else {
-      drawBadge(ctx, cx, cy + 4, expandW, 22, `已满 ${boardsInfo.maxBoards}/${boardsInfo.maxBoards}`, '#13241C', THEME.GOLD_LIGHT);
-    }
-
-    // 右侧：3 种底板材质切换
-    const themes: Array<{ key: HonorBoardTheme; label: string; w: number }> = [
-      { key: 'chalkboard', label: '绿黑板', w: 64 },
-      { key: 'corkboard', label: '软木墙', w: 64 },
-      { key: 'newsprint', label: '剪报墙', w: 64 },
-    ];
-    let tx = right - (64 * 3 + 12);
-    for (const t of themes) {
-      drawButton(ctx, hits, tx, cy, t.w, 30, t.label, () => {
-        league.setHonorBoardTheme(t.key);
-        SoundEngine.playClick();
-        actions.onSave?.();
-      }, { variant: theme === t.key ? 'lime' : 'ghost', fontSize: 12 });
-      tx += t.w + 6;
+        actions.onToast?.(t('trophy.toast_restored_her'), THEME.GOLD_LIGHT);
+      }, { variant: 'ghost', fontSize: 11 });
     }
   }
 
@@ -1163,6 +1552,95 @@ export class TrophyRoomScreen {
     } else if (item.kind === 'clipping') {
       const clip = league.getNewspaperClippings().find(c => c.id === item.id);
       if (clip) this.drawNewspaperClippingCard(ctx, clip, w, h, shadowOff);
+    } else if (item.kind === 'stadium') {
+      drawRoundRect(ctx, -w / 2 + shadowOff, -h / 2 + shadowOff, w, h, 4, 'rgba(0, 0, 0, 0.40)');
+      drawRoundRect(ctx, -w / 2, -h / 2, w, h, 4, '#F4ECD8', THEME.INK_LINE, 2);
+      const img = AssetLoader.get(resolved.artId);
+      const pw = w - 14;
+      const ph = h - 34;
+      if (img && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(-pw / 2, -h / 2 + 7, pw, ph, 2);
+        ctx.clip();
+        ctx.drawImage(img, -pw / 2, -h / 2 + 7, pw, ph);
+        ctx.restore();
+      }
+      drawStamp(ctx, resolved.dateTag ?? t('trophy.stamp_home_fb'), w / 2 - 34, -h / 2 + 24, THEME.VERMILION, -8, 0.54);
+      drawText(ctx, fitText(ctx, resolved.shortTitle, w - 14, 11.5, true, true), 0, h / 2 - 13, {
+        size: 11.5,
+        bold: true,
+        color: THEME.PAPER_INK,
+        align: 'center',
+        rawSize: true,
+      });
+    } else if (item.kind === 'chronicle') {
+      drawRoundRect(ctx, -w / 2 + shadowOff, -h / 2 + shadowOff, w, h, 4, 'rgba(0, 0, 0, 0.38)');
+      drawRoundRect(ctx, -w / 2, -h / 2, w, h, 4, '#EFE6D2', THEME.INK_LINE, 2);
+      const pw = w - 16;
+      const ph = h - 38;
+      const img = AssetLoader.get(resolved.artId);
+      if (img && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(-pw / 2, -h / 2 + 8, pw, ph, 3);
+        ctx.clip();
+        ctx.drawImage(img, -pw / 2, -h / 2 + 8, pw, ph);
+        ctx.restore();
+      }
+      drawStamp(ctx, resolved.statusLabel, w / 2 - 36, -h / 2 + 24, THEME.VERMILION, -10, 0.55);
+      drawText(ctx, fitText(ctx, resolved.shortTitle, w - 14, 11.5, true, true), 0, h / 2 - 14, {
+        size: 11.5,
+        bold: true,
+        color: THEME.PAPER_INK,
+        align: 'center',
+        rawSize: true,
+      });
+    } else if (item.kind === 'book') {
+      drawRoundRect(ctx, -w / 2 + shadowOff, -h / 2 + shadowOff, w, h, 5, 'rgba(0, 0, 0, 0.42)');
+      const img = AssetLoader.get(resolved.artId);
+      if (img && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -h / 2, w, h - 18, 4);
+        ctx.clip();
+        ctx.drawImage(img, -w / 2, -h / 2, w, h - 18);
+        const overlay = resolved.unlocked ? AssetLoader.get('book_spine_gold_overlay') : null;
+        if (overlay) {
+          ctx.drawImage(overlay, -w / 2, -h / 2, w, h - 18);
+        }
+        ctx.restore();
+      } else {
+        drawRoundRect(ctx, -w / 2, -h / 2, w, h - 18, 4, '#23322A', THEME.BRASS, 2);
+      }
+      drawRoundRect(ctx, -w / 2 - 2, h / 2 - 20, w + 4, 20, 4, THEME.BRASS, THEME.INK_LINE, 1.5);
+      drawText(ctx, fitText(ctx, resolved.shortTitle, w - 6, 11, true, true), 0, h / 2 - 10, {
+        size: 11,
+        bold: true,
+        color: THEME.PAPER_INK,
+        align: 'center',
+        rawSize: true,
+      });
+    } else if (item.kind === 'directive') {
+      drawRoundRect(ctx, -w / 2 + shadowOff, -h / 2 + shadowOff, w, h, 5, 'rgba(0, 0, 0, 0.36)');
+      drawRoundRect(ctx, -w / 2, -h / 2, w, h, 5, '#13211B', resolved.accent, 2);
+      const artSize = Math.min(w - 16, h - 32);
+      const img = AssetLoader.get(resolved.artId);
+      if (img && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(-artSize / 2, -h / 2 + 8, artSize, artSize, 4);
+        ctx.clip();
+        ctx.drawImage(img, -artSize / 2, -h / 2 + 8, artSize, artSize);
+        ctx.restore();
+      }
+      drawText(ctx, fitText(ctx, resolved.shortTitle, w - 10, 11, true, true), 0, h / 2 - 12, {
+        size: 11,
+        bold: true,
+        color: THEME.TX1,
+        align: 'center',
+        rawSize: true,
+      });
     } else if (item.kind === 'trophy') {
       // 透明抠图奖杯：直接贴黑板，下方配双行镌刻黄铜铭牌（奖杯名 + 游戏内赛季·现实日期）
       const img = AssetLoader.get(resolved.artId);
@@ -1224,15 +1702,17 @@ export class TrophyRoomScreen {
         rawSize: true,
       });
     } else {
-      // 圣物 / 绝技 / 卡包模切贴纸
-      const img = AssetLoader.get(resolved.artId);
+      // 圣物 / 绝技 / 卡包 / 宗师印 / 融合火漆 / 基建进化模切贴纸
+      const img = resolved.infraSticker
+        ? AssetLoader.getInfraStickerImage(resolved.infraSticker.branch, resolved.infraSticker.level)
+        : AssetLoader.get(resolved.artId);
       const artSize = Math.round(w * 0.90);
       if (img && typeof ctx.drawImage === 'function') {
         ctx.drawImage(img, -artSize / 2, -h / 2 + 4, artSize, artSize);
       } else {
         drawIcon(ctx, 'sparkle', 0, -8, 36, resolved.accent);
       }
-      const tagW = Math.min(w + 6, 118);
+      const tagW = Math.min(w + 6, 122);
       const tagY = h / 2 - 20;
       drawRoundRect(ctx, -tagW / 2, tagY, tagW, 19, 4, 'rgba(13, 24, 19, 0.88)', resolved.accent, 1.3);
       drawText(ctx, fitText(ctx, resolved.shortTitle, tagW - 8, 11, true, true), 0, tagY + 9.5, {
@@ -1321,7 +1801,7 @@ export class TrophyRoomScreen {
           ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
           ctx.restore();
         }
-        ctx.fillStyle = '#D8A842';
+        ctx.fillStyle = THEME.BRASS;
         ctx.beginPath();
         ctx.arc(px + pw - 16, py + 16, 13, 0, Math.PI * 2);
         ctx.fill();
@@ -1335,7 +1815,7 @@ export class TrophyRoomScreen {
           align: 'center',
           mono: true,
         });
-        drawText(ctx, '梅利纳 · 18岁首秀', 0, y0 + h - 32, {
+        drawText(ctx, t('trophy.her_poster_cap'), 0, y0 + h - 32, {
           size: 12.5,
           bold: true,
           color: '#1F1A14',
@@ -1368,7 +1848,7 @@ export class TrophyRoomScreen {
       drawRoundRect(ctx, x0, y0, w, h, 3, '#E8DBBD', '#4A3B28', 2);
 
       // 报头分隔线
-      drawText(ctx, '城市体育报 · 1998.05.24', 0, y0 + 14, {
+      drawText(ctx, t('trophy.her_1998_hdr'), 0, y0 + 14, {
         size: 10,
         bold: true,
         color: '#5C4A33',
@@ -1382,7 +1862,7 @@ export class TrophyRoomScreen {
       ctx.lineTo(x0 + w - 10, y0 + 23);
       ctx.stroke();
 
-      drawText(ctx, '差一步冲乙！丙级联赛亚军', 0, y0 + 36, {
+      drawText(ctx, t('trophy.her_1998_hl'), 0, y0 + 36, {
         size: 12,
         bold: true,
         color: '#1F1912',
@@ -1416,14 +1896,14 @@ export class TrophyRoomScreen {
       ctx.stroke();
       ctx.restore();
 
-      drawText(ctx, '“老球场最后一次座无虚席”', 0, y0 + h - 18, {
+      drawText(ctx, t('trophy.her_1998_quote'), 0, y0 + h - 18, {
         size: 10.5,
         italic: true,
         color: '#5C4A33',
         align: 'center',
       });
 
-      drawStamp(ctx, '旧日荣光', x0 + w - 38, y0 + 60, '#A8382B', -12, 0.62);
+      drawStamp(ctx, t('trophy.her_1998_stamp'), x0 + w - 38, y0 + 60, '#A8382B', -12, 0.62);
       return;
     }
 
@@ -1454,8 +1934,8 @@ export class TrophyRoomScreen {
 
     // 旗面老旧年份文字
     drawText(ctx, '2006', 0, y0 + 34, { size: 15, bold: true, color: '#F3E5C2', align: 'center', mono: true });
-    drawText(ctx, '地区杯冠军', 0, y0 + 54, { size: 12, bold: true, color: '#E8C670', align: 'center' });
-    drawText(ctx, '最后一座锦标', 0, y0 + 73, { size: 10, color: '#D8C3A0', align: 'center' });
+    drawText(ctx, t('trophy.her_2006_l1'), 0, y0 + 54, { size: 12, bold: true, color: '#E8C670', align: 'center' });
+    drawText(ctx, t('trophy.her_2006_l2'), 0, y0 + 73, { size: 10, color: '#D8C3A0', align: 'center' });
 
     // 旗尾金流苏
     ctx.fillStyle = '#C8A355';
@@ -1467,9 +1947,9 @@ export class TrophyRoomScreen {
     ctx.save();
     ctx.translate(16, h / 2 - 22);
     ctx.rotate(-7 * (Math.PI / 180));
-    drawRoundRect(ctx, -44, -14, 88, 28, 3, '#EFE3C6', '#3A2E20', 1.5);
-    drawText(ctx, '主场B区 · ¥5', 0, -3, { size: 9.5, bold: true, color: '#8B2E24', align: 'center', mono: true });
-    drawText(ctx, '89\' 梅利纳绝杀', 0, 8, { size: 9, color: '#3A2E20', align: 'center' });
+    drawRoundRect(ctx, -54, -14, 108, 28, 3, '#EFE3C6', '#3A2E20', 1.5);
+    drawText(ctx, fitText(ctx, t('trophy.her_2006_stub1'), 98, 9.5, true, true), 0, -3, { size: 9.5, bold: true, color: '#8B2E24', align: 'center', mono: true });
+    drawText(ctx, fitText(ctx, t('trophy.her_2006_stub2'), 98, 9), 0, 8, { size: 9, color: '#3A2E20', align: 'center' });
     ctx.restore();
     ctx.restore();
   }
@@ -1555,7 +2035,7 @@ export class TrophyRoomScreen {
     ctx.stroke();
 
     // 迷你报头
-    drawText(ctx, `绿茵快报 · S${clip.season} 第${clip.round}轮`, 0, y0 + 14, {
+    drawText(ctx, t('trophy.clip_hdr', { s: clip.season, r: clip.round }), 0, y0 + 14, {
       size: 9.5,
       bold: true,
       color: '#5C4A33',
@@ -1586,7 +2066,7 @@ export class TrophyRoomScreen {
       drawRoundRect(ctx, bx, by, bw, bh, 2, 'rgba(216, 168, 66, 0.14)', '#1A1917', 1.2);
       ctx.fillStyle = '#1A1917';
       ctx.fillRect(bx, by, bw, 18);
-      drawText(ctx, 'U21 金童榜 · 剪报快照', 0, by + 9, {
+      drawText(ctx, t('trophy.clip_u21_hdr'), 0, by + 9, {
         size: 9.5,
         bold: true,
         color: '#F1E9D6',
@@ -1615,7 +2095,7 @@ export class TrophyRoomScreen {
       });
     }
 
-    drawStamp(ctx, clip.tag.slice(0, 4) || '剪报', x0 + w - 34, y0 + 54, '#A8382B', -11, 0.56);
+    drawStamp(ctx, clip.tag.slice(0, 4) || t('trophy.clip_stamp_fb'), x0 + w - 34, y0 + 54, '#A8382B', -11, 0.56);
   }
 
   /** 绘制图钉或半透明纸胶带 */
@@ -1669,22 +2149,13 @@ export class TrophyRoomScreen {
     const it = box.item;
     const boardsInfo = league.getHonorBoardsInfo();
     const hasMultiBoards = boardsInfo.boards.length > 1;
-    const barW = hasMultiBoards ? 420 : 368;
-    const barH = 34;
-    const tx = Math.max(bx + 16, Math.min(bx + bw - barW - 16, Math.round(box.cx - barW / 2)));
-    const preferAbove = box.cy - box.h / 2 - barH - 14;
-    const ty = preferAbove >= by + 54 ? preferAbove : Math.min(by + bh - barH - 14, Math.round(box.cy + box.h / 2 + 12));
-
-    drawRoundRect(ctx, tx + 3, ty + 3, barW, barH, 8, THEME.HARD_SHADOW);
-    drawRoundRect(ctx, tx, ty, barW, barH, 8, '#16120D', THEME.BRASS, 2);
-
-    const scaleLabel = it.scale < 0.92 ? '小' : it.scale > 1.12 ? '大' : '中';
-    const pinLabel = it.pinStyle === 'pin' ? '图钉' : it.pinStyle === 'tape' ? '胶带' : '无钉';
+    const scaleLabel = it.scale < 0.92 ? t('trophy.scale_s') : it.scale > 1.12 ? t('trophy.scale_l') : t('trophy.scale_m');
+    const pinLabel = it.pinStyle === 'pin' ? t('trophy.pin_pin') : it.pinStyle === 'tape' ? t('trophy.pin_tape') : t('trophy.pin_none');
 
     const btns: Array<{ label: string; w: number; variant?: 'gold' | 'ghost' | 'danger'; onClick: () => void }> = [
       {
         label: '↺',
-        w: 36,
+        w: 42,
         onClick: () => {
           it.rotDeg = Math.max(-24, it.rotDeg - 6);
           SoundEngine.playClick();
@@ -1693,7 +2164,7 @@ export class TrophyRoomScreen {
       },
       {
         label: '↻',
-        w: 36,
+        w: 42,
         onClick: () => {
           it.rotDeg = Math.min(24, it.rotDeg + 6);
           SoundEngine.playClick();
@@ -1701,8 +2172,8 @@ export class TrophyRoomScreen {
         },
       },
       {
-        label: `尺:${scaleLabel}`,
-        w: 56,
+        label: t('trophy.btn_scale', { s: scaleLabel }),
+        w: 60,
         onClick: () => {
           it.scale = it.scale < 0.92 ? 1.0 : it.scale < 1.12 ? 1.2 : 0.84;
           SoundEngine.playClick();
@@ -1711,7 +2182,7 @@ export class TrophyRoomScreen {
       },
       {
         label: pinLabel,
-        w: 50,
+        w: 54,
         onClick: () => {
           it.pinStyle = it.pinStyle === 'pin' ? 'tape' : it.pinStyle === 'tape' ? 'none' : 'pin';
           SoundEngine.playClick();
@@ -1719,8 +2190,8 @@ export class TrophyRoomScreen {
         },
       },
       {
-        label: '置顶',
-        w: 48,
+        label: t('trophy.btn_top'),
+        w: 50,
         onClick: () => {
           league.bringHonorBoardItemToFront(it.kind, it.id, it.instanceId);
           SoundEngine.playClick();
@@ -1730,8 +2201,8 @@ export class TrophyRoomScreen {
       ...(hasMultiBoards
         ? [
             {
-              label: '移板',
-              w: 48,
+              label: t('trophy.btn_move_board'),
+              w: 50,
               onClick: () => {
                 const nextIdx = (boardsInfo.activeIndex + 1) % boardsInfo.boards.length;
                 const res = league.moveHonorBoardItemToBoard(it.kind, it.id, nextIdx, it.instanceId);
@@ -1739,18 +2210,18 @@ export class TrophyRoomScreen {
                   this.selectedKey = null;
                   SoundEngine.playRewardChime();
                   actions.onSave?.();
-                  actions.onToast?.(`已移至【${res.targetBoardName}】`, THEME.GOLD_LIGHT);
+                  actions.onToast?.(t('trophy.toast_moved', { board: res.targetBoardName ?? '' }), THEME.GOLD_LIGHT);
                 } else {
                   SoundEngine.playWarning();
-                  actions.onToast?.(res.reason ?? '移板失败', THEME.VERMILION);
+                  actions.onToast?.(res.reason ?? t('trophy.toast_move_fail'), THEME.VERMILION);
                 }
               },
             },
           ]
         : []),
       {
-        label: '档案',
-        w: 52,
+        label: t('trophy.btn_dossier'),
+        w: 54,
         variant: 'gold',
         onClick: () => {
           SoundEngine.playClick();
@@ -1758,26 +2229,36 @@ export class TrophyRoomScreen {
         },
       },
       {
-        label: '收起',
-        w: 52,
+        label: t('trophy.btn_put_away'),
+        w: 54,
         variant: 'danger',
         onClick: () => {
           league.removeHonorBoardItem(it.kind, it.id, it.instanceId);
           this.selectedKey = null;
           SoundEngine.playClick();
           actions.onSave?.();
-          actions.onToast?.('已收回藏品夹板，随时可重新贴上', THEME.TX2);
+          actions.onToast?.(t('trophy.toast_stored'), THEME.TX2);
         },
       },
     ];
 
+    const gap = 6;
+    const barW = btns.reduce((acc, b) => acc + b.w, 0) + gap * (btns.length - 1) + 12;
+    const barH = 42;
+    const tx = Math.max(bx + 12, Math.min(bx + bw - barW - 12, Math.round(box.cx - barW / 2)));
+    const preferAbove = box.cy - box.h / 2 - barH - 14;
+    const ty = preferAbove >= by + 54 ? preferAbove : Math.min(by + bh - barH - 14, Math.round(box.cy + box.h / 2 + 12));
+
+    drawRoundRect(ctx, tx + 3, ty + 3, barW, barH, 8, THEME.HARD_SHADOW);
+    drawRoundRect(ctx, tx, ty, barW, barH, 8, '#16120D', THEME.BRASS, 2);
+
     let curX = tx + 6;
     for (const b of btns) {
-      drawButton(ctx, hits, curX, ty + 4, b.w, 26, b.label, b.onClick, {
+      drawButton(ctx, hits, curX, ty + 4, b.w, 34, b.label, b.onClick, {
         variant: b.variant ?? 'ghost',
-        fontSize: 11.5,
+        fontSize: 12,
       });
-      curX += b.w + 4;
+      curX += b.w + gap;
     }
   }
 
@@ -1819,30 +2300,40 @@ export class TrophyRoomScreen {
     // 居中金属文件夹扣
     drawRoundRect(ctx, x + w / 2 - 36, dy - 6, 72, 10, 4, THEME.BRASS, THEME.INK_LINE, 1.5);
 
-    const toggleLabel = this.drawerOpen ? '▼ 收起藏品夹板' : '▲ 展开藏品图鉴夹板';
-    drawButton(ctx, hits, x + 14, dy + 9, 168, 30, toggleLabel, () => {
+    const toggleLabel = this.drawerOpen ? t('trophy.drawer_close') : t('trophy.drawer_open');
+    drawButton(ctx, hits, x + 12, dy + 7, this.drawerOpen ? 124 : 168, 34, toggleLabel, () => {
       this.drawerOpen = !this.drawerOpen;
       if (this.drawerOpen) this.selectedKey = null;
       SoundEngine.playClick();
     }, { variant: this.drawerOpen ? 'ghost' : 'gold', fontSize: 12.5 });
 
     const clippingCount = league.getNewspaperClippings().length;
+    const ast = league.getV6Astrolabe();
+    const completedBooks = getAllTacticalBooksProgress(ast).filter(b => b.completed).length;
 
     if (!this.drawerOpen && this.drawerAnim < 0.2) {
       // 收起态：简洁状态总览 + 直达「生涯成就」「编年史」快捷入口
-      const summary = `冠军奖杯 ${stats.unlockedTrophies}/${TROPHY_CATALOG.length}  ·  传承 ${stats.collectedRelics}/12  ·  绝技 16  ·  剪报 ${clippingCount}`;
-      drawText(ctx, summary, x + 196, dy + 24, {
-        size: 12.5,
+      const summary = t('trophy.drawer_summary', {
+        tr: stats.unlockedTrophies,
+        trMax: TROPHY_CATALOG.length,
+        re: stats.collectedRelics,
+        bk: completedBooks,
+        sk: V6_ACTIVE_SKILLS.length,
+        dr: V6_DIRECTIVES.length,
+        cl: clippingCount,
+      });
+      drawText(ctx, summary, x + 194, dy + 24, {
+        size: 12,
         bold: true,
         color: '#D8CEBC',
       });
-      drawButton(ctx, hits, x + w - 280, dy + 9, 132, 30, `生涯成就 (${stats.unlockedAchCount}/${ACHIEVEMENTS.length})`, () => {
+      drawButton(ctx, hits, x + w - 310, dy + 7, 158, 34, t('trophy.btn_career_ach', { u: stats.unlockedAchCount, t: ACHIEVEMENTS.length }), () => {
         this.drawerTab = 'career';
         this.drawerOpen = true;
         this.selectedKey = null;
         SoundEngine.playClick();
       }, { variant: 'ghost', fontSize: 12, icon: 'star' });
-      drawButton(ctx, hits, x + w - 140, dy + 9, 126, 30, `编年史 (${stats.completedChronCount}/${stats.totalChronicles})`, () => {
+      drawButton(ctx, hits, x + w - 146, dy + 7, 136, 34, t('trophy.btn_chronicles', { c: stats.completedChronCount, t: stats.totalChronicles }), () => {
         this.drawerTab = 'chronicles';
         this.drawerOpen = true;
         this.selectedKey = null;
@@ -1856,20 +2347,32 @@ export class TrophyRoomScreen {
 
     if (this.drawerAnim < 0.45) return;
 
-    // 夹板分类标签栏
-    const tabs: Array<{ key: DrawerTab; label: string; w: number }> = [
-      { key: 'trophy', label: `奖杯 ${stats.unlockedTrophies}/21`, w: 86 },
-      { key: 'relic', label: `传承 ${stats.collectedRelics}/12`, w: 84 },
-      { key: 'skill', label: '绝技 16', w: 68 },
-      { key: 'reward', label: '卡包 20', w: 68 },
-      { key: 'heritage', label: '旧物 3', w: 64 },
-      { key: 'clipping', label: `剪报 ${clippingCount}`, w: 72 },
-      { key: 'career', label: `成就 ${stats.unlockedAchCount}/${ACHIEVEMENTS.length}`, w: 92 },
-      { key: 'chronicles', label: `编年史 ${stats.completedChronCount}/${stats.totalChronicles}`, w: 86 },
+    // 夹板分类标签栏：主墙展示全品类方便自由混搭；主题分馆默认聚焦本馆品类
+    const activeCat = league.getActiveHonorCategory();
+    const infraUnlockedCnt = META_BRANCHES.reduce((sum, b) => sum + Math.min(8, league.getMetaLevels()[b.id] ?? 0), 0);
+    const allTabs: Array<{ key: DrawerTab; label: string; w: number; cats: HonorBoardCategory[] }> = [
+      { key: 'trophy', label: t('trophy.tab.trophy', { u: stats.unlockedTrophies }), w: 78, cats: ['main', 'trophies'] },
+      { key: 'ach', label: t('trophy.tab.ach', { u: stats.unlockedAchCount, t: ACHIEVEMENTS.length }), w: 78, cats: ['main', 'trophies'] },
+      { key: 'relic', label: t('trophy.tab.relic', { u: stats.collectedRelics }), w: 76, cats: ['main', 'trophies'] },
+      { key: 'infra', label: t('trophy.tab.infra', { u: infraUnlockedCnt }), w: 78, cats: ['main', 'infra'] },
+      { key: 'heritage', label: t('trophy.tab.heritage', { n: HERITAGE_CATALOG.length + STADIUM_POSTCARDS.length }), w: 68, cats: ['main', 'trophies', 'infra'] },
+      { key: 'clipping', label: t('trophy.tab.clipping', { n: clippingCount }), w: 68, cats: ['main', 'clipping'] },
+      { key: 'study', label: t('trophy.tab.study', { u: completedBooks }), w: 72, cats: ['main', 'skills'] },
+      { key: 'skill', label: t('trophy.tab.skill', { n: V6_ACTIVE_SKILLS.length }), w: 66, cats: ['main', 'skills'] },
+      { key: 'directive', label: t('trophy.tab.directive', { n: V6_DIRECTIVES.length }), w: 72, cats: ['main', 'directives'] },
+      { key: 'reward', label: t('trophy.tab.reward'), w: 64, cats: ['main', 'directives'] },
+      { key: 'career', label: t('trophy.tab.career', { u: stats.unlockedAchCount, t: ACHIEVEMENTS.length }), w: 84, cats: ['main', 'trophies'] },
+      { key: 'chronicles', label: t('trophy.tab.chronicles', { c: stats.completedChronCount, t: stats.totalChronicles }), w: 82, cats: ['main', 'clipping'] },
     ];
-    let tx = x + 188;
+    const tabs = activeCat === 'main' ? allTabs : allTabs.filter(tb => tb.cats.includes(activeCat));
+    if (!tabs.some(tb => tb.key === this.drawerTab) && tabs.length > 0 && this.drawerTab !== 'career' && this.drawerTab !== 'chronicles') {
+      this.drawerTab = tabs[0].key;
+    }
+    let tx = x + 144;
+    const maxTabX = x + w - 12;
     for (const tab of tabs) {
-      drawButton(ctx, hits, tx, dy + 9, tab.w, 30, tab.label, () => {
+      if (tx + tab.w > maxTabX) break;
+      drawButton(ctx, hits, tx, dy + 7, tab.w, 34, tab.label, () => {
         this.drawerTab = tab.key;
         this.page = 0;
         SoundEngine.playClick();
@@ -1887,7 +2390,7 @@ export class TrophyRoomScreen {
       return;
     }
     if (this.drawerTab === 'chronicles') {
-      this.renderDrawerChroniclesTab(ctx, hits, league, bodyX, bodyY, bodyW, bodyH);
+      this.renderDrawerChroniclesTab(ctx, hits, league, bodyX, bodyY, bodyW, bodyH, actions);
       return;
     }
 
@@ -1900,24 +2403,24 @@ export class TrophyRoomScreen {
 
     // 翻页控件放右上角
     if (totalPages > 1) {
-      drawButton(ctx, hits, x + w - 134, dy + 9, 36, 30, '◀', () => {
+      drawButton(ctx, hits, x + w - 134, dy + 7, 38, 34, '◀', () => {
         this.page = Math.max(0, this.page - 1);
       }, { variant: 'ghost', disabled: this.page <= 0, fontSize: 12 });
-      drawText(ctx, `${this.page + 1}/${totalPages}`, x + w - 74, dy + 24, {
-        size: 12.5,
+      drawText(ctx, IS_MOBILE ? t('trophy.page_swipe', { cur: this.page + 1, tot: totalPages }) : `${this.page + 1}/${totalPages}`, x + w - 72, dy + 24, {
+        size: 12,
         bold: true,
         color: THEME.TX1,
         align: 'center',
         mono: true,
       });
-      drawButton(ctx, hits, x + w - 50, dy + 9, 36, 30, '▶', () => {
+      drawButton(ctx, hits, x + w - 48, dy + 7, 38, 34, '▶', () => {
         this.page = Math.min(totalPages - 1, this.page + 1);
       }, { variant: 'ghost', disabled: this.page >= totalPages - 1, fontSize: 12 });
     }
 
     if (items.length === 0 && this.drawerTab === 'clipping') {
       drawRoundRect(ctx, bodyX, bodyY, bodyW, bodyH, 8, '#141D19', THEME.BORDER, 1.5);
-      drawText(ctx, '尚未收藏《绿茵快报》剪报', bodyX + bodyW / 2, bodyY + bodyH / 2 - 16, {
+      drawText(ctx, t('trophy.clips_empty_title'), bodyX + bodyW / 2, bodyY + bodyH / 2 - 16, {
         size: 16,
         bold: true,
         color: THEME.GOLD_LIGHT,
@@ -1925,7 +2428,7 @@ export class TrophyRoomScreen {
       });
       drawText(
         ctx,
-        '前往门户首页展开《绿茵快报》，点击右上角「✂ 剪报」即可一键裁剪头版、简讯或 U21 金童榜并贴入荣誉黑板！',
+        t('trophy.clips_empty_desc'),
         bodyX + bodyW / 2,
         bodyY + bodyH / 2 + 16,
         { size: 13, color: THEME.TX2, align: 'center' }
@@ -1970,7 +2473,9 @@ export class TrophyRoomScreen {
           this.drawThreeLayerNewsPhoto(ctx, clip.category, clip.photoSeed, artX, artY, artSize, artSize);
         }
       } else {
-        const img = AssetLoader.get(stItem.artId) ?? (stItem.artId === 'poster_merina_debut' ? AssetLoader.get('portrait_linfeng') : null);
+        const img = stItem.infraSticker
+          ? AssetLoader.getInfraStickerImage(stItem.infraSticker.branch, stItem.infraSticker.level)
+          : AssetLoader.get(stItem.artId) ?? (stItem.artId === 'poster_merina_debut' ? AssetLoader.get('portrait_linfeng') : null);
         if (img && typeof ctx.drawImage === 'function') {
           ctx.save();
           if (!stItem.unlocked) ctx.globalAlpha = 0.22;
@@ -1981,6 +2486,10 @@ export class TrophyRoomScreen {
             ctx.roundRect(artX, artY, artSize, artSize, 5);
             ctx.clip();
             ctx.drawImage(img, artX, artY, artSize, artSize);
+          }
+          if (stItem.kind === 'book' && stItem.unlocked) {
+            const overlay = AssetLoader.get('book_spine_gold_overlay');
+            if (overlay) ctx.drawImage(overlay, artX, artY, artSize, artSize);
           }
           ctx.restore();
         } else {
@@ -2026,11 +2535,11 @@ export class TrophyRoomScreen {
         const btnLabel =
           stItem.kind === 'trophy' && totalCopies > 1
             ? canPlaceMore
-              ? `贴上黑板 + (${placedCopies.length}/${totalCopies})`
-              : `已全摆上 ✓ (${placedCopies.length}/${totalCopies})`
+              ? t('trophy.btn_pin_multi', { cur: placedCopies.length, tot: totalCopies })
+              : t('trophy.btn_all_pinned', { cur: placedCopies.length, tot: totalCopies })
             : isOnBoard
-              ? '已在黑板 ✓ (点此收起)'
-              : '贴上黑板 +';
+              ? t('trophy.btn_pinned_remove')
+              : t('trophy.btn_pin_plus');
 
         drawButton(
           ctx,
@@ -2038,7 +2547,7 @@ export class TrophyRoomScreen {
           cx + 10,
           btnY,
           cellW - 20,
-          26,
+          28,
           btnLabel,
           () => {
             if (!canPlaceMore) {
@@ -2048,12 +2557,12 @@ export class TrophyRoomScreen {
               if (this.selectedKey === remKey) this.selectedKey = null;
               SoundEngine.playClick();
               actions.onSave?.();
-              actions.onToast?.(`已从黑板收回一座《${stItem.shortTitle}》`, THEME.TX2);
+              actions.onToast?.(t('trophy.toast_removed_one', { title: stItem.shortTitle }), THEME.TX2);
             } else {
               const count = league.getHonorBoard().items.length;
               if (count >= 24) {
                 SoundEngine.playWarning();
-                actions.onToast?.('黑板最多同时摆放 24 件藏品，请先收起一件', THEME.BRASS);
+                actions.onToast?.(t('trophy.toast_board_full'), THEME.BRASS);
                 return;
               }
               const slotX = 0.22 + ((count * 0.17) % 0.62);
@@ -2067,7 +2576,10 @@ export class TrophyRoomScreen {
                 y: slotY,
                 scale: 1.0,
                 rotDeg: ((count % 5) - 2) * 2,
-                pinStyle: stItem.kind === 'relic' || stItem.kind === 'skill' ? 'tape' : 'pin',
+                pinStyle:
+                  stItem.kind === 'relic' || stItem.kind === 'skill' || stItem.kind === 'seal' || stItem.kind === 'fusion'
+                    ? 'tape'
+                    : 'pin',
               });
               this.selectedKey = boardItemKey(stItem.kind, stItem.id, chosenInstId);
               this.drawerOpen = false;
@@ -2076,8 +2588,8 @@ export class TrophyRoomScreen {
               actions.onBurst?.(this.lastBoardRect.x + slotX * this.lastBoardRect.w, this.lastBoardRect.y + slotY * this.lastBoardRect.h, THEME.GOLD_LIGHT);
               actions.onToast?.(
                 chosenInstId && nextUnplacedInst
-                  ? `已将《${stItem.shortTitle}》(S${nextUnplacedInst.seasonNumber}) 贴上荣誉黑板！`
-                  : `已将《${stItem.shortTitle}》贴上荣誉黑板！`,
+                  ? t('trophy.toast_pinned_inst', { title: stItem.shortTitle, s: nextUnplacedInst.seasonNumber })
+                  : t('trophy.toast_pinned', { title: stItem.shortTitle }),
                 THEME.GOLD_LIGHT
               );
             }
@@ -2085,7 +2597,7 @@ export class TrophyRoomScreen {
           { variant: canPlaceMore ? 'primary' : 'ghost', fontSize: 11.5 }
         );
       } else {
-        drawBadge(ctx, cx + 10, btnY + 2, cellW - 20, 22, '未解锁', '#141A17', THEME.TX3);
+        drawBadge(ctx, cx + 10, btnY + 2, cellW - 20, 22, t('trophy.status_locked'), '#141A17', THEME.TX3);
       }
     });
   }
@@ -2093,23 +2605,61 @@ export class TrophyRoomScreen {
   private getDrawerCollectibles(league: LeagueManager, tab: DrawerTab): ResolvedShowcaseItem[] {
     if (tab === 'trophy') {
       return TROPHY_CATALOG
-        .map(t => resolveShowcaseItem(league, { kind: 'trophy', id: t.id }))
+        .map(tr => resolveShowcaseItem(league, { kind: 'trophy', id: tr.id }))
         .filter((x): x is ResolvedShowcaseItem => !!x);
+    }
+    if (tab === 'ach') {
+      return ACHIEVEMENTS
+        .map(a => resolveShowcaseItem(league, { kind: 'ach', id: a.id }))
+        .filter((x): x is ResolvedShowcaseItem => !!x)
+        .sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
+    }
+    if (tab === 'infra') {
+      const items: ResolvedShowcaseItem[] = [];
+      for (const b of META_BRANCHES) {
+        for (let lv = 1; lv <= 8; lv++) {
+          const r = resolveShowcaseItem(league, { kind: 'infra', id: `${b.id}:${lv}` });
+          if (r) items.push(r);
+        }
+      }
+      return items.sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
     }
     if (tab === 'relic') {
       return (Object.keys(V6_RELICS) as V6RelicId[])
         .map(id => resolveShowcaseItem(league, { kind: 'relic', id }))
         .filter((x): x is ResolvedShowcaseItem => !!x);
     }
+    if (tab === 'study') {
+      const books = getAllTacticalBooksProgress(league.getV6Astrolabe());
+      return [
+        resolveShowcaseItem(league, { kind: 'seal', id: 'mastery_seal' }),
+        ...books.map(b => resolveShowcaseItem(league, { kind: 'book', id: b.key })),
+        ...V6_FUSION_KEYSTONES.map(f => resolveShowcaseItem(league, { kind: 'fusion', id: f.id })),
+      ].filter((x): x is ResolvedShowcaseItem => !!x);
+    }
     if (tab === 'skill') {
-      return SKILL_STICKER_DEFS
-        .map(s => resolveShowcaseItem(league, { kind: 'skill', id: s.id }))
-        .filter((x): x is ResolvedShowcaseItem => !!x);
+      return V6_ACTIVE_SKILLS
+        .map(sk => resolveShowcaseItem(league, { kind: 'skill', id: sk.id }))
+        .filter((x): x is ResolvedShowcaseItem => !!x)
+        .sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
+    }
+    if (tab === 'directive') {
+      const aceLabel = t('trophy.status_ace');
+      return V6_DIRECTIVES
+        .map(d => resolveShowcaseItem(league, { kind: 'directive', id: d.id }))
+        .filter((x): x is ResolvedShowcaseItem => !!x)
+        .sort((a, b) => {
+          const aRoyal = a.statusLabel === aceLabel ? 1 : 0;
+          const bRoyal = b.statusLabel === aceLabel ? 1 : 0;
+          if (a.unlocked !== b.unlocked) return Number(b.unlocked) - Number(a.unlocked);
+          return bRoyal - aRoyal;
+        });
     }
     if (tab === 'heritage') {
-      return HERITAGE_CATALOG
-        .map(h => resolveShowcaseItem(league, { kind: 'heritage', id: h.id }))
-        .filter((x): x is ResolvedShowcaseItem => !!x);
+      return [
+        ...HERITAGE_CATALOG.map(h => resolveShowcaseItem(league, { kind: 'heritage', id: h.id })),
+        ...STADIUM_POSTCARDS.map(s => resolveShowcaseItem(league, { kind: 'stadium', id: s.id })),
+      ].filter((x): x is ResolvedShowcaseItem => !!x);
     }
     if (tab === 'clipping') {
       return league
@@ -2146,14 +2696,14 @@ export class TrophyRoomScreen {
     drawRoundRect(ctx, x, y, lw, h, 8, '#121B17', THEME.BORDER, 1.5);
     drawRoundRect(ctx, x + 14, y + 14, 44, 44, 7, THEME.PAPER_CREAM, THEME.INK_LINE, 1.8);
     drawClubCrest(ctx, x + 36, y + 36, 16, club);
-    drawText(ctx, club.name, x + 68, y + 27, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
-    drawText(ctx, `S${st.seasonNumber} · ${tierInfo.name}`, x + 68, y + 46, { size: 12, color: THEME.TX2 });
+    drawText(ctx, getClubDisplayName(club), x + 68, y + 27, { size: 15, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, `S${st.seasonNumber} · ${tTierName(tierInfo.tier)}`, x + 68, y + 46, { size: 12, color: THEME.TX2 });
 
     const statsGrid: Array<[string, string]> = [
-      ['执教赛季', `${hof.seasonsPlayed}`],
-      ['冠军数', `${hof.championships}`],
-      ['累计胜场', `${hof.totalWins}`],
-      ['累计进球', `${hof.totalGoals}`],
+      [t('trophy.stat.seasons'), `${hof.seasonsPlayed}`],
+      [t('trophy.stat.titles'), `${hof.championships}`],
+      [t('trophy.stat.wins'), `${hof.totalWins}`],
+      [t('trophy.stat.goals'), `${hof.totalGoals}`],
     ];
     const sw = Math.floor((lw - 38) / 2);
     statsGrid.forEach(([lb, val], i) => {
@@ -2164,11 +2714,11 @@ export class TrophyRoomScreen {
       drawText(ctx, val, sx + sw - 10, sy + 19, { size: 16, bold: true, color: THEME.GOLD_LIGHT, align: 'right', mono: true });
     });
 
-    drawText(ctx, `历届赛季履历 (${hof.records.length})`, x + 14, y + 174, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('trophy.career_records', { n: hof.records.length }), x + 14, y + 174, { size: 12.5, bold: true, color: THEME.GOLD_LIGHT });
     if (hof.records.length === 0) {
       drawWrappedText(
         ctx,
-        '首个赛季正在进行中，赛季完赛后最终排名、夺冠记忆与奖杯记录将自动封存于此。',
+        t('trophy.career_empty'),
         x + 14,
         y + 196,
         lw - 28,
@@ -2180,8 +2730,8 @@ export class TrophyRoomScreen {
         const ry = y + 192 + i * 54;
         drawRoundRect(ctx, x + 14, ry, lw - 28, 48, 6, rec.isChampion ? '#2B2214' : '#18241E', rec.isChampion ? THEME.BRASS : THEME.BORDER, 1.2);
         drawText(ctx, `S${rec.seasonNumber} ${rec.clubName}`, x + 24, ry + 16, { size: 12.5, bold: true, color: THEME.TX1 });
-        drawText(ctx, `第${rec.finalRank}名 · ${rec.points}分`, x + lw - 24, ry + 16, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right' });
-        drawText(ctx, fitText(ctx, `${rec.storylineTitle || '常规赛季'} · 进${rec.gf}失${rec.ga}`, lw - 52, 11), x + 24, ry + 35, { size: 11, color: THEME.TX2 });
+        drawText(ctx, t('trophy.rec_rank_pts', { rank: rec.finalRank, pts: rec.points }), x + lw - 24, ry + 16, { size: 12, bold: true, color: THEME.GOLD_LIGHT, align: 'right' });
+        drawText(ctx, fitText(ctx, t('trophy.rec_gf_ga', { title: rec.storylineTitle || t('trophy.rec_story_fb'), gf: rec.gf, ga: rec.ga }), lw - 52, 11), x + 24, ry + 35, { size: 11, color: THEME.TX2 });
       });
     }
 
@@ -2192,7 +2742,7 @@ export class TrophyRoomScreen {
     const totalPages = Math.max(1, Math.ceil(ACHIEVEMENTS.length / perPage));
     this.achPage = Math.max(0, Math.min(totalPages - 1, this.achPage));
 
-    drawText(ctx, `里程碑成就 (${unlockedSet.size}/${ACHIEVEMENTS.length})`, rx + 4, y + 16, { size: 14, bold: true, color: THEME.GOLD_LIGHT });
+    drawText(ctx, t('trophy.ach_header', { u: unlockedSet.size, t: ACHIEVEMENTS.length }), rx + 4, y + 16, { size: 14, bold: true, color: THEME.GOLD_LIGHT });
     drawButton(ctx, hits, rx + rw - 124, y + 2, 36, 28, '◀', () => {
       this.achPage = Math.max(0, this.achPage - 1);
     }, { variant: 'ghost', disabled: this.achPage <= 0, fontSize: 12 });
@@ -2249,7 +2799,7 @@ export class TrophyRoomScreen {
       });
 
       if (hasArt && unlocked) {
-        drawButton(ctx, hits, ax + achW - 86, ay + 14, 76, 24, isOnBoard ? '已贴墙 ✓' : '贴上黑板', () => {
+        drawButton(ctx, hits, ax + achW - 86, ay + 14, 76, 24, isOnBoard ? t('trophy.btn_on_board') : t('trophy.btn_pin_short'), () => {
           if (isOnBoard) {
             league.removeHonorBoardItem('ach', ach.id);
           } else {
@@ -2260,7 +2810,7 @@ export class TrophyRoomScreen {
           actions.onSave?.();
         }, { variant: isOnBoard ? 'ghost' : 'primary', fontSize: 11 });
       } else {
-        drawBadge(ctx, ax + achW - 76, ay + 14, 66, 20, unlocked ? '已解锁' : `+${ach.metaReward}pt`, unlocked ? THEME.BRASS : '#0B1612', unlocked ? THEME.PAPER_INK : THEME.GOLD_LIGHT);
+        drawBadge(ctx, ax + achW - 76, ay + 14, 66, 20, unlocked ? t('trophy.status_unlocked') : `+${ach.metaReward}pt`, unlocked ? THEME.BRASS : '#0B1612', unlocked ? THEME.PAPER_INK : THEME.GOLD_LIGHT);
       }
     });
   }
@@ -2273,23 +2823,26 @@ export class TrophyRoomScreen {
     x: number,
     y: number,
     w: number,
-    h: number
+    h: number,
+    actions: TrophyRoomActions
   ): void {
     const chronicles = league.getChronicles();
+    const board = league.getHonorBoard();
+    const onBoardSet = new Set(board.items.map(it => `${it.kind}:${it.id}`));
     const perPage = 3;
     const totalPages = Math.max(1, Math.ceil(chronicles.length / perPage));
     this.chronPage = Math.max(0, Math.min(totalPages - 1, this.chronPage));
 
-    drawText(ctx, `俱乐部跨赛季编年史 (${chronicles.filter(c => c.status === 'completed').length}/${chronicles.length})`, x + 4, y + 14, {
+    drawText(ctx, t('trophy.chron_header', { c: chronicles.filter(c => c.status === 'completed').length, t: chronicles.length }), x + 4, y + 14, {
       size: 14,
       bold: true,
       color: THEME.GOLD_LIGHT,
     });
-    drawButton(ctx, hits, x + w - 124, y, 36, 28, '◀', () => {
+    drawButton(ctx, hits, x + w - 128, y, 38, 32, '◀', () => {
       this.chronPage = Math.max(0, this.chronPage - 1);
     }, { variant: 'ghost', disabled: this.chronPage <= 0, fontSize: 12 });
-    drawText(ctx, `${this.chronPage + 1}/${totalPages}`, x + w - 64, y + 14, { size: 12, bold: true, color: THEME.TX1, align: 'center', mono: true });
-    drawButton(ctx, hits, x + w - 40, y, 36, 28, '▶', () => {
+    drawText(ctx, `${this.chronPage + 1}/${totalPages}`, x + w - 66, y + 16, { size: 12, bold: true, color: THEME.TX1, align: 'center', mono: true });
+    drawButton(ctx, hits, x + w - 42, y, 38, 32, '▶', () => {
       this.chronPage = Math.min(totalPages - 1, this.chronPage + 1);
     }, { variant: 'ghost', disabled: this.chronPage >= totalPages - 1, fontSize: 12 });
 
@@ -2299,6 +2852,7 @@ export class TrophyRoomScreen {
       const cy = y + 36 + idx * (cardH + 10);
       const isDone = c.status === 'completed';
       const isActive = c.status === 'active';
+      const isOnBoard = onBoardSet.has(`chronicle:${c.id}`);
       drawPrintCard(ctx, x, cy, w, cardH, {
         paper: isDone,
         radius: 7,
@@ -2323,26 +2877,51 @@ export class TrophyRoomScreen {
 
       const tx0 = x + iw + 26;
       drawText(ctx, c.title, tx0, cy + 24, { size: 15, bold: true, color: isDone ? THEME.PAPER_INK : THEME.TX1 });
-      drawWrappedText(ctx, c.status === 'locked' ? `解锁条件：${c.subtitle}` : c.subtitle, tx0, cy + 44, w - iw - 150, 17, {
+      drawWrappedText(ctx, c.status === 'locked' ? t('trophy.chron_unlock', { sub: c.subtitle }) : c.subtitle, tx0, cy + 44, w - iw - 210, 17, {
         size: 12,
         color: isDone ? THEME.PAPER_MUTED : THEME.TX2,
         maxLines: 2,
       });
       if (c.status !== 'locked') {
-        drawText(ctx, fitText(ctx, `进度：${c.statSnapshot}${c.memorableMoment ? ` · ${c.memorableMoment}` : ''}`, w - iw - 150, 11.5), tx0, cy + cardH - 18, {
+        drawText(ctx, fitText(ctx, t('trophy.chron_prog', { snap: c.statSnapshot, mom: c.memorableMoment ? ` · ${c.memorableMoment}` : '' }), w - iw - 210, 11.5), tx0, cy + cardH - 18, {
           size: 11.5,
           color: isDone ? '#9A6B12' : THEME.LIME,
         });
       }
       drawStamp(
         ctx,
-        isDone ? '圆满归档' : isActive ? `第${c.chapter}/${c.maxChapters}章` : '未开启',
+        isDone ? t('trophy.chron_done') : isActive ? t('trophy.chron_ch', { cur: c.chapter, max: c.maxChapters }) : t('trophy.chron_locked'),
         x + w - 58,
-        cy + 34,
+        cy + 28,
         isDone ? THEME.VERMILION : isActive ? '#15803D' : THEME.PAPER_MUTED,
         -7,
-        0.74
+        0.72
       );
+      if (c.status !== 'locked') {
+        drawButton(ctx, hits, x + w - 116, cy + cardH - 36, 102, 28, isOnBoard ? t('trophy.btn_on_board') : t('trophy.btn_pin_plus'), () => {
+          if (isOnBoard) {
+            league.removeHonorBoardItem('chronicle', c.id);
+            SoundEngine.playClick();
+            actions.onSave?.();
+          } else {
+            const count = league.getHonorBoard().items.length;
+            league.upsertHonorBoardItem({
+              kind: 'chronicle',
+              id: c.id,
+              x: 0.30 + ((count * 0.16) % 0.45),
+              y: 0.34 + ((count * 0.15) % 0.35),
+              scale: 1.0,
+              rotDeg: ((count % 5) - 2) * 2,
+              pinStyle: 'pin',
+            });
+            this.selectedKey = boardItemKey('chronicle', c.id);
+            this.drawerOpen = false;
+            SoundEngine.playRewardChime();
+            actions.onSave?.();
+            actions.onToast?.(t('trophy.toast_chron_pinned', { title: c.title }), THEME.GOLD_LIGHT);
+          }
+        }, { variant: isOnBoard ? 'ghost' : 'primary', fontSize: 11.5 });
+      }
     });
   }
 
@@ -2387,21 +2966,33 @@ export class TrophyRoomScreen {
 
     const kindTitle =
       resolved.kind === 'heritage'
-        ? 'CLUB HERITAGE · 落魄老俱乐部旧藏档案'
-        : resolved.kind === 'clipping'
-          ? 'NEWSPAPER CLIPPING · 《绿茵快报》珍藏剪报'
-          : resolved.kind === 'trophy'
-            ? 'CLUB MUSEUM · 奖杯剪报档案'
-            : resolved.kind === 'relic'
-              ? 'STICKER ARCHIVE · 战术传承图鉴'
-              : resolved.kind === 'skill'
-                ? 'STICKER ARCHIVE · 主动绝技图鉴'
-                : resolved.kind === 'ach'
-                  ? 'MILESTONE BADGE · 成就徽章'
-                  : 'SEASON STICKER · 征程贴纸';
+        ? t('trophy.modal.heritage')
+        : resolved.kind === 'stadium'
+          ? t('trophy.modal.stadium')
+          : resolved.kind === 'chronicle'
+            ? t('trophy.modal.chronicle')
+            : resolved.kind === 'book'
+              ? t('trophy.modal.book')
+              : resolved.kind === 'seal'
+                ? t('trophy.modal.seal')
+                : resolved.kind === 'fusion'
+                  ? t('trophy.modal.fusion')
+                  : resolved.kind === 'directive'
+                    ? t('trophy.modal.directive')
+                    : resolved.kind === 'clipping'
+                      ? t('trophy.modal.clipping')
+                      : resolved.kind === 'trophy'
+                        ? t('trophy.modal.trophy')
+                        : resolved.kind === 'relic'
+                          ? t('trophy.modal.relic')
+                          : resolved.kind === 'skill'
+                            ? t('trophy.modal.skill')
+                            : resolved.kind === 'ach'
+                              ? t('trophy.modal.achievement')
+                              : t('trophy.modal.reward');
 
     drawText(ctx, kindTitle, mx + 18, my + 16, { size: 13, bold: true, color: THEME.PAPER_INK, mono: true });
-    drawButton(ctx, hits, mx + mw - 88, my + 40, 72, 36, '关闭', () => {
+    drawButton(ctx, hits, mx + mw - 88, my + 40, 72, 36, t('common.close'), () => {
       this.detailItem = null;
     }, { variant: 'ghost', fontSize: 13, icon: 'close' });
 
@@ -2425,7 +3016,9 @@ export class TrophyRoomScreen {
         ctx.restore();
       }
     } else {
-      const img = AssetLoader.get(resolved.artId);
+      const img = resolved.infraSticker
+        ? AssetLoader.getInfraStickerImage(resolved.infraSticker.branch, resolved.infraSticker.level)
+        : AssetLoader.get(resolved.artId);
       if (img && typeof ctx.drawImage === 'function') {
         ctx.save();
         if (!resolved.unlocked) ctx.globalAlpha = 0.28;
@@ -2492,7 +3085,7 @@ export class TrophyRoomScreen {
         .slice(-4)
         .map(x => `S${x.seasonNumber}(${x.obtainedAt})`)
         .join(' · ');
-      drawText(ctx, fitText(ctx, `夺冠记录：${historyStr}`, rw, 11.5, true, true), rx, my + mh - 84, {
+      drawText(ctx, fitText(ctx, t('trophy.history_prefix', { hist: historyStr }), rw, 11.5, true, true), rx, my + mh - 84, {
         size: 11.5,
         bold: true,
         color: '#8B5E12',
@@ -2524,16 +3117,16 @@ export class TrophyRoomScreen {
         44,
         shouldPlace
           ? resolved.kind === 'trophy' && trophyInsts.length > 1
-            ? `贴上荣誉黑板 + (${placedSet.size}/${trophyInsts.length})`
-            : '贴上荣誉黑板 +'
-          : '从黑板收起',
+            ? t('trophy.btn_pin_board_multi', { cur: placedSet.size, tot: trophyInsts.length })
+            : t('trophy.btn_pin_board')
+          : t('trophy.btn_unpin_board'),
         () => {
           if (!shouldPlace) {
             league.removeHonorBoardItem(resolved.kind, resolved.id, targetInstId);
             if (this.selectedKey === boardItemKey(resolved.kind, resolved.id, targetInstId)) this.selectedKey = null;
             SoundEngine.playClick();
             actions.onSave?.();
-            actions.onToast?.(`已收回《${resolved.shortTitle}》`, THEME.TX2);
+            actions.onToast?.(t('trophy.toast_unpinned', { title: resolved.shortTitle }), THEME.TX2);
           } else {
             const useInstId = pin.instanceId ?? nextUnplaced?.instanceId ?? targetInstId;
             const cnt = board.items.length;
@@ -2553,13 +3146,13 @@ export class TrophyRoomScreen {
             SoundEngine.playRewardChime();
             actions.onSave?.();
             actions.onBurst?.(mx + mw / 2, my + mh / 2, THEME.GOLD_LIGHT);
-            actions.onToast?.(`已将《${resolved.shortTitle}》贴上荣誉黑板！`, THEME.GOLD_LIGHT);
+            actions.onToast?.(t('trophy.toast_pinned', { title: resolved.shortTitle }), THEME.GOLD_LIGHT);
           }
         },
         { variant: shouldPlace ? 'primary' : 'ghost', fontSize: 13.5, icon: 'star' }
       );
 
-      drawButton(ctx, hits, rx + 226, btnY, 136, 44, '拭亮藏品', () => {
+      drawButton(ctx, hits, rx + 226, btnY, 136, 44, t('trophy.btn_polish'), () => {
         SoundEngine.playRewardChime();
         this.polishShimmerId = resolved.id;
         this.polishShimmerUntil = performance.now() + 1200;
@@ -2585,10 +3178,10 @@ export class TrophyRoomScreen {
     const canAfford = funds >= cost;
     const themeLabel =
       boardsInfo.nextBoardDefaultTheme === 'corkboard'
-        ? '复古软木墙'
+        ? t('trophy.theme_full.corkboard')
         : boardsInfo.nextBoardDefaultTheme === 'newsprint'
-          ? '暖纸剪报墙'
-          : '战术绿黑板';
+          ? t('trophy.theme_full.newsprint')
+          : t('trophy.theme_full.chalkboard');
 
     ctx.fillStyle = 'rgba(10, 22, 18, 0.84)';
     ctx.fillRect(VIEWPORT.left, VIEWPORT.top, VIEWPORT.w, VIEWPORT.h);
@@ -2615,25 +3208,25 @@ export class TrophyRoomScreen {
     });
     hits.add(mx, my, mw, mh, () => {});
 
-    drawText(ctx, 'HONOR BOARD EXPANSION · 荣誉室扩建', mx + 18, my + 16, {
+    drawText(ctx, t('trophy.exp_header'), mx + 18, my + 16, {
       size: 13,
       bold: true,
       color: THEME.PAPER_INK,
       mono: true,
     });
-    drawButton(ctx, hits, mx + mw - 84, my + 42, 68, 34, '关闭', () => {
+    drawButton(ctx, hits, mx + mw - 84, my + 42, 68, 34, t('common.close'), () => {
       this.expandModalOpen = false;
       SoundEngine.playClick();
     }, { variant: 'ghost', fontSize: 12.5, icon: 'close' });
 
-    drawText(ctx, `扩建【${boardsInfo.nextBoardName}】`, mx + 24, my + 62, {
+    drawText(ctx, t('trophy.exp_title', { name: boardsInfo.nextBoardName }), mx + 24, my + 62, {
       size: 21,
       bold: true,
       color: THEME.PAPER_INK,
     });
     drawWrappedText(
       ctx,
-      `新增第 ${boardsInfo.boards.length + 1} 块独立荣誉黑板（默认材质：${themeLabel}），额外提供 24 个自由摆件席位；支持独立切换底板材质，并可在黑板之间一键移板。`,
+      t('trophy.exp_desc', { num: boardsInfo.boards.length + 1, theme: themeLabel }),
       mx + 24,
       my + 92,
       mw - 48,
@@ -2644,19 +3237,19 @@ export class TrophyRoomScreen {
     // 费用与余额对比条
     const boxY = my + 168;
     drawRoundRect(ctx, mx + 24, boxY, mw - 48, 56, 6, THEME.PAPER_WARM, THEME.INK_LINE, 1.8);
-    drawText(ctx, '扩建费用', mx + 40, boxY + 18, { size: 12, color: THEME.PAPER_MUTED });
-    drawText(ctx, `¥${cost}万`, mx + 40, boxY + 40, {
+    drawText(ctx, t('trophy.exp_cost_label'), mx + 40, boxY + 18, { size: 12, color: THEME.PAPER_MUTED });
+    drawText(ctx, formatAmount(cost), mx + 40, boxY + 40, {
       size: 18,
       bold: true,
       color: THEME.VERMILION,
       mono: true,
     });
-    drawText(ctx, '俱乐部当前资金', mx + mw - 40, boxY + 18, {
+    drawText(ctx, t('trophy.exp_funds_label'), mx + mw - 40, boxY + 18, {
       size: 12,
       color: THEME.PAPER_MUTED,
       align: 'right',
     });
-    drawText(ctx, `¥${funds}万`, mx + mw - 40, boxY + 40, {
+    drawText(ctx, formatAmount(funds), mx + mw - 40, boxY + 40, {
       size: 18,
       bold: true,
       color: canAfford ? '#15803D' : THEME.VERMILION,
@@ -2672,12 +3265,12 @@ export class TrophyRoomScreen {
       btnY,
       286,
       44,
-      canAfford ? `确认扩建 (-¥${cost}万)` : `资金不足（还差 ¥${cost - funds}万）`,
+      canAfford ? t('trophy.exp_btn_ok', { cost: formatAmount(cost) }) : t('trophy.exp_btn_short', { short: formatAmount(cost - funds) }),
       () => {
         const res = league.expandHonorBoard();
         if (!res.ok) {
           SoundEngine.playWarning();
-          actions.onToast?.(res.reason ?? '扩建失败', THEME.VERMILION);
+          actions.onToast?.(res.reason ?? t('trophy.exp_fail'), THEME.VERMILION);
           return;
         }
         this.expandModalOpen = false;
@@ -2685,12 +3278,12 @@ export class TrophyRoomScreen {
         SoundEngine.playRewardChime();
         actions.onSave?.();
         actions.onBurst?.(mx + mw / 2, my + mh / 2, THEME.GOLD_LIGHT);
-        actions.onToast?.(`已扩建【${res.board?.name}】（花费 ¥${res.cost}万），可自由装饰新黑板！`, THEME.GOLD_LIGHT);
+        actions.onToast?.(t('trophy.exp_ok_toast', { name: res.board?.name ?? '', cost: formatAmount(res.cost ?? 0) }), THEME.GOLD_LIGHT);
       },
       { variant: canAfford ? 'gold' : 'ghost', disabled: !canAfford, fontSize: 14, icon: 'sparkle' }
     );
 
-    drawButton(ctx, hits, mx + 322, btnY, 174, 44, '暂不扩建', () => {
+    drawButton(ctx, hits, mx + 322, btnY, 174, 44, t('trophy.exp_btn_cancel'), () => {
       this.expandModalOpen = false;
       SoundEngine.playClick();
     }, { variant: 'ghost', fontSize: 14 });
